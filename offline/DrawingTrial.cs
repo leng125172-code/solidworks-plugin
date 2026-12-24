@@ -37,7 +37,7 @@ namespace SWOffline {
         public Dictionary<string,string> Run(string drawing,string format,double widthMm,double heightMm,string mode) {
             var folder=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline","fixtures",Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
-            bool dense=mode=="review" || mode=="dense" || mode=="mixed" || mode=="holes" || mode=="views";
+            bool dense=mode=="review" || mode=="dense" || mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views";
             var partPath=Path.Combine(folder,"demo.SLDPRT");
             var drawingPath=Path.Combine(folder,"demo.SLDDRW");
             IModelDoc2 part=null,doc=null;
@@ -57,7 +57,7 @@ namespace SWOffline {
                         sm.AddToDB=true;
                         for(int i=0;i<6;i++)
                             Check(sm.CreateCircleByRadius(-.020+i*.005,-.005+i*.005,0,.0015)!=null,"row"+i);
-                        if(mode=="mixed" || mode=="holes" || mode=="views")Check(sm.CreateCircleByRadius(-.020,.020,0,.0025)!=null,"sharedCoordinates");
+                        if(mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views")Check(sm.CreateCircleByRadius(-.020,.020,0,.0025)!=null,"sharedCoordinates");
                     } finally { sm.AddToDB=add; }
                 }else Check(sm.CreateCircleByRadius(.010,.005,0,.005)!=null,"circle");
                 sm.InsertSketch(true);
@@ -106,7 +106,7 @@ namespace SWOffline {
                         facts["stage"]="passed";
                         return facts;
                     }
-                    if(mode=="mixed" || mode=="holes" || mode=="views"){
+                    if(mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views"){
                         if(mode=="views"){
                             var elevation=dr.CreateDrawViewFromModelView3(partPath,names[4],w*.63,y,0);
                             var iso=dr.CreateDrawViewFromModelView3(partPath,names[7],w*.64,h*.31,0);
@@ -117,7 +117,7 @@ namespace SWOffline {
                             doc.ForceRebuild3(false);
                             facts["matrices"]=String.Join(";",new[]{elevation,iso}.Select(z=>String.Join(",",((double[])z.ModelToViewTransform.ArrayData).Take(9).Select(n=>Math.Round(n,3)))));
                         }
-                        Mixed(ref doc,front,drawingPath,folder,x,y,w,h,mode!="mixed",mode=="views");
+                        Mixed(ref doc,front,drawingPath,folder,x,y,w,h,mode!="mixed" && mode!="draftonly",mode=="views",mode=="draftonly");
                         if(mode=="holes"){
                             app.CloseDoc(doc.GetTitle());doc=null;
                             CountChange(part,folder);

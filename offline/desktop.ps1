@@ -1,4 +1,4 @@
-param([ValidateSet('review','views','slotmix','slots','stepped','bores','holes','mixed','dense','drawing','baseline','com','test')]$Mode='test')
+param([ValidateSet('review','views','slotmix','slots','stepped','bores','holes','draftonly','mixed','dense','drawing','baseline','com','test')]$Mode='test')
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 . "$PSScriptRoot\ExitCheck.ps1"
@@ -19,7 +19,7 @@ try {
     Save-State 'preflight'
     if([ExitMonitor]::Seen -or !$session -or (Get-Process SLDWORKS -ea 0)){throw 'Session busy'}
     Remove-Item entry.txt,connected.txt,disconnected.txt -ea 0
-    if($Mode -in 'review','views','slotmix','slots','stepped','bores','holes','mixed','dense','drawing'){
+    if($Mode -in 'review','views','slotmix','slots','stepped','bores','holes','draftonly','mixed','dense','drawing'){
         . "$PSScriptRoot\Templates.ps1"
         $profile=Resolve-DrawingProfile "$PSScriptRoot\templates.json" ''
     }
@@ -27,7 +27,7 @@ try {
     $exe='C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\SLDWORKS.exe'
     if((Get-Item $exe).VersionInfo.ProductVersion -ne '29.5.1.0001'){throw 'Wrong executable'}
     if($Mode -ne "baseline"){[void][Reflection.Assembly]::LoadFrom($dll)}
-    if($Mode -in 'review','views','slotmix','slots','stepped','bores','holes','mixed'){$env:SWPLATE_TEST_PROFILE=[guid]::NewGuid().ToString('N')}
+    if($Mode -in 'review','views','slotmix','slots','stepped','bores','holes','draftonly','mixed'){$env:SWPLATE_TEST_PROFILE=[guid]::NewGuid().ToString('N')}
     $started=Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
     $null=$started.Handle
     $r.process=$started.Id
@@ -71,7 +71,7 @@ try {
     $r.revision=$sw.RevisionNumber()
     if($r.revision -notmatch '^29\.5\.1(\.|$)' -or $sw.GetDocumentCount() -ne 0){throw 'Wrong revision or busy'}
     }
-    if($Mode -in 'review','views','slotmix','slots','stepped','bores','holes','mixed','dense','drawing','test'){
+    if($Mode -in 'review','views','slotmix','slots','stepped','bores','holes','draftonly','mixed','dense','drawing','test'){
     function Wait-Marker($file,$value) {
         for($i=0;$i -lt 20;$i++){
             if((Test-Path $file) -and ((Get-Content $file -Raw) -eq $value)){return $true}
@@ -95,16 +95,21 @@ try {
     $r.loaded=($r.loadCode -eq 0) -and (Wait-Marker connected.txt "$($r.process) $($r.revision)")
     if(Test-Path entry.txt){$r.entry=[string](Get-Content entry.txt -Raw)}
     if(!$r.loaded -or (Test-Path disconnected.txt)){throw 'Load callback check failed'}
-    if($Mode -in 'review','views','slotmix','slots','stepped','bores','holes','mixed','dense','drawing'){
+    if($Mode -in 'review','views','slotmix','slots','stepped','bores','holes','draftonly','mixed','dense','drawing'){
         Save-State 'drawing'
         $r.trial=$sw.Trial($profile.drawing,$profile.format,$profile.widthMm,$profile.heightMm,$Mode)
     }
+    $r.trialEnded=[DateTimeOffset]::Now.ToString('o')
+    Save-State 'drain'
+    $sw.DrainClient()
+    $r.beforeUnload=$sw.GetDocumentCount()
     Save-State 'unload'
     $r.unloadCode=$sw.UnloadAddIn($dll)
+    $r.unloadedAt=[DateTimeOffset]::Now.ToString('o')
     $r.unloaded=($r.unloadCode -eq 0) -and (Wait-Marker disconnected.txt "$($r.process) OK")
     if(!$r.unloaded){throw 'Unload callback check failed'}
     }
-    if($Mode -in 'review','views','slotmix','slots','stepped','bores','holes','mixed','dense','drawing' -and $r.trial['stage'] -ne 'passed'){$r.phase=$Mode;throw 'Drawing trial failed'}
+    if($Mode -in 'review','views','slotmix','slots','stepped','bores','holes','draftonly','mixed','dense','drawing' -and $r.trial['stage'] -ne 'passed'){$r.phase=$Mode;throw 'Drawing trial failed'}
     $r.status='checksComplete'
 } catch {
     $r.status='failed';$r.failedAt=$r.phase;$r.line=$_.InvocationInfo.ScriptLineNumber;$r.hresult=$_.Exception.HResult
@@ -112,11 +117,16 @@ try {
     Save-State 'close'
     try {
         if($owned -and !$started.HasExited -and ![ExitMonitor]::Seen){
-          if($Mode -eq 'baseline'){
+          if($Mode -ne 'baseline'){
+            $r.beforeClose=$sw.GetDocumentCount()
+            if($r.beforeClose -ne 0 -or $sw.GetProcessID() -ne $started.Id){throw 'Busy or wrong process'}
+            $sw.Dispose()
+            $sw=$null
+            $r.detachedAt=[DateTimeOffset]::Now.ToString('o')
+          }
+          if(!$started.HasExited -and ![ExitMonitor]::Seen){
+            $r.closeRequestedAt=[DateTimeOffset]::Now.ToString('o')
             $r.exitRequested=[ExitMonitor]::CloseFrame($started.Id)
-          }elseif($sw.GetDocumentCount() -eq 0){
-            $sw.ExitApp()
-            $r.exitRequested=$true
           }
         }
     } catch {
@@ -125,9 +135,11 @@ try {
         if($sw){try{$sw.Dispose()}catch{$r.releaseError=$_.Exception.GetBaseException().HResult}}
         if($started){
             $observed=Get-ExitEvidence $started
+            $r.observedAt=[DateTimeOffset]::Now.ToString('o')
             $r.closed=$observed.closed
             $r.exitCode=$observed.exitCode
             $r.exitOk=$observed.exitOk
+            if(!$observed.closed){$r.timeout=$observed}
         }
     }
     if($started -and $r.closed){
@@ -136,7 +148,8 @@ try {
     }
     [ExitMonitor]::Stop()
     $r.errorReport=[ExitMonitor]::Seen
-    $r.remaining=@(Get-Process SLDWORKS -ea 0).Count
+    $r.remainingPids=@(Get-Process SLDWORKS -ea 0 | ForEach-Object {$_.Id})
+    $r.remaining=$r.remainingPids.Count
     $r.finishedAt=[DateTimeOffset]::Now.ToString('o')
     $r.eventCheck='unverified'
     if($started){
@@ -150,7 +163,7 @@ try {
             }
         } catch {$r.eventCheck='unavailable'}
     }
-    if($r.eventCheck -eq 'clear' -and !$r.errorReport -and !$r.remaining -and $r.status -eq 'checksComplete' -and $r.exitRequested -and $r.exitOk -and !$r.closeError -and !$r.releaseError){
+    if(!$r.beforeUnload -and !$r.beforeClose -and $r.eventCheck -eq 'clear' -and !$r.errorReport -and !$r.remaining -and $r.status -eq 'checksComplete' -and $r.exitRequested -and $r.exitOk -and !$r.closeError -and !$r.releaseError){
         $r.status='passed'
     } else {
         if(!$r.failedAt){$r.failedAt='close'}

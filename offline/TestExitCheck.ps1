@@ -9,6 +9,14 @@ foreach($code in 0,7){
     } finally {$p.Dispose()}
 }
 
+$self=Get-Process -Id $PID
+try {
+    $timeout=Get-ExitEvidence $self 1
+    if($timeout.closed -or $timeout.exitOk -or $null -ne $timeout.exitCode -or
+       $timeout.timeoutMs -ne 1 -or $timeout.threadCount -lt 1){throw 'Invalid timeout evidence'}
+    'PASS timeout retains failure and thread count'
+} finally {$self.Dispose()}
+
 # Simulate event log responses. No CAD process is started.
 function Get-WinEvent {
     param($FilterHashtable,$ErrorAction)

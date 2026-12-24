@@ -2,7 +2,24 @@ function Get-ExitEvidence([System.Diagnostics.Process]$Process,[int]$TimeoutMs=3
     $closed=$Process.WaitForExit($TimeoutMs)
     $code=$null
     if($closed){$code=$Process.ExitCode}
-    [pscustomobject]@{closed=$closed;exitCode=$code;exitOk=($closed -and $null -ne $code -and $code -eq 0)}
+    $result=[ordered]@{closed=$closed;exitCode=$code;exitOk=($closed -and $null -ne $code -and $code -eq 0)}
+    if(!$closed){
+        # HasExited alone is not sufficient. Keep a timeout failed even if
+        # the process disappears while collecting the diagnostic snapshot.
+        $result.timeoutMs=$TimeoutMs
+        try {
+            $Process.Refresh()
+            $threads=@($Process.Threads)
+            $result.threadCount=$threads.Count
+            if($threads.Count -eq 1){
+                $result.threadState=$threads[0].ThreadState.ToString()
+                if($result.threadState -eq 'Wait'){
+                    $result.waitReason=$threads[0].WaitReason.ToString()
+                }
+            }
+        } catch {$result.snapshotUnavailable=$true}
+    }
+    [pscustomobject]$result
 }
 
 # Read only application name, PID, event time, fault module and code.

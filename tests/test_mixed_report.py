@@ -21,3 +21,22 @@ class MixedReport(unittest.TestCase):
         for name, with_holes in [('draft.pdf', True), ('combined.pdf', False)]:
             with self.subTest(name=name), self.assertRaises(ValueError):
                 check_pdf(self.folder / name, with_holes)
+
+    def test_incomplete_shutdown_is_rejected(self):
+        report=json.loads((self.folder / 'mixed.log').read_text(encoding='utf-8-sig'))
+        check_report(report)
+        for key,bad in [('eventCheck','unavailable'),('eventCheck','fault'),
+                        ('faults',[{'event':1000}]),('remainingPids',[101]),
+                        ('beforeClose',1),('beforeUnload',False),
+                        ('detachedAt',report['finishedAt']),('closeRequestedAt',report['startedAt']),
+                        ('observedAt',report['finishedAt'])]:
+            with self.subTest(field=key,value=bad), self.assertRaises(ValueError):
+                check_report({**report,key:bad})
+
+    def test_draft_only_cannot_prove_full_run(self):
+        report=json.loads((self.folder / 'draftonly.log').read_text(encoding='utf-8-sig'))
+        check_report(report,'draftonly')
+        with self.assertRaises(ValueError):
+            check_report({**report,'mode':'mixed'})
+        with self.assertRaises(ValueError):
+            check_report({**report,'trial':{**report['trial'],'existingX':'present'}},'draftonly')

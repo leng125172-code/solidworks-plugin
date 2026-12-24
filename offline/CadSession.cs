@@ -18,8 +18,13 @@ namespace SWOffline {
         public int GetDocumentCount() => app.GetDocumentCount();
         public int LoadAddIn(string dll) => app.LoadAddIn(dll);
         public int UnloadAddIn(string dll) => app.UnloadAddIn(dll);
-        public void ExitApp() {
-            if (app.GetDocumentCount() == 0) app.ExitApp();
+        // Test controller only. Drop unreachable document proxies while
+        // the CAD server still runs. Never force a collection inside the add-in.
+        public void DrainClient() {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
         }
         public void Dispose() {
             if (app != null) Marshal.FinalReleaseComObject(app);

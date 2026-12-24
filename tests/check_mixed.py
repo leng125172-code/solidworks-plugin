@@ -2,6 +2,7 @@
 from collections import Counter
 from itertools import combinations
 import json
+from datetime import datetime
 from pathlib import Path
 import subprocess
 import sys
@@ -11,21 +12,33 @@ from check_drawing import require
 from check_overlap_pdf import overlap
 
 
-def check_report(report):
-    require(report['mode']=='mixed' and report['phase']=='done' and
+def check_report(report,mode='mixed'):
+    require(mode in ('mixed','draftonly') and report['mode']==mode and report['phase']=='done' and
             report['status']=='passed' and report['revision']=='29.5.1','session')
     for field in ('exitOk','exitRequested','closed','loaded','unloaded'):
         require(report[field] is True,field)
     for key in ('exitCode','remaining','loadCode','unloadCode'):
         require(type(report[key]) is int and report[key]==0,key)
     require(report['errorReport'] is False and report['observationSeconds']>=10,'monitor')
+    require(report.get('eventCheck')=='clear' and not report.get('faults'),'CAD event log')
+    require(report.get('remainingPids')==[], 'residual CAD processes')
+    for key in ('beforeUnload','beforeClose'):
+        require(type(report.get(key)) is int and report[key]==0,key)
+    stamps=[datetime.fromisoformat(report.get(k,'')) for k in
+            ('startedAt','trialEnded','unloadedAt','detachedAt','closeRequestedAt','observedAt','finishedAt')]
+    require(all(t.tzinfo for t in stamps) and stamps==sorted(stamps),'shutdown order')
+    require((stamps[-1]-stamps[-2]).total_seconds()>=9.99,'exit observation interval')
     t=report['trial']
-    for field,expected in {'stage':'passed','protected':'8','existingX':'present',
-                           'missingY':'created','clear':'True','count':'17','mismatch':'review','reviewed':'17','findings':'0',
-                           'switched':'protected','closedDraft':'retained','beforeDatum':'unchanged','draftDimensions':'16','draftDiscard':'clean',
-                           'existingOutput':'protected','draftPair':'saved','draftSource':'unchanged',
-                           'draftReopen':'16','diameter3':'6','diameter5':'1','source':'unchanged'}.items():
-        require(t[field]==expected,field)
+    expected=dict(stage='passed',seedX='created',switched='protected',closedDraft='retained',
+                  beforeDatum='unchanged',draftDimensions='16',draftDiscard='clean',
+                  existingOutput='protected',draftPair='saved',draftSource='unchanged',draftReopen='16')
+    if mode=='mixed':
+        expected.update(protected='8',existingX='present',missingY='created',clear='True',count='17',
+                        mismatch='review',reviewed='17',findings='0',diameter3='6',diameter5='1',source='unchanged')
+    else:
+        require('existingX' not in t and 'count' not in t,'additional file operations')
+    for field,value in expected.items():
+        require(t.get(field)==value,field)
 
 
 def words(path):
