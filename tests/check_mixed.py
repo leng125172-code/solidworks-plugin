@@ -12,19 +12,22 @@ from check_drawing import require
 from check_overlap_pdf import overlap
 
 
-def check_shutdown(report):
+def check_shutdown(report, *, unloaded=True):
     require(not any(k in report for k in ('timeout','failedAt','closeError','releaseError')),'shutdown failure')
-    for field in ('exitOk','exitRequested','closed','loaded','unloaded'):
+    require(report['loaded'] is unloaded and report['unloaded'] is unloaded,'plugin state')
+    for field in ('exitOk','exitRequested','closed'):
         require(report[field] is True,field)
-    for key in ('exitCode','remaining','loadCode','unloadCode'):
+    for key in ('exitCode','remaining')+(('loadCode','unloadCode') if unloaded else ()):
         require(type(report[key]) is int and report[key]==0,key)
     require(report['errorReport'] is False and report['observationSeconds']>=10,'monitor')
     require(report.get('eventCheck')=='clear' and not report.get('faults'),'CAD event log')
     require(report.get('remainingPids')==[], 'residual CAD processes')
     for key in ('beforeUnload','beforeClose'):
         require(type(report.get(key)) is int and report[key]==0,key)
-    stamps=[datetime.fromisoformat(report.get(k,'')) for k in
-            ('startedAt','trialEnded','unloadedAt','detachedAt','closeRequestedAt','observedAt','finishedAt')]
+    stages=['startedAt','trialEnded','detachedAt','closeRequestedAt','observedAt','finishedAt']
+    if unloaded:
+        stages.insert(2,'unloadedAt')
+    stamps=[datetime.fromisoformat(report.get(k,'')) for k in stages]
     require(all(t.tzinfo for t in stamps) and stamps==sorted(stamps),'shutdown order')
     require((stamps[-1]-stamps[-2]).total_seconds()>=9.99,'exit observation interval')
 

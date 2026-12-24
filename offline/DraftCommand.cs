@@ -96,7 +96,7 @@ namespace SWOffline {
             if(id.EndsWith(suffix,StringComparison.OrdinalIgnoreCase))id=id.Substring(0,id.Length-suffix.Length);
             return id+"|"+Math.Round(d.GetDimension2(0).SystemValue,8)+"|"+Math.Round(p[0],6)+"|"+Math.Round(p[1],6);
         }).OrderBy(s=>s,StringComparer.Ordinal).ToArray();
-        static void CopyOpenFile(string source,string dest){
+        internal static void CopyOpenFile(string source,string dest){
             using(var input=new FileStream(source,FileMode.Open,FileAccess.Read,FileShare.ReadWrite))
             using(var output=new FileStream(dest,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
                 try{input.CopyTo(output);output.Flush(true);}

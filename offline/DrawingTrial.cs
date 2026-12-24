@@ -37,7 +37,7 @@ namespace SWOffline {
         public Dictionary<string,string> Run(string drawing,string format,double widthMm,double heightMm,string mode) {
             var folder=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline","fixtures",Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
-            bool stepMenu=mode=="steppreview" || mode=="stepreopen" || mode=="stepped";
+            bool stepMenu=mode=="stepcontrol" || mode=="stepload" || mode=="stepcancel" || mode=="stepcopy" || mode=="steppreview" || mode=="stepreopen" || mode=="stepped";
             bool dense=mode=="review" || mode=="dense" || mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views";
             var partPath=Path.Combine(folder,"demo.SLDPRT");
             var drawingPath=Path.Combine(folder,"demo.SLDDRW");
@@ -92,7 +92,7 @@ namespace SWOffline {
                 }
                 if(mode=="bores" || stepMenu){
                     front.ScaleDecimal=stepMenu?2:1;doc.ForceRebuild3(false);
-                    BoreTrial(ref doc,front,folder,x,y,stepMenu,mode=="steppreview");
+                    BoreTrial(ref doc,front,folder,x,y,mode);
                     if(mode=="stepped"){
                         app.CloseDoc(doc.GetTitle());doc=null;
                         CheckThicknessChange(ref doc,part,boss,folder);

@@ -55,3 +55,42 @@ class StepIsolation(unittest.TestCase):
             record['trial'][key]=value
             with self.subTest(mode=mode,key=key), self.assertRaises(ValueError):
                 verify(record,mode)
+
+    def test_control_reports_do_not_substitute_for_each_other(self):
+        loaded=example('stepped')
+        loaded['mode']='stepload'
+        loaded['trial']={k:loaded['trial'][k] for k in
+                         ('classified','stage','fixtureId','isoInitial','protected')}
+        loaded['trial'].update(seedOnly='three views, no command',sheetMm='420x297',reload='0')
+        external={k:v for k,v in loaded.items() if k not in ('loadCode','unloadCode','unloadedAt')}
+        external.update(mode='stepcontrol',loaded=False,unloaded=False,controlNoCallbacks=True)
+        for record,other in [(loaded,external),(external,loaded)]:
+            mode=record['mode']
+            verify(record,mode)
+            with self.assertRaises(ValueError):
+                verify(dict(other,mode=mode),mode)
+            with self.assertRaises(ValueError):
+                verify(dict(record,trial=dict(record['trial'],draftDimensions='16')),mode)
+        for changes in [dict(loadCode=0),dict(entry='entered'),dict(controlNoCallbacks=False)]:
+            with self.assertRaises(ValueError):
+                verify({**external,**changes},'stepcontrol')
+
+    def test_cancel_requires_untouched_source_and_no_preview(self):
+        report=example('stepped')
+        report['mode']='stepcancel'
+        t=report['trial']={k:report['trial'][k] for k in
+                           ('classified','stage','fixtureId','isoInitial','protected')}
+        t.update(cancelOnly='no copy or export',beforeDatum='unchanged',sheetMm='420x297',reload='0')
+        verify(report,'stepcancel')
+        for changes in [dict(beforeDatum='edited'),dict(seedOnly='three views, no command'),
+                        dict(cancelOnly=''),dict(draftDimensions='16'),dict(delivery='saved')]:
+            with self.assertRaises(ValueError):
+                verify(dict(report,trial=dict(t,**changes)),'stepcancel')
+        report['mode']='stepcopy'
+        with self.assertRaises(ValueError):
+            verify(report,'stepcopy')
+        del t['cancelOnly']
+        t['copyOnly']='opened unchanged and removed'
+        verify(report,'stepcopy')
+        with self.assertRaises(ValueError):
+            verify(dict(report,mode='stepcancel'),'stepcancel')

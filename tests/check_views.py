@@ -11,23 +11,29 @@ from xml.etree import ElementTree as ET
 from check_drawing import require
 from check_mixed import words, check_pdf, check_shutdown, check_gb_frame
 
+CONTROLS = ('stepcontrol','stepload','stepcancel','stepcopy')
 STEP_MODES = ('steppreview','stepreopen','stepped')
 
 
 def verify(data,mode):
-    require(mode in ('views','bores')+STEP_MODES and data['mode']==mode and data['phase']=='done'
+    require(mode in ('views','bores')+STEP_MODES+CONTROLS and data['mode']==mode and data['phase']=='done'
             and data['revision']=='29.5.1' and data['status']=='passed','run')
-    for field in ('loaded','unloaded','exitRequested','closed','exitOk'):
+    external=mode=='stepcontrol'
+    require(data['loaded'] is (not external) and data['unloaded'] is (not external),'load state')
+    if external:
+        require(data.get('controlNoCallbacks') is True and not
+                {'entry','loadCode','unloadCode','unloadedAt','preloaded'}.intersection(data),'external only')
+    for field in ('exitRequested','closed','exitOk'):
         require(data[field] is True,field)
-    for key in ('exitCode','remaining','loadCode','unloadCode'):
+    for key in ('exitCode','remaining')+(() if external else ('loadCode','unloadCode')):
         require(type(data[key]) is int and data[key]==0,key)
     require(data['errorReport'] is False and data['observationSeconds']>=10,'monitor')
     t=data['trial']
     require(t['stage']=='passed' and re.fullmatch('[0-9a-f]{32}',t['fixtureId']),'fixture')
-    if mode in STEP_MODES:
-        check_shutdown(data)
+    if mode in STEP_MODES+CONTROLS:
+        check_shutdown(data,unloaded=not external)
     iso='previewIso' if mode=='steppreview' else 'isoReopened'
-    require(t['isoInitial']=='1' and t.get(iso)=='1','hidden lines mode')
+    require(t['isoInitial']=='1' and (mode in CONTROLS or t.get(iso)=='1'),'hidden lines mode')
     if mode=='views':
         for key,value in {'beforeDatum':'unchanged','draftDimensions':'18',
                           'existingOutput':'protected','draftPair':'saved','draftSource':'unchanged',
@@ -40,6 +46,23 @@ def verify(data,mode):
             '10,13,Counterbore,Rear,4,8,3','27,13,Counterbore,Front,4,8,4',
             '-27,-13,Counterbore,Front,4,10,3','-10,-13,Through,Both,4,0,0',
             '10,-13,Blind,Front,4,0,3'],'bore geometry')
+        if mode in CONTROLS:
+            require(('copyOnly' in t)==(mode=='stepcopy'),'copy scope')
+            if mode=='stepcopy':
+                require(t['copyOnly']=='opened unchanged and removed' and t.get('beforeDatum')=='unchanged'
+                        and 'seedOnly' not in t and 'cancelOnly' not in t,'copy only')
+            elif mode=='stepcancel':
+                require(t.get('cancelOnly')=='no copy or export' and t.get('beforeDatum')=='unchanged'
+                        and 'seedOnly' not in t,'cancel before datum')
+            else:
+                require(t.get('seedOnly')=='three views, no command' and 'beforeDatum' not in t
+                        and 'cancelOnly' not in t,'no menu command')
+            require(t.get('protected')=='2'
+                    and t.get('sheetMm')=='420x297' and t.get('reload')=='0','seed control')
+            require(not any(k.startswith(('draft','note','axis')) or k in
+                        ('delivery','updatedThicknessMm','previewIso','isoReopened') for k in t),
+                    'unexpected menu work')
+            return t['fixtureId']
         pilot='<MOD-DIAM>4THRU'
         step=pilot+'<HOLE-SPOT><MOD-DIAM>'
         require(Counter(t['note'+str(i)] for i in range(6))==Counter([
@@ -157,6 +180,9 @@ def check_hidden(path,mode):
 def fetch(mode):
     folder=Path(__file__).resolve().parents[1]/'reports'
     fixture=verify(json.loads((folder/(mode+'.log')).read_text(encoding='utf-8-sig')),mode)
+    if mode in CONTROLS:
+        print('PASS',mode,'seven-hole plate creation and shutdown without preview')
+        return
     if mode=='steppreview':
         print('PASS step preview, discard without export and shutdown')
         return

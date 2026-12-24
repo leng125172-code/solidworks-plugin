@@ -48,7 +48,8 @@ namespace SWOffline {
             Cut(-1,3,new double[]{10,13,8});
             part.ForceRebuild3(false);
         }
-        void BoreTrial(ref IModelDoc2 doc,IView v,string folder,double x,double y,bool menu,bool previewOnly){
+        void BoreTrial(ref IModelDoc2 doc,IView v,string folder,double x,double y,string mode){
+            bool menu=mode!="bores";
             facts["fixtureId"]=Path.GetFileName(folder);
             var items=BoreReader.Read(v);
             facts["classified"]=String.Join(";",items.OrderByDescending(b=>b.Y).ThenBy(b=>b.X)
@@ -74,7 +75,15 @@ namespace SWOffline {
                 BoreNotes.Add(doc,v,common,1,x-.125,y-.092);
                 Save(doc,source);
                 facts["protected"]=PlateCoordinates.All(v).Count.ToString();
-                DraftTrial(doc,v,source,folder,true,true,true,previewOnly:previewOnly);
+                if(mode=="stepcontrol" || mode=="stepload"){
+                    Check(facts["protected"]=="2" && layout.All.Count==3 &&
+                        File.Exists(source) && !doc.GetSaveFlag() &&
+                        !Directory.Exists(Path.Combine(folder,"demo-复核")) &&
+                        !Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),"seedOnly");
+                    facts["seedOnly"]="three views, no command";
+                    return;
+                }
+                DraftTrial(doc,v,source,folder,true,true,true,previewOnly:mode=="steppreview",control:mode);
                 return;
             }
             PlateViews.ShowRearEdges(v);

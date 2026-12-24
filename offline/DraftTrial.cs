@@ -7,7 +7,7 @@ using SWOffline.Layout;
 
 namespace SWOffline {
     public sealed partial class DrawingTrial {
-        void DraftTrial(IModelDoc2 original,IView view,string source,string folder,bool withNotes,bool multiple,bool stepped=false,bool slot=false,bool previewOnly=false){
+        void DraftTrial(IModelDoc2 original,IView view,string source,string folder,bool withNotes,bool multiple,bool stepped=false,bool slot=false,bool previewOnly=false,string control=null){
             const string title="安装板助手 · 坐标补标与交付";
             var root=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline");
             var marker=File.ReadAllText(Path.Combine(root,"draft-command.txt")).Split(' ');
@@ -75,6 +75,29 @@ namespace SWOffline {
             Run("返回");WaitDone();Original();
             Check(!Directory.Exists(output),"noEarlyExport");
             facts["beforeDatum"]="unchanged";
+            if(control=="stepcancel" || control=="stepcopy"){
+                if(control=="stepcopy"){
+                    // External controller only. No annotation writes or delivery.
+                    var path=Path.Combine(folder,"SWDraft-"+Guid.NewGuid().ToString("N")+".SLDDRW");
+                    Probe.CopyOpenFile(source,path);
+                    int errors=0,warnings=0;
+                    var temp=app.OpenDoc6(path,3,1,"",ref errors,ref warnings);
+                    Check(temp!=null && string.Equals(temp.GetPathName(),path,StringComparison.OrdinalIgnoreCase)
+                        && ReferenceEquals(app.IActiveDoc2,temp),"copyOwner");
+                    try{
+                        Check(errors==0 && warnings==0 && originalViews.SequenceEqual(
+                            new PlateViews((IDrawingDoc)temp).Positions()),"copyViews");
+                    }finally{app.CloseDoc(temp.GetTitle());}
+                    Check(app.GetOpenDocumentByName(path)==null && File.ReadAllBytes(path).SequenceEqual(before),"copyClosed");
+                    File.Delete(path);
+                    Original();
+                    Check(!Directory.Exists(output),"copyNoDelivery");
+                    facts["copyOnly"]="opened unchanged and removed";
+                }
+                else facts["cancelOnly"]="no copy or export";
+                Check(!Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),"noCancelPdf");
+                return;
+            }
             int expected=slot?(withNotes?11:8):stepped?16:withNotes?18:16;
             for(int step=withNotes?2:slot?1:0;step<3;step++){
                 Run(withNotes?"确认基准并补孔注":"确认基准并预览");
