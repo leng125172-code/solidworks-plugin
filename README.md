@@ -1,0 +1,36 @@
+# Solidworks插件
+
+面向机加工工程图的自动标注与排版项目。当前公开代码是 **SOLIDWORKS 2021 SP5.1 离线验证工具**，尚未交付生产插件。请只在专用测试环境中运行。
+
+## 版本路线
+
+- **V1** 自动出图、模板配置、原生尺寸标注和排版，工程师人工复核。无需 OpenCV 或大模型。
+- **V2** 增加 OpenCV 渲染结果检查，提示可能的文字遮挡。
+- **V3** 按需使用大模型辅助复核，保留人工确认。
+
+## 验证范围
+
+测试程序在空会话中自建带孔板，创建两个视图，添加长、宽、孔径尺寸并移动一个标注，保存工程图和 PDF，再重开工程图检查尺寸及显示数据。出图由外部 COM 测试程序驱动，临时加载的插件只验证生命周期。此测试不能证明复杂零件标注完整、图纸没有遮挡或运行绝不会崩溃。
+
+## 离线运行
+
+准备 Linux 主机和隔离的 Windows 11 测试虚拟机。虚拟机使用 Host-only 网络，无默认路由，已安装 SOLIDWORKS 2021 SP5.1、标准 GB 模板、.NET Framework 4.8 和支持 SDK 项目的 .NET SDK。使用已登录交互桌面的专用测试账户，关闭 SOLIDWORKS，配置 SSH 别名 `win11`，允许该账户注册测试任务和测试 COM 组件。脚本会更新专用目录 `%LOCALAPPDATA%\SWOffline` 和计划任务 `SWOffline-2021-Probe`，请勿与其他应用共用。
+
+把 Microsoft.NETFramework.ReferenceAssemblies.net48 1.0.3 的原始 NuGet 包放在主机 `.offline-cache/microsoft.netframework.referenceassemblies.net48.1.0.3.nupkg`。脚本校验 SHA-256，Interop 库取自虚拟机本机安装目录。
+
+```bash
+./seed.sh
+./sw.sh build
+./stability.sh
+./sw.sh drawing
+./sw.sh status
+./sw.sh remove
+```
+
+逐步运行，失败时先检查本地 reports 目录和虚拟机测试进程，避免并发操作。remove 仅移除测试任务。测试样件保存在虚拟机测试目录的 fixtures 子目录中。
+
+## 模板配置
+
+复制 [模板示例](offline/templates.json) 到 `offline/templates.local.json`，修改 default 为目标配置名，再运行 `./sw.sh build` 传送配置。没有本地配置时使用示例。每项指定唯一名称、工程图模板（.drwdot）、图纸格式（.slddrt）和纸张宽高（毫米）。可使用安装目录内的标准文件名或虚拟机本地绝对路径。缺失文件和非法配置会中止出图，加载后校验格式路径和实际纸幅。测试零件使用 gb_part.prtdot。可在虚拟机测试目录执行 TestTemplates.ps1 检查配置错误处理。
+
+请勿提交真实图纸、模板文件、私有配置、日志、依赖包或软件安装文件。

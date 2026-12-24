@@ -1,0 +1,55 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using SolidWorks.Interop.sldworks;
+
+namespace SWOffline {
+    // P1: only the caller's selected dimension, no document traversal or persistence.
+    [ComVisible(false)]
+    public sealed class DisplayReader {
+        public sealed class Fragment {
+            public string Text;
+            public double[] RawPosition;
+            public double RawHeight, RawAngle;
+        }
+        public sealed class Snapshot {
+            public int BlankSlots;
+            public readonly List<Fragment> Text = new List<Fragment>();
+            public readonly List<double[]> Lines = new List<double[]>();
+            public readonly List<string> Issues = new List<string>();
+        }
+        public static Snapshot Read(IDisplayDimension dimension) {
+            var data = new Snapshot();
+            if (dimension == null) { data.Issues.Add("missing-dimension"); return data; }
+            try {
+                var api = dimension.GetDisplayData() as IDisplayData;
+                if (api == null) { data.Issues.Add("missing-display-data"); return data; }
+                int textCount = api.GetTextCount(), lineCount = api.GetLineCount();
+                if (textCount <= 0) data.Issues.Add("missing-text");
+                for (int i=0; i<textCount; ++i) {
+                    var pt = api.GetTextPositionAtIndex(i) as double[];
+                    var text = api.GetTextAtIndex(i);
+                    var h = api.GetTextHeightAtIndex(i);
+                    var angle = api.GetTextAngleAtIndex(i);
+                    if (text != null && String.IsNullOrWhiteSpace(text)) { data.BlankSlots++; continue; }
+                    if (pt == null || pt.Length < 2 || Array.Exists(pt, Invalid) ||
+                        String.IsNullOrWhiteSpace(text) || Invalid(h) || h<=0 || Invalid(angle)) {
+                        data.Issues.Add("invalid-text-"+i+"-null:"+(text==null)+"-h:"+h+"-angle:"+angle+"-coords:"+(pt==null?0:pt.Length)); continue;
+                    }
+                    data.Text.Add(new Fragment { Text=text, RawPosition=pt, RawHeight=h, RawAngle=angle });
+                }
+                if (textCount>0 && data.Text.Count==0) data.Issues.Add("no-visible-text");
+                if (lineCount<=0) data.Issues.Add("no-line-data");
+                for (int i=0; i<lineCount; ++i) {
+                    var raw = api.GetLineAtIndex3(i) as double[];
+                    if (raw==null || raw.Length==0 || Array.Exists(raw, Invalid)) {
+                        data.Issues.Add("invalid-line-"+i); continue;
+                    }
+                    data.Lines.Add(raw);
+                }
+            } catch (COMException ex) { data.Issues.Add("COM-"+ex.HResult.ToString("X8")); }
+            return data;
+        }
+        private static bool Invalid(double v) => Double.IsNaN(v) || Double.IsInfinity(v);
+    }
+}

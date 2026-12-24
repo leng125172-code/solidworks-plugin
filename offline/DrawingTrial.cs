@@ -1,0 +1,145 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using SolidWorks.Interop.sldworks;
+using SolidWorks.Interop.swconst;
+
+namespace SWOffline {
+    [ComVisible(false)]
+    public sealed class DrawingTrial {
+        readonly ISldWorks app;
+        readonly string templates=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.CommonApplicationData),"SOLIDWORKS","SOLIDWORKS 2021","templates");
+        readonly Dictionary<string,string> facts=new Dictionary<string,string>();
+        public DrawingTrial(ISldWorks sw) { app=sw; }
+        void Check(bool ok,string stage) {
+            facts["stage"]=stage;
+            if(!ok) throw new InvalidOperationException(stage);
+        }
+        void Save(IModelDoc2 doc,string path) {
+            int errors=0,warnings=0;
+            bool ok=doc.Extension.SaveAs(path,0,1,null,ref errors,ref warnings);
+            Check(ok && errors==0 && File.Exists(path),"save"+Path.GetExtension(path));
+        }
+        static IEnumerable<IView> Views(IDrawingDoc drawing) {
+            var sheet=(IView)drawing.GetFirstView();
+            for(var v=(IView)sheet.GetNextView();v!=null;v=(IView)v.GetNextView()) yield return v;
+        }
+        public Dictionary<string,string> Run(string drawing,string format,double widthMm,double heightMm) {
+            var folder=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline","fixtures",Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            var partPath=Path.Combine(folder,"demo.SLDPRT");
+            var drawingPath=Path.Combine(folder,"demo.SLDDRW");
+            IModelDoc2 part=null,doc=null;
+            try {
+                Check(app.GetDocumentCount()==0,"empty");
+                part=(IModelDoc2)app.NewDocument(Path.Combine(templates,"gb_part.prtdot"),0,0,0);
+                Check(part!=null,"part");
+                var plane=(IFeature)part.FirstFeature();
+                while(plane!=null && plane.GetTypeName2()!="RefPlane") plane=(IFeature)plane.GetNextFeature();
+                Check(plane!=null && plane.Select2(false,0),"plane");
+                var sm=part.SketchManager;
+                sm.InsertSketch(true);
+                Check(sm.CreateCornerRectangle(-.04,-.025,0,.04,.025,0)!=null,"rect");
+                Check(sm.CreateCircleByRadius(.010,.005,0,.005)!=null,"circle");
+                sm.InsertSketch(true);
+                var boss=part.FeatureManager.FeatureExtrusion2(true,false,false,0,0,.008,0,false,false,false,false,0,0,false,false,false,false,true,true,true,0,0,false);
+                Check(boss!=null,"extrude");
+                part.ClearSelection2(true);
+                Save(part,partPath);
+                var names=(string[])part.GetModelViewNames();
+                doc=(IModelDoc2)app.NewDocument(drawing,0,0,0);
+                Check(doc!=null,"drawing");
+                var dr=(IDrawingDoc)doc;
+                var sheet=(ISheet)dr.GetCurrentSheet();
+                sheet.SetTemplateName(format);
+                int reload=sheet.ReloadTemplate(true);
+                facts["reload"]=reload.ToString();
+                double w=0,h=0;
+                sheet.GetSize(ref w,ref h);
+                facts["sheetMm"]=Math.Round(w*1000)+"x"+Math.Round(h*1000);
+                Check(reload==0 && String.Equals(sheet.GetTemplateName(),format,StringComparison.OrdinalIgnoreCase)
+                    && Math.Abs(w*1000-widthMm)<.1 && Math.Abs(h*1000-heightMm)<.1,"sheetFormat");
+                double x=Math.Max(.09,w*.32),y=h*.56;
+                var front=dr.CreateDrawViewFromModelView3(partPath,names[1],x,y,0);
+                Check(front!=null,"front");
+                front.ScaleDecimal=1;
+                var side=dr.CreateDrawViewFromModelView3(partPath,names[4],w*.78,y,0);
+                Check(side!=null,"side");
+                side.ScaleDecimal=1;
+                doc.ForceRebuild3(false);
+                var comp=front.RootDrawingComponent.Component;
+                var edges=(object[])front.GetVisibleEntities2(comp,(int)swViewEntityType_e.swViewEntityType_Edge);
+                Check(edges!=null && edges.Length>=5,"edges");
+                IEdge horizontal=null,vertical=null,hole=null;
+                foreach(IEdge e in edges) {
+                    var curve=(ICurve)e.GetCurve();
+                    if(curve.IsCircle()){hole=e;continue;}
+                    if(!curve.IsLine())continue;
+                    var a=(double[])((IVertex)e.GetStartVertex()).GetPoint();
+                    var b=(double[])((IVertex)e.GetEndVertex()).GetPoint();
+                    if(Math.Abs(a[0]-b[0])>.079 && a[1]<0)horizontal=e;
+                    if(Math.Abs(a[1]-b[1])>.049 && a[0]<0)vertical=e;
+                }
+                Check(horizontal!=null && vertical!=null && hole!=null,"geometry");
+                doc.ClearSelection2(true);
+                Check(front.SelectEntity(horizontal,false),"pickWidth");
+                var width=(IDisplayDimension)doc.AddHorizontalDimension2(x,y-.05,0);
+                Check(width!=null,"width");
+                doc.ClearSelection2(true);
+                Check(front.SelectEntity(vertical,false),"pickHeight");
+                Check(doc.AddVerticalDimension2(x-.065,y,0)!=null,"height");
+                doc.ClearSelection2(true);
+                Check(front.SelectEntity(hole,false),"pickHole");
+                Check(doc.AddDimension2(x+.05,y+.05,0)!=null,"diameter");
+                doc.ClearSelection2(true);
+                doc.ForceRebuild3(false);
+                var ann=(IAnnotation)width.GetAnnotation();
+                var point=(double[])ann.GetPosition();
+                var before=point[1];
+                Check(ann.SetPosition2(point[0],before-.005,point[2]),"move");
+                doc.ForceRebuild3(false);
+                var after=((double[])ann.GetPosition())[1];
+                Check(Math.Abs(after-before+.005)<.0001,"moved5mm");
+                facts["movedMm"]="5";
+                Save(doc,drawingPath);
+                Save(doc,Path.Combine(folder,"demo.pdf"));
+                app.CloseDoc(doc.GetTitle());doc=null;
+                int err=0,warn=0;
+                doc=app.OpenDoc6(drawingPath,3,1,"",ref err,ref warn);
+                Check(doc!=null && err==0,"reopen");
+                int views=0,dims=0,texts=0,lines=0,issues=0;
+                var values=new List<int>();
+                foreach(var v in Views((IDrawingDoc)doc)){
+                    views++;
+                    for(IDisplayDimension d=v.GetFirstDisplayDimension5();d!=null;d=d.GetNext5()){
+                        dims++;
+                        var shot=DisplayReader.Read(d);
+                        facts["d"+dims]=shot.Text.Count+" texts, "+shot.Lines.Count+" lines, blanks="+shot.BlankSlots+" "+String.Join(",",shot.Issues);
+                        texts+=shot.Text.Count;lines+=shot.Lines.Count;issues+=shot.Issues.Count;
+                        var mm=d.GetDimension2(0).SystemValue*1000;
+                        Check(Math.Abs(mm-Math.Round(mm))<.001,"precision");
+                        if(Math.Abs(mm-80)<.001){
+                            var pos=(double[])((IAnnotation)d.GetAnnotation()).GetPosition();
+                            Check(Math.Abs(pos[1]-after)<.0001,"persistMove");
+                            facts["movePersisted"]="yes";
+                        }
+                        values.Add((int)Math.Round(mm));
+                    }
+                }
+                values.Sort();
+                facts["views"]=views.ToString(); facts["dims"]=dims.ToString();
+                facts["valuesMm"]=String.Join(",",values);facts["texts"]=texts.ToString();
+                facts["lines"]=lines.ToString();facts["issues"]=issues.ToString();
+                Check(views==2 && dims==3 && facts["valuesMm"]=="10,50,80","readback");
+                Check(texts>=3 && lines>0 && issues==0,"display");
+                facts["stage"]="passed";
+            } catch(Exception ex){facts["error"]=ex.GetType().Name;facts["hr"]=ex.HResult.ToString();}
+            finally {
+                if(doc!=null) app.CloseDoc(doc.GetTitle());
+                if(part!=null) app.CloseDoc(part.GetTitle());
+            }
+            return facts;
+        }
+    }
+}

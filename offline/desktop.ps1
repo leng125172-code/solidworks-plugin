@@ -1,0 +1,148 @@
+param([ValidateSet('drawing','baseline','com','test')]$Mode='test')
+$ErrorActionPreference='Stop'
+Set-Location $PSScriptRoot
+. "$PSScriptRoot\ExitCheck.ps1"
+$dll=(Resolve-Path 'bin\Release\net48\SWOfflineProbe.dll').Path
+$session=(Get-Process -Id $PID).SessionId
+$r=[ordered]@{status='running';session=$session;phase='preflight';loaded=$false;unloaded=$false;closed=$false}
+function Save-State($phase){
+    $r.phase=$phase
+    $r|ConvertTo-Json|Set-Content -Encoding ascii result.tmp
+    Move-Item result.tmp result.json -Force
+}
+$owned=$false
+$r.mode=$Mode
+$r.startedAt=[DateTimeOffset]::Now.ToString('o')
+. "$PSScriptRoot\ExitMonitor.ps1"
+[ExitMonitor]::Start()
+try {
+    Save-State 'preflight'
+    if([ExitMonitor]::Seen -or !$session -or (Get-Process SLDWORKS -ea 0)){throw 'Session busy'}
+    Remove-Item entry.txt,connected.txt,disconnected.txt -ea 0
+    if($Mode -eq 'drawing'){
+        . "$PSScriptRoot\Templates.ps1"
+        $profile=Resolve-DrawingProfile "$PSScriptRoot\templates.json" ''
+    }
+    Save-State 'start'
+    $exe='C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\SLDWORKS.exe'
+    if((Get-Item $exe).VersionInfo.ProductVersion -ne '29.5.1.0001'){throw 'Wrong executable'}
+    if($Mode -ne "baseline"){[void][Reflection.Assembly]::LoadFrom($dll)}
+    $started=Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
+    $null=$started.Handle
+    $r.process=$started.Id
+    Save-State 'idle'
+        # Do not use COM or register the probe in the control group.
+        $ready=0
+        for($i=0;$i -lt 100;$i++){
+            if($started.HasExited -or [ExitMonitor]::Seen){throw 'Startup failed'}
+            $started.Refresh()
+            if([ExitMonitor]::Frame($started.Id) -ne [IntPtr]::Zero){
+                $ready++
+                if($ready -ge 12 -and ((Get-Date)-$started.StartTime).TotalSeconds -ge 35){break}
+            }else{$ready=0}
+            Start-Sleep 1
+        }
+        if($i -eq 100 -or $started.SessionId -ne $session){throw 'No ready desktop'}
+        $owned=$true
+    $r.frameReady=$true
+    if($Mode -ne 'baseline'){
+    $owned=$false
+    Save-State 'attach'
+    for($i=0;$i -lt 45;$i++){
+        if($started.HasExited -or [ExitMonitor]::Seen){throw 'CAD exited'}
+        try {
+            $sw=[SWOffline.CadSession]::new($started.Id)
+            if($sw.GetProcessID() -eq $started.Id){break}
+        } catch { $lastAttachError=$_.Exception.GetBaseException().HResult }
+        $sw=$null
+        Start-Sleep -Seconds 2
+    }
+    if(!$sw){
+        $r.attachError=$lastAttachError
+        & "$PSScriptRoot\CheckProbeWindow.ps1"
+        $r.windowCounts=Get-Content check.json -Raw|ConvertFrom-Json
+        throw 'COM timeout'
+    }
+    $r.process=$sw.GetProcessID()
+    $p=Get-Process -Id $r.process
+    if($p.SessionId -ne $session -or $p.Name -ne 'SLDWORKS' -or $p.StartTime -lt (Get-Process -Id $PID).StartTime){throw 'Foreign process'}
+    $owned=$true
+    $r.revision=$sw.RevisionNumber()
+    if($r.revision -notmatch '^29\.5\.1(\.|$)' -or $sw.GetDocumentCount() -ne 0){throw 'Wrong revision or busy'}
+    }
+    if($Mode -in 'drawing','test'){
+    function Wait-Marker($file,$value) {
+        for($i=0;$i -lt 20;$i++){
+            if((Test-Path $file) -and ((Get-Content $file -Raw) -eq $value)){return $true}
+            Start-Sleep -Milliseconds 250
+        }
+        return $false
+    }
+    Save-State 'load'
+    $r.loadCode=$sw.LoadAddIn($dll)
+    if($r.loadCode -eq 2){
+        # A startup callback cannot prove that the explicit load worked.
+        $r.preloaded=$true
+        $r.resetCode=$sw.UnloadAddIn($dll)
+        if($r.resetCode -ne 0 -or !(Wait-Marker disconnected.txt "$($r.process) OK")){throw 'Initial unload failed'}
+        foreach($file in 'entry.txt','connected.txt','disconnected.txt'){
+            if(Test-Path $file){Remove-Item $file -Force}
+        }
+        Save-State 'reload'
+        $r.loadCode=$sw.LoadAddIn($dll)
+    }
+    $r.loaded=($r.loadCode -eq 0) -and (Wait-Marker connected.txt "$($r.process) $($r.revision)")
+    if(Test-Path entry.txt){$r.entry=[string](Get-Content entry.txt -Raw)}
+    if(!$r.loaded -or (Test-Path disconnected.txt)){throw 'Load callback check failed'}
+    if($Mode -eq 'drawing'){
+        Save-State 'drawing'
+        $r.trial=$sw.Trial($profile.drawing,$profile.format,$profile.widthMm,$profile.heightMm)
+    }
+    Save-State 'unload'
+    $r.unloadCode=$sw.UnloadAddIn($dll)
+    $r.unloaded=($r.unloadCode -eq 0) -and (Wait-Marker disconnected.txt "$($r.process) OK")
+    if(!$r.unloaded){throw 'Unload callback check failed'}
+    }
+    if($Mode -eq 'drawing' -and $r.trial['stage'] -ne 'passed'){$r.phase='drawing';throw 'Drawing trial failed'}
+    $r.status='checksComplete'
+} catch {
+    $r.status='failed';$r.failedAt=$r.phase;$r.line=$_.InvocationInfo.ScriptLineNumber;$r.hresult=$_.Exception.HResult
+} finally {
+    Save-State 'close'
+    try {
+        if($owned -and !$started.HasExited -and ![ExitMonitor]::Seen){
+          if($Mode -eq 'baseline'){
+            $r.exitRequested=[ExitMonitor]::CloseFrame($started.Id)
+          }elseif($sw.GetDocumentCount() -eq 0){
+            $sw.ExitApp()
+            $r.exitRequested=$true
+          }
+        }
+    } catch {
+        $r.closeError=$_.Exception.GetBaseException().HResult
+    } finally {
+        if($sw){try{$sw.Dispose()}catch{$r.releaseError=$_.Exception.GetBaseException().HResult}}
+        if($started){
+            $observed=Get-ExitEvidence $started
+            $r.closed=$observed.closed
+            $r.exitCode=$observed.exitCode
+            $r.exitOk=$observed.exitOk
+        }
+    }
+    if($started -and $r.closed){
+        $r.observationSeconds=10
+        Start-Sleep -Seconds $r.observationSeconds
+    }
+    [ExitMonitor]::Stop()
+    $r.errorReport=[ExitMonitor]::Seen
+    $r.remaining=@(Get-Process SLDWORKS -ea 0).Count
+    $r.finishedAt=[DateTimeOffset]::Now.ToString('o')
+    if(!$r.errorReport -and !$r.remaining -and $r.status -eq 'checksComplete' -and $r.exitRequested -and $r.exitOk -and !$r.closeError -and !$r.releaseError){
+        $r.status='passed'
+    } else {
+        if(!$r.failedAt){$r.failedAt='close'}
+        $r.status='failed'
+    }
+    Save-State 'done'
+}
+if($r.status -ne 'passed'){exit 1}
