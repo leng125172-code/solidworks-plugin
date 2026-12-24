@@ -21,7 +21,9 @@ def example(mode):
     if mode=='stepcoords':
         t={k:v for k,v in t.items() if not k.startswith('note')}
         t.update(note0=base,draftDimensions='11',sheetCount='12')
-    if mode in ('stepcoords','steppreview'):
+    if mode=="stepnotes":
+        t["notesRerun"]="skipped"
+    if mode in ('stepcoords','stepnotes','steppreview'):
         t.update(previewIso='1',draftDiscard='clean',delivery='absent')
     else:
         t.update(isoReopened='1',existingOutput='protected',draftPair='saved',draftReopen='16')

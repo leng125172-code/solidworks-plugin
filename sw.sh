@@ -43,9 +43,9 @@ case "$1" in
    if [[ -f offline/templates.local.json ]]; then config=offline/templates.local.json; fi
    scp -q -o BatchMode=yes "$config" win11:$target/templates.json
    sshcmd 'powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\Local\SWOffline\build.ps1' | tee reports/build.log ;;
- review|views|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|steppreview|stepreopen|stepped|bores|holes|draftonly|mixed|dense|drawing|baseline|com|test)
+ review|views|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|steppreview|stepreopen|stepped|bores|holes|draftonly|mixed|dense|drawing|baseline|com|test)
    capture_trial "$1" ;;
  status|remove)
    sshcmd "powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\\Local\\SWOffline\\task.ps1 $1" | tee "reports/$1.log" ;;
- *) echo "usage: ./sw.sh build|review|views|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|steppreview|stepreopen|stepped|bores|holes|draftonly|mixed|dense|drawing|baseline|com|test|status|remove"; exit 2;;
+ *) echo "usage: ./sw.sh build|review|views|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|steppreview|stepreopen|stepped|bores|holes|draftonly|mixed|dense|drawing|baseline|com|test|status|remove"; exit 2;;
 esac

@@ -135,7 +135,7 @@ namespace SWOffline {
                     facts["sideThicknessMm"]="8";
                     facts["isoDimensions"]="0";
                     facts["positions"]="preserved";
-                    CheckStepNotes(copy,v,withNotes);
+                    CheckStepNotes(copy,v,withNotes,control!="stepnotes");
                     Run("放弃并删除副本");Click("确认放弃");WaitDone();
                     Original();
                     Check(!Directory.Exists(output) && !Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),
@@ -224,7 +224,7 @@ namespace SWOffline {
                 facts["draftSource"]="unchanged";
             }
         }
-        void CheckStepNotes(IModelDoc2 reopened,IView read,bool withNotes=true){
+        void CheckStepNotes(IModelDoc2 reopened,IView read,bool withNotes=true,bool repeat=true){
             PlateViews.CheckRearEdges(read);
             facts["rearHidden"]=read.GetDisplayMode2().ToString();
             var notes=PlateCoordinates.All(read).Where(d=>d.IsHoleCallout()).ToArray();
@@ -232,7 +232,8 @@ namespace SWOffline {
             Check(notes.Length==(withNotes?6:1),"notesCount");
             for(int j=0;j<notes.Length;j++)
                 facts["note"+j]=BoreNotes.Label(notes[j]).Replace("反面","REAR").Replace("贯穿","THRU");
-            if(withNotes){
+            if(withNotes && !repeat)facts["notesRerun"]="skipped";
+            if(withNotes && repeat){
                 var savedSignature=Signature(read);
                 var dirty=reopened.GetSaveFlag();
                 Check(BoreNotes.Fill(reopened,read,(double[])read.GetOutline(),.420,.297,.75)==0 &&

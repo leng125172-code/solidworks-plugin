@@ -37,7 +37,7 @@ namespace SWOffline {
         public Dictionary<string,string> Run(string drawing,string format,double widthMm,double heightMm,string mode) {
             var folder=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline","fixtures",Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
-            bool stepMenu=mode=="stepcontrol" || mode=="stepload" || mode=="stepcancel" || mode=="stepcopy" || mode=="stepcoords" || mode=="steppreview" || mode=="stepreopen" || mode=="stepped";
+            bool stepMenu=mode=="stepcontrol" || mode=="stepload" || mode=="stepcancel" || mode=="stepcopy" || mode=="stepcoords" || mode=="stepnotes" || mode=="steppreview" || mode=="stepreopen" || mode=="stepped";
             bool dense=mode=="review" || mode=="dense" || mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views";
             var partPath=Path.Combine(folder,"demo.SLDPRT");
             var drawingPath=Path.Combine(folder,"demo.SLDDRW");

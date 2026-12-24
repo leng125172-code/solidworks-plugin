@@ -12,7 +12,7 @@ from check_drawing import require
 from check_mixed import words, check_pdf, check_shutdown, check_gb_frame
 
 CONTROLS = ('stepcontrol','stepload','stepcancel','stepcopy')
-PREVIEWS = ('stepcoords','steppreview')
+PREVIEWS = ('stepcoords','stepnotes','steppreview')
 STEP_MODES = PREVIEWS+('stepreopen','stepped')
 
 
@@ -81,6 +81,8 @@ def verify(data,mode):
             if mode=='stepcoords':
                 expected.update(draftDimensions='11',sheetCount='12')
                 del expected['notesRerun']
+            if mode=="stepnotes":
+                expected["notesRerun"]="skipped"
             if mode in PREVIEWS:
                 expected.update(draftDiscard='clean',delivery='absent')
                 require(not {'draftPair','draftReopen','isoReopened','existingOutput'}.intersection(t),'early delivery')
