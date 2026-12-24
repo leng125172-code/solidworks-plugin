@@ -1,0 +1,57 @@
+"""Synthetic contract tests only. Never use these records as CAD evidence."""
+import unittest
+from check_views import verify, STEP_MODES
+
+
+def example(mode):
+    t=dict(stage='passed',fixtureId='a'*32,isoInitial='1',beforeDatum='unchanged',
+           protected='2',draftDimensions='16',draftSource='unchanged',notesRerun='unchanged',
+           sheetCount='17',sideThicknessMm='8',isoDimensions='0',positions='preserved',
+           rearHidden='1',axis0='0,13,30,50,67',axis1='0,12,38,50')
+    t['classified']=';'.join([
+        '-27,13,Counterbore,Front,4,8,3','-10,13,Counterbore,Front,4,8,3',
+        '10,13,Counterbore,Rear,4,8,3','27,13,Counterbore,Front,4,8,4',
+        '-27,-13,Counterbore,Front,4,10,3','-10,-13,Through,Both,4,0,0',
+        '10,-13,Blind,Front,4,0,3'])
+    base='<MOD-DIAM>4THRU'
+    spot='<HOLE-SPOT><MOD-DIAM>'
+    for i,s in enumerate([base,'2X'+base+spot+'8<HOLE-DEPTH>3',base+'REAR'+spot+'8<HOLE-DEPTH>3',
+                          base+spot+'8<HOLE-DEPTH>4',base+spot+'10<HOLE-DEPTH>3','<MOD-DIAM>4<HOLE-DEPTH>3']):
+        t['note'+str(i)]=s
+    if mode=='steppreview':
+        t.update(previewIso='1',draftDiscard='clean',delivery='absent')
+    else:
+        t.update(isoReopened='1',existingOutput='protected',draftPair='saved',draftReopen='16')
+    if mode=='stepped':
+        t.update(printScales='2,2,0.8',updatedThicknessMm='12',thicknessReread='17 clean')
+    data=dict(mode=mode,trial=t,status='passed',phase='done',revision='29.5.1',
+              loaded=True,unloaded=True,closed=True,exitOk=True,exitRequested=True,exitCode=0,
+              remaining=0,loadCode=0,unloadCode=0,beforeClose=0,beforeUnload=0,
+              eventCheck='clear',remainingPids=[],observationSeconds=10,errorReport=False)
+    for key,second in zip(('startedAt','trialEnded','unloadedAt','detachedAt','closeRequestedAt',
+                           'observedAt','finishedAt'),(0,10,12,13,14,18,28)):
+        data[key]=f'2026-01-01T00:00:{second:02d}+00:00'
+    return data
+
+
+class StepIsolation(unittest.TestCase):
+    def test_each_stage_has_distinct_evidence(self):
+        for mode in STEP_MODES:
+            data=example(mode)
+            verify(data,mode)
+            for other in set(STEP_MODES)-{mode}:
+                with self.subTest(mode=mode,other=other), self.assertRaises(ValueError):
+                    verify(dict(data,mode=other),other)
+            for key,bad in [('timeout',{}),('exitCode',None),('eventCheck','fault'),
+                            ('remainingPids',[312]),('beforeUnload',1),('beforeClose',1)]:
+                with self.subTest(mode=mode,key=key), self.assertRaises(ValueError):
+                    verify({**data,key:bad},mode)
+
+    def test_unconfirmed_outputs_or_missing_proofs(self):
+        for mode,key,value in [('steppreview','draftPair','saved'),('steppreview','delivery','exported'),
+                               ('stepreopen','draftReopen','0'),('stepreopen','updatedThicknessMm','12'),
+                               ('stepped','updatedThicknessMm','8'),('stepped','thicknessReread','16 clean')]:
+            record=example(mode)
+            record['trial'][key]=value
+            with self.subTest(mode=mode,key=key), self.assertRaises(ValueError):
+                verify(record,mode)

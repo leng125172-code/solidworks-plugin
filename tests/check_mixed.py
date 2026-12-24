@@ -12,9 +12,8 @@ from check_drawing import require
 from check_overlap_pdf import overlap
 
 
-def check_report(report,mode='mixed'):
-    require(mode in ('mixed','draftonly') and report['mode']==mode and report['phase']=='done' and
-            report['status']=='passed' and report['revision']=='29.5.1','session')
+def check_shutdown(report):
+    require(not any(k in report for k in ('timeout','failedAt','closeError','releaseError')),'shutdown failure')
     for field in ('exitOk','exitRequested','closed','loaded','unloaded'):
         require(report[field] is True,field)
     for key in ('exitCode','remaining','loadCode','unloadCode'):
@@ -28,6 +27,12 @@ def check_report(report,mode='mixed'):
             ('startedAt','trialEnded','unloadedAt','detachedAt','closeRequestedAt','observedAt','finishedAt')]
     require(all(t.tzinfo for t in stamps) and stamps==sorted(stamps),'shutdown order')
     require((stamps[-1]-stamps[-2]).total_seconds()>=9.99,'exit observation interval')
+
+
+def check_report(report,mode='mixed'):
+    require(mode in ('mixed','draftonly') and report['mode']==mode and report['phase']=='done' and
+            report['status']=='passed' and report['revision']=='29.5.1','session')
+    check_shutdown(report)
     t=report['trial']
     expected=dict(stage='passed',seedX='created',switched='protected',closedDraft='retained',
                   beforeDatum='unchanged',draftDimensions='16',draftDiscard='clean',

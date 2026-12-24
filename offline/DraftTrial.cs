@@ -7,7 +7,7 @@ using SWOffline.Layout;
 
 namespace SWOffline {
     public sealed partial class DrawingTrial {
-        void DraftTrial(IModelDoc2 original,IView view,string source,string folder,bool withNotes,bool multiple,bool stepped=false,bool slot=false){
+        void DraftTrial(IModelDoc2 original,IView view,string source,string folder,bool withNotes,bool multiple,bool stepped=false,bool slot=false,bool previewOnly=false){
             const string title="安装板助手 · 坐标补标与交付";
             var root=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline");
             var marker=File.ReadAllText(Path.Combine(root,"draft-command.txt")).Split(' ');
@@ -99,6 +99,29 @@ namespace SWOffline {
                 }
                 Run("继续调整");WaitDone();
                 Check(!Directory.Exists(output) && Signature(v)==final,"noEarlyPair");
+                if(previewOnly){
+                    var layout=new PlateViews((IDrawingDoc)copy);
+                    Check(stepped && layout.Side!=null && layout.Iso!=null &&
+                        originalViews.SequenceEqual(layout.Positions()) && preview.Count==17 &&
+                        layout.Iso.GetDisplayMode2()==1 && PlateCoordinates.All(layout.Iso).Count==0 &&
+                        !layout.Thickness(copy,false),"stepPreview");
+                    var side=PlateCoordinates.All(layout.Side).Single();
+                    Check(Math.Abs(side.GetDimension2(0).SystemValue-.008)<1e-8,"previewThickness");
+                    facts["previewIso"]="1";
+                    facts["sheetCount"]=preview.Count.ToString();
+                    facts["sideThicknessMm"]="8";
+                    facts["isoDimensions"]="0";
+                    facts["positions"]="preserved";
+                    CheckStepNotes(copy,v);
+                    Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                    Original();
+                    Check(!Directory.Exists(output) && !Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),
+                        "previewNoDelivery");
+                    facts["draftDiscard"]="clean";
+                    facts["draftSource"]="unchanged";
+                    facts["delivery"]="absent";
+                    return;
+                }
                 if(step==0){
                     var temp=copy.GetPathName();
                     int errors=0,warnings=0;
@@ -162,23 +185,7 @@ namespace SWOffline {
                     Check(Signature(read).Replace("@demo-复核.SLDDRW ","@demo.SLDDRW ")==originalNames && SheetReview.Read((IDrawingDoc)reopened).Findings.Count==0,"draftRoundTrip");
                     if(slot)VerifySlot(reopened,read,withNotes);
                     else if(stepped){
-                        PlateViews.CheckRearEdges(read);
-                        facts["rearHidden"]=read.GetDisplayMode2().ToString();
-                        BoreNotes.Verify(read);
-                        var notes=PlateCoordinates.All(read).Where(d=>d.IsHoleCallout()).ToArray();
-                        Check(notes.Length==6,"notesCount");
-                        for(int j=0;j<notes.Length;j++)
-                            facts["note"+j]=BoreNotes.Label(notes[j]).Replace("反面","REAR").Replace("贯穿","THRU");
-                        var savedSignature=Signature(read);
-                        var dirty=reopened.GetSaveFlag();
-                        Check(BoreNotes.Fill(reopened,read,(double[])read.GetOutline(),.420,.297,.75)==0 &&
-                            dirty==reopened.GetSaveFlag() && savedSignature==Signature(read),"steppedRepeat");
-                        facts["notesRerun"]="unchanged";
-                        foreach(int k in new[]{0,1}){
-                            var values=PlateCoordinates.Axis(read,k).Select(d=>Math.Round(d.GetDimension2(0).SystemValue*1000,3));
-                            facts["axis"+k]=String.Join(",",values);
-                        }
-                        Check(facts["axis0"]=="0,13,30,50,67" && facts["axis1"]=="0,12,38,50","steppedAxes");
+                        CheckStepNotes(reopened,read);
                     }else if(withNotes){
                         var group=new ThroughHoles(read,Holes(Visible(read)));
                         var savedSignature=Signature(read);
@@ -193,6 +200,25 @@ namespace SWOffline {
                 facts["draftPair"]="saved";
                 facts["draftSource"]="unchanged";
             }
+        }
+        void CheckStepNotes(IModelDoc2 reopened,IView read){
+            PlateViews.CheckRearEdges(read);
+            facts["rearHidden"]=read.GetDisplayMode2().ToString();
+            BoreNotes.Verify(read);
+            var notes=PlateCoordinates.All(read).Where(d=>d.IsHoleCallout()).ToArray();
+            Check(notes.Length==6,"notesCount");
+            for(int j=0;j<notes.Length;j++)
+                facts["note"+j]=BoreNotes.Label(notes[j]).Replace("反面","REAR").Replace("贯穿","THRU");
+            var savedSignature=Signature(read);
+            var dirty=reopened.GetSaveFlag();
+            Check(BoreNotes.Fill(reopened,read,(double[])read.GetOutline(),.420,.297,.75)==0 &&
+                dirty==reopened.GetSaveFlag() && savedSignature==Signature(read),"steppedRepeat");
+            facts["notesRerun"]="unchanged";
+            foreach(int k in new[]{0,1}){
+                var values=PlateCoordinates.Axis(read,k).Select(d=>Math.Round(d.GetDimension2(0).SystemValue*1000,3));
+                facts["axis"+k]=String.Join(",",values);
+            }
+            Check(facts["axis0"]=="0,13,30,50,67" && facts["axis1"]=="0,12,38,50","steppedAxes");
         }
     }
 }

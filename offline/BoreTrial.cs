@@ -48,7 +48,7 @@ namespace SWOffline {
             Cut(-1,3,new double[]{10,13,8});
             part.ForceRebuild3(false);
         }
-        void BoreTrial(ref IModelDoc2 doc,IView v,string folder,double x,double y,bool menu){
+        void BoreTrial(ref IModelDoc2 doc,IView v,string folder,double x,double y,bool menu,bool previewOnly){
             facts["fixtureId"]=Path.GetFileName(folder);
             var items=BoreReader.Read(v);
             facts["classified"]=String.Join(";",items.OrderByDescending(b=>b.Y).ThenBy(b=>b.X)
@@ -74,7 +74,7 @@ namespace SWOffline {
                 BoreNotes.Add(doc,v,common,1,x-.125,y-.092);
                 Save(doc,source);
                 facts["protected"]=PlateCoordinates.All(v).Count.ToString();
-                DraftTrial(doc,v,source,folder,true,true,true);
+                DraftTrial(doc,v,source,folder,true,true,true,previewOnly:previewOnly);
                 return;
             }
             PlateViews.ShowRearEdges(v);

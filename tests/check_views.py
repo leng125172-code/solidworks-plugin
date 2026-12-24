@@ -9,11 +9,13 @@ import sys
 import tempfile
 from xml.etree import ElementTree as ET
 from check_drawing import require
-from check_mixed import words, check_pdf
+from check_mixed import words, check_pdf, check_shutdown, check_gb_frame
+
+STEP_MODES = ('steppreview','stepreopen','stepped')
 
 
 def verify(data,mode):
-    require(mode in ('views','bores','stepped') and data['mode']==mode and data['phase']=='done'
+    require(mode in ('views','bores')+STEP_MODES and data['mode']==mode and data['phase']=='done'
             and data['revision']=='29.5.1' and data['status']=='passed','run')
     for field in ('loaded','unloaded','exitRequested','closed','exitOk'):
         require(data[field] is True,field)
@@ -22,7 +24,10 @@ def verify(data,mode):
     require(data['errorReport'] is False and data['observationSeconds']>=10,'monitor')
     t=data['trial']
     require(t['stage']=='passed' and re.fullmatch('[0-9a-f]{32}',t['fixtureId']),'fixture')
-    require(t['isoInitial']=='1' and t['isoReopened']=='1','hidden lines mode')
+    if mode in STEP_MODES:
+        check_shutdown(data)
+    iso='previewIso' if mode=='steppreview' else 'isoReopened'
+    require(t['isoInitial']=='1' and t.get(iso)=='1','hidden lines mode')
     if mode=='views':
         for key,value in {'beforeDatum':'unchanged','draftDimensions':'18',
                           'existingOutput':'protected','draftPair':'saved','draftSource':'unchanged',
@@ -41,14 +46,21 @@ def verify(data,mode):
             '2X'+step+'8<HOLE-DEPTH>3',pilot+'REAR<HOLE-SPOT><MOD-DIAM>8<HOLE-DEPTH>3',
             step+'8<HOLE-DEPTH>4',step+'10<HOLE-DEPTH>3',pilot,
             '<MOD-DIAM>4<HOLE-DEPTH>3']),'native callout text')
-        if mode=='stepped':
-            for key,value in {'beforeDatum':'unchanged','protected':'2','draftDimensions':'16',
-                              'existingOutput':'protected','draftPair':'saved','draftSource':'unchanged',
-                              'draftReopen':'16','notesRerun':'unchanged','sheetCount':'17',
-                              'sideThicknessMm':'8','isoDimensions':'0','positions':'preserved','rearHidden':'1',
-                              'printScales':'2,2,0.8','updatedThicknessMm':'12','thicknessReread':'17 clean',
-                              'axis0':'0,13,30,50,67','axis1':'0,12,38,50'}.items():
-                require(t[key]==value,key)
+        if mode in STEP_MODES:
+            expected=dict(beforeDatum='unchanged',protected='2',draftDimensions='16',draftSource='unchanged',
+                          notesRerun='unchanged',sheetCount='17',sideThicknessMm='8',isoDimensions='0',
+                          positions='preserved',rearHidden='1',axis0='0,13,30,50,67',axis1='0,12,38,50')
+            if mode=='steppreview':
+                expected.update(draftDiscard='clean',delivery='absent')
+                require(not {'draftPair','draftReopen','isoReopened','existingOutput'}.intersection(t),'early delivery')
+            else:
+                expected.update(existingOutput='protected',draftPair='saved',draftReopen='16')
+            if mode=='stepped':
+                expected.update(printScales='2,2,0.8',updatedThicknessMm='12',thicknessReread='17 clean')
+            else:
+                require(not {'updatedThicknessMm','thicknessReread','printScales'}.intersection(t),'unexpected thickness change')
+            for key,value in expected.items():
+                require(t.get(key)==value,key)
         else:
             require(t['issues']=='0' and t['reopened']=='6+1+0' and t['changedPair']=='4->5','reopen')
     return t['fixtureId']
@@ -145,6 +157,9 @@ def check_hidden(path,mode):
 def fetch(mode):
     folder=Path(__file__).resolve().parents[1]/'reports'
     fixture=verify(json.loads((folder/(mode+'.log')).read_text(encoding='utf-8-sig')),mode)
+    if mode=='steppreview':
+        print('PASS step preview, discard without export and shutdown')
+        return
     name='bores.pdf' if mode=='bores' else 'demo-复核/demo-复核.pdf'
     variants=[(name,mode+'.pdf','8')]
     if mode=='stepped':
@@ -154,7 +169,9 @@ def fetch(mode):
             dest=Path(tmp)/file
             source=f'win11:AppData/Local/SWOffline/fixtures/{fixture}/{name}'
             subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(dest)],check=True)
-            check_sheet(dest,mode,thickness)
+            check_sheet(dest,'stepped' if mode=='stepreopen' else mode,thickness)
+            if mode in STEP_MODES:
+                check_gb_frame(words(dest))
         for _,file,_ in variants:
             (Path(tmp)/file).replace(folder/file)
     print('PASS',mode,'sheet, thickness and native dimensions')
