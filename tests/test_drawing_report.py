@@ -23,6 +23,7 @@ class DrawingReport(unittest.TestCase):
     def test_reject_drawing_errors(self):
         for key, bad in (("half12_1", "1 11"), ("half12LineGapMm", "0"),
                          ("half10OrdinateMm", "0,0,30,30"), ("verticalCode", "3"),
-                         ("textDeltaMm", "0"), ("movePersisted", "no")):
+                         ("resolvedText", "1"), ("resolvedLines", "1"), ("overlapText", "0"),
+                         ("noRoom", "failed"), ("attempts", "11"), ("textDeltaMm", "0"), ("movePersisted", "no")):
             with self.subTest(field=key), self.assertRaises(ValueError):
                 check({**self.report, "trial": {**self.report["trial"], key: bad}})

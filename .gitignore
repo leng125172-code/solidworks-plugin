@@ -29,3 +29,5 @@ offline/templates.local.json
 *.asmdot
 
 __pycache__/
+tests/geometry/bin/
+tests/geometry/obj/

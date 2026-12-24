@@ -26,8 +26,12 @@ def check(report):
         "stage": "passed", "reload": "0", "views": "2", "dims": "3",
         "valuesMm": "10,50,80", "issues": "0", "movePersisted": "yes",
         "ordinateCode": "0", "verticalCode": "0",
+        "clearText": "0", "clearLines": "0", "overlapText": "1", "overlapLines": "1",
+        "resolvedText": "0", "resolvedLines": "0", "restoredText": "0", "restoredLines": "0",
+        "placement": "Placed", "noRoom": "rolled-back",
     }.items():
         require(trial.get(field) == expected, field)
+    require(1 <= int(trial["attempts"]) <= 10, "bounded placement")
     require(math.isclose(float(trial["textDeltaMm"]), -5, abs_tol=0.01), "text movement")
     for diameter in (10, 12):
         key = f"half{diameter}"

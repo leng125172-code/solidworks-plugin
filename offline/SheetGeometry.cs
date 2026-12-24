@@ -1,0 +1,64 @@
+using System;
+
+namespace SWOffline.Layout {
+    // All coordinates and clearances are millimetres on the sheet.
+    internal readonly struct Point {
+        public readonly double X,Y;
+        public Point(double x,double y) {
+            if(!Finite(x)||!Finite(y))throw new ArgumentOutOfRangeException();
+            X=x;Y=y;
+        }
+        internal static bool Finite(double d)=>!double.IsNaN(d)&&!double.IsInfinity(d);
+        public static Point operator +(Point a,Point b)=>new Point(a.X+b.X,a.Y+b.Y);
+        public static Point operator -(Point a,Point b)=>new Point(a.X-b.X,a.Y-b.Y);
+        public static Point operator *(Point a,double d)=>new Point(a.X*d,a.Y*d);
+        public double Dot(Point b)=>X*b.X+Y*b.Y;
+    }
+
+    // Oriented rectangle; a line segment is the zero-height special case.
+    internal sealed class Footprint {
+        readonly Point center,u,v;
+        readonly double halfWidth,halfHeight;
+        public Footprint(Point centerMm,double widthMm,double heightMm,double radians) {
+            if(!Point.Finite(widthMm)||!Point.Finite(heightMm)||widthMm<0||heightMm<0)
+                throw new ArgumentOutOfRangeException();
+            center=centerMm;
+            halfWidth=widthMm/2;halfHeight=heightMm/2;
+            u=new Point(Math.Cos(radians),Math.Sin(radians));
+            v=new Point(-u.Y,u.X);
+        }
+        public static Footprint Segment(Point a,Point b){
+            Point d=b-a;
+            return new Footprint((a+b)*.5,Math.Sqrt(d.Dot(d)),0,Math.Atan2(d.Y,d.X));
+        }
+        double Radius(Point axis)=>halfWidth*Math.Abs(u.Dot(axis))+halfHeight*Math.Abs(v.Dot(axis));
+        bool Separated(Footprint b,Point axis)=>
+            Math.Abs((center-b.center).Dot(axis))>Radius(axis)+b.Radius(axis)+1e-9;
+        double PointGapSquared(Point p){
+            Point d=p-center;
+            double x=Math.Max(0,Math.Abs(d.Dot(u))-halfWidth);
+            double y=Math.Max(0,Math.Abs(d.Dot(v))-halfHeight);
+            return x*x+y*y;
+        }
+        double CornerGapSquared(Footprint b){
+            double min=double.PositiveInfinity;
+            for(int i=-1;i<=1;i+=2)
+                for(int j=-1;j<=1;j+=2)
+                    min=Math.Min(min,b.PointGapSquared(center+u*(i*halfWidth)+v*(j*halfHeight)));
+            return min;
+        }
+        public bool Inside(double width,double height,double margin){
+            double rx=Radius(new Point(1,0)),ry=Radius(new Point(0,1));
+            return center.X-rx>=margin && center.Y-ry>=margin &&
+                   center.X+rx<=width-margin && center.Y+ry<=height-margin;
+        }
+        public double Gap(Footprint b){
+            if(!Separated(b,u)&&!Separated(b,v)&&!Separated(b,b.u)&&!Separated(b,b.v))return 0;
+            return Math.Sqrt(Math.Min(CornerGapSquared(b),b.CornerGapSquared(this)));
+        }
+        public bool Conflicts(Footprint other,double clearanceMm){
+            if(!Point.Finite(clearanceMm)||clearanceMm<0)throw new ArgumentOutOfRangeException();
+            return Gap(other)<=clearanceMm+1e-9;
+        }
+    }
+}

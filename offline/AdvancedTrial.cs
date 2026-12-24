@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using SWOffline.Layout;
 using System.Linq;
 using SolidWorks.Interop.sldworks;
 using SolidWorks.Interop.swconst;
@@ -49,6 +50,8 @@ namespace SWOffline {
             doc.ForceRebuild3(false);
             Save(doc,path);
             InspectHalf(view,10);
+            Save(doc,Path.Combine(folder,"half.pdf"));
+            TestOverlap(doc,view,folder);
             app.CloseDoc(doc.GetTitle());doc=null;
 
             int err=0,warn=0;
@@ -70,6 +73,61 @@ namespace SWOffline {
             Check(doc!=null && err==0,"reopenHalf");
             doc.ForceRebuild3(false);
             InspectHalf(Views((IDrawingDoc)doc).Single(),12);
+        }
+
+        void TestOverlap(IModelDoc2 doc,IView view,string folder){
+            IDisplayDimension callout=null,target=null;
+            var others=new System.Collections.Generic.List<IDisplayDimension>();
+            for(var d=view.GetFirstDisplayDimension5() as IDisplayDimension;d!=null;d=d.GetNext5()){
+                if(d.IsHoleCallout())callout=d;
+                else {
+                    others.Add(d);
+                    if(Math.Abs(d.GetDimension2(0).SystemValue-.03)<1e-6)target=d;
+                }
+            }
+            Check(callout!=null && target!=null,"layoutTargets");
+            var ann=(IAnnotation)callout.GetAnnotation();
+            var start=(double[])ann.GetPosition();
+            var text=DisplayReader.Read(callout).Text.Single(t=>t.Text.Contains("TEST-THRU"));
+            var other=DisplayReader.Read(target).Text.Single();
+            var deltaX=other.RawPosition[0]-text.RawPosition[0];
+            var deltaY=other.RawPosition[1]-text.RawPosition[1];
+            int Hits(string label){
+                var mark=new Mark(DisplayReader.Read(callout));
+                var obstacles=others.Select(o=>new Mark(DisplayReader.Read(o))).ToList();
+                Check(mark.Review.Count==0 && obstacles.All(m=>m.Review.Count==0),"readFootprints");
+                int hits=obstacles.Count(m=>mark.TextHits(m,0));
+                facts[label+"Text"]=hits.ToString();
+                facts[label+"Lines"]=obstacles.Count(m=>mark.Crosses(m,0)||m.Crosses(mark,0)).ToString();
+                return hits;
+            }
+            Check(Hits("clear")==0,"clearPair");
+            Check(ann.SetPosition2(start[0]+deltaX,start[1]+deltaY,start[2]),"moveIntoOverlap");
+            doc.ForceRebuild3(false);
+            Check(Hits("overlap")>0,"detectOverlap");
+            Save(doc,Path.Combine(folder,"overlap.pdf"));
+            var bounds=(double[])view.GetOutline();
+            var keepOut=new Footprint(new Point((bounds[0]+bounds[2])*500,(bounds[1]+bounds[3])*500),
+                (bounds[2]-bounds[0])*1000,(bounds[3]-bounds[1])*1000,0);
+            double w=0,h=0;
+            ((ISheet)((IDrawingDoc)doc).GetCurrentSheet()).GetSize(ref w,ref h);
+            int steps;
+            var state=CalloutPlacement.TryPlace(doc,callout,others,keepOut,w*1000,h*1000,.5,out steps);
+            facts["placement"]=state.ToString();
+            facts["attempts"]=steps.ToString();
+            Check(state==CalloutPlacement.Result.Placed && Hits("resolved")==0,"resolve");
+            Save(doc,Path.Combine(folder,"resolved.pdf"));
+            Check(CalloutPlacement.TryPlace(doc,callout,others,keepOut,w*1000,h*1000,.5,out steps)
+                ==CalloutPlacement.Result.Unchanged && steps==0,"idempotent");
+            var before=(double[])ann.GetPosition();
+            Check(CalloutPlacement.TryPlace(doc,callout,others,keepOut,1,1,.5,out steps)
+                ==CalloutPlacement.Result.NeedsReview && steps==10,"noRoom");
+            var after=(double[])ann.GetPosition();
+            Check(Math.Abs(before[1]-after[1])<1e-6 && Math.Abs(before[0]-after[0])<1e-6,"rollback");
+            facts["noRoom"]="rolled-back";
+            Check(ann.SetPosition2(start[0],start[1],start[2]),"restorePosition");
+            doc.ForceRebuild3(false);
+            Check(Hits("restored")==0,"checkRestore");
         }
 
         void InspectHalf(IView view,int diameter){

@@ -10,7 +10,7 @@ namespace SWOffline {
         public sealed class Fragment {
             public string Text;
             public double[] RawPosition;
-            public double RawHeight, RawAngle;
+            public double RawHeight, RawAngle, RawWidth;
             public int ReferencePosition, Inverted;
         }
         public sealed class Snapshot {
@@ -38,7 +38,7 @@ namespace SWOffline {
                         data.Issues.Add("invalid-text-"+i+"-null:"+(text==null)+"-h:"+h+"-angle:"+angle+"-coords:"+(pt==null?0:pt.Length)); continue;
                     }
                     data.Text.Add(new Fragment { Text=text, RawPosition=pt, RawHeight=h, RawAngle=angle,
-                        ReferencePosition=api.GetTextRefPositionAtIndex(i),
+                        RawWidth=api.GetTextInBoxWidthAtIndex(i), ReferencePosition=api.GetTextRefPositionAtIndex(i),
                         Inverted=api.GetTextInvertAtIndex(i) });
                 }
                 if (textCount>0 && data.Text.Count==0) data.Issues.Add("no-visible-text");

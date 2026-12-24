@@ -47,3 +47,19 @@
 python3 tests/check_drawing.py reports/drawing.log
 python3 -m unittest discover -s tests -v
 ```
+
+### 文字避让回归
+
+在 Linux 主机上使用 .NET 10 SDK 运行独立几何测试。它与 net48 探针共用 SheetGeometry.cs，无需启动 CAD。
+
+```bash
+dotnet run --project tests/geometry -c Release
+```
+
+虚拟机端的 drawing 测试会在自建 1:2 样图上移动孔注，使第二行与 30 mm 坐标标注重叠。读取每个片段的原生宽度、字高、角度和锚点，使用旋转矩形与线段计算纸面净距。只处理已验证的左下锚点和非反转文字，其他情况进入复核。孔注按上下方向尝试有限个位置，每次重建后重新读取实际引线及文字。测试包括重复运行和人为限制可用范围后的回退，仅在隔离样件上运行。尚未处理整张图的图框、中心线、其他视图和多组文字协同排版。
+
+可在装有 Poppler 的主机上，用同一轮生成的三份测试 PDF 单独核对数字 30 和 TEST-THRU 的单词框交集。PDF 单词框是对指定文本的独立检查，不能证明整张图无碰撞。
+
+```bash
+python3 tests/check_overlap_pdf.py reports/half.pdf reports/overlap.pdf reports/resolved.pdf
+```
