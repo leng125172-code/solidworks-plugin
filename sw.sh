@@ -3,15 +3,49 @@ set -euo pipefail
 cd "$(dirname "$0")"
 target=AppData/Local/SWOffline
 sshcmd() { ssh -o BatchMode=yes -o ConnectTimeout=8 win11 "$@"; }
-mkdir -p reports
+mkdir -p reports/runs
+if [[ "$1" != status ]]; then
+   exec 9>reports/runs/controller.lock
+   flock -n 9 || { echo "A local controller is active" >&2; exit 1; }
+fi
+# A rejected start, SSH failure or interrupted pipe must not truncate evidence.
+capture_trial() {
+   local mode="$1" run id
+   id=$(python3 -c 'import uuid; print(uuid.uuid4().hex)')
+   run="reports/runs/$mode-$id"
+   mkdir "$run"
+   echo "Trial evidence: $run" >&2
+   if [[ -f reports/$mode.log ]]; then
+       mv "reports/$mode.log" "$run/previous.log"
+   fi
+   sshcmd "powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\\Local\\SWOffline\\task.ps1 $mode -RunId $id" | tee "$run/output.log"
+   python3 - "$run/output.log" "$mode" "$id" <<'PYTHON'
+import json,sys
+with open(sys.argv[1],encoding='utf-8-sig') as file:
+    result=json.load(file)
+if (result.get('runId')!=sys.argv[3] or result.get('mode')!=sys.argv[2]
+        or result.get('phase')!='done' or result.get('status')!='passed'
+        or result.get('exitOk') is not True or result.get('closed') is not True
+        or result.get('exitRequested') is not True or result.get('errorReport') is not False
+        or any(type(result.get(k)) is not int or result[k]!=0 for k in ('exitCode','remaining'))
+        or result.get('observationSeconds',0)<10 or result.get('faults') or 'timeout' in result
+        or result.get('eventCheck')!='clear' or result.get('remainingPids')!=[]):
+    raise SystemExit("Rejected incomplete or mismatched trial")
+PYTHON
+   cp "$run/output.log" "$run/latest.tmp"
+   mv "$run/latest.tmp" "reports/$mode.log"
+}
 case "$1" in
  build)
+   sshcmd 'powershell -NoProfile -NonInteractive -Command "if ((Get-Process SLDWORKS -ea 0) -or ([int](Get-ScheduledTask -TaskName SWOffline-2021-Probe -ea 0).State -in 2,4)) {exit 1}"' || { echo 'Build stopped: check CAD and task state' >&2; exit 1; }
    scp -q -o BatchMode=yes offline/*.{cs,csproj,ps1,Config} win11:$target/
    config=offline/templates.json
    if [[ -f offline/templates.local.json ]]; then config=offline/templates.local.json; fi
    scp -q -o BatchMode=yes "$config" win11:$target/templates.json
    sshcmd 'powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\Local\SWOffline\build.ps1' | tee reports/build.log ;;
- review|views|slotmix|slots|steppreview|stepreopen|stepped|bores|holes|draftonly|mixed|dense|drawing|baseline|com|test|status|remove)
+ review|views|slotmix|slots|steppreview|stepreopen|stepped|bores|holes|draftonly|mixed|dense|drawing|baseline|com|test)
+   capture_trial "$1" ;;
+ status|remove)
    sshcmd "powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\\Local\\SWOffline\\task.ps1 $1" | tee "reports/$1.log" ;;
  *) echo "usage: ./sw.sh build|review|views|slotmix|slots|steppreview|stepreopen|stepped|bores|holes|draftonly|mixed|dense|drawing|baseline|com|test|status|remove"; exit 2;;
 esac

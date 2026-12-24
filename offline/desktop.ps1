@@ -1,13 +1,13 @@
-param([ValidateSet('review','views','slotmix','slots','steppreview','stepreopen','stepped','bores','holes','draftonly','mixed','dense','drawing','baseline','com','test')]$Mode='test')
+param([ValidateSet('review','views','slotmix','slots','steppreview','stepreopen','stepped','bores','holes','draftonly','mixed','dense','drawing','baseline','com','test')]$Mode='test',[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')))
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 . "$PSScriptRoot\ExitCheck.ps1"
 $dll=(Resolve-Path 'bin\Release\net48\SWOfflineProbe.dll').Path
 $session=(Get-Process -Id $PID).SessionId
-$r=[ordered]@{status='running';session=$session;phase='preflight';loaded=$false;unloaded=$false;closed=$false}
+$r=[ordered]@{runId=$RunId;status='running';session=$session;phase='preflight';loaded=$false;unloaded=$false;closed=$false}
 function Save-State($phase){
     $r.phase=$phase
-    $r|ConvertTo-Json|Set-Content -Encoding ascii result.tmp
+    $r|ConvertTo-Json -Depth 6|Set-Content -Encoding ascii result.tmp
     Move-Item result.tmp result.json -Force
 }
 $owned=$false

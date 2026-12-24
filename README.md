@@ -153,3 +153,11 @@ python3 tests/check_views.py stepped
 矩形板补标会核对主视图的独立总宽、总高及关联边。缺失时在新建坐标组末端标注最远外边。已有组不完整或基准不同会提示复核。测试样件用横槽保留总高、竖槽保留总宽，分别检查另一方向的外形尺寸和重复标注。标题栏重复检查仅适配测试用 GB A3 图框，工程师仍需复核自己的模板。
 
 在空闲的专用离线桌面运行 `./sw.sh build`，再运行 `tests/run_plate.sh`。可用 `tests/run_plate.sh slots slotmix` 仅跑两组槽样件。脚本串行检查菜单操作、退出和 PDF。遇到失败会停止，先用 `./sw.sh status` 核对进程、报告及任务状态。不要因宿主机等待中断而重复启动测试。
+
+### 中断与报告归档
+
+每轮使用独立编号。宿主机将旧的同名报告移动到 `reports/runs/<模式>-<编号>/previous.log`，本轮输出写在同目录的 `output.log`。SSH 失败时输出可能不完整，必要时用 `./sw.sh status` 核对虚拟机任务状态和编号。虚拟机在下次测试前将上一份 result.json 移至本地 history 目录。以上文件均不发布。
+
+只有远端控制脚本成功返回、编号与模式相符且通过退出检查，才会生成本次的 `reports/<模式>.log`。还需要单独执行对应的图纸和 PDF 检查。控制端等待超时时，如无法确认任务已停止，保留现场，不在任务运行中注销插件。任何 CAD 残留都应先排查，不因等待超时重复启动。
+
+在测试脚本目录运行 `TestTrialState.ps1` 可模拟任务状态及归档。Linux 主机用 `PYTHONPATH=tests python3 -m unittest test_trial_capture` 模拟 SSH 返回。这两项检查都不启动 SOLIDWORKS。
