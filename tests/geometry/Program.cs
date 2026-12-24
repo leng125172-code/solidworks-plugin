@@ -1,3 +1,6 @@
+using Cut=SWOffline.Layout.HoleProfile.Section;
+using Shape=SWOffline.Layout.HoleProfile.Shape;
+using Segment=SWOffline.Layout.WindowContour.Edge;
 using System;
 using System.Linq;
 using System.IO;
@@ -80,4 +83,68 @@ Reject(new Wall(0,0,4,0,3),new Wall(0,0,4,3,8));
 Reject(new Wall(0,0,4,0,2),new Wall(0,0,5,2,4),new Wall(0,0,6,4,8));
 Reject(new Wall(0,0,double.NaN,0,8));
 Reject(new Wall(0,0,4,0,5),new Wall(0,0,8,5,7));
+var rect=new Segment[]{
+    new(new(0,0),new(0,10)),new(new(20,0),new(0,0)),
+    new(new(20,10),new(20,0)),new(new(0,10),new(20,10))};
+Assert(new WindowContour(rect).Radius==0,"plain window");
+var rounded=new Segment[]{
+    new(new(0,2),new(0,8)),new(new(20,8),new(20,2)),
+    new(new(2,10),new(18,10)),new(new(18,0),new(2,0)),
+    new(new(2,0),new(0,2),new(2,2),Math.PI/2,new(2-Math.Sqrt(2),2-Math.Sqrt(2))),
+    new(new(18,0),new(20,2),new(18,2),Math.PI/2,new(18+Math.Sqrt(2),2-Math.Sqrt(2))),
+    new(new(0,8),new(2,10),new(2,8),Math.PI/2,new(2-Math.Sqrt(2),8+Math.Sqrt(2))),
+    new(new(18,10),new(20,8),new(18,8),Math.PI/2,new(18+Math.Sqrt(2),8+Math.Sqrt(2)))};
+var aperture=new WindowContour(rounded.Reverse().ToArray());
+Assert(aperture.Radius==2 && aperture.ArcCount==4 && aperture.Right==20,"four tangent fillets");
+var slot=new Segment[]{
+    new(new(0,0),new(0,10),new(0,5),Math.PI,new(-5,5)),rect[1],
+    new(new(20,10),new(20,0),new(20,5),Math.PI,new(25,5)),rect[3]};
+var track=new WindowContour(slot);
+Assert(track.Left==-5 && track.Right==25 && track.Radius==5,"slot tips");
+Point Swap(Point p)=>new Point(p.Y,p.X);
+var vertical=new WindowContour(slot.Select(e=>new Segment(Swap(e.B),Swap(e.A),Swap(e.Center),e.Sweep,Swap(e.Mid))).ToArray());
+Assert(vertical.Bottom==-5 && vertical.Top==25,"vertical slot tips");
+void BadContour(Segment[] contour){
+    try{new WindowContour(contour);Assert(false,"invalid contour accepted");}
+    catch(InvalidDataException){checks++;}
+}
+BadContour(rounded.Skip(1).ToArray());
+BadContour(rect.Take(3).Append(rect[0]).ToArray());
+BadContour(slot.Skip(1).Append(new Segment(new(0,0),new(0,10),new(0,5),Math.PI,new(5,5))).ToArray());
+BadContour(rounded.Take(7).Append(rounded[4]).ToArray());
+BadContour(rounded.Take(7).Append(new Segment(new(18,10),new(20,8),new(18,8),3*Math.PI/2,rounded[7].Mid)).ToArray());
+Assert(PrintFit.Factor(420,297,420,297,0)==1,"A3 original");
+Assert(PrintFit.Factor(297,420,420,297,0)==1,"rotate");
+Assert(PrintFit.Factor(210,297,420,297,5)==1,"do not enlarge small sheets");
+Assert(Math.Abs(PrintFit.Factor(420,297,210,297,5)-200d/297)<1e-9,"A4 margins");
+Assert(PrintFit.Summary(420,297,double.PositiveInfinity).Contains("无法"),"unknown text height");
+try{PrintFit.Factor(420,297,210,297,105);Assert(false,"zero printable area");}
+catch(ArgumentOutOfRangeException){checks++;}
+Assert(PrintFit.Summary(420,297,3.5,160,100,16).Contains("A4") && PrintFit.Summary(420,297,3.5,160,100,16).Contains("侧宽"),"estimate view size");
+var sample=File.ReadLines(Path.Combine(AppContext.BaseDirectory,"sections.csv")).Skip(1)
+    .Select(row=>row.Split(',').Select(s=>double.Parse(s,System.Globalization.CultureInfo.InvariantCulture)).ToArray())
+    .GroupBy(a=>(X:a[0],Y:a[1])).OrderByDescending(g=>g.Key.Y).ThenBy(g=>g.Key.X)
+    .Select(g=>new HoleProfile(20,g.Select(a=>new Cut(a[2],a[3],a[4],a[5])))).ToArray();
+Assert(sample.Length==12,"STEP holes");
+Assert(sample[0].Type==Shape.Straight && sample[0].Through && sample[0].Walls[0].A==8,"plain");
+Assert(!sample[1].Through && sample[1].Depth==12 && sample[1].TipAngle==0,"flat blind");
+Assert(!sample[2].Through && sample[2].Depth==12 && Math.Abs(sample[2].TipAngle-118)<.001,"drill tip excluded");
+Assert(sample[3].Type==Shape.Counterbore && !sample[3].Rear && sample[3].Walls[0].End==5,"front counterbore");
+Assert(sample[4].Type==Shape.Counterbore && sample[4].Rear && sample[4].Walls[0].End==5,"rear counterbore");
+Assert(sample[5].Type==Shape.Countersink && Math.Abs(sample[5].EntryAngle-90)<.001,"entry cone");
+Assert(sample[6].Type==Shape.Stepped && sample[6].Walls.Select(s=>s.End).SequenceEqual(new double[]{4,10,20}),"stages");
+Assert(sample[7].Type==Shape.Taper && Math.Abs(sample[7].Taper-.1)<1e-8,"taper");
+Assert(sample[8].Walls.SequenceEqual(sample[0].Walls),"pin fit cannot be inferred");
+Assert(sample[9].Through && sample[9].Walls[0].A==8.5 && sample[9].Type==Shape.Straight,"thread pilot");
+Assert(!sample[10].Through && sample[10].Depth==16 && Math.Abs(sample[10].TipAngle-118)<.001,"blind pilot");
+Assert(sample[11].Type==Shape.ConicalShoulder && Math.Abs(sample[11].ShoulderAngle-90)<.001 && sample[11].Walls[0].End==4 && sample[11].Depth==14 && Math.Abs(sample[11].TipAngle-118)<.001,"compound blind");
+void RejectProfile(params Cut[] parts){
+    try{new HoleProfile(20,parts);Assert(false,"invalid profile accepted");}
+    catch(InvalidDataException){checks++;}
+}
+RejectProfile(new Cut(0,7,8,8),new Cut(12,20,8,8));
+RejectProfile(new Cut(0,9,8,8),new Cut(8,20,7,7));
+RejectProfile(new Cut(0,5,12,8),new Cut(5,20,7,7));
+RejectProfile(new Cut(0,5,12,12),new Cut(5,12,6,6),new Cut(12,20,12,12));
+RejectProfile(new Cut(0,12,10,10),new Cut(12,20,10,0));
 Console.WriteLine($"PASS {checks} geometry checks");

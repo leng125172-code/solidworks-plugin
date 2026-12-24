@@ -7,6 +7,10 @@
   <ItemGroup>
     <Compile Include="../../offline/SheetGeometry.cs" />
     <Compile Include="../../offline/BoreGeometry.cs" />
+    <Compile Include="../../offline/WindowContour.cs" />
+    <Compile Include="../../offline/PrintFit.cs" />
+    <Compile Include="../../offline/HoleProfile.cs" />
+    <None Include="../../examples/sections.csv" Link="sections.csv" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../offline/OrdinateSpacing.cs" />
   </ItemGroup>
 </Project>

@@ -95,7 +95,7 @@ namespace SWOffline.Layout {
                 var above=py>=y;
                 var cx=x+(left?-1:1)*(rx+.045);
                 var cy=y+(above?1:-1)*(ry+.016);
-                if(b.Size.Face==Side.Rear){cx=px+(left?-.016:.016);cy=y+ry+.038;}
+                if(b.Size.Face==Side.Rear){cx=px+(left?-.016:.016);cy=y+ry+(scale>1.5 ? .026 : .038);}
                 var note=Add(doc,view,b,group.Count(),cx,cy);
                 if(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,w*1000,h*1000,gap,out var tries)==CalloutPlacement.Result.NeedsReview)
                     throw new InvalidDataException("B18 孔注空间不足，请核对孔中心 X="+Num(b.X)+" Y="+Num(b.Y)+" mm。");

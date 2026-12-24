@@ -38,3 +38,30 @@ class RimEvidence(unittest.TestCase):
                 with self.subTest(key=key,bad=bad), patch('check_views.rim_lengths',
                         return_value={**expected,key:bad}), self.assertRaises(ValueError):
                     check_rims(None)
+
+
+class ThicknessEvidence(unittest.TestCase):
+    def test_change_is_required(self):
+        root=Path(__file__).resolve().parents[1]/'reports'
+        data=json.loads((root/'stepped.log').read_text(encoding='utf-8-sig'))
+        verify(data,'stepped')
+        for key,bad in [('updatedThicknessMm','8'),('thicknessReread','15 clean'),
+                        ('rearHidden','2'),('axis1','0,12'),('note0','')]:
+            with self.subTest(field=key), self.assertRaises(ValueError):
+                verify({**data,'trial':{**data['trial'],key:bad}},'stepped')
+
+    def test_stale_duplicate_or_missing_side_label(self):
+        from unittest.mock import patch
+        from check_views import check_sheet
+        for labels in [[],['8'],['12','8'],['12','12']]:
+            words=[(s,(353,35,356,40)) for s in labels]
+            with self.subTest(labels=labels), patch('check_views.check_hidden'), \
+                    patch('check_views.words',return_value=words), self.assertRaisesRegex(ValueError,'side thickness'):
+                check_sheet(None,'stepped','12')
+
+    def test_iso_reserves_title_and_side(self):
+        from check_views import iso_clearance
+        self.assertEqual(iso_clearance([73,135]),(7,7))
+        for limits in [[],[65,127],[78,140],[86,122],[69,139]]:
+            with self.subTest(limits=limits), self.assertRaises(ValueError):
+                iso_clearance(limits)

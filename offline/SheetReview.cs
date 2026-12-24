@@ -11,6 +11,7 @@ namespace SWOffline.Layout {
             Findings.Add(message);
             Targets.Add(targets);
         }
+        internal double MinTextMm=double.PositiveInfinity;
         internal int Count;
         internal int ViewCount;
         internal int TextPairs;
@@ -34,7 +35,9 @@ namespace SWOffline.Layout {
                     anchors.Add(ann);
                     if(ann.IsDangling())
                         report.Add("关联悬空　"+label,ann);
-                    var mark=new Mark(DisplayReader.Read(d));
+                    var snapshot=DisplayReader.Read(d);
+                    foreach(var f in snapshot.Text)report.MinTextMm=Math.Min(report.MinTextMm,f.RawHeight*1000);
+                    var mark=new Mark(snapshot);
                     if(mark.Review.Count!=0)report.Add("显示数据不完整　"+label,ann);
                     items.Add(new KeyValuePair<string,Mark>(label,mark));
                 }

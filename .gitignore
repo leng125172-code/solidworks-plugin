@@ -31,3 +31,4 @@ offline/templates.local.json
 __pycache__/
 tests/geometry/bin/
 tests/geometry/obj/
+/examples/projection.json

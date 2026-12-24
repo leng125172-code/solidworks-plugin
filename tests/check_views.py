@@ -46,6 +46,7 @@ def verify(data,mode):
                               'existingOutput':'protected','draftPair':'saved','draftSource':'unchanged',
                               'draftReopen':'15','notesRerun':'unchanged','sheetCount':'16',
                               'sideThicknessMm':'8','isoDimensions':'0','positions':'preserved','rearHidden':'1',
+                              'printScales':'2,2,0.8','updatedThicknessMm':'12','thicknessReread':'16 clean',
                               'axis0':'0,13,30,50,67','axis1':'0,12,38'}.items():
                 require(t[key]==value,key)
         else:
@@ -53,7 +54,8 @@ def verify(data,mode):
     return t['fixtureId']
 
 
-def rim_lengths(svg):
+def rim_lengths(svg,enlarged=False):
+    ox,oy,scale=(166,192,2) if enlarged else (134.4,166.32,1)
     # Known A3, front view 1:1. Transform each line segment into sheet mm.
     # A dashed path describes the full underlying arc, including its gaps.
     rings=[(-27,13,4),(-10,13,4),(10,13,4),(27,13,4),(-27,-13,5),
@@ -71,7 +73,7 @@ def rim_lengths(svg):
         prev=None
         for op,x,y in re.findall(r'([ML]) ([-+0-9.eE]+) ([-+0-9.eE]+)',p.get('d','')):
             x,y=float(x),float(y)
-            pt=((a*x+c*y+tx)*25.4/72-134.4,297-(b*x+d*y+ty)*25.4/72-166.32)
+            pt=(((a*x+c*y+tx)*25.4/72-ox)/scale,(297-(b*x+d*y+ty)*25.4/72-oy)/scale)
             if op=='L' and prev and abs(pt[0])<36 and abs(pt[1])<21:
                 for key in rings:
                     cx,cy,r=key
@@ -81,8 +83,8 @@ def rim_lengths(svg):
     return length
 
 
-def check_rims(svg):
-    length=rim_lengths(svg)
+def check_rims(svg,enlarged=False):
+    length=rim_lengths(svg,enlarged)
     for key,styles in length.items():
         style='hidden' if key==(10,13,4) else 'visible'
         other='visible' if style=='hidden' else 'hidden'
@@ -92,22 +94,40 @@ def check_rims(svg):
     print('PASS: four solid front outer rims, one hidden rear outer rim, five solid inner rims')
 
 
+def iso_clearance(limits):
+    # Measured template limits for this one GB fixture in sheet mm.
+    require(limits and min(limits)>=69 and max(limits)<=139,'iso enters title block or side view')
+    require(59<max(limits)-min(limits)<66,'iso printed size')
+    return min(limits)-66,142-max(limits)
+
+
 def check_hidden(path,mode):
     # Poppler's vector export for these A3 fixtures. Restrict to the ISO
     # envelope so dash-dot centrelines elsewhere cannot satisfy this test.
     x,y=(268.8,92.07) if mode=='views' else (284.4,98.32)
+    if mode=='stepped':
+        x,y=353,104
     with tempfile.TemporaryDirectory() as folder:
         svg=Path(folder)/'sheet.svg'
         subprocess.run(['pdftocairo','-svg',str(path),str(svg)],check=True)
         if mode in ('bores','stepped'):
-            check_rims(svg)
+            check_rims(svg,mode=="stepped")
         counts=Counter()
+        limits=[]
         for p in ET.parse(svg).iterfind('.//{*}path'):
             m=re.fullmatch(r'matrix[(]([^)]*)[)]',p.get('transform',''))
             if not m:
                 continue
             a,b,c,d,tx,ty=map(float,m[1].replace(',',' ').split())
-            if abs(tx*25.4/72-x)>19 or abs(297-ty*25.4/72-y)>21:
+            if mode=='stepped':
+                if abs(tx*25.4/72-x)>34 or abs(297-ty*25.4/72-y)>44:
+                    continue
+                path=[((a*float(i)+c*float(j)+tx)*25.4/72,297-(b*float(i)+d*float(j)+ty)*25.4/72)
+                      for i,j in re.findall(r'[ML] ([-+0-9.eE]+) ([-+0-9.eE]+)',p.get('d',''))]
+                if not path or any(abs(px-x)>34 or abs(py-y)>44 for px,py in path):
+                    continue  # exclude page-spanning frame and side-view paths
+                limits.extend(py for px,py in path)
+            elif abs(tx*25.4/72-x)>19 or abs(297-ty*25.4/72-y)>21:
                 continue
             dash=p.get('stroke-dasharray','').split()
             if not dash:
@@ -116,6 +136,8 @@ def check_hidden(path,mode):
                 counts['dashed']+=1
                 if p.get('d','').count(' L ')>4:
                     counts['curved']+=1
+        if mode=='stepped':
+            print('ISO clearance mm',*(round(gap,2) for gap in iso_clearance(limits)))
         print(mode,dict(counts))
         require(counts['solidSegments']>=4 and counts['dashed']>=3 and counts['curved']>=1,'iso hidden edges')
 
@@ -123,26 +145,36 @@ def check_hidden(path,mode):
 def fetch(mode):
     folder=Path(__file__).resolve().parents[1]/'reports'
     fixture=verify(json.loads((folder/(mode+'.log')).read_text(encoding='utf-8-sig')),mode)
+    name='bores.pdf' if mode=='bores' else 'demo-复核/demo-复核.pdf'
+    variants=[(name,mode+'.pdf','8')]
+    if mode=='stepped':
+        variants.append(('thicker.pdf','stepped-12mm.pdf','12'))
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
-        dest=Path(tmp)/(mode+'.pdf')
-        name='bores.pdf' if mode=='bores' else 'demo-复核/demo-复核.pdf'
-        source=f'win11:AppData/Local/SWOffline/fixtures/{fixture}/{name}'
-        subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(dest)],check=True)
-        check_hidden(dest,mode)
-        items=words(dest)
-        require(len([b for text,b in items if text=='8' and 240<b[0]<310 and 55<b[1]<130])==1,'side thickness')
-        if mode=='views':
-            check_pdf(dest)
-        else:
-            require(sum('反面' in text for text,b in items)==1,'rear marking')
-        if mode=='stepped':
-            bottom=sorted((b[0],s) for s,b in items if 86<b[0]<173 and 175<b[1]<205)
-            right=sorted((-b[1],s) for s,b in items if 201<b[0]<214 and 108<b[1]<160)
-            require([s for _,s in bottom]==['0','13','30','50','67'],'projected X')
-            require([s for _,s in right]==['0','12','38'],'projected Y')
-            require(sum(s=='80' for s,b in items if 110<b[0]<155)==1,'existing width')
-        dest.replace(folder/dest.name)
+        for name,file,thickness in variants:
+            dest=Path(tmp)/file
+            source=f'win11:AppData/Local/SWOffline/fixtures/{fixture}/{name}'
+            subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(dest)],check=True)
+            check_sheet(dest,mode,thickness)
+        for _,file,_ in variants:
+            (Path(tmp)/file).replace(folder/file)
     print('PASS',mode,'sheet, thickness and native dimensions')
+
+
+def check_sheet(dest,mode,thickness):
+    check_hidden(dest,mode)
+    items=words(dest)
+    sx,sy=(353,35) if mode=='stepped' else (280,85)
+    require([text for text,b in items if abs(b[0]-sx)<30 and abs(b[1]-sy)<30]==[thickness],'side thickness')
+    if mode=='views':
+        check_pdf(dest)
+    else:
+        require(sum('反面' in text for text,b in items)==1,'rear marking')
+    if mode=='stepped':
+        bottom=sorted((b[0],s) for s,b in items if 80<b[0]<230 and 174<b[1]<204)
+        right=sorted((-b[1],s) for s,b in items if 272<b[0]<285 and 67<b[1]<159)
+        require([s for _,s in bottom]==['0','13','30','50','67'],'projected X')
+        require([s for _,s in right]==['0','12','38'],'projected Y')
+        require(sum(s=='80' for s,b in items if 145<b[0]<181)==1,'existing width')
 
 
 if __name__=='__main__':

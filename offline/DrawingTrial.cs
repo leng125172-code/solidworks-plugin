@@ -80,11 +80,16 @@ namespace SWOffline {
                 Check(reload==0 && String.Equals(sheet.GetTemplateName(),format,StringComparison.OrdinalIgnoreCase)
                     && Math.Abs(w*1000-widthMm)<.1 && Math.Abs(h*1000-heightMm)<.1,"sheetFormat");
                 double x=Math.Max(.09,w*.32),y=h*.56;
+                if(mode=="stepped"){x=.166;y=.192;}
                 var front=dr.CreateDrawViewFromModelView3(partPath,names[1],x,y,0);
                 Check(front!=null,"front");
                 if(mode=="bores" || mode=="stepped"){
-                    front.ScaleDecimal=1;doc.ForceRebuild3(false);
+                    front.ScaleDecimal=mode=="stepped"?2:1;doc.ForceRebuild3(false);
                     BoreTrial(ref doc,front,folder,x,y,mode=="stepped");
+                    if(mode=="stepped"){
+                        app.CloseDoc(doc.GetTitle());doc=null;
+                        CheckThicknessChange(ref doc,part,boss,folder);
+                    }
                     facts["stage"]="passed";return facts;
                 }
                 if(dense){

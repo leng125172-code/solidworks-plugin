@@ -57,10 +57,10 @@ namespace SWOffline {
             var model=(IModelDoc2)v.ReferencedDocument;
             var names=(string[])model.GetModelViewNames();
             var drawing=(IDrawingDoc)doc;
-            var elevation=drawing.CreateDrawViewFromModelView3(model.GetPathName(),names[4],x+.15,y,0);
-            var iso=drawing.CreateDrawViewFromModelView3(model.GetPathName(),names[7],x+.15,y-.068,0);
+            var elevation=drawing.CreateDrawViewFromModelView3(model.GetPathName(),names[4],menu ? .353 : x+.15,y,0);
+            var iso=drawing.CreateDrawViewFromModelView3(model.GetPathName(),names[7],menu ? .353 : x+.15,menu ? .104 : y-.068,0);
             Check(elevation!=null && iso!=null,"views");
-            elevation.ScaleDecimal=1;iso.ScaleDecimal=.5;
+            elevation.ScaleDecimal=v.ScaleDecimal;iso.ScaleDecimal=menu ? .8 : .5;
             ConfigureNewIso(iso);
             doc.ForceRebuild3(false);
             var layout=new PlateViews(drawing);
@@ -68,10 +68,10 @@ namespace SWOffline {
                 var source=Path.Combine(folder,"demo.SLDDRW");
                 doc.ClearSelection2(true);
                 Check(v.SelectEntity(Side(Visible(v),1,true),false),"topEdge");
-                Check(doc.AddHorizontalDimension2(x,y+.088,0)!=null,"seedWidth");
+                Check(doc.AddHorizontalDimension2(x,y+.082,0)!=null,"seedWidth");
                 doc.ClearSelection2(true);
                 var common=items.Single(b=>b.Size.Type==BoreGeometry.Kind.Through);
-                BoreNotes.Add(doc,v,common,1,x-.087,y-.064);
+                BoreNotes.Add(doc,v,common,1,x-.125,y-.092);
                 Save(doc,source);
                 facts["protected"]=PlateCoordinates.All(v).Count.ToString();
                 DraftTrial(doc,v,source,folder,true,true,true);

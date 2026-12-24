@@ -24,7 +24,7 @@ namespace SWOffline {
             if(!condition)throw new InvalidDataException(reason);
         }
         DialogResult Ask(string message,string action,string cancel="返回",bool discard=false,bool offerNotes=false){
-            using(var form=new Form{Text=DraftTitle,Width=600,Height=310,StartPosition=FormStartPosition.CenterParent,
+            using(var form=new Form{Text=DraftTitle,Width=640,Height=discard?390:310,StartPosition=FormStartPosition.CenterParent,
                 MinimizeBox=false,MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog}){
                 var footer=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=56,Padding=new Padding(8),FlowDirection=FlowDirection.RightToLeft};
                 Button Add(string text,DialogResult result){
@@ -111,7 +111,7 @@ namespace SWOffline {
             var gap=profile.clearanceMm;
             if(views.Iso!=null && profile.applyIsoToExisting)
                 sideInfo+=profile.isoHiddenLines?"副本轴测图将显示隐藏线。":"副本轴测图将移除隐藏线。";
-            var answer=Ask($"视图 {view.Name}，共 {pattern.Holes.Length} 个圆孔。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n按 {profile.name} 的净距 {gap} mm 排列新增坐标，保留原图格式。{sideInfo}确认无螺纹后可补普通通孔、平底盲孔和沉孔孔注。请复核加工方向。\r\n\r\n将在原目录建立临时副本。调整后再次运行此命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
+            var answer=Ask($"视图 {view.Name}，共 {pattern.Holes.Length} 个圆孔。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n按 {profile.name} 的净距 {gap} mm 排列新增坐标，保留原图格式。{sideInfo}孔注按几何合并。请确认无螺纹、销孔配合及特殊公差，并核对加工方向。有特殊要求时仅预览坐标。\r\n\r\n将在原目录建立临时副本。调整后再次运行此命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
             if(answer!=DialogResult.OK && answer!=DialogResult.Yes)return;
             Require(ReferenceEquals(doc,application.IActiveDoc2) && !doc.GetSaveFlag(),"原图状态已变更。");
             var dir=Path.GetDirectoryName(source);
@@ -192,6 +192,19 @@ namespace SWOffline {
             var ok=d.Ready && review.Count>=d.Count && review.Findings.Count==0;
             var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length-d.AddedNotes-d.AddedThickness} 项，孔注 {d.AddedNotes} 项，板厚 {d.AddedThickness} 项。请人工确认孔位、遗漏、加工要求和遮挡。\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
                 "无法交付。请使用“复核当前图纸”定位问题或放弃副本。\r\n"+String.Join("\r\n",review.Findings.Take(3));
+            if(ok){
+                double width=0,height=0;
+                ((ISheet)drawing.GetCurrentSheet()).GetSize(ref width,ref height);
+                var views=new PlateViews(drawing);
+                var bodies=(object[])((IPartDoc)views.Main.ReferencedDocument).GetBodies2(0,false);
+                Require(bodies!=null && bodies.Length==1,"板件实体已变化，请重新复核。");
+                var vertices=((object[])((IBody2)bodies[0]).GetVertices()).Cast<IVertex>()
+                    .Select(v=>(double[])v.GetPoint()).ToArray();
+                double Span(int k)=>(vertices.Max(v=>v[k])-vertices.Min(v=>v[k]))*1000;
+                var scale=views.Main.ScaleDecimal;
+                message+="\r\n\r\n"+PrintFit.Summary(width*1000,height*1000,review.MinTextMm,
+                    Span(0)*scale,Span(1)*scale,views.Side==null?0:Span(2)*views.Side.ScaleDecimal);
+            }
             var answer=Ask(message,ok?"已复核，另存两份":null,"继续调整",true);
             if(answer==DialogResult.Abort){
                 if(Ask("是否删除本次临时副本？在副本中的所有修改将丢失。原图保留。","确认放弃")==DialogResult.OK)CloseDraft(d);
