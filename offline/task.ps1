@@ -1,4 +1,4 @@
-param([ValidateSet('dense','drawing','baseline','com','test','status','remove')]$Action)
+param([ValidateSet('mixed','dense','drawing','baseline','com','test','status','remove')]$Action)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $name='SWOffline-2021-Probe'
@@ -23,11 +23,11 @@ if((Test-Path 'Registry::HKEY_CLASSES_ROOT\SWOffline.Probe') -or (Test-Path "Reg
 $exe="$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 $a=New-ScheduledTaskAction -Execute $exe -Argument ('-NoProfile -NonInteractive -STA -ExecutionPolicy RemoteSigned -File "'+$PSScriptRoot+'\desktop.ps1" -Mode '+$Action) -WorkingDirectory $PSScriptRoot
 $p=New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
-$s=New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -MultipleInstances IgnoreNew
+$s=New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 8) -MultipleInstances IgnoreNew
 Register-ScheduledTask -TaskName $name -Action $a -Principal $p -Settings $s -Force|Out-Null
 Remove-Item result.json -ea 0
 try {
-    if($Action -in 'dense','drawing','test'){
+    if($Action -in 'mixed','dense','drawing','test'){
     $regasm="$env:windir\Microsoft.NET\Framework64\v4.0.30319\RegAsm.exe"
     & $regasm $dll /codebase /silent
     if($LASTEXITCODE -or !(Test-Path $cls)){throw 'RegAsm failed'}
@@ -38,14 +38,14 @@ try {
     $key.Close()
     }
     Start-ScheduledTask -TaskName $name
-    for($i=0;$i -lt 135;$i++){
+    for($i=0;$i -lt 225;$i++){
         Start-Sleep -Seconds 2
         if((Get-ScheduledTask -TaskName $name).State -ne 'Running'){break}
     }
     if(Test-Path result.json){$r=Get-Content result.json -Raw|ConvertFrom-Json;$r|ConvertTo-Json}
     if($r.mode -ne $Action -or $r.errorReport -ne $false -or $r.remaining -ne 0 -or $r.status -ne 'passed' -or $r.phase -ne 'done' -or !$r.exitOk -or $null -eq $r.exitCode -or $r.exitCode -ne 0){throw 'Desktop probe incomplete'}
 } finally {
-    if($Action -in 'dense','drawing','test'){
+    if($Action -in 'mixed','dense','drawing','test'){
     if(Test-Path $cls){& $regasm $dll /unregister /silent}
     if(Test-Path $addin){Remove-Item $addin -Recurse -Force}
     $startup="HKCU:\Software\SolidWorks\AddInsStartup\$id"

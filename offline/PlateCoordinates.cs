@@ -1,0 +1,83 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using SolidWorks.Interop.sldworks;
+using SolidWorks.Interop.swconst;
+
+namespace SWOffline.Layout {
+    // Caller supplies the engineer-confirmed datum and through-hole edges in an
+    // unrotated front view. Work on a disposable copy only.
+    internal static class PlateCoordinates {
+        public static List<IDisplayDimension> All(IView view){
+            var items=new List<IDisplayDimension>();
+            for(IDisplayDimension d=view.GetFirstDisplayDimension5();d!=null;d=d.GetNext5())items.Add(d);
+            return items;
+        }
+        public static List<IDisplayDimension> Axis(IView view,int axis){
+            var result=new List<IDisplayDimension>();
+            foreach(var d in All(view)){
+                if(d.Type2!=1 && d.Type2!=7 && d.Type2!=8)continue;
+                var shot=DisplayReader.Read(d);
+                if(shot.Text.Count!=1 || shot.Issues.Count!=0 || ((IAnnotation)d.GetAnnotation()).IsDangling())
+                    throw new InvalidOperationException("Review unsupported ordinate");
+                double a=shot.Text[0].RawAngle;
+                if(Math.Abs(Math.Sin(a)*Math.Cos(a))>1e-5)
+                    throw new InvalidOperationException("Review oblique ordinate");
+                if((Math.Abs(Math.Cos(a))<.5?0:1)==axis)result.Add(d);
+            }
+            return result.OrderBy(d=>d.GetDimension2(0).SystemValue).ToList();
+        }
+        public static string Fill(ISldWorks app,IModelDoc2 doc,IView view,int axis,IEdge datum,
+            IEnumerable<IEdge> holes,double x,double y,double limit){
+            var origin=((double[])((IVertex)datum.GetStartVertex()).GetPoint())[axis];
+            var ordered=holes.Select(e=>new {Edge=e,Offset=((double[])((ICurve)e.GetCurve()).CircleParams)[axis]-origin})
+                .OrderBy(p=>p.Offset).ToList();
+            if(ordered.Count==0 || ordered.Any(p=>p.Offset<=0))return "review";
+            var unique=ordered.Where((p,i)=>i==0 || p.Offset-ordered[i-1].Offset>1e-9).ToList();
+            var expected=new[]{0.0}.Concat(unique.Select(p=>p.Offset)).ToArray();
+            bool Matches(List<IDisplayDimension> rows){
+                if(rows.Count!=expected.Length)return false;
+                for(int i=0;i<rows.Count;i++){
+                    if(Math.Abs(rows[i].GetDimension2(0).SystemValue-expected[i])>=1e-8)return false;
+                    var entities=((IAnnotation)rows[i].GetAnnotation()).GetAttachedEntities3() as object[];
+                    if(entities==null)return false;
+                    var attached=entities.OfType<IEdge>().ToArray();
+                    if(!attached.Any(e=>app.IsSame(e,datum)==1))return false;
+                    if(i==0)continue;
+                    var candidates=ordered.Where(p=>Math.Abs(p.Offset-expected[i])<1e-9).ToArray();
+                    if(candidates.Any(p=>attached.Any(e=>app.IsSame(e,p.Edge)==1)))continue;
+                    // With automatic centre marks SW 2021 references an external
+                    // sketch segment. Its two reference points straddle the hole centre.
+                    var types=((IAnnotation)rows[i].GetAnnotation()).GetAttachedEntityTypes() as int[];
+                    var refs=rows[i].GetDimension2(0).ReferencePoints as object[];
+                    if(types==null || !types.Contains((int)swSelectType_e.swSelEXTSKETCHSEGS) ||
+                       !entities.OfType<ISketchSegment>().Any() || refs==null || refs.Length<2 ||
+                       !(refs[0] is IMathPoint p0) || !(refs[1] is IMathPoint p1))return false;
+                    var a=(double[])p0.ArrayData;
+                    var b=(double[])p1.ArrayData;
+                    var math=(IMathUtility)app.GetMathUtility();
+                    if(!candidates.Any(p=>{
+                        var center=((double[])((ICurve)p.Edge.GetCurve()).CircleParams).Take(3).ToArray();
+                        var projected=(IMathPoint)((IMathPoint)math.CreatePoint(center)).MultiplyTransform(view.ModelToViewTransform);
+                        var c=(double[])projected.ArrayData;
+                        return Math.Abs((a[0]+b[0])/2-c[0])<1e-7 && Math.Abs((a[1]+b[1])/2-c[1])<1e-7;
+                    }))return false;
+                }
+                return true;
+            }
+            var existing=Axis(view,axis);
+            if(existing.Count>0)return Matches(existing)?"present":"review";
+            doc.ClearSelection2(true);
+            try {
+                if(!view.SelectEntity(datum,false))return "review";
+                foreach(var p in unique)if(!view.SelectEntity(p.Edge,true))return "review";
+                if(doc.Extension.AddOrdinateDimension(axis==0?3:2,x,y,0)!=0)return "discard";
+            } finally {doc.SetPickMode();doc.ClearSelection2(true);}
+            doc.ForceRebuild3(false);
+            var created=Axis(view,axis);
+            if(!Matches(created))return "discard";
+            string result=OrdinateLayout.Spread(doc,created,axis,limit,.75);
+            return result=="adjusted" || result=="unchanged"?"created":"discard";
+        }
+    }
+}

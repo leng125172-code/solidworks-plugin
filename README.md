@@ -10,7 +10,7 @@
 
 ## 验证范围
 
-测试程序在空会话中自建带孔板，创建两个视图，添加长、宽、孔径尺寸并移动一个标注，保存工程图和 PDF，再重开工程图检查尺寸及显示数据。出图由外部 COM 测试程序驱动，临时加载的插件只验证生命周期。此测试不能证明复杂零件标注完整、图纸没有遮挡或运行绝不会崩溃。
+测试程序在空会话中自建带孔板，创建两个视图，添加长、宽、孔径尺寸并移动一个标注，保存工程图和 PDF，再重开工程图检查尺寸及显示数据。出图由外部 COM 测试程序驱动，临时加载的插件注册“安装板助手 → 复核当前图纸”只读命令，测试结束时移除命令。此测试不能证明复杂零件标注完整、图纸没有遮挡或运行绝不会崩溃。
 
 ## 离线运行
 
@@ -76,4 +76,18 @@ python3 tests/check_overlap_pdf.py reports/half.pdf reports/overlap.pdf reports/
 python3 tests/check_dense.py reports/dense.log
 python3 tests/check_dense_pdf.py reports/tight.pdf reports/spaced.pdf
 python3 tests/check_dense_pdf.py reports/y-tight.pdf reports/y-spaced.pdf
+```
+
+### 已有工程图补标与复核
+
+`./sw.sh mixed` 在专用测试会话中创建一张已有宽度尺寸及 X 坐标组的工程图，关闭后复制成独立文件。在副本上核对现有基准、数值、坐标方向和几何关联，再补上 Y 组，检查重复运行以及输入孔集不匹配时的拒绝路径。SOLIDWORKS 返回外部草图线段时，用参考点中点与投影孔心匹配。当前限未旋转正视图、已确定的基准及规则通孔，无法确认的坐标组需要人工复核。
+
+测试图使用七个通孔，其中两个直径规格分别为 3 和 5 mm，同规格测试孔按直径合并。该规则只适用于这个已知全是普通通孔的样件。沉孔、螺纹孔和方向不同的孔不能只按直径归并。数量前缀由测试程序按当前孔数写入，改动孔数量后仍需重算。
+
+插件命令对当前页的尺寸执行只读检查并列出标注名称。它不保存文件、不自动修复问题，也不能判断尺寸是否标全。自动测试直接调用同一读取逻辑，命令注册和清理的结果不代表菜单交互已经验收。
+
+使用 Poppler 检查本次生成的 combined.pdf 时，将测试报告和 PDF 传给下列脚本。检查依赖本测试环境的中文孔注。
+
+```bash
+python3 tests/check_mixed.py reports/mixed.log reports/combined.pdf
 ```

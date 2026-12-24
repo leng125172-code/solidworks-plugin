@@ -12,7 +12,7 @@ namespace SWOffline {
             if (app.GetProcessID() != expectedPid)
                 throw new InvalidOperationException("Unexpected CAD instance");
         }
-        public System.Collections.Generic.Dictionary<string,string> Trial(string drawing,string format,double width,double height,bool dense) => new DrawingTrial(app).Run(drawing,format,width,height,dense);
+        public System.Collections.Generic.Dictionary<string,string> Trial(string drawing,string format,double width,double height,string mode) => new DrawingTrial(app).Run(drawing,format,width,height,mode);
         public int GetProcessID() => app.GetProcessID();
         public string RevisionNumber() => app.RevisionNumber();
         public int GetDocumentCount() => app.GetDocumentCount();
