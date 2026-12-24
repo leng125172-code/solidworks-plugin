@@ -1,3 +1,5 @@
+using SlotKind=SWOffline.Layout.SlotProfile.Kind;
+using Layer=SWOffline.Layout.SlotProfile.Layer;
 using Cut=SWOffline.Layout.HoleProfile.Section;
 using Shape=SWOffline.Layout.HoleProfile.Shape;
 using Segment=SWOffline.Layout.WindowContour.Edge;
@@ -147,4 +149,34 @@ RejectProfile(new Cut(0,9,8,8),new Cut(8,20,7,7));
 RejectProfile(new Cut(0,5,12,8),new Cut(5,20,7,7));
 RejectProfile(new Cut(0,5,12,12),new Cut(5,12,6,6),new Cut(12,20,12,12));
 RejectProfile(new Cut(0,12,10,10),new Cut(12,20,10,0));
+var slotRows=File.ReadLines(Path.Combine(AppContext.BaseDirectory,"slot-walls.csv")).Skip(1)
+    .Select(row=>row.Split(',').Select(s=>double.Parse(s,System.Globalization.CultureInfo.InvariantCulture)).ToArray()).ToArray();
+SlotProfile ReadSlot(int number){
+    var layers=slotRows.Where(a=>a[0]==number).GroupBy(a=>(a[1],a[2])).Select(g=>
+        new Layer(g.Key.Item1,g.Key.Item2,g.Select(r=>new Segment(new(r[3],r[4]),new(r[5],r[6]),new(r[9],r[10]),r[11],new(r[7],r[8]))).Reverse().ToArray(),150));
+    return new SlotProfile(16,slotRows.First(a=>a[0]==number)[12],layers.Reverse().ToArray());
+}
+var slots=Enumerable.Range(1,11).ToDictionary(i=>i,ReadSlot);
+Layer First(int i)=>slots[i].Layers.First();
+Assert(slots[1].Type==SlotKind.Through && First(1).Length==34 && First(1).Pitch==24 && First(1).Width==10,"slot length vs pitch");
+Assert(slots[2].Type==SlotKind.FrontBlind && slots[2].Depth==6,"front pocket");
+Assert(First(3).Open && First(3).Length==33 && First(3).Width==10,"stock exit");
+Assert(First(4).Degrees==90 && First(4).Pitch==22,"vertical");
+Assert(Math.Abs(First(5).Degrees-30)<1e-6 && Math.Abs(First(5).Length-34)<1e-6 && slots[5].Depth==7,"angled");
+Assert(slots[6].Type==SlotKind.RearBlind && slots[6].Depth==5,"rear");
+Assert(slots[7].Type==SlotKind.Opposed && slots[7].Web==5,"not through");
+Assert(First(8).Radius==4 && First(8).Width==22 && First(8).Length==36 && First(8).Arcs==4,"window");
+Assert(slots[9].Type==SlotKind.Stepped && slots[9].Depth==4 && First(9).Width==8,"step");
+Assert(slots[10].Type==SlotKind.Dovetail && slots[10].Depth==8 && Math.Abs(slots[10].FlankAngle-60)<1e-6 &&
+    Math.Abs(First(10).Width-21.2376043)<1e-6 && slots[10].Layers.Last().Width==12,"undercut");
+Assert(slots[11].Type==SlotKind.Tee && slots[11].Depth==11 && First(11).Width==20 && slots[11].Layers.Last().Width==10,"T groove");
+void BadSlot(int site,params Layer[] layers){
+    try{new SlotProfile(16,slotRows.First(a=>a[0]==site)[12],layers);Assert(false,"invalid slot accepted");}
+    catch(InvalidDataException){checks++;}
+}
+BadSlot(1,First(1),First(2));
+BadSlot(9,First(9));
+BadSlot(7,First(7));
+BadSlot(10,First(10),First(10),slots[10].Layers.Last());
+BadSlot(10,slots[10].Layers.Skip(1).Take(3).ToArray());
 Console.WriteLine($"PASS {checks} geometry checks");

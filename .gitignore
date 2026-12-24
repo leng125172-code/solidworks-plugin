@@ -32,3 +32,6 @@ __pycache__/
 tests/geometry/bin/
 tests/geometry/obj/
 /examples/projection.json
+/examples/grooves.json
+/examples/slot-projection.json
+/examples/slot-slices.json
