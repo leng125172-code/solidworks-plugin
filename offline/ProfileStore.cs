@@ -1,0 +1,110 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+
+namespace SWOffline.Profiles {
+    [DataContract]
+    internal sealed class DrawingProfile {
+        [DataMember] public string name,drawing,format;
+        [DataMember] public double widthMm,heightMm,scaleNumerator,scaleDenominator,textHeightMm,clearanceMm;
+        [DataMember] public int decimals;
+        [DataMember] public string font;
+        [DataMember] public List<Mapping> fields;
+        [OnDeserializing] void Defaults(StreamingContext context){
+            scaleNumerator=1;scaleDenominator=2;textHeightMm=3.5;clearanceMm=.75;
+            font="";decimals=2;fields=new List<Mapping>();
+        }
+        public DrawingProfile Copy(string newName){
+            var copy=(DrawingProfile)MemberwiseClone();
+            copy.name=newName;
+            copy.fields=fields.Select(f=>new Mapping{target=f.target,property=f.property}).ToList();
+            return copy;
+        }
+        public static string Resolve(string value,bool sheet){
+            string ext=sheet?".slddrt":".drwdot";
+            if(String.IsNullOrWhiteSpace(value)||!String.Equals(Path.GetExtension(value),ext,StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("请选择 "+ext+" 文件");
+            var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"SOLIDWORKS","SOLIDWORKS 2021");
+            IEnumerable<string> candidates;
+            if(value==Path.GetFileName(value) && !value.Contains(":")){
+                var dirs=sheet?new[]{@"lang\chinese-simplified\sheetformat",@"lang\english\sheetformat"}:new[]{"templates"};
+                candidates=dirs.Select(d=>Path.Combine(root,d,value));
+            } else {
+                if(value.Length<4 || !Char.IsLetter(value[0]) || value[1]!=':' || (value[2]!='\\' && value[2]!='/') || value.IndexOf(':',2)>=0)
+                    throw new InvalidDataException("请使用本地绝对路径或标准文件名");
+                var path=Path.GetFullPath(value);
+                if(new DriveInfo(Path.GetPathRoot(path)).DriveType!=DriveType.Fixed)
+                    throw new InvalidDataException("仅支持本地固定磁盘");
+                candidates=new[]{path};
+            }
+            return candidates.FirstOrDefault(File.Exists)??throw new InvalidDataException("找不到 "+ext+" 文件");
+        }
+        public void CheckEditable(){
+            if(!(widthMm>=1 && widthMm<=10000 && heightMm>=1 && heightMm<=10000) ||
+               !(scaleNumerator>=.01 && scaleNumerator<=1000 && scaleDenominator>=.01 && scaleDenominator<=1000) ||
+               !(textHeightMm>=.1 && textHeightMm<=100) ||
+               !(clearanceMm>=0 && clearanceMm<=100) || decimals<0 || decimals>8)
+                throw new InvalidDataException("请检查纸幅、比例、字高、净距和精度");
+            var targets=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if(fields==null||fields.Any(f=>f==null||String.IsNullOrWhiteSpace(f.target)||String.IsNullOrWhiteSpace(f.property)||
+                !targets.Add(f.target.Trim())))throw new InvalidDataException("标题栏字段和属性不能为空，字段名不能重复");
+        }
+        public void Validate(){
+            CheckEditable();
+            Resolve(drawing,false);Resolve(format,true);
+        }
+    }
+    [DataContract]
+    internal sealed class Mapping {
+        [DataMember] public string target,property;
+    }
+    [DataContract]
+    internal sealed class ProfileSet {
+        [DataMember(Name="default")] public string Default;
+        [DataMember] public List<DrawingProfile> profiles=new List<DrawingProfile>();
+        public void Validate(){
+            var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if(profiles==null||profiles.Any(p=>p==null||String.IsNullOrWhiteSpace(p.name)||p.name!=p.name.Trim()||!names.Add(p.name))
+                ||!profiles.Any(p=>p.name==Default))throw new InvalidDataException("配置名称须唯一且必须选定默认模板");
+            foreach(var p in profiles)p.Validate();
+        }
+    }
+    internal sealed class ProfileStore {
+        readonly string path;
+        byte[] previous;
+        readonly DataContractJsonSerializer codec=new DataContractJsonSerializer(typeof(ProfileSet));
+        public ProfileStore(string file){path=file;}
+        public ProfileSet Load(string seed){
+            previous=File.Exists(path)?File.ReadAllBytes(path):null;
+            using(var stream=new MemoryStream(previous??File.ReadAllBytes(seed))){
+                var data=(ProfileSet)codec.ReadObject(stream);
+                if(data?.profiles==null||data.profiles.Count==0)throw new InvalidDataException("模板列表为空");
+                foreach(var p in data.profiles){
+                    if(p==null)throw new InvalidDataException("模板为空");
+                    p.CheckEditable();
+                }
+                return data;
+            }
+        }
+        public void Save(ProfileSet data){
+            data.Validate();
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+            using(var guard=new FileStream(path+".lock",FileMode.OpenOrCreate,FileAccess.Write,FileShare.None,1,FileOptions.DeleteOnClose)){
+                if(previous==null?File.Exists(path):!File.Exists(path)||!File.ReadAllBytes(path).SequenceEqual(previous))
+                    throw new InvalidDataException("配置已在其他窗口变更，请重新打开");
+                try{
+                    using(var output=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write)){
+                        codec.WriteObject(output,data);output.Flush(true);
+                    }
+                    var next=File.ReadAllBytes(tmp);
+                    if(previous==null)File.Move(tmp,path);else File.Replace(tmp,path,path+".bak");
+                    previous=next;
+                }finally{if(File.Exists(tmp))File.Delete(tmp);}
+            }
+        }
+    }
+}

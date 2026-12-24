@@ -1,5 +1,8 @@
+using Environment=System.Environment;
 using System;
 using System.Windows.Forms;
+using System.IO;
+using SWOffline.Profiles;
 using SolidWorks.Interop.sldworks;
 using SWOffline.Layout;
 
@@ -22,10 +25,14 @@ namespace SWOffline {
             ownsGroup=true;
             var item=group.AddCommandItem2("复核当前图纸",-1,"检查尺寸文字、压线和悬空关联",
                 "尺寸复核",-1,nameof(ReviewSheet),nameof(CanReview),1,1);
+            var profiles=group.AddCommandItem2("模板配置",-1,"管理图框、比例、标注样式和标题栏映射",
+                "模板配置",-1,nameof(ConfigureProfiles),nameof(CanConfigure),2,1);
             group.HasToolbar=false;
             group.HasMenu=true;
-            if(item<0 || !group.Activate() || group.get_CommandID(item)<=0)
+            if(item<0 || profiles<0 || !group.Activate() || group.get_CommandID(item)<=0 || group.get_CommandID(profiles)<=0)
                 throw new InvalidOperationException("Review command");
+            Mark("profiles-command",group.get_CommandID(profiles)+" "+Environment.GetEnvironmentVariable("SWPLATE_TEST_PROFILE"));
+            Mark("review-command",group.get_CommandID(item).ToString());
         }
         bool RemoveReview(){
             try {
@@ -34,6 +41,25 @@ namespace SWOffline {
             finally {ownsGroup=false;manager=null;application=null;}
         }
 
+        internal static string ProfilePath(){
+            var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            Guid run;
+            if(Guid.TryParseExact(Environment.GetEnvironmentVariable("SWPLATE_TEST_PROFILE"),"N",out run))
+                return Path.Combine(local,"SWOffline","fixtures",run.ToString("N"),"profiles.json");
+            return Path.Combine(local,"SWPlateAssistant","profiles.json");
+        }
+        public int CanConfigure()=>!reviewing && application!=null?1:0;
+        public void ConfigureProfiles(){
+            if(CanConfigure()!=1)return;
+            reviewing=true;
+            try{
+                var seed=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SWOffline","templates.json");
+                var store=new ProfileStore(ProfilePath());
+                using(var editor=new ProfileEditor(store,store.Load(seed)))
+                    editor.ShowDialog(new Owner(((IFrame)application.Frame()).GetHWndx64()));
+            }catch{MessageBox.Show("模板配置未能打开，原配置已保留。","安装板助手",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
+            finally{reviewing=false;}
+        }
         public int CanReview(){
             try {return !reviewing && application?.IActiveDoc2 is IDrawingDoc ? 1:0;}
             catch {return 0;}
@@ -46,7 +72,8 @@ namespace SWOffline {
             if(CanReview()!=1)return;
             reviewing=true;
             try {
-                var data=SheetReview.Read((IDrawingDoc)application.IActiveDoc2);
+                var doc=application.IActiveDoc2;
+                var data=SheetReview.Read((IDrawingDoc)doc);
                 using(var dialog=new Form{Text="安装板助手 · 当前图纸复核",Width=750,Height=450,
                     StartPosition=FormStartPosition.CenterParent,MinimizeBox=false}){
                     var title=new Label{Dock=DockStyle.Top,Height=62,Padding=new Padding(10),
@@ -54,8 +81,32 @@ namespace SWOffline {
                     var list=new ListBox{Dock=DockStyle.Fill,HorizontalScrollbar=true};
                     list.Items.AddRange(data.Findings.ToArray());
                     if(list.Items.Count==0)list.Items.Add(data.Count==0?"本页没有可检查的尺寸。":"本次检查未发现冲突，请继续人工复核。");
-                    var close=new Button{Text="关闭",Dock=DockStyle.Bottom,Height=36,DialogResult=DialogResult.Cancel};
-                    dialog.Controls.Add(list);dialog.Controls.Add(title);dialog.Controls.Add(close);
+                    var footer=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=48,FlowDirection=FlowDirection.RightToLeft,Padding=new Padding(4)};
+                    var close=new Button{Text="关闭",Width=96,Height=30,DialogResult=DialogResult.Cancel};
+                    var locate=new Button{Text="定位标注",Width=112,Height=30,Enabled=false};
+                    list.SelectedIndexChanged+=(sender,args)=>{
+                        int n=list.SelectedIndex;
+                        locate.Enabled=n>=0 && n<data.Targets.Count && data.Targets[n].Length>0;
+                    };
+                    if(data.Findings.Count>0)list.SelectedIndex=0;
+                    locate.Click+=(sender,args)=>{
+                        try {
+                            var targets=data.Targets[list.SelectedIndex];
+                            if(!Object.ReferenceEquals(doc,application.IActiveDoc2))
+                                throw new InvalidOperationException();
+                            doc.ClearSelection2(true);
+                            for(int i=0;i<targets.Length;i++){
+                                if(!targets[i].Select3(i>0,null))throw new InvalidOperationException();
+                            }
+                            if(((ISelectionMgr)doc.SelectionManager).GetSelectedObjectCount2(-1)!=targets.Length)
+                                throw new InvalidOperationException();
+                            doc.ViewZoomToSelection();
+                            dialog.DialogResult=DialogResult.OK;
+                        } catch {title.Text="定位未完成，请关闭窗口后按标注名称手工核对。";}
+                    };
+                    list.DoubleClick+=(sender,args)=>locate.PerformClick();
+                    footer.Controls.Add(close);footer.Controls.Add(locate);
+                    dialog.Controls.Add(list);dialog.Controls.Add(title);dialog.Controls.Add(footer);
                     dialog.CancelButton=close;
                     dialog.ShowDialog(new Owner(((IFrame)application.Frame()).GetHWndx64()));
                 }

@@ -28,7 +28,7 @@ namespace SWOffline {
         public Dictionary<string,string> Run(string drawing,string format,double widthMm,double heightMm,string mode) {
             var folder=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline","fixtures",Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
-            bool dense=mode=="dense" || mode=="mixed";
+            bool dense=mode=="review" || mode=="dense" || mode=="mixed";
             var partPath=Path.Combine(folder,"demo.SLDPRT");
             var drawingPath=Path.Combine(folder,"demo.SLDDRW");
             IModelDoc2 part=null,doc=null;
@@ -75,6 +75,11 @@ namespace SWOffline {
                 if(dense){
                     front.ScaleDecimal=.5;
                     doc.ForceRebuild3(false);
+                    if(mode=="review"){
+                        ReviewTrial(doc,front,folder,x,y);
+                        facts["stage"]="passed";
+                        return facts;
+                    }
                     if(mode=="mixed"){
                         Mixed(ref doc,front,drawingPath,folder,x,y,w,h);
                         facts["stage"]="passed";

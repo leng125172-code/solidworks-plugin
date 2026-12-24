@@ -1,0 +1,66 @@
+$ErrorActionPreference='Stop'
+Set-Location $PSScriptRoot
+$asm=[Reflection.Assembly]::LoadFrom((Resolve-Path 'bin\Release\net48\SWOfflineProbe.dll').Path)
+$store=$asm.GetType('SWOffline.Profiles.ProfileStore',$true)
+$field=$asm.GetType('SWOffline.Profiles.Mapping',$true)
+$folder=Join-Path $env:TEMP ([guid]::NewGuid().ToString('N'))
+$file=Join-Path $folder 'profiles.json'
+$seed=Join-Path $PSScriptRoot 'templates.json'
+function Open-TemporaryStore { [Activator]::CreateInstance($store,[object[]]@([string]$file)) }
+function Assert-Rejected($edit) {
+    $before=[IO.File]::ReadAllBytes($file)
+    $writer=Open-TemporaryStore
+    $data=$writer.Load($seed)
+    & $edit $data
+    $failed=$false
+    try {$writer.Save($data)}catch{
+        if($_.Exception.GetBaseException() -isnot [IO.InvalidDataException]){throw}
+        $failed=$true
+    }
+    if(!$failed -or [Convert]::ToBase64String($before) -ne [Convert]::ToBase64String([IO.File]::ReadAllBytes($file))){throw 'Invalid write not stopped'}
+}
+try {
+    $writer=Open-TemporaryStore
+    $data=$writer.Load($seed)
+    $profile=$data.profiles[0].Copy('custom-test')
+    $profile.font='Arial'
+    $profile.scaleNumerator=3
+    $profile.scaleDenominator=4
+    $profile.textHeightMm=4.5
+    $profile.clearanceMm=1.25
+    $profile.decimals=3
+    $mapping=[Activator]::CreateInstance($field)
+    $mapping.target='Title'
+    $mapping.property='Description'
+    $profile.fields.Add($mapping)
+    $data.profiles.Add($profile)
+    $data.Default=$profile.name
+    $writer.Save($data)
+    $initial=[Convert]::ToBase64String([IO.File]::ReadAllBytes($file))
+    $stale=Open-TemporaryStore
+    $snapshot=$stale.Load($seed)
+    $p=$snapshot.profiles[$snapshot.profiles.Count-1]
+    if($snapshot.Default -ne 'custom-test' -or $p.fields[0].property -ne 'Description' -or
+       $p.font -ne 'Arial' -or $p.textHeightMm -ne 4.5 -or $p.decimals -ne 3 -or
+       $p.clearanceMm -ne 1.25 -or $p.scaleNumerator -ne 3 -or $p.scaleDenominator -ne 4){ throw 'Round trip failed' }
+    $profile.decimals=4
+    $writer.Save($data)
+    if([Convert]::ToBase64String([IO.File]::ReadAllBytes($file+'.bak')) -ne $initial){throw 'Wrong backup'}
+    $failed=$false
+    try {$stale.Save($snapshot)} catch {
+        if($_.Exception.GetBaseException() -isnot [IO.InvalidDataException]){throw}
+        $failed=$true
+    }
+    if(!$failed){throw 'Stale write'}
+    Assert-Rejected {param($d) $d.profiles[0].scaleDenominator=0}
+    Assert-Rejected {param($d) $d.profiles[0].drawing='..\bad.drwdot'}
+    Assert-Rejected {param($d) $d.profiles[0].name='CUSTOM-TEST'}
+    Assert-Rejected {param($d) $d.Default='absent'}
+    Assert-Rejected {param($d) $d.profiles[0].clearanceMm=-1}
+    Assert-Rejected {param($d) $d.profiles[$d.profiles.Count-1].fields.Add($mapping)}
+    Assert-Rejected {param($d) $d.profiles[0].widthMm=10001}
+    Assert-Rejected {param($d) $d.profiles[0].textHeightMm=0.01}
+    'PASS: profile round trip, backup, concurrent edit, eight invalid inputs'
+} finally {
+    if(Test-Path -LiteralPath $folder){Remove-Item -LiteralPath $folder -Force -Recurse}
+}

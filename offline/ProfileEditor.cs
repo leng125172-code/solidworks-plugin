@@ -1,0 +1,150 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+using System.Drawing;
+
+namespace SWOffline.Profiles {
+    internal sealed class ProfileEditor : Form {
+        readonly ProfileStore store;
+        readonly ProfileSet data;
+        readonly ListBox names=new ListBox{Dock=DockStyle.Fill};
+        readonly Label status=new Label{Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft};
+        readonly TextBox name=new TextBox(), drawing=new TextBox(), format=new TextBox(),font=new TextBox();
+        readonly NumericUpDown w=Number(1,10000),h=Number(1,10000),num=Number(.01m,1000),den=Number(.01m,1000),
+            text=Number(.1m,100),gap=Number(0,100),places=Number(0,8,0);
+        readonly DataGridView map=new DataGridView{Dock=DockStyle.Fill,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,
+            AllowUserToAddRows=true,AllowUserToDeleteRows=true,RowHeadersWidth=30};
+        DrawingProfile current,preferred;
+        bool refreshing;
+
+        static NumericUpDown Number(decimal min,decimal max,int precision=2)=>
+            new NumericUpDown{Minimum=min,Maximum=max,DecimalPlaces=precision,Increment=precision==0?1:.25m,Width=86};
+        static Button ActionButton(string caption,Action action,int width=78){
+            var button=new Button{Text=caption,Width=width,Height=29};
+            button.Click+=(s,e)=>action();
+            return button;
+        }
+        static Label Caption(string value)=>new Label{Text=value,AutoSize=true,Anchor=AnchorStyles.Left};
+        static FlowLayoutPanel Row(params Control[] controls){
+            var panel=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,AutoScroll=true};
+            panel.Controls.AddRange(controls);
+            return panel;
+        }
+        void Pick(TextBox field,string ext){
+            using(var picker=new OpenFileDialog{Filter=ext+"|*."+ext,CheckFileExists=true,RestoreDirectory=true}){
+                if(picker.ShowDialog(this)==DialogResult.OK)field.Text=picker.FileName;
+            }
+        }
+        void CaptureFields(){
+            if(current==null)return;
+            map.EndEdit();
+            current.name=name.Text.Trim();current.drawing=drawing.Text.Trim();current.format=format.Text.Trim();
+            current.widthMm=(double)w.Value;current.heightMm=(double)h.Value;
+            current.scaleNumerator=(double)num.Value;current.scaleDenominator=(double)den.Value;
+            current.textHeightMm=(double)text.Value;current.clearanceMm=(double)gap.Value;
+            current.decimals=(int)places.Value;current.font=font.Text.Trim();
+            current.fields=map.Rows.Cast<DataGridViewRow>().Where(r=>!r.IsNewRow)
+                .Select(r=>new Mapping{target=Convert.ToString(r.Cells[0].Value).Trim(),property=Convert.ToString(r.Cells[1].Value).Trim()}).ToList();
+        }
+        void ShowProfile(DrawingProfile profile){
+            current=profile;
+            refreshing=true;
+            try{
+                names.Items.Clear();
+                foreach(var p in data.profiles)names.Items.Add((p==preferred?"★  ":"    ")+p.name);
+                names.SelectedIndex=data.profiles.IndexOf(profile);
+                name.Text=profile.name;drawing.Text=profile.drawing;format.Text=profile.format;
+                w.Value=(decimal)profile.widthMm;h.Value=(decimal)profile.heightMm;
+                num.Value=(decimal)profile.scaleNumerator;den.Value=(decimal)profile.scaleDenominator;
+                text.Value=(decimal)profile.textHeightMm;gap.Value=(decimal)profile.clearanceMm;
+                places.Value=profile.decimals;font.Text=profile.font;
+                map.Rows.Clear();
+                foreach(var f in profile.fields)map.Rows.Add(f.target,f.property);
+            } finally {refreshing=false;}
+        }
+        void Duplicate(){
+            CaptureFields();
+            int i=1;
+            while(data.profiles.Any(p=>p.name=="新模板 "+i))i++;
+            var copy=current.Copy("新模板 "+i);
+            data.profiles.Add(copy);
+            ShowProfile(copy);name.Focus();name.SelectAll();
+        }
+        void Remove(){
+            if(data.profiles.Count==1){status.Text="至少保留一个模板。";return;}
+            if(MessageBox.Show(this,"从配置列表移除该项？模板文件将保留。","移除模板",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
+            data.profiles.Remove(current);
+            if(preferred==current)preferred=data.profiles[0];
+            ShowProfile(preferred);
+        }
+        void Persist(){
+            try{
+                CaptureFields();data.Default=preferred.name;store.Save(data);
+                DialogResult=DialogResult.OK;
+            }catch(InvalidDataException ex){status.Text=ex.Message;}
+            catch{status.Text="配置未保存，请检查文件路径、权限和占用情况。";}
+        }
+        public ProfileEditor(ProfileStore store,ProfileSet data){
+            this.store=store;this.data=data;
+            Text="安装板助手 · 模板配置";StartPosition=FormStartPosition.CenterParent;
+            MinimumSize=new Size(830,570);Size=new Size(940,640);
+            AutoScaleMode=AutoScaleMode.Dpi;
+            var root=new TableLayoutPanel{ColumnCount=2,RowCount=2,Dock=DockStyle.Fill,Padding=new Padding(12)};
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,198));
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute,48));
+            var side=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=4,ColumnCount=1};
+            foreach(int height in new[]{30,0,40,40})side.RowStyles.Add(height==0?new RowStyle(SizeType.Percent,100):new RowStyle(SizeType.Absolute,height));
+            side.Controls.Add(Caption("模板列表    ★ 默认"),0,0);side.Controls.Add(names,0,1);
+            side.Controls.Add(Row(ActionButton("复制",Duplicate),ActionButton("移除",Remove)),0,2);
+            side.Controls.Add(Row(ActionButton("设为默认",()=>{CaptureFields();preferred=current;ShowProfile(current);},162)),0,3);
+            root.Controls.Add(side,0,0);
+            var grid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=9};
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,102));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,86));
+            int line=0;
+            void Field(string title,Control control,Button browse=null){
+                grid.RowStyles.Add(new RowStyle(SizeType.Absolute,42));
+                grid.Controls.Add(Caption(title),0,line);
+                if(control is TextBox)control.Anchor=AnchorStyles.Left|AnchorStyles.Right;
+                grid.Controls.Add(control,1,line);
+                if(browse!=null)grid.Controls.Add(browse,2,line);else grid.SetColumnSpan(control,2);
+                line++;
+            }
+            Field("配置名称",name);
+            Field("工程图模板",drawing,ActionButton("选择…",()=>Pick(drawing,"drwdot")));
+            Field("图纸格式",format,ActionButton("选择…",()=>Pick(format,"slddrt")));
+            Field("纸幅（mm）",Row(Caption("宽"),w,Caption("高"),h));
+            Field("视图比例",Row(num,Caption("∶"),den));
+            Field("标注（mm）",Row(Caption("字高"),text,Caption("净距"),gap,Caption("小数位"),places));
+            Field("字体",font);
+            Field("标题栏映射",Row(Caption("空白字体沿用模板。选中映射行后按 Delete 可移除。")));
+            grid.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            map.Columns.Add("field","标题栏字段");map.Columns.Add("property","模型属性名");
+            foreach(DataGridViewColumn col in map.Columns)col.SortMode=DataGridViewColumnSortMode.NotSortable;
+            grid.Controls.Add(map,0,8);grid.SetColumnSpan(map,3);
+            root.Controls.Add(grid,1,0);
+            var footer=new TableLayoutPanel{ColumnCount=3,RowCount=1,Dock=DockStyle.Fill};
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,116));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,96));
+            status.Text="仅保存配置，当前图纸不会改变。";
+            footer.Controls.Add(status,0,0);
+            footer.Controls.Add(ActionButton("保存配置",Persist,106),1,0);
+            var cancel=ActionButton("取消",()=>DialogResult=DialogResult.Cancel,86);
+            footer.Controls.Add(cancel,2,0);CancelButton=cancel;
+            root.Controls.Add(footer,0,1);root.SetColumnSpan(footer,2);
+            Controls.Add(root);
+            names.SelectedIndexChanged+=(s,e)=>{
+                if(refreshing||names.SelectedIndex<0)return;
+                var next=data.profiles[names.SelectedIndex];
+                CaptureFields();ShowProfile(next);
+            };
+            preferred=data.profiles.FirstOrDefault(p=>p.name==data.Default)??data.profiles[0];
+            ShowProfile(preferred);
+        }
+    }
+}
