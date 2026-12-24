@@ -27,3 +27,5 @@ offline/templates.local.json
 *.drwdot
 *.prtdot
 *.asmdot
+
+__pycache__/

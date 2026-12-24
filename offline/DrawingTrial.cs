@@ -7,7 +7,7 @@ using SolidWorks.Interop.swconst;
 
 namespace SWOffline {
     [ComVisible(false)]
-    public sealed class DrawingTrial {
+    public sealed partial class DrawingTrial {
         readonly ISldWorks app;
         readonly string templates=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.CommonApplicationData),"SOLIDWORKS","SOLIDWORKS 2021","templates");
         readonly Dictionary<string,string> facts=new Dictionary<string,string>();
@@ -97,11 +97,18 @@ namespace SWOffline {
                 var ann=(IAnnotation)width.GetAnnotation();
                 var point=(double[])ann.GetPosition();
                 var before=point[1];
+                var originalText=DisplayReader.Read(width);
+                Check(originalText.Text.Count==1,"baselineWidthText");
                 Check(ann.SetPosition2(point[0],before-.005,point[2]),"move");
                 doc.ForceRebuild3(false);
                 var after=((double[])ann.GetPosition())[1];
                 Check(Math.Abs(after-before+.005)<.0001,"moved5mm");
                 facts["movedMm"]="5";
+                var movedText=DisplayReader.Read(width);
+                Check(movedText.Text.Count==1,"movedWidthText");
+                var delta=(movedText.Text[0].RawPosition[1]-originalText.Text[0].RawPosition[1])*1000;
+                facts["textDeltaMm"]=Math.Round(delta,4).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                Check(Math.Abs(delta+5)<.01,"textMovement");
                 Save(doc,drawingPath);
                 Save(doc,Path.Combine(folder,"demo.pdf"));
                 app.CloseDoc(doc.GetTitle());doc=null;
@@ -133,6 +140,8 @@ namespace SWOffline {
                 facts["lines"]=lines.ToString();facts["issues"]=issues.ToString();
                 Check(views==2 && dims==3 && facts["valuesMm"]=="10,50,80","readback");
                 Check(texts>=3 && lines>0 && issues==0,"display");
+                app.CloseDoc(doc.GetTitle());doc=null;
+                Advanced(ref doc,part,partPath,drawing,folder,names[1],x,y);
                 facts["stage"]="passed";
             } catch(Exception ex){facts["error"]=ex.GetType().Name;facts["hr"]=ex.HResult.ToString();}
             finally {
