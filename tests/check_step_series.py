@@ -9,14 +9,14 @@ from check_views import verify
 MODES=('stepnotes','steppreview','stepreopen','stepped')
 
 
-def check(records):
-    require(len(records)==len(MODES),'incomplete series')
+def check(records,modes=MODES):
+    require(records and len(records)==len(modes),'incomplete series')
     binary=records[0].get('probeHash','')
     require(re.fullmatch('[A-Fa-f0-9]{64}',binary),'probe hash')
     previous=None
     fixtures=set()
     runs=set()
-    for mode,report in zip(MODES,records):
+    for mode,report in zip(modes,records):
         fixture=verify(report,mode)
         require(report.get('probeHash')==binary,'mixed binaries')
         run=report.get('runId','')
