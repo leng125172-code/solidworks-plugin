@@ -21,7 +21,7 @@ namespace SWOffline {
             return d.GetNameForSelection()+" "+Math.Round(d.GetDimension2(0).SystemValue,8)+" "+Math.Round(p[0],6)+" "+Math.Round(p[1],6);
         }).OrderBy(s=>s));
 
-        void Mixed(ref IModelDoc2 doc,IView view,string path,string folder,double x,double y,double w,double h){
+        void Mixed(ref IModelDoc2 doc,IView view,string path,string folder,double x,double y,double w,double h,bool withNotes){
             var edges=Visible(view);
             Check(Holes(edges).Length==7,"sevenHoles");
             doc.ClearSelection2(true);
@@ -31,7 +31,8 @@ namespace SWOffline {
             facts["seedX"]=PlateCoordinates.Fill(app,doc,view,0,Side(edges,0),Holes(edges),x,y-.045,w*1000-10);
             Check(facts["seedX"]=="created","seedX");
             Save(doc,path);
-            DraftTrial(doc,view,path,folder);
+            DraftTrial(doc,view,path,folder,withNotes);
+            if(withNotes)return;
             app.CloseDoc(doc.GetTitle());doc=null;
             var source=File.ReadAllBytes(path);
             var copy=Path.Combine(folder,"combined.SLDDRW");

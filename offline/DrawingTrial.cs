@@ -28,7 +28,7 @@ namespace SWOffline {
         public Dictionary<string,string> Run(string drawing,string format,double widthMm,double heightMm,string mode) {
             var folder=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline","fixtures",Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
-            bool dense=mode=="review" || mode=="dense" || mode=="mixed";
+            bool dense=mode=="review" || mode=="dense" || mode=="mixed" || mode=="holes";
             var partPath=Path.Combine(folder,"demo.SLDPRT");
             var drawingPath=Path.Combine(folder,"demo.SLDDRW");
             IModelDoc2 part=null,doc=null;
@@ -48,7 +48,7 @@ namespace SWOffline {
                         sm.AddToDB=true;
                         for(int i=0;i<6;i++)
                             Check(sm.CreateCircleByRadius(-.020+i*.005,-.005+i*.005,0,.0015)!=null,"row"+i);
-                        if(mode=="mixed")Check(sm.CreateCircleByRadius(-.020,.020,0,.0025)!=null,"sharedCoordinates");
+                        if(mode=="mixed" || mode=="holes")Check(sm.CreateCircleByRadius(-.020,.020,0,.0025)!=null,"sharedCoordinates");
                     } finally { sm.AddToDB=add; }
                 }else Check(sm.CreateCircleByRadius(.010,.005,0,.005)!=null,"circle");
                 sm.InsertSketch(true);
@@ -80,8 +80,12 @@ namespace SWOffline {
                         facts["stage"]="passed";
                         return facts;
                     }
-                    if(mode=="mixed"){
-                        Mixed(ref doc,front,drawingPath,folder,x,y,w,h);
+                    if(mode=="mixed" || mode=="holes"){
+                        Mixed(ref doc,front,drawingPath,folder,x,y,w,h,mode=="holes");
+                        if(mode=="holes"){
+                            app.CloseDoc(doc.GetTitle());doc=null;
+                            CountChange(part,folder);
+                        }
                         facts["stage"]="passed";
                         return facts;
                     }

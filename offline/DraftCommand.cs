@@ -12,17 +12,18 @@ namespace SWOffline {
     public sealed partial class Probe {
         const string DraftTitle="安装板助手 · 坐标补标与交付";
         sealed class Draft {
-            internal string Work,Output,Source;
+            internal string Work,Output;
             internal IModelDoc2 Document;
             internal bool Ready;
             internal string[] Protected;
-            internal int Count;
+            internal int Count,AddedNotes;
+            internal bool IncludeNotes;
         }
         Draft pending;
         static void Require(bool condition,string reason){
             if(!condition)throw new InvalidDataException(reason);
         }
-        DialogResult Ask(string message,string action,string cancel="返回",bool discard=false){
+        DialogResult Ask(string message,string action,string cancel="返回",bool discard=false,bool offerNotes=false){
             using(var form=new Form{Text=DraftTitle,Width=600,Height=310,StartPosition=FormStartPosition.CenterParent,
                 MinimizeBox=false,MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog}){
                 var footer=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=56,Padding=new Padding(8),FlowDirection=FlowDirection.RightToLeft};
@@ -32,6 +33,7 @@ namespace SWOffline {
                 }
                 form.CancelButton=Add(cancel,DialogResult.Cancel);
                 if(action!=null)Add(action,DialogResult.OK);
+                if(offerNotes)Add("确认基准及普通通孔",DialogResult.Yes);
                 if(discard)Add("放弃并删除副本",DialogResult.Abort);
                 form.Controls.Add(new Label{Dock=DockStyle.Fill,Text=message,Padding=new Padding(16),AutoEllipsis=true});
                 form.Controls.Add(footer);
@@ -95,10 +97,11 @@ namespace SWOffline {
             var set=new ProfileStore(ProfilePath()).Load(seed);
             var profile=set.profiles.Single(p=>p.name==set.Default);
             var gap=profile.clearanceMm;
-            if(Ask($"视图 {view.Name}，共 {pattern.Holes.Length} 个圆孔。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n按 {profile.name} 的净距 {gap} mm 排列新增坐标，保留原图格式。仅处理孔中心坐标，孔径、沉孔、开窗、板厚等须人工检查。\r\n\r\n将在原目录建立临时副本。调整后再次运行此命令，复核交付或放弃。","确认基准并预览")!=DialogResult.OK)return;
+            var answer=Ask($"视图 {view.Name}，共 {pattern.Holes.Length} 个圆孔。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n按 {profile.name} 的净距 {gap} mm 排列新增坐标，保留原图格式。默认仅补坐标。确认所有孔均为无螺纹的普通通孔时，可同时补孔注。沉孔、开窗、板厚等须人工检查。\r\n\r\n将在原目录建立临时副本。调整后再次运行此命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
+            if(answer!=DialogResult.OK && answer!=DialogResult.Yes)return;
             Require(ReferenceEquals(doc,application.IActiveDoc2) && !doc.GetSaveFlag(),"原图状态已变更。");
             var dir=Path.GetDirectoryName(source);
-            var draft=new Draft{Source=source,Protected=SignatureOf(view,source),
+            var draft=new Draft{IncludeNotes=answer==DialogResult.Yes,Protected=SignatureOf(view,source),
                 Work=Path.Combine(dir,"SWDraft-"+Guid.NewGuid().ToString("N")+".SLDDRW"),
                 Output=Path.Combine(dir,Path.GetFileNameWithoutExtension(source)+"-复核")};
             var part=(IModelDoc2)view.ReferencedDocument;
@@ -127,6 +130,8 @@ namespace SWOffline {
                 var result=PlateCoordinates.Fill(application,copy,v,axis,plan.Datum[axis],plan.Holes,px,py,(axis==0?w:h)*1000-10,gap);
                 Require(result=="created" || result=="present",(axis==0?"X":"Y")+" 组已有标注不匹配或排版无解。");
             }
+            if(draft.IncludeNotes)
+                draft.AddedNotes=new ThroughHoles(v,plan.Holes).Fill(copy,bounds,w,h,gap);
             var final=SignatureOf(v,draft.Work);
             Require(!draft.Protected.Except(final).Any(),"已有标注发生变化。");
             draft.Count=final.Length;
@@ -141,12 +146,24 @@ namespace SWOffline {
             pending=null;
             File.Delete(d.Work);
         }
+        // The old RCW can be disconnected after a manual close or Save As.
+        // Compare identities without calling into the old document.
+        void ResumeDraft(Draft d){
+            if(IsCurrent(d)){FinishDraft(d);return;}
+            var open=application.GetOpenDocumentByName(d.Work);
+            if(open!=null && ReferenceEquals(open,d.Document)){
+                Ask("当前图纸不是本次预览副本。请切回以下副本继续调整或放弃。\r\n"+d.Work,null,"暂不处理");
+                return;
+            }
+            pending=null;
+            Ask("原预览已关闭、更名或重新打开。本次复核已失效，没有交付文件。请自行核对保留的文件，再从原图重新开始。\r\n"+d.Work,null,"知道了");
+        }
         void FinishDraft(Draft d){
             Require(IsCurrent(d),"请先切换到待处理的临时副本。");
             var drawing=(IDrawingDoc)d.Document;
             var review=SheetReview.Read(drawing);
             var ok=d.Ready && review.Count>=d.Count && review.Findings.Count==0;
-            var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length} 项。请人工确认孔位、遗漏、加工要求和遮挡。\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
+            var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length-d.AddedNotes} 项，孔注 {d.AddedNotes} 项。请人工确认孔位、遗漏、加工要求和遮挡。\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
                 "无法交付。请使用“复核当前图纸”定位问题或放弃副本。\r\n"+String.Join("\r\n",review.Findings.Take(3));
             var answer=Ask(message,ok?"已复核，另存两份":null,"继续调整",true);
             if(answer==DialogResult.Abort){
@@ -159,6 +176,8 @@ namespace SWOffline {
             var plan=new Pattern(view);
             Require(!d.Protected.Except(SignatureOf(view,d.Work)).Any(),"已有尺寸被改动，请核对。");
             for(int k=0;k<2;k++)Require(PlateCoordinates.MatchesAxis(application,view,k,plan.Datum[k],plan.Holes),"坐标与模型不一致。");
+            if(d.IncludeNotes || PlateCoordinates.All(view).Any(dim=>dim.IsHoleCallout()))
+                new ThroughHoles(view,plan.Holes).Verify(d.IncludeNotes);
             var stage=d.Output+"-"+Guid.NewGuid().ToString("N")+".tmp";
             var name=Path.Combine(stage,Path.GetFileName(d.Output));
             Directory.CreateDirectory(stage);
@@ -187,7 +206,7 @@ namespace SWOffline {
             TestState("busy");
             try{
                 if(pending==null)BeginDraft(application.IActiveDoc2);
-                else FinishDraft(pending);
+                else ResumeDraft(pending);
             }catch(Exception ex){
                 var msg=ex is InvalidDataException?ex.Message:"操作未完成，请检查文件、权限及引用。";
                 if(pending!=null && !pending.Ready){
@@ -196,7 +215,7 @@ namespace SWOffline {
                         else if(application.GetOpenDocumentByName(pending.Work)==null){File.Delete(pending.Work);pending=null;}
                     }catch{msg+=" 请手动检查临时副本。";}
                 }
-                TestState("issue "+ex.HResult+" "+msg);
+                TestState("issue "+ex.HResult+" "+ex.GetType().Name+" "+ex.TargetSite?.Name+" "+msg);
                 Ask(msg,null);
             }finally{reviewing=false;TestState("done");}
         }

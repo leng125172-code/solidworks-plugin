@@ -22,7 +22,7 @@ def check_report(report):
     t=report['trial']
     for field,expected in {'stage':'passed','protected':'8','existingX':'present',
                            'missingY':'created','clear':'True','count':'17','mismatch':'review','reviewed':'17','findings':'0',
-                           'beforeDatum':'unchanged','draftDimensions':'15','draftDiscard':'clean',
+                           'switched':'protected','closedDraft':'retained','beforeDatum':'unchanged','draftDimensions':'15','draftDiscard':'clean',
                            'existingOutput':'protected','draftPair':'saved','draftSource':'unchanged',
                            'draftReopen':'15','diameter3':'6','diameter5':'1','source':'unchanged'}.items():
         require(t[field]==expected,field)

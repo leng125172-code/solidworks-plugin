@@ -11,7 +11,7 @@ case "$1" in
    if [[ -f offline/templates.local.json ]]; then config=offline/templates.local.json; fi
    scp -q -o BatchMode=yes "$config" win11:$target/templates.json
    sshcmd 'powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\Local\SWOffline\build.ps1' | tee reports/build.log ;;
- review|mixed|dense|drawing|baseline|com|test|status|remove)
+ review|holes|mixed|dense|drawing|baseline|com|test|status|remove)
    sshcmd "powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\\Local\\SWOffline\\task.ps1 $1" | tee "reports/$1.log" ;;
- *) echo "usage: ./sw.sh build|review|mixed|dense|drawing|baseline|com|test|status|remove"; exit 2;;
+ *) echo "usage: ./sw.sh build|review|holes|mixed|dense|drawing|baseline|com|test|status|remove"; exit 2;;
 esac

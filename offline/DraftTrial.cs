@@ -7,7 +7,7 @@ using SWOffline.Layout;
 
 namespace SWOffline {
     public sealed partial class DrawingTrial {
-        void DraftTrial(IModelDoc2 original,IView view,string source,string folder){
+        void DraftTrial(IModelDoc2 original,IView view,string source,string folder,bool withNotes){
             const string title="安装板助手 · 坐标补标与交付";
             var root=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline");
             var marker=File.ReadAllText(Path.Combine(root,"draft-command.txt")).Split(' ');
@@ -74,19 +74,41 @@ namespace SWOffline {
             Run("返回");WaitDone();Original();
             Check(!Directory.Exists(output),"noEarlyExport");
             facts["beforeDatum"]="unchanged";
-            for(int step=0;step<2;step++){
-                Run("确认基准并预览");
+            int expected=withNotes?17:15;
+            for(int step=withNotes?2:0;step<3;step++){
+                Run(withNotes?"确认基准及普通通孔":"确认基准并预览");
                 WaitDone();
                 var copy=app.IActiveDoc2;
                 Check(Temps().Length==1 && copy.GetPathName()==Temps()[0] && !Directory.Exists(output),"isolatedPreview");
                 var v=Views((IDrawingDoc)copy).Single();
                 var final=Signature(v);
                 var originalNames=final.Replace("@"+Path.GetFileName(copy.GetPathName())+" ","@demo.SLDDRW ");
-                Check(PlateCoordinates.All(v).Count==15 && signature.Split('|').All(s=>originalNames.Split('|').Contains(s)),"draftProtection");
-                facts["draftDimensions"]="15";
+                Check(PlateCoordinates.All(v).Count==expected && signature.Split('|').All(s=>originalNames.Split('|').Contains(s)),"draftProtection");
+                facts["draftDimensions"]=expected.ToString();
                 Run("继续调整");WaitDone();
                 Check(!Directory.Exists(output) && Signature(v)==final,"noEarlyPair");
                 if(step==0){
+                    var temp=copy.GetPathName();
+                    int errors=0,warnings=0;
+                    app.ActivateDoc3(original.GetTitle(),false,0,ref errors);
+                    Check(app.IActiveDoc2.GetPathName()==source,"switchSource");
+                    Run("暂不处理");WaitDone();
+                    Check(app.IActiveDoc2.GetPathName()==source && File.Exists(temp) && !Directory.Exists(output),"guardSwitch");
+                    facts["switched"]="protected";
+                    app.ActivateDoc3(copy.GetTitle(),false,0,ref errors);
+                    Check(app.IActiveDoc2.GetPathName()==temp && Signature(v)==final,"switchBack");
+                    Check(copy.Save3(1,ref errors,ref warnings) && errors==0 && warnings==0,"manualSave");
+                    app.CloseDoc(copy.GetTitle());
+                    var saved=File.ReadAllBytes(temp);
+                    app.ActivateDoc3(original.GetTitle(),false,0,ref errors);
+                    Run("知道了");WaitDone();
+                    Check(File.ReadAllBytes(temp).SequenceEqual(saved) && !Directory.Exists(output),"manualClose");
+                    facts["closedDraft"]="retained";
+                    File.Move(temp,Path.Combine(folder,"retained.SLDDRW"));
+                    Original();
+                    continue;
+                }
+                if(step==1){
                     Run("放弃并删除副本");Click("确认放弃");WaitDone();
                     Original();Check(!Directory.Exists(output),"cancelNoFiles");
                     facts["draftDiscard"]="clean";
@@ -110,6 +132,14 @@ namespace SWOffline {
                 try {
                     var read=Views((IDrawingDoc)reopened).Single();
                     Check(Signature(read).Replace("@demo-复核.SLDDRW ","@demo.SLDDRW ")==originalNames && SheetReview.Read((IDrawingDoc)reopened).Findings.Count==0,"draftRoundTrip");
+                    if(withNotes){
+                        var group=new ThroughHoles(read,Holes(Visible(read)));
+                        var savedSignature=Signature(read);
+                        bool dirty=reopened.GetSaveFlag();
+                        group.Verify(true);
+                        Check(group.Fill(reopened,(double[])read.GetOutline(),.420,.297,.75)==0 && Signature(read)==savedSignature && reopened.GetSaveFlag()==dirty,"rerunNotes");
+                        facts["notesRerun"]="unchanged";
+                    }
                     facts["draftReopen"]=PlateCoordinates.All(read).Count.ToString();
                 }finally{app.CloseDoc(reopened.GetTitle());}
                 Original();

@@ -12,7 +12,7 @@ class MixedReport(unittest.TestCase):
     def test_delivery_evidence(self):
         report = json.loads((self.folder / 'mixed.log').read_text(encoding='utf-8-sig'))
         check_report(report)
-        for key in ('beforeDatum', 'draftDimensions', 'draftDiscard', 'existingOutput',
+        for key in ('switched', 'closedDraft', 'beforeDatum', 'draftDimensions', 'draftDiscard', 'existingOutput',
                     'draftPair', 'draftSource', 'draftReopen', 'source'):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 check_report({**report, 'trial': {**report['trial'], key: 'not tested'}})
