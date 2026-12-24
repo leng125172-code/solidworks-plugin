@@ -25,7 +25,7 @@ namespace SWOffline {
             var sheet=(IView)drawing.GetFirstView();
             for(var v=(IView)sheet.GetNextView();v!=null;v=(IView)v.GetNextView()) yield return v;
         }
-        public Dictionary<string,string> Run(string drawing,string format,double widthMm,double heightMm) {
+        public Dictionary<string,string> Run(string drawing,string format,double widthMm,double heightMm,bool dense) {
             var folder=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline","fixtures",Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
             var partPath=Path.Combine(folder,"demo.SLDPRT");
@@ -41,7 +41,14 @@ namespace SWOffline {
                 var sm=part.SketchManager;
                 sm.InsertSketch(true);
                 Check(sm.CreateCornerRectangle(-.04,-.025,0,.04,.025,0)!=null,"rect");
-                Check(sm.CreateCircleByRadius(.010,.005,0,.005)!=null,"circle");
+                if(dense){
+                    bool add=sm.AddToDB;
+                    try {
+                        sm.AddToDB=true;
+                        for(int i=0;i<6;i++)
+                            Check(sm.CreateCircleByRadius(-.020+i*.005,-.005+i*.005,0,.0015)!=null,"row"+i);
+                    } finally { sm.AddToDB=add; }
+                }else Check(sm.CreateCircleByRadius(.010,.005,0,.005)!=null,"circle");
                 sm.InsertSketch(true);
                 var boss=part.FeatureManager.FeatureExtrusion2(true,false,false,0,0,.008,0,false,false,false,false,0,0,false,false,false,false,true,true,true,0,0,false);
                 Check(boss!=null,"extrude");
@@ -63,6 +70,17 @@ namespace SWOffline {
                 double x=Math.Max(.09,w*.32),y=h*.56;
                 var front=dr.CreateDrawViewFromModelView3(partPath,names[1],x,y,0);
                 Check(front!=null,"front");
+                if(dense){
+                    front.ScaleDecimal=.5;
+                    doc.ForceRebuild3(false);
+                    Save(doc,drawingPath);
+                    app.CloseDoc(doc.GetTitle());doc=null;
+                    Dense(ref doc,drawingPath,folder,x,y,0);
+                    app.CloseDoc(doc.GetTitle());doc=null;
+                    Dense(ref doc,drawingPath,folder,x,y,1);
+                    facts["stage"]="passed";
+                    return facts;
+                }
                 front.ScaleDecimal=1;
                 var side=dr.CreateDrawViewFromModelView3(partPath,names[4],w*.78,y,0);
                 Check(side!=null,"side");

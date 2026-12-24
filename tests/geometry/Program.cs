@@ -32,4 +32,21 @@ var label=new Footprint(new Point(15,6),10,2,Math.PI/2);
 Assert(label.Inside(20,12,1),"inside sheet");
 Assert(!label.Inside(20,12,1.01),"outside margin");
 Assert(!label.Inside(14,12,0),"outside sheet");
+var crowded=new double[]{0,10,12.5,15,17.5,20,22.5};
+var spaced=OrdinateSpacing.Solve(crowded,4.5,45);
+Assert(spaced[0]==0 && spaced[1]==5 && spaced[6]==27.5,"minimal row displacement");
+Assert(OrdinateSpacing.Solve(crowded,4.5,26.99)==null,"no room");
+Assert(OrdinateSpacing.Solve(new double[]{5,6,7},4,13)[2]==13,"exact fit");
+var rng=new Random(1224);
+for(int i=0;i<200;i++){
+    var a=new double[12];
+    for(int k=1;k<a.Length;k++)a[k]=a[k-1]+rng.NextDouble()*10;
+    var r=OrdinateSpacing.Solve(a,4.5,52);
+    var again=OrdinateSpacing.Solve(r,4.5,52);
+    Assert(r[0]==a[0] && r[11]<=52,"fixed origin and bounds");
+    for(int k=1;k<r.Length;k++){
+        Assert(r[k]-r[k-1]>=4.5-1e-9,"order and clearance");
+        Assert(Math.Abs(r[k]-again[k])<1e-9,"no drift");
+    }
+}
 Console.WriteLine($"PASS {checks} geometry checks");

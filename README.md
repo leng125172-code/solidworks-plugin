@@ -63,3 +63,17 @@ dotnet run --project tests/geometry -c Release
 ```bash
 python3 tests/check_overlap_pdf.py reports/half.pdf reports/overlap.pdf reports/resolved.pdf
 ```
+
+### 密集坐标尺寸
+
+运行 `./sw.sh build` 后执行 `./sw.sh dense`。该模式生成六孔测试件和已摆放视图的 1:2 工程图。每次打开同一个未标注源图，分别测试横向和纵向坐标组。测试保存到独立文件，校验源图字节不变、输出重开后的尺寸值、位置和关联。只操作脚本生成的样件。
+
+对照组先关闭折弯，再调用 SOLIDWORKS 的 AutoJogOrdinate。随后固定零点，在保持顺序、最小间距和远端边界的条件下计算相对当前锚点的最小平方位移。当前 GB 样件用 1.30 倍字高估计文字占宽，加上 0.75 mm 净距和 0.25 mm 余量。该比例是样件校准参数，不适用于所有字体。无法满足约束时转复核，写入后校验失败时丢弃工作副本。
+
+在主机用 Python 3 检查运行报告。可选的 PDF 对照检查需要将同一次生成的同名测试 PDF 放在 reports 目录，并安装 Poppler。
+
+```bash
+python3 tests/check_dense.py reports/dense.log
+python3 tests/check_dense_pdf.py reports/tight.pdf reports/spaced.pdf
+python3 tests/check_dense_pdf.py reports/y-tight.pdf reports/y-spaced.pdf
+```

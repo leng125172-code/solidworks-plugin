@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../offline/SheetGeometry.cs" />
+    <Compile Include="../../offline/OrdinateSpacing.cs" />
   </ItemGroup>
 </Project>

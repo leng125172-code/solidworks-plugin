@@ -1,4 +1,4 @@
-param([ValidateSet('drawing','baseline','com','test')]$Mode='test')
+param([ValidateSet('dense','drawing','baseline','com','test')]$Mode='test')
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 . "$PSScriptRoot\ExitCheck.ps1"
@@ -19,7 +19,7 @@ try {
     Save-State 'preflight'
     if([ExitMonitor]::Seen -or !$session -or (Get-Process SLDWORKS -ea 0)){throw 'Session busy'}
     Remove-Item entry.txt,connected.txt,disconnected.txt -ea 0
-    if($Mode -eq 'drawing'){
+    if($Mode -in 'dense','drawing'){
         . "$PSScriptRoot\Templates.ps1"
         $profile=Resolve-DrawingProfile "$PSScriptRoot\templates.json" ''
     }
@@ -70,7 +70,7 @@ try {
     $r.revision=$sw.RevisionNumber()
     if($r.revision -notmatch '^29\.5\.1(\.|$)' -or $sw.GetDocumentCount() -ne 0){throw 'Wrong revision or busy'}
     }
-    if($Mode -in 'drawing','test'){
+    if($Mode -in 'dense','drawing','test'){
     function Wait-Marker($file,$value) {
         for($i=0;$i -lt 20;$i++){
             if((Test-Path $file) -and ((Get-Content $file -Raw) -eq $value)){return $true}
@@ -94,16 +94,16 @@ try {
     $r.loaded=($r.loadCode -eq 0) -and (Wait-Marker connected.txt "$($r.process) $($r.revision)")
     if(Test-Path entry.txt){$r.entry=[string](Get-Content entry.txt -Raw)}
     if(!$r.loaded -or (Test-Path disconnected.txt)){throw 'Load callback check failed'}
-    if($Mode -eq 'drawing'){
+    if($Mode -in 'dense','drawing'){
         Save-State 'drawing'
-        $r.trial=$sw.Trial($profile.drawing,$profile.format,$profile.widthMm,$profile.heightMm)
+        $r.trial=$sw.Trial($profile.drawing,$profile.format,$profile.widthMm,$profile.heightMm,($Mode -eq 'dense'))
     }
     Save-State 'unload'
     $r.unloadCode=$sw.UnloadAddIn($dll)
     $r.unloaded=($r.unloadCode -eq 0) -and (Wait-Marker disconnected.txt "$($r.process) OK")
     if(!$r.unloaded){throw 'Unload callback check failed'}
     }
-    if($Mode -eq 'drawing' -and $r.trial['stage'] -ne 'passed'){$r.phase='drawing';throw 'Drawing trial failed'}
+    if($Mode -in 'dense','drawing' -and $r.trial['stage'] -ne 'passed'){$r.phase=$Mode;throw 'Drawing trial failed'}
     $r.status='checksComplete'
 } catch {
     $r.status='failed';$r.failedAt=$r.phase;$r.line=$_.InvocationInfo.ScriptLineNumber;$r.hresult=$_.Exception.HResult
