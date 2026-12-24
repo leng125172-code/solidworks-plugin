@@ -18,7 +18,10 @@ def example(mode):
     for i,s in enumerate([base,'2X'+base+spot+'8<HOLE-DEPTH>3',base+'REAR'+spot+'8<HOLE-DEPTH>3',
                           base+spot+'8<HOLE-DEPTH>4',base+spot+'10<HOLE-DEPTH>3','<MOD-DIAM>4<HOLE-DEPTH>3']):
         t['note'+str(i)]=s
-    if mode=='steppreview':
+    if mode=='stepcoords':
+        t={k:v for k,v in t.items() if not k.startswith('note')}
+        t.update(note0=base,draftDimensions='11',sheetCount='12')
+    if mode in ('stepcoords','steppreview'):
         t.update(previewIso='1',draftDiscard='clean',delivery='absent')
     else:
         t.update(isoReopened='1',existingOutput='protected',draftPair='saved',draftReopen='16')
@@ -48,7 +51,7 @@ class StepIsolation(unittest.TestCase):
                     verify({**data,key:bad},mode)
 
     def test_unconfirmed_outputs_or_missing_proofs(self):
-        for mode,key,value in [('steppreview','draftPair','saved'),('steppreview','delivery','exported'),
+        for mode,key,value in [('stepcoords','note1','extra'),('steppreview','draftPair','saved'),('steppreview','delivery','exported'),
                                ('stepreopen','draftReopen','0'),('stepreopen','updatedThicknessMm','12'),
                                ('stepped','updatedThicknessMm','8'),('stepped','thicknessReread','16 clean')]:
             record=example(mode)

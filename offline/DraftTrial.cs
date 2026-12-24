@@ -98,8 +98,8 @@ namespace SWOffline {
                 Check(!Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),"noCancelPdf");
                 return;
             }
-            int expected=slot?(withNotes?11:8):stepped?16:withNotes?18:16;
-            for(int step=withNotes?2:slot?1:0;step<3;step++){
+            int expected=slot?(withNotes?11:8):stepped?(withNotes?16:11):withNotes?18:16;
+            for(int step=withNotes || previewOnly?2:slot?1:0;step<3;step++){
                 Run(withNotes?"确认基准并补孔注":"确认基准并预览");
                 WaitDone();
                 var copy=app.IActiveDoc2;
@@ -125,7 +125,7 @@ namespace SWOffline {
                 if(previewOnly){
                     var layout=new PlateViews((IDrawingDoc)copy);
                     Check(stepped && layout.Side!=null && layout.Iso!=null &&
-                        originalViews.SequenceEqual(layout.Positions()) && preview.Count==17 &&
+                        originalViews.SequenceEqual(layout.Positions()) && preview.Count==expected+1 &&
                         layout.Iso.GetDisplayMode2()==1 && PlateCoordinates.All(layout.Iso).Count==0 &&
                         !layout.Thickness(copy,false),"stepPreview");
                     var side=PlateCoordinates.All(layout.Side).Single();
@@ -135,7 +135,7 @@ namespace SWOffline {
                     facts["sideThicknessMm"]="8";
                     facts["isoDimensions"]="0";
                     facts["positions"]="preserved";
-                    CheckStepNotes(copy,v);
+                    CheckStepNotes(copy,v,withNotes);
                     Run("放弃并删除副本");Click("确认放弃");WaitDone();
                     Original();
                     Check(!Directory.Exists(output) && !Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),
@@ -224,19 +224,21 @@ namespace SWOffline {
                 facts["draftSource"]="unchanged";
             }
         }
-        void CheckStepNotes(IModelDoc2 reopened,IView read){
+        void CheckStepNotes(IModelDoc2 reopened,IView read,bool withNotes=true){
             PlateViews.CheckRearEdges(read);
             facts["rearHidden"]=read.GetDisplayMode2().ToString();
-            BoreNotes.Verify(read);
             var notes=PlateCoordinates.All(read).Where(d=>d.IsHoleCallout()).ToArray();
-            Check(notes.Length==6,"notesCount");
+            if(withNotes)BoreNotes.Verify(read);
+            Check(notes.Length==(withNotes?6:1),"notesCount");
             for(int j=0;j<notes.Length;j++)
                 facts["note"+j]=BoreNotes.Label(notes[j]).Replace("反面","REAR").Replace("贯穿","THRU");
-            var savedSignature=Signature(read);
-            var dirty=reopened.GetSaveFlag();
-            Check(BoreNotes.Fill(reopened,read,(double[])read.GetOutline(),.420,.297,.75)==0 &&
-                dirty==reopened.GetSaveFlag() && savedSignature==Signature(read),"steppedRepeat");
-            facts["notesRerun"]="unchanged";
+            if(withNotes){
+                var savedSignature=Signature(read);
+                var dirty=reopened.GetSaveFlag();
+                Check(BoreNotes.Fill(reopened,read,(double[])read.GetOutline(),.420,.297,.75)==0 &&
+                    dirty==reopened.GetSaveFlag() && savedSignature==Signature(read),"steppedRepeat");
+                facts["notesRerun"]="unchanged";
+            }
             foreach(int k in new[]{0,1}){
                 var values=PlateCoordinates.Axis(read,k).Select(d=>Math.Round(d.GetDimension2(0).SystemValue*1000,3));
                 facts["axis"+k]=String.Join(",",values);

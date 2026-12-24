@@ -12,7 +12,8 @@ from check_drawing import require
 from check_mixed import words, check_pdf, check_shutdown, check_gb_frame
 
 CONTROLS = ('stepcontrol','stepload','stepcancel','stepcopy')
-STEP_MODES = ('steppreview','stepreopen','stepped')
+PREVIEWS = ('stepcoords','steppreview')
+STEP_MODES = PREVIEWS+('stepreopen','stepped')
 
 
 def verify(data,mode):
@@ -32,7 +33,7 @@ def verify(data,mode):
     require(t['stage']=='passed' and re.fullmatch('[0-9a-f]{32}',t['fixtureId']),'fixture')
     if mode in STEP_MODES+CONTROLS:
         check_shutdown(data,unloaded=not external)
-    iso='previewIso' if mode=='steppreview' else 'isoReopened'
+    iso='previewIso' if mode in PREVIEWS else 'isoReopened'
     require(t['isoInitial']=='1' and (mode in CONTROLS or t.get(iso)=='1'),'hidden lines mode')
     if mode=='views':
         for key,value in {'beforeDatum':'unchanged','draftDimensions':'18',
@@ -65,15 +66,22 @@ def verify(data,mode):
             return t['fixtureId']
         pilot='<MOD-DIAM>4THRU'
         step=pilot+'<HOLE-SPOT><MOD-DIAM>'
-        require(Counter(t['note'+str(i)] for i in range(6))==Counter([
-            '2X'+step+'8<HOLE-DEPTH>3',pilot+'REAR<HOLE-SPOT><MOD-DIAM>8<HOLE-DEPTH>3',
-            step+'8<HOLE-DEPTH>4',step+'10<HOLE-DEPTH>3',pilot,
-            '<MOD-DIAM>4<HOLE-DEPTH>3']),'native callout text')
+        if mode=='stepcoords':
+            require(t.get('note0')==pilot and {k for k in t if k.startswith('note')}=={'note0'},
+                    'only existing through callout')
+        else:
+            require(Counter(t.get('note'+str(i)) for i in range(6))==Counter([
+                '2X'+step+'8<HOLE-DEPTH>3',pilot+'REAR<HOLE-SPOT><MOD-DIAM>8<HOLE-DEPTH>3',
+                step+'8<HOLE-DEPTH>4',step+'10<HOLE-DEPTH>3',pilot,
+                '<MOD-DIAM>4<HOLE-DEPTH>3']),'native callout text')
         if mode in STEP_MODES:
             expected=dict(beforeDatum='unchanged',protected='2',draftDimensions='16',draftSource='unchanged',
                           notesRerun='unchanged',sheetCount='17',sideThicknessMm='8',isoDimensions='0',
                           positions='preserved',rearHidden='1',axis0='0,13,30,50,67',axis1='0,12,38,50')
-            if mode=='steppreview':
+            if mode=='stepcoords':
+                expected.update(draftDimensions='11',sheetCount='12')
+                del expected['notesRerun']
+            if mode in PREVIEWS:
                 expected.update(draftDiscard='clean',delivery='absent')
                 require(not {'draftPair','draftReopen','isoReopened','existingOutput'}.intersection(t),'early delivery')
             else:
@@ -183,8 +191,8 @@ def fetch(mode):
     if mode in CONTROLS:
         print('PASS',mode,'seven-hole plate creation and shutdown without preview')
         return
-    if mode=='steppreview':
-        print('PASS step preview, discard without export and shutdown')
+    if mode in PREVIEWS:
+        print('PASS',mode,'preview, discard without export and shutdown')
         return
     name='bores.pdf' if mode=='bores' else 'demo-复核/demo-复核.pdf'
     variants=[(name,mode+'.pdf','8')]

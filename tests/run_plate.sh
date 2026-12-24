@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 if (( $# == 0 )); then set -- slotmix slots views holes mixed stepped; fi
 for mode in "$@"; do
     case "$mode" in
-        slotmix|slots|views|holes|draftonly|mixed|stepcontrol|stepload|stepcancel|stepcopy|steppreview|stepreopen|stepped) ;;
+        slotmix|slots|views|holes|draftonly|mixed|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|steppreview|stepreopen|stepped) ;;
         *) echo "Unknown test: $mode" >&2; exit 2 ;;
     esac
 done
@@ -15,7 +15,7 @@ for mode in "$@"; do
     ./sw.sh remove
     case "$mode" in
         slotmix|slots) python3 tests/check_slots.py "$mode" ;;
-        views|stepcontrol|stepload|stepcancel|stepcopy|steppreview|stepreopen|stepped) python3 tests/check_views.py "$mode" ;;
+        views|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|steppreview|stepreopen|stepped) python3 tests/check_views.py "$mode" ;;
         holes) python3 tests/check_holes.py ;;
         draftonly|mixed) python3 tests/fetch_mixed.py "$mode" ;;
     esac
