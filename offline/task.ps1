@@ -43,7 +43,7 @@ try {
         if((Get-ScheduledTask -TaskName $name).State -ne 'Running'){break}
     }
     if(Test-Path result.json){$r=Get-Content result.json -Raw|ConvertFrom-Json;$r|ConvertTo-Json}
-    if($r.mode -ne $Action -or $r.errorReport -ne $false -or $r.remaining -ne 0 -or $r.status -ne 'passed' -or $r.phase -ne 'done' -or !$r.exitOk -or $null -eq $r.exitCode -or $r.exitCode -ne 0){throw 'Desktop probe incomplete'}
+    if($r.eventCheck -ne 'clear' -or $r.mode -ne $Action -or $r.errorReport -ne $false -or $r.remaining -ne 0 -or $r.status -ne 'passed' -or $r.phase -ne 'done' -or !$r.exitOk -or $null -eq $r.exitCode -or $r.exitCode -ne 0){throw 'Desktop probe incomplete'}
 } finally {
     if($Action -in 'review','views','slotmix','slots','stepped','bores','holes','mixed','dense','drawing','test'){
     if(Test-Path $cls){& $regasm $dll /unregister /silent}

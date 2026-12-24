@@ -75,7 +75,7 @@ namespace SWOffline {
             Run("返回");WaitDone();Original();
             Check(!Directory.Exists(output),"noEarlyExport");
             facts["beforeDatum"]="unchanged";
-            int expected=slot?(withNotes?10:7):stepped?15:withNotes?17:15;
+            int expected=slot?(withNotes?11:8):stepped?16:withNotes?18:16;
             for(int step=withNotes?2:slot?1:0;step<3;step++){
                 Run(withNotes?"确认基准并补孔注":"确认基准并预览");
                 WaitDone();
@@ -86,6 +86,17 @@ namespace SWOffline {
                 var originalNames=final.Replace("@"+Path.GetFileName(copy.GetPathName())+" ","@demo.SLDDRW ");
                 Check(PlateCoordinates.All(v).Count==expected && signature.Split('|').All(s=>originalNames.Split('|').Contains(s)),"draftProtection");
                 facts["draftDimensions"]=expected.ToString();
+                var preview=SheetReview.Read((IDrawingDoc)copy);
+                if(preview.Findings.Count>0){
+                    facts["conflicts"]=string.Join("|",preview.Findings.Take(3));
+                    foreach(var dim in PlateCoordinates.All(v)){
+                        var pos=(double[])((IAnnotation)dim.GetAnnotation()).GetPosition();
+                        facts["mark"+dim.GetNameForSelection().Split('@')[0]]=string.Join(",",dim.Type2,dim.GetDimension2(0).SystemValue,pos[0],pos[1]);
+                    }
+                    Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                    Original();
+                    Check(false,"previewConflict");
+                }
                 Run("继续调整");WaitDone();
                 Check(!Directory.Exists(output) && Signature(v)==final,"noEarlyPair");
                 if(step==0){
@@ -167,7 +178,7 @@ namespace SWOffline {
                             var values=PlateCoordinates.Axis(read,k).Select(d=>Math.Round(d.GetDimension2(0).SystemValue*1000,3));
                             facts["axis"+k]=String.Join(",",values);
                         }
-                        Check(facts["axis0"]=="0,13,30,50,67" && facts["axis1"]=="0,12,38","steppedAxes");
+                        Check(facts["axis0"]=="0,13,30,50,67" && facts["axis1"]=="0,12,38,50","steppedAxes");
                     }else if(withNotes){
                         var group=new ThroughHoles(read,Holes(Visible(read)));
                         var savedSignature=Signature(read);

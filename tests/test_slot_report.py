@@ -4,8 +4,8 @@ from check_slots import check_labels
 
 class SlotDisplay(unittest.TestCase):
     def test_missing_duplicate_or_pitch_instead_of_x(self):
-        labels=[('80',162,30),('10',60,110),('贯穿',60,100),('8',341,31),
-                ('0',85,190),('28',141,190),('52',189,190),('0',278,155),('25',278,105)]
+        labels=[('80',246,190),('10',60,110),('贯穿',60,100),('8',341,31),
+                ('0',85,190),('28',141,190),('52',189,190),('0',76,155),('25',76,105),('50',298,105)]
         def check(rows):
             check_labels([(value,(x,y,x+2,y+3)) for value,x,y in rows])
         check(labels)
@@ -32,7 +32,18 @@ class SlotDisplay(unittest.TestCase):
         report=Path(__file__).resolve().parents[1]/'reports'/'slotmix.log'
         data=json.loads(report.read_text(encoding='utf-8-sig'))
         verify(data,'slotmix')
-        for key,value in [('axis1','0,15,35,35'),('leaderX','65'),('linkedSlot','10->10'),
+        for key,value in [('axis1','0,15,35'),('axis1','0,15,35,35,50'),('leaderX','65'),('linkedSlot','10->10'),
                           ('slotRepeat','changed'),('slotHoles','1X<MOD-DIAM>6THRU')]:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 verify({**data,'trial':{**data['trial'],key:value}},'slotmix')
+
+    def test_frame_duplicate_layer(self):
+        from check_mixed import check_gb_frame
+        fields=[(s,(320+i*12,240,330+i*12,243)) for i,s in
+                enumerate(('材质','重量','比例','“图样名称”','“图样代号”'))]
+        check_gb_frame(fields)
+        for entry in fields:
+            s,(x,y,u,v)=entry
+            for broken in [fields+[(s,(x+5,y+5,u+5,v+5))],[e for e in fields if e!=entry]]:
+                with self.subTest(field=s), self.assertRaises(ValueError):
+                    check_gb_frame(broken)

@@ -7,7 +7,7 @@ import tempfile
 from xml.etree import ElementTree as ET
 
 from check_drawing import require
-from check_mixed import words
+from check_mixed import words, check_gb_frame
 
 def verify(data,mode='slots'):
     require(mode in ('slots','slotmix') and data['mode']==mode and data['revision']=='29.5.1' and
@@ -19,15 +19,15 @@ def verify(data,mode='slots'):
     require(data['errorReport'] is False and data['observationSeconds']>=10,'monitor')
     trial=data['trial']
     require(re.fullmatch('[0-9a-f]{32}',trial['fixtureId']),'fixture')
-    expected=dict(stage='passed',beforeDatum='unchanged',draftDimensions='7',
+    expected=dict(stage='passed',beforeDatum='unchanged',draftDimensions='8',
             existingOutput='protected',draftPair='saved',draftSource='unchanged',
-            draftReopen='7',slotRepeat='unchanged',sheetCount='8',sideThicknessMm='8',
+            draftReopen='8',slotRepeat='unchanged',sheetCount='9',sideThicknessMm='8',
             isoDimensions='0',positions='preserved',isoInitial='1',isoReopened='1',
-            draftDiscard='clean',axis0='0,28,52',axis1='0,25')
+            draftDiscard='clean',axis0='0,28,52,80',axis1='0,25')
     if mode=='slotmix':
         del expected['draftDiscard']
-        expected.update(draftDimensions='10',draftReopen='10',sheetCount='11',axis0='0,15,40,65',
-                        axis1='0,15,35',slotHoles='2X<MOD-DIAM>6THRU',leaderX='15',linkedSlot='10->12')
+        expected.update(draftDimensions='11',draftReopen='11',sheetCount='12',axis0='0,15,40,65',
+                        axis1='0,15,35,50',slotHoles='2X<MOD-DIAM>6THRU',leaderX='15',linkedSlot='10->12')
     for key,value in expected.items():
         require(trial[key]==value,key)
     return trial['fixtureId']
@@ -35,9 +35,12 @@ def verify(data,mode='slots'):
 def check_labels(items,mixed=False,width=10):
     def region(x0,x1,y0,y1):
         return [(s,x,y) for s,(x,y,_,_) in items if x0<x<x1 and y0<y<y1]
-    require([s for s,x,y in sorted(region(78,235,174,205),key=lambda v:v[1])]==(['0','15','40','65'] if mixed else ['0','28','52']),'X centres')
-    require([s for s,x,y in sorted(region(266,293,70,165),key=lambda v:-v[2])]==(['0','15','35'] if mixed else ['0','25']),'Y centres')
-    require([s for s,x,y in region(150,182,15,38)]==['80'],'original width')
+    require([s for s,x,y in sorted(region(78,260,174,205),key=lambda v:v[1])]==(['0','15','40','65'] if mixed else ['0','28','52','80']),'X centres')
+    require([s for s,x,y in sorted(region(266 if mixed else 65,293 if mixed else 83,48,165),key=lambda v:-v[2])]==(['0','15','35','50'] if mixed else ['0','25']),'Y centres')
+    if mixed:
+        require([s for s,x,y in region(150,182,15,38)]==['80'],'original width')
+    else:
+        require([s for s,x,y in region(293,310,90,120)]==['50'],'original height')
     require([s for s,x,y in region(322,356,14,55)]==['8'],'thickness')
     if mixed:
         def row(area):
@@ -46,7 +49,7 @@ def check_labels(items,mixed=False,width=10):
         note=row(region(20,79,70,155))
         require(note=='2x6贯穿','paired hole')
         return
-    require(''.join(s for s,x,y in sorted(region(46,85,70,140),key=lambda v:-v[2]))=='10贯穿','slot width')
+    require(''.join(s for s,x,y in sorted(region(46,65,70,140),key=lambda v:-v[2]))=='10贯穿','slot width')
 
 def segments(svg):
     for path in ET.parse(svg).iterfind('.//{*}path'):
@@ -94,7 +97,9 @@ if __name__=='__main__':
             pdf=Path(tmp)/file
             source=f'win11:AppData/Local/SWOffline/fixtures/{fixture}/{name}'
             subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(pdf)],check=True)
-            check_labels(words(pdf),mode=='slotmix',width)
+            items=words(pdf)
+            check_gb_frame(items)
+            check_labels(items,mode=='slotmix',width)
             if mode=='slotmix':
                 svg=Path(tmp)/'sheet.svg'
                 subprocess.run(['pdftocairo','-svg',str(pdf),str(svg)],check=True)

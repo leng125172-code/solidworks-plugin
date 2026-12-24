@@ -43,7 +43,7 @@ namespace SWOffline {
         static string[] AllSignatures(PlateViews views,string path)=>views.All.SelectMany(v=>
             SignatureOf(v,path).Select(s=>v.Name+"|"+s)).OrderBy(s=>s,StringComparer.Ordinal).ToArray();
         sealed class Pattern {
-            internal IEdge[] Holes,Datum;
+            internal IEdge[] Holes,Datum,Far=new IEdge[2];
             internal bool Stepped,Rear;
             internal SlotDimensions Slot;
             internal IEdge[] Locations=>Slot==null?Holes:Slot.Locations;
@@ -55,7 +55,7 @@ namespace SWOffline {
                     Math.Abs(Math.Abs(((double[])((ICurve)e.GetCurve()).CircleParams)[5])-1)<1e-8).ToArray();
                 if(edges.Any(e=>((ICurve)e.GetCurve()).IsCircle() && e.GetStartVertex()!=null)){
                     Slot=new SlotDimensions(v,edges);
-                    Holes=Slot.Holes;Datum=Slot.Datum;
+                    Holes=Slot.Holes;Datum=Slot.Datum;Far=Slot.Far;
                     return;
                 }
                 Require(lines.Length==4 && Holes.Length>0 && lines.Length+Holes.Length==edges.Length,
@@ -84,7 +84,7 @@ namespace SWOffline {
                     var pair=lines.Where(e=>Math.Abs(A(e)[k]-B(e)[k])<1e-8).OrderBy(e=>A(e)[k]).ToArray();
                     Require(pair.Length==2 && centers.All(c=>c[k]-c[6]>A(pair[0])[k] && c[k]+c[6]<A(pair[1])[k]),
                         "无法确认左边与下边基准，已停止。");
-                    Datum[k]=pair[0];
+                    Datum[k]=pair[0];Far[k]=pair[1];
                 }
             }
         }
@@ -119,8 +119,8 @@ namespace SWOffline {
             if(views.Iso!=null && profile.applyIsoToExisting)
                 sideInfo+=profile.isoHiddenLines?"副本轴测图将显示隐藏线。":"副本轴测图将移除隐藏线。";
             var answer=pattern.Slot!=null?
-                Ask($"视图 {view.Name}，一处腰形通槽、{pattern.Holes.Length} 个圆孔。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n将定位两端圆心并标注槽宽及贯穿。{sideInfo}补孔注前请确认无螺纹、销孔配合或特殊要求。\r\n\r\n仅在副本中补标。调整后再次运行本命令，复核交付或放弃。","确认基准并预览",offerNotes:pattern.Holes.Length>0):
-                Ask($"视图 {view.Name}，共 {pattern.Holes.Length} 个圆孔。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n按 {profile.name} 的净距 {gap} mm 排列新增坐标，保留原图格式。{sideInfo}孔注按几何合并。请确认无螺纹、销孔配合及特殊公差，并核对加工方向。有特殊要求时仅预览坐标。\r\n\r\n将在原目录建立临时副本。调整后再次运行此命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
+                Ask($"视图 {view.Name}，一处腰形通槽、{pattern.Holes.Length} 个圆孔。将补齐缺失的外形坐标。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n将定位两端圆心并标注槽宽及贯穿。{sideInfo}补孔注前请确认无螺纹、销孔配合或特殊要求。\r\n\r\n仅在副本中补标。调整后再次运行本命令，复核交付或放弃。","确认基准并预览",offerNotes:pattern.Holes.Length>0):
+                Ask($"视图 {view.Name}，共 {pattern.Holes.Length} 个圆孔。将补齐缺失的外形坐标。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n按 {profile.name} 的净距 {gap} mm 排列新增坐标，保留原图格式。{sideInfo}孔注按几何合并。请确认无螺纹、销孔配合及特殊公差，并核对加工方向。有特殊要求时仅预览坐标。\r\n\r\n将在原目录建立临时副本。调整后再次运行此命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
             if(answer!=DialogResult.OK && answer!=DialogResult.Yes)return;
             Require(ReferenceEquals(doc,application.IActiveDoc2) && !doc.GetSaveFlag(),"原图状态已变更。");
             var dir=Path.GetDirectoryName(source);
@@ -157,11 +157,35 @@ namespace SWOffline {
             var bounds=(double[])v.GetOutline();
             var x=(bounds[0]+bounds[2])/2;
             var y=(bounds[1]+bounds[3])/2;
+            // GetOutline can include an existing outboard dimension. Keep the
+            // new ordinate baseline near the model so its witnesses stop short.
+            var math=(IMathUtility)application.GetMathUtility();
+            double SheetAt(IEdge edge,int k){
+                var pt=(double[])((IVertex)edge.GetStartVertex()).GetPoint();
+                var transformed=(IMathPoint)((IMathPoint)math.CreatePoint(pt)).MultiplyTransform(v.ModelToViewTransform);
+                return ((double[])transformed.ArrayData)[k];
+            }
+            var left=SheetAt(plan.Datum[0],0);
+            var right=SheetAt(plan.Far[0],0);
+            var bottom=SheetAt(plan.Datum[1],1);
             for(int axis=0;axis<2;axis++){
-                var px=axis==0?x:bounds[2]+.026;
-                var py=axis==0?bounds[1]-.028:y;
+                var px=axis==0?x:Math.Min(bounds[2]+.026,right+.031);
+                var py=axis==0?Math.Max(bounds[1]-.028,bottom-.033):y;
+                // The bottom extension of an existing height would run through
+                // the ordinate zero. Put a new Y group on the free side.
+                if(axis==1 && PlateCoordinates.Axis(v,1).Count==0 && PlateCoordinates.All(v).Any(d=>{
+                    if(d.IsHoleCallout() || d.Type2==1 || d.Type2==7 || d.Type2==8)return false;
+                    var ann=(IAnnotation)d.GetAnnotation();
+                    var refs=ann.GetAttachedEntities3() as object[];
+                    return ((double[])ann.GetPosition())[0]>right && refs!=null &&
+                        refs.OfType<IEdge>().Any(e=>application.IsSame(e,plan.Far[0])==1 ||
+                            application.IsSame(e,plan.Datum[0])==1);
+                })){
+                    px=left-.013;
+                    Require(px>.02,"左侧坐标空间不足，请人工调整。");
+                }
                 Require(px<w-.01 && py>.01,"视图外侧空间不足。");
-                var result=PlateCoordinates.Fill(application,copy,v,axis,plan.Datum[axis],plan.Locations,px,py,(axis==0?w:h)*1000-10,gap);
+                var result=PlateCoordinates.Fill(application,copy,v,axis,plan.Datum[axis],plan.Locations,px,py,(axis==0?w:h)*1000-10,gap,datumEdges:plan.Datum,farEdges:plan.Far);
                 Require(result=="created" || result=="present",(axis==0?"X":"Y")+" 组已有标注不匹配或排版无解。");
             }
             Require(draft.HasSlot==(plan.Slot!=null),"槽特征发生变化，请重新开始。");
@@ -201,7 +225,7 @@ namespace SWOffline {
             var drawing=(IDrawingDoc)d.Document;
             var review=SheetReview.Read(drawing);
             var ok=d.Ready && review.Count>=d.Count && review.Findings.Count==0;
-            var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length-d.AddedNotes-d.AddedThickness-d.AddedSlot} 项，孔注 {d.AddedNotes} 项，槽宽 {d.AddedSlot} 项，板厚 {d.AddedThickness} 项。请人工确认孔位、遗漏、加工要求和遮挡。\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
+            var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length-d.AddedNotes-d.AddedThickness-d.AddedSlot} 项，孔注 {d.AddedNotes} 项，槽宽 {d.AddedSlot} 项，板厚 {d.AddedThickness} 项。请人工确认孔位、遗漏、加工要求和遮挡。图框及标题栏文字未自动检查，请核对重复、错位与空值。\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
                 "无法交付。请使用“复核当前图纸”定位问题或放弃副本。\r\n"+String.Join("\r\n",review.Findings.Take(3));
             if(ok){
                 double width=0,height=0;
@@ -231,7 +255,7 @@ namespace SWOffline {
             var plan=new Pattern(view);
             if(plan.Rear)PlateViews.CheckRearEdges(view);
             Require(!d.Protected.Except(AllSignatures(layout,d.Work)).Any(),"已有尺寸被改动，请核对。");
-            for(int k=0;k<2;k++)Require(PlateCoordinates.MatchesAxis(application,view,k,plan.Datum[k],plan.Locations),"坐标与模型不一致。");
+            for(int k=0;k<2;k++)Require(PlateCoordinates.MatchesAxis(application,view,k,plan.Datum[k],plan.Locations,plan.Datum,plan.Far),"坐标与模型不一致。");
             Require(d.HasSlot==(plan.Slot!=null),"槽特征发生变化，请重新开始。");
             if(plan.Slot!=null)plan.Slot.Width(application,d.Document,false);
             if(d.IncludeNotes || PlateCoordinates.All(view).Any(dim=>dim.IsHoleCallout()))

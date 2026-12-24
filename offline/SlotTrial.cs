@@ -46,12 +46,12 @@ namespace SWOffline {
                 var bx=(double[])((IVertex)edge.GetEndVertex()).GetPoint();
                 facts["arc"+Math.Sign(c[mixed?1:0])]=string.Join(",",new[]{ax[0],ax[1],bx[0],bx[1],c[0],c[1],mid[0],mid[1],cp.UMinValue,cp.UMaxValue});
             }
-            new SlotDimensions(v,Visible(v));
+            var seed=new SlotDimensions(v,Visible(v));
             doc.ClearSelection2(true);
-            var top=Visible(v).Single(e=>((ICurve)e.GetCurve()).IsLine() &&
-                Math.Abs(((double[])((IVertex)e.GetStartVertex()).GetPoint())[1]-.025)<1e-8 &&
-                Math.Abs(((double[])((IVertex)e.GetEndVertex()).GetPoint())[1]-.025)<1e-8);
-            Check(v.SelectEntity(top,false) && doc.AddHorizontalDimension2(x,y+.071,0)!=null,"slotSeedWidth");
+            if(mixed)
+                Check(v.SelectEntity(seed.Far[1],false) && doc.AddHorizontalDimension2(x,y+.071,0)!=null,"slotSeedWidth");
+            else
+                Check(v.SelectEntity(seed.Far[0],false) && doc.AddVerticalDimension2(x+.133,y,0)!=null,"slotSeedHeight");
             doc.ClearSelection2(true);
             var file=Path.Combine(folder,"demo.SLDDRW");
             Save(doc,file);
@@ -109,15 +109,15 @@ namespace SWOffline {
             Check(!after.Width(app,doc,true),"repeatWidth");
             for(int k=0;k<2;k++){
                 facts["axis"+k]=String.Join(",",PlateCoordinates.Axis(read,k).Select(d=>Math.Round(d.GetDimension2(0).SystemValue*1000,3)));
-                Check(PlateCoordinates.MatchesAxis(app,read,k,after.Datum[k],after.Locations),"slotRecheck"+k);
+                Check(PlateCoordinates.MatchesAxis(app,read,k,after.Datum[k],after.Locations,after.Datum,after.Far),"slotRecheck"+k);
             }
             var report=SheetReview.Read((IDrawingDoc)doc);
             if(mixed){
                 var group=new ThroughHoles(read,after.Holes,after);
                 group.Verify(true);
                 Check(group.Fill(doc,(double[])read.GetOutline(),.42,.297,.75)==0,"repeatSlotHoles");
-                Check(facts["axis0"]=="0,15,40,65" && facts["axis1"]=="0,15,35" &&
-                    report.Count==11 && report.Findings.Count==0,"mixedSlotSheet");
+                Check(facts["axis0"]=="0,15,40,65" && facts["axis1"]=="0,15,35,50" &&
+                    report.Count==12 && report.Findings.Count==0,"mixedSlotSheet");
                 var note=PlateCoordinates.All(read).Single(d=>d.IsHoleCallout());
                 facts["slotHoles"]=BoreNotes.Label(note).Replace("贯穿","THRU");
                 var ann=(IAnnotation)note.GetAnnotation();
@@ -125,7 +125,7 @@ namespace SWOffline {
                 var anchor=(double[])((ICurve)edge.GetCurve()).CircleParams;
                 Check(Math.Abs(anchor[0]+.025)<1e-8 && ((double[])ann.GetPosition())[0]<.086,"slotLeader");
                 facts["leaderX"]="15";
-            }else Check(facts["axis0"]=="0,28,52" && facts["axis1"]=="0,25" && report.Count==8 && report.Findings.Count==0,"slotSheet");
+            }else Check(facts["axis0"]=="0,28,52,80" && facts["axis1"]=="0,25" && report.Count==9 && report.Findings.Count==0,"slotSheet");
             Check(dirty==doc.GetSaveFlag() && Signature(read)==before,"slotRepeat");
             facts["slotRepeat"]="unchanged";
         }

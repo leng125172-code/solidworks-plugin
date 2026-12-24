@@ -18,9 +18,9 @@ def check(report):
         require(type(report[key]) is int and report[key]==0,key)
     require(report['errorReport'] is False and report['observationSeconds']>=10,'monitor')
     t=report['trial']
-    for key,value in {'stage':'passed','beforeDatum':'unchanged','draftDimensions':'17',
+    for key,value in {'stage':'passed','beforeDatum':'unchanged','draftDimensions':'18',
                       'existingOutput':'protected','draftPair':'saved','draftSource':'unchanged',
-                      'draftReopen':'17','notesRerun':'unchanged','countChange':'6->7 rejected',
+                      'draftReopen':'18','notesRerun':'unchanged','countChange':'6->7 rejected',
                       'changedDrawing':'unchanged'}.items():
         require(t[key]==value,key)
     require(re.fullmatch('[0-9a-f]{32}',t['fixtureId']),'fixture id')

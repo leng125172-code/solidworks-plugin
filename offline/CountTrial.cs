@@ -36,7 +36,9 @@ namespace SWOffline {
                 var edges=Visible(v);
                 var holes=Holes(edges);
                 Check(holes.Length==8 && holes.Count(e=>Math.Abs(((double[])((ICurve)e.GetCurve()).CircleParams)[6]-.0015)<1e-8)==7,"newCount");
-                for(int k=0;k<2;k++)Check(PlateCoordinates.MatchesAxis(app,v,k,Side(edges,k),holes),"sameCoordinates");
+                var datum=new[]{Side(edges,0),Side(edges,1)};
+                var far=new[]{Side(edges,0,true),Side(edges,1,true)};
+                for(int k=0;k<2;k++)Check(PlateCoordinates.MatchesAxis(app,v,k,datum[k],holes,datum,far),"sameCoordinates");
                 var groups=new ThroughHoles(v,holes);
                 bool refused=false;
                 try{groups.Verify(true);}

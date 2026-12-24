@@ -27,20 +27,45 @@ namespace SWOffline.Layout {
             }
             return result.OrderBy(d=>d.GetDimension2(0).SystemValue).ToList();
         }
-        public static bool MatchesAxis(ISldWorks app,IView view,int axis,IEdge datum,IEnumerable<IEdge> holes)=>
-            Fill(app,null,view,axis,datum,holes,0,0,0,checkOnly:true)=="present";
+        public static bool MatchesAxis(ISldWorks app,IView view,int axis,IEdge datum,IEnumerable<IEdge> holes,IEdge[] datumEdges,IEdge[] farEdges)=>
+            Fill(app,null,view,axis,datum,holes,0,0,0,checkOnly:true,datumEdges:datumEdges,farEdges:farEdges)=="present";
         public static string Fill(ISldWorks app,IModelDoc2 doc,IView view,int axis,IEdge datum,
-            IEnumerable<IEdge> holes,double x,double y,double limit,double gap=.75,bool checkOnly=false){
+            IEnumerable<IEdge> holes,double x,double y,double limit,double gap=.75,bool checkOnly=false,IEdge[] datumEdges=null,IEdge[] farEdges=null){
             var origin=((double[])((IVertex)datum.GetStartVertex()).GetPoint())[axis];
             var ordered=holes.Select(e=>new {Edge=e,Offset=((double[])((ICurve)e.GetCurve()).CircleParams)[axis]-origin})
                 .OrderBy(p=>p.Offset).ToList();
             if(ordered.Count==0 || ordered.Any(p=>p.Offset<=0))return "review";
+            // A full linear dimension can reference either one spanning edge
+            // or the two limits. Equal numeric values alone do not prove coverage.
+            if(farEdges!=null){
+                var far=farEdges[axis];
+                var span=((double[])((IVertex)far.GetStartVertex()).GetPoint())[axis]-origin;
+                if(ordered.Last().Offset>=span-1e-8)return "review";
+                int found=0;
+                foreach(var d in All(view)){
+                    if(d.Type2==1 || d.Type2==7 || d.Type2==8 || d.IsHoleCallout())continue;
+                    var ann=(IAnnotation)d.GetAnnotation();
+                    var refs=ann.GetAttachedEntities3() as object[];
+                    var edges=refs?.OfType<IEdge>().ToArray();
+                    bool Has(IEdge e)=>edges.Any(r=>app.IsSame(r,e)==1);
+                    bool equal=Math.Abs(d.GetDimension2(0).SystemValue-span)<1e-8;
+                    if(edges==null || edges.Length==0 || edges.Length!=refs.Length){
+                        if(equal)return "review";
+                        continue;
+                    }
+                    bool full=edges.Length==1 && (Has(datumEdges[1-axis]) || Has(farEdges[1-axis])) ||
+                        edges.Length==2 && Has(datum) && Has(far);
+                    if(!full)continue;
+                    if(!equal || ann.IsDangling() || d.GetOverride() || ++found>1)return "review";
+                }
+                if(found==0)ordered.Add(new {Edge=far,Offset=span});
+            }
             var unique=ordered.Where((p,i)=>i==0 || p.Offset-ordered[i-1].Offset>1e-9).ToList();
             var expected=new[]{0.0}.Concat(unique.Select(p=>p.Offset)).ToArray();
             bool Matches(List<IDisplayDimension> rows){
                 if(rows.Count!=expected.Length)return false;
                 for(int i=0;i<rows.Count;i++){
-                    if(Math.Abs(rows[i].GetDimension2(0).SystemValue-expected[i])>=1e-8)return false;
+                    if(rows[i].GetOverride() || Math.Abs(rows[i].GetDimension2(0).SystemValue-expected[i])>=1e-8)return false;
                     var entities=((IAnnotation)rows[i].GetAnnotation()).GetAttachedEntities3() as object[];
                     if(entities==null)return false;
                     var attached=entities.OfType<IEdge>().ToArray();
@@ -48,6 +73,7 @@ namespace SWOffline.Layout {
                     if(i==0)continue;
                     var candidates=ordered.Where(p=>Math.Abs(p.Offset-expected[i])<1e-9).ToArray();
                     if(candidates.Any(p=>attached.Any(e=>app.IsSame(e,p.Edge)==1)))continue;
+                    if(candidates.Any(p=>((ICurve)p.Edge.GetCurve()).IsLine()))return false;
                     // With automatic centre marks SW 2021 references an external
                     // sketch segment. Its two reference points straddle the hole centre.
                     var types=((IAnnotation)rows[i].GetAnnotation()).GetAttachedEntityTypes() as int[];

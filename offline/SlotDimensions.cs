@@ -14,7 +14,7 @@ namespace SWOffline.Layout {
         internal bool Matches(IView source,IEdge[] rims)=>ReferenceEquals(source,view) && Holes.SequenceEqual(rims);
         readonly WindowContour outline;
         readonly bool horizontal;
-        internal readonly IEdge[] Ends,Datum;
+        internal readonly IEdge[] Ends,Datum,Far;
         static void Check(bool ok,string error){
             if(!ok)throw new InvalidDataException(error);
         }
@@ -70,7 +70,8 @@ namespace SWOffline.Layout {
                 return matches[0];
             }
             Datum=new[]{Boundary(0,lo[0]),Boundary(1,lo[1])};
-            var inner=edges.Except(Datum).Except(new[]{Boundary(0,hi[0]),Boundary(1,hi[1])}).ToArray();
+            Far=new[]{Boundary(0,hi[0]),Boundary(1,hi[1])};
+            var inner=edges.Except(Datum).Except(Far).ToArray();
             var trims=inner.Select(Trim).ToArray();
             outline=new WindowContour(trims);
             Check(outline.ArcCount==2,"S09 槽端应为两段半圆。");

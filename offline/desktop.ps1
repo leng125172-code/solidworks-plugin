@@ -138,7 +138,19 @@ try {
     $r.errorReport=[ExitMonitor]::Seen
     $r.remaining=@(Get-Process SLDWORKS -ea 0).Count
     $r.finishedAt=[DateTimeOffset]::Now.ToString('o')
-    if(!$r.errorReport -and !$r.remaining -and $r.status -eq 'checksComplete' -and $r.exitRequested -and $r.exitOk -and !$r.closeError -and !$r.releaseError){
+    $r.eventCheck='unverified'
+    if($started){
+        try {
+            $faults=@(Get-CadFaultEvidence $started.Id ([datetimeoffset]$r.startedAt))
+            $r.eventCheck='clear'
+            if($faults.Count){
+                $r.eventCheck='fault'
+                $r.faults=$faults
+                $r.failedAt='applicationEvent'
+            }
+        } catch {$r.eventCheck='unavailable'}
+    }
+    if($r.eventCheck -eq 'clear' -and !$r.errorReport -and !$r.remaining -and $r.status -eq 'checksComplete' -and $r.exitRequested -and $r.exitOk -and !$r.closeError -and !$r.releaseError){
         $r.status='passed'
     } else {
         if(!$r.failedAt){$r.failedAt='close'}

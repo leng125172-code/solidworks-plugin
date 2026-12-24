@@ -72,7 +72,8 @@ namespace SWOffline {
                 var dr=(IDrawingDoc)doc;
                 var sheet=(ISheet)dr.GetCurrentSheet();
                 sheet.SetTemplateName(format);
-                int reload=sheet.ReloadTemplate(true);
+                // Only this newly created fixture has no engineer notes to preserve.
+                int reload=sheet.ReloadTemplate(false);
                 facts["reload"]=reload.ToString();
                 double w=0,h=0;
                 sheet.GetSize(ref w,ref h);

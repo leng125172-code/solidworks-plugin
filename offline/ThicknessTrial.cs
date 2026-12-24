@@ -38,12 +38,12 @@ namespace SWOffline {
                 Check(String.Join(",",values)==facts["axis"+k],"retainedAxis"+k);
             }
             var report=SheetReview.Read((IDrawingDoc)doc);
-            Check(report.Count==16 && report.Findings.Count==0 && PlateCoordinates.All(layout.Iso).Count==0 &&
+            Check(report.Count==17 && report.Findings.Count==0 && PlateCoordinates.All(layout.Iso).Count==0 &&
                 layout.Iso.GetDisplayMode2()==1 && PlateCoordinates.All(layout.Main).Count(d=>d.IsHoleCallout())==6,"changedSheet");
             Save(doc,Path.Combine(folder,"thicker.pdf"));
             app.CloseDoc(doc.GetTitle());doc=null;
             Check(original.SequenceEqual(File.ReadAllBytes(source)) && copy.SequenceEqual(File.ReadAllBytes(delivered)),"unchangedDrawings");
-            facts["thicknessReread"]="16 clean";
+            facts["thicknessReread"]="17 clean";
         }
     }
 }

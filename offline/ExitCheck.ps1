@@ -4,3 +4,30 @@ function Get-ExitEvidence([System.Diagnostics.Process]$Process,[int]$TimeoutMs=3
     if($closed){$code=$Process.ExitCode}
     [pscustomobject]@{closed=$closed;exitCode=$code;exitOk=($closed -and $null -ne $code -and $code -eq 0)}
 }
+
+# Read only application name, PID, event time, fault module and code.
+# Do not read event messages, paths, report IDs or dumps.
+function Get-CadFaultEvidence([int]$ProcessId,[datetimeoffset]$Since) {
+    if($ProcessId -le 0){throw 'Invalid CAD process ID'}
+    $filter=@{LogName='Application';Id=1000,1002;StartTime=$Since.LocalDateTime}
+    try { $entries=Get-WinEvent -FilterHashtable $filter -ErrorAction Stop }
+    catch {
+        if($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound,*'){return}
+        throw
+    }
+    foreach($entry in $entries){
+        $p=$entry.Properties
+        if(!$p -or $p[0].Value -ne 'SLDWORKS.exe'){continue}
+        $index=if($entry.Id -eq 1000){8}else{2}
+        if($p.Count -le $index){throw 'Incomplete CAD event'}
+        $raw=[string]$p[$index].Value
+        if($raw -notmatch '^(0x[0-9a-f]+|[0-9]+)$'){throw 'Unknown CAD event PID'}
+        if([int]$raw -ne $ProcessId){continue}
+        $fault=[ordered]@{event=$entry.Id;time=$entry.TimeCreated.ToString('s');process=$ProcessId}
+        if($entry.Id -eq 1000){
+            $fault.module=[IO.Path]::GetFileName([string]$p[3].Value)
+            $fault.code=[string]$p[6].Value
+        }
+        [pscustomobject]$fault
+    }
+}

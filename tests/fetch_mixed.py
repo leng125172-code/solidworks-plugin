@@ -22,7 +22,7 @@ def fetch():
             dest = Path(tmp) / local
             subprocess.run(['scp', '-q', '-o', 'BatchMode=yes', f'{root}/{remote}', str(dest)],
                            check=True)
-            check_pdf(dest, notes)
+            check_pdf(dest, notes, menu=local=='draft.pdf')
         for local in ['draft.pdf', 'combined.pdf']:
             (Path(tmp) / local).replace(reports / local)
 

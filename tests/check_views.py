@@ -24,9 +24,9 @@ def verify(data,mode):
     require(t['stage']=='passed' and re.fullmatch('[0-9a-f]{32}',t['fixtureId']),'fixture')
     require(t['isoInitial']=='1' and t['isoReopened']=='1','hidden lines mode')
     if mode=='views':
-        for key,value in {'beforeDatum':'unchanged','draftDimensions':'17',
+        for key,value in {'beforeDatum':'unchanged','draftDimensions':'18',
                           'existingOutput':'protected','draftPair':'saved','draftSource':'unchanged',
-                          'draftReopen':'17','notesRerun':'unchanged','sheetCount':'18',
+                          'draftReopen':'18','notesRerun':'unchanged','sheetCount':'19',
                           'sideThicknessMm':'8','isoDimensions':'0','positions':'preserved'}.items():
             require(t[key]==value,key)
     else:
@@ -42,12 +42,12 @@ def verify(data,mode):
             step+'8<HOLE-DEPTH>4',step+'10<HOLE-DEPTH>3',pilot,
             '<MOD-DIAM>4<HOLE-DEPTH>3']),'native callout text')
         if mode=='stepped':
-            for key,value in {'beforeDatum':'unchanged','protected':'2','draftDimensions':'15',
+            for key,value in {'beforeDatum':'unchanged','protected':'2','draftDimensions':'16',
                               'existingOutput':'protected','draftPair':'saved','draftSource':'unchanged',
-                              'draftReopen':'15','notesRerun':'unchanged','sheetCount':'16',
+                              'draftReopen':'16','notesRerun':'unchanged','sheetCount':'17',
                               'sideThicknessMm':'8','isoDimensions':'0','positions':'preserved','rearHidden':'1',
-                              'printScales':'2,2,0.8','updatedThicknessMm':'12','thicknessReread':'16 clean',
-                              'axis0':'0,13,30,50,67','axis1':'0,12,38'}.items():
+                              'printScales':'2,2,0.8','updatedThicknessMm':'12','thicknessReread':'17 clean',
+                              'axis0':'0,13,30,50,67','axis1':'0,12,38,50'}.items():
                 require(t[key]==value,key)
         else:
             require(t['issues']=='0' and t['reopened']=='6+1+0' and t['changedPair']=='4->5','reopen')
@@ -171,9 +171,9 @@ def check_sheet(dest,mode,thickness):
         require(sum('反面' in text for text,b in items)==1,'rear marking')
     if mode=='stepped':
         bottom=sorted((b[0],s) for s,b in items if 80<b[0]<230 and 174<b[1]<204)
-        right=sorted((-b[1],s) for s,b in items if 272<b[0]<285 and 67<b[1]<159)
+        right=sorted((-b[1],s) for s,b in items if 272<b[0]<285 and 48<b[1]<159)
         require([s for _,s in bottom]==['0','13','30','50','67'],'projected X')
-        require([s for _,s in right]==['0','12','38'],'projected Y')
+        require([s for _,s in right]==['0','12','38','50'],'projected Y')
         require(sum(s=='80' for s,b in items if 145<b[0]<181)==1,'existing width')
 
 

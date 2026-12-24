@@ -147,3 +147,9 @@ python3 tests/check_views.py stepped
 单个横向腰形通槽的副本补标可用 `./sw.sh slots` 和 `python3 tests/check_slots.py` 验证。参见 [V1 验收记录](docs/V1.md)。
 
 竖向腰形通槽与两处普通通孔的组合测试使用 `./sw.sh slotmix`，再运行 `python3 tests/check_slots.py slotmix`。测试仅修改本次生成的临时零件，对照改宽前后的 PDF、原生尺寸和工程图文件。
+
+### 外形尺寸与图框回归
+
+矩形板补标会核对主视图的独立总宽、总高及关联边。缺失时在新建坐标组末端标注最远外边。已有组不完整或基准不同会提示复核。测试样件用横槽保留总高、竖槽保留总宽，分别检查另一方向的外形尺寸和重复标注。标题栏重复检查仅适配测试用 GB A3 图框，工程师仍需复核自己的模板。
+
+在空闲的专用离线桌面运行 `./sw.sh build`，再运行 `tests/run_plate.sh`。可用 `tests/run_plate.sh slots slotmix` 仅跑两组槽样件。脚本串行检查菜单操作、退出和 PDF。遇到失败会停止，先用 `./sw.sh status` 核对进程、报告及任务状态。不要因宿主机等待中断而重复启动测试。
