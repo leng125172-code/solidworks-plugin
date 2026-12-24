@@ -12,6 +12,7 @@ function Save-State($phase){
 }
 $owned=$false
 $r.mode=$Mode
+$r.probeHash=(Get-FileHash -Algorithm SHA256 -LiteralPath $dll).Hash
 $r.startedAt=[DateTimeOffset]::Now.ToString('o')
 . "$PSScriptRoot\ExitMonitor.ps1"
 [ExitMonitor]::Start()

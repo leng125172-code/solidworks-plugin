@@ -99,3 +99,21 @@ class StepIsolation(unittest.TestCase):
         verify(report,'stepcopy')
         with self.assertRaises(ValueError):
             verify(dict(report,mode='stepcancel'),'stepcancel')
+
+    def test_series_rejects_stale_or_mixed_evidence(self):
+        from check_step_series import MODES, check
+        records=[]
+        for i,mode in enumerate(MODES,1):
+            r=example(mode)
+            r.update(probeHash='a'*64,runId=str(i)*32)
+            r['trial']['fixtureId']=str(i)*32
+            for k in r:
+                if k.endswith('At') or k=='trialEnded':
+                    r[k]=r[k][:8]+f'{i:02}'+r[k][10:]
+            records.append(r)
+        check(records)
+        for change in (dict(probeHash='b'*64),dict(runId='1'*32),
+                       dict(startedAt=records[0]['startedAt']),
+                       dict(trial=dict(records[-1]['trial'],fixtureId='1'*32))):
+            with self.assertRaises(ValueError):
+                check(records[:-1]+[dict(records[-1],**change)])

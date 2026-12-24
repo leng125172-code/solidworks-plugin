@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using SolidWorks.Interop.sldworks;
 using SolidWorks.Interop.swconst;
@@ -66,10 +67,13 @@ namespace SWOffline.Layout {
         }
         internal static int Fill(IModelDoc2 doc,IView view,double[] bounds,double w,double h,double gap){
             var groups=BoreReader.Read(view).GroupBy(b=>b.Size).ToArray();
-            Verify(view,false);
             var existing=PlateCoordinates.All(view);
+            var matched=Inspect(view,groups,existing,false);
             if(existing.Any(d=>!d.IsHoleCallout() && d.Type2==(int)swDimensionType_e.swDiameterDimension))
                 throw new InvalidDataException("B17 已有直径标注，请核对后手动补充孔注。");
+            // All associations were checked. No placement, rebuild or second
+            // traversal of the same native drawing is needed for a no-op.
+            if(matched.Count==groups.Length)return 0;
             var layout=new PlateViews((IDrawingDoc)doc);
             var fixedItems=layout.All.SelectMany(PlateCoordinates.All).ToList();
             // GetOutline includes existing dimensions. Derive the plate envelope
@@ -86,7 +90,7 @@ namespace SWOffline.Layout {
             var outline=new Footprint(new Point(x*1000,y*1000),rx*2000,ry*2000,0);
             int added=0;
             foreach(var group in groups.OrderBy(g=>g.Key.Face).ThenBy(g=>g.Min(b=>b.X))){
-                if(existing.Any(d=>d.IsHoleCallout() && Label(d)==Expected(group.Key,group.Count())))continue;
+                if(matched.Contains(group.Key))continue;
                 var b=group.OrderBy(q=>q.X).ThenByDescending(q=>q.Y).First();
                 var px=x+(b.X*.001-midX)*scale;
                 var py=y+(b.Y*.001-midY)*scale;
@@ -106,19 +110,30 @@ namespace SWOffline.Layout {
             return added;
         }
         internal static void Verify(IView view,bool complete=true){
+            Inspect(view,BoreReader.Read(view).GroupBy(b=>b.Size),PlateCoordinates.All(view),complete);
+        }
+        static HashSet<Spec> Inspect(IView view,IEnumerable<IGrouping<Spec,BoreGeometry>> groups,
+                                     IEnumerable<IDisplayDimension> dimensions,bool complete){
             var body=Body(view);
-            var notes=PlateCoordinates.All(view).Where(d=>d.IsHoleCallout()).ToList();
-            foreach(var group in BoreReader.Read(view).GroupBy(b=>b.Size)){
-                var z=FaceZ(body,group.Key);
-                var found=notes.Where(n=>Label(n)==Expected(group.Key,group.Count())).ToArray();
+            // Snapshot labels once per inspection. Only managed keys escape
+            // this method. A post-write verification always starts fresh.
+            var notes=dimensions.Where(d=>d.IsHoleCallout())
+                .Select(d=>new {Dimension=d,Text=Label(d)}).ToList();
+            var matched=new HashSet<Spec>();
+            foreach(var group in groups){
+                var text=Expected(group.Key,group.Count());
+                var found=notes.Where(n=>n.Text==text).ToArray();
                 if(!complete && found.Length==0)continue;
                 if(found.Length!=1)throw new InvalidDataException("B14 孔注与孔型或数量不匹配。");
-                var targets=((IAnnotation)found[0].GetAnnotation()).GetAttachedEntities3() as object[];
+                var z=FaceZ(body,group.Key);
+                var targets=((IAnnotation)found[0].Dimension.GetAnnotation()).GetAttachedEntities3() as object[];
                 if(targets==null || !targets.OfType<IEdge>().Any(e=>group.Any(b=>IsOpening(e,b,z))))
                     throw new InvalidDataException("B15 孔注未关联到正确加工面的孔口。");
                 notes.Remove(found[0]);
+                matched.Add(group.Key);
             }
             if(notes.Count>0)throw new InvalidDataException("B16 孔注重复或无匹配。");
+            return matched;
         }
     }
 }

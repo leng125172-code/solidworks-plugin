@@ -1,5 +1,5 @@
 # The task owns its files until the scheduler confirms a terminal state.
-function Wait-TrialReady([string]$Name,[string]$RunId,[int]$TimeoutSeconds=510) {
+function Wait-TrialReady([string]$Name,[string]$RunId,[int]$TimeoutSeconds=930) {
     $clock=[Diagnostics.Stopwatch]::StartNew()
     do {
         $state=(Get-ScheduledTask -TaskName $Name -ErrorAction Stop).State
