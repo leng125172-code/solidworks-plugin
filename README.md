@@ -34,3 +34,5 @@
 复制 [模板示例](offline/templates.json) 到 `offline/templates.local.json`，修改 default 为目标配置名，再运行 `./sw.sh build` 传送配置。没有本地配置时使用示例。每项指定唯一名称、工程图模板（.drwdot）、图纸格式（.slddrt）和纸张宽高（毫米）。可使用安装目录内的标准文件名或虚拟机本地绝对路径。缺失文件和非法配置会中止出图，加载后校验格式路径和实际纸幅。测试零件使用 gb_part.prtdot。可在虚拟机测试目录执行 TestTemplates.ps1 检查配置错误处理。
 
 请勿提交真实图纸、模板文件、私有配置、日志、依赖包或软件安装文件。
+
+详见 [V1 功能和验收计划](docs/V1.md)。
