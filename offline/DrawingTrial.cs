@@ -51,7 +51,7 @@ namespace SWOffline {
                 var sm=part.SketchManager;
                 sm.InsertSketch(true);
                 Check(sm.CreateCornerRectangle(-.04,-.025,0,.04,.025,0)!=null,"rect");
-                if(mode=="bores")SeedBores(sm);else if(dense){
+                if(mode=="bores" || mode=="stepped")SeedBores(sm);else if(dense){
                     bool add=sm.AddToDB;
                     try {
                         sm.AddToDB=true;
@@ -63,7 +63,7 @@ namespace SWOffline {
                 sm.InsertSketch(true);
                 var boss=part.FeatureManager.FeatureExtrusion2(true,false,false,0,0,.008,0,false,false,false,false,0,0,false,false,false,false,true,true,true,0,0,false);
                 Check(boss!=null,"extrude");
-                if(mode=="bores")CutBores(part);
+                if(mode=="bores" || mode=="stepped")CutBores(part);
                 part.ClearSelection2(true);
                 Save(part,partPath);
                 var names=(string[])part.GetModelViewNames();
@@ -82,9 +82,9 @@ namespace SWOffline {
                 double x=Math.Max(.09,w*.32),y=h*.56;
                 var front=dr.CreateDrawViewFromModelView3(partPath,names[1],x,y,0);
                 Check(front!=null,"front");
-                if(mode=="bores"){
+                if(mode=="bores" || mode=="stepped"){
                     front.ScaleDecimal=1;doc.ForceRebuild3(false);
-                    BoreTrial(ref doc,front,folder,x,y);
+                    BoreTrial(ref doc,front,folder,x,y,mode=="stepped");
                     facts["stage"]="passed";return facts;
                 }
                 if(dense){
@@ -202,7 +202,7 @@ namespace SWOffline {
                 app.CloseDoc(doc.GetTitle());doc=null;
                 Advanced(ref doc,part,partPath,drawing,folder,names[1],x,y);
                 facts["stage"]="passed";
-            } catch(Exception ex){if((mode=="bores" || mode=="views") && ex is InvalidDataException)facts["detail"]=ex.Message.Split(' ')[0];facts["error"]=ex.GetType().Name;facts["hr"]=ex.HResult.ToString();}
+            } catch(Exception ex){if((mode=="bores" || mode=="stepped" || mode=="views") && ex is InvalidDataException)facts["detail"]=ex.Message.Split(' ')[0];facts["error"]=ex.GetType().Name;facts["hr"]=ex.HResult.ToString();}
             finally {
                 if(doc!=null) app.CloseDoc(doc.GetTitle());
                 if(part!=null) app.CloseDoc(part.GetTitle());

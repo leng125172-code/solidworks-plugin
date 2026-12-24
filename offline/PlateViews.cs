@@ -31,6 +31,17 @@ namespace SWOffline.Layout {
         internal string[] Positions()=>All.Select(v=>v.Name+"|"+String.Join(",",((double[])v.ModelToViewTransform.ArrayData)
             .Take(13).Select(n=>Math.Round(n,8)))).OrderBy(x=>x).ToArray();
 
+        internal static void ShowRearEdges(IView main){
+            if(main.GetDisplayMode2()!=(int)swDisplayMode_e.swHIDDEN_GREYED)
+                Check(main.SetDisplayMode4(false,(int)swDisplayMode_e.swHIDDEN_GREYED,false,true,false),
+                    "V15 主视图无法显示背面孔口虚线。");
+            CheckRearEdges(main);
+        }
+        internal static void CheckRearEdges(IView main){
+            Check(main.GetDisplayMode2()==(int)swDisplayMode_e.swHIDDEN_GREYED,
+                "V16 背面沉孔需要在主视图显示隐藏线。");
+        }
+
         internal static void SetIsoLines(IView iso,bool visible){
             int mode=(int)(visible?swDisplayMode_e.swHIDDEN_GREYED:swDisplayMode_e.swHIDDEN);
             if(iso.GetDisplayMode2()!=mode || iso.GetUseParentDisplayMode())

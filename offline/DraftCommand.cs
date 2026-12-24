@@ -33,7 +33,7 @@ namespace SWOffline {
                 }
                 form.CancelButton=Add(cancel,DialogResult.Cancel);
                 if(action!=null)Add(action,DialogResult.OK);
-                if(offerNotes)Add("确认基准及普通通孔",DialogResult.Yes);
+                if(offerNotes)Add("确认基准并补孔注",DialogResult.Yes);
                 if(discard)Add("放弃并删除副本",DialogResult.Abort);
                 form.Controls.Add(new Label{Dock=DockStyle.Fill,Text=message,Padding=new Padding(16),AutoEllipsis=true});
                 form.Controls.Add(footer);
@@ -44,6 +44,7 @@ namespace SWOffline {
             SignatureOf(v,path).Select(s=>v.Name+"|"+s)).OrderBy(s=>s,StringComparer.Ordinal).ToArray();
         sealed class Pattern {
             internal IEdge[] Holes,Datum;
+            internal bool Stepped,Rear;
             internal Pattern(IView v){
                 var edges=((object[])v.GetVisibleEntities2(v.RootDrawingComponent.Component,
                     (int)swViewEntityType_e.swViewEntityType_Edge)).Cast<IEdge>().ToArray();
@@ -53,8 +54,22 @@ namespace SWOffline {
                 Require(lines.Length==4 && Holes.Length>0 && lines.Length+Holes.Length==edges.Length,
                     "仅支持矩形外轮廓和完整圆孔，请人工核对开窗、圆角、遮挡及异形边。");
                 var centers=Holes.Select(e=>(double[])((ICurve)e.GetCurve()).CircleParams).ToArray();
-                Require(centers.GroupBy(c=>new{X=Math.Round(c[0],8),Y=Math.Round(c[1],8)}).All(g=>g.Count()==1),
-                    "发现同心圆，请核对沉孔和孔位。");
+                var bores=BoreReader.Read(v);
+                Rear=bores.Any(b=>b.Size.Face==BoreGeometry.Side.Rear);
+                Stepped=bores.Any(b=>b.Size.Type!=BoreGeometry.Kind.Through);
+                // A counterbore can project two concentric circles. Keep a single
+                // centre for location and use the actual opening for the callout.
+                var visible=Holes;
+                Holes=bores.Select(bore=>{
+                    var candidates=visible.Where(e=>{
+                        var c=(double[])((ICurve)e.GetCurve()).CircleParams;
+                        return BoreGeometry.Mm(c[0])==bore.X && BoreGeometry.Mm(c[1])==bore.Y;
+                    }).OrderByDescending(e=>((double[])((ICurve)e.GetCurve()).CircleParams)[6]).ToArray();
+                    Require(candidates.Length>0,"B19 孔位不可见，请核对背视图。");
+                    return candidates[0];
+                }).ToArray();
+                Require(centers.All(c=>bores.Any(b=>b.X==BoreGeometry.Mm(c[0]) && b.Y==BoreGeometry.Mm(c[1]))),
+                    "B20 可见边与模型孔位不一致。");
                 double[] A(IEdge e)=>(double[])((IVertex)e.GetStartVertex()).GetPoint();
                 double[] B(IEdge e)=>(double[])((IVertex)e.GetEndVertex()).GetPoint();
                 Datum=new IEdge[2];
@@ -89,13 +104,14 @@ namespace SWOffline {
             var view=views.Main;
             string sideInfo=views.Side==null?"没有侧视图，请人工核对板厚。":"在侧视图检查并补标板厚。";
             var pattern=new Pattern(view);
+            if(pattern.Rear)sideInfo+="副本主视图将显示背面孔口虚线。";
             var seed=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SWOffline","templates.json");
             var set=new ProfileStore(ProfilePath()).Load(seed);
             var profile=set.profiles.Single(p=>p.name==set.Default);
             var gap=profile.clearanceMm;
             if(views.Iso!=null && profile.applyIsoToExisting)
                 sideInfo+=profile.isoHiddenLines?"副本轴测图将显示隐藏线。":"副本轴测图将移除隐藏线。";
-            var answer=Ask($"视图 {view.Name}，共 {pattern.Holes.Length} 个圆孔。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n按 {profile.name} 的净距 {gap} mm 排列新增坐标，保留原图格式。{sideInfo}确认所有孔均为无螺纹的普通通孔时，可同时补孔注。沉孔、开窗须人工检查。\r\n\r\n将在原目录建立临时副本。调整后再次运行此命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
+            var answer=Ask($"视图 {view.Name}，共 {pattern.Holes.Length} 个圆孔。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n按 {profile.name} 的净距 {gap} mm 排列新增坐标，保留原图格式。{sideInfo}确认无螺纹后可补普通通孔、平底盲孔和沉孔孔注。请复核加工方向。\r\n\r\n将在原目录建立临时副本。调整后再次运行此命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
             if(answer!=DialogResult.OK && answer!=DialogResult.Yes)return;
             Require(ReferenceEquals(doc,application.IActiveDoc2) && !doc.GetSaveFlag(),"原图状态已变更。");
             var dir=Path.GetDirectoryName(source);
@@ -122,6 +138,10 @@ namespace SWOffline {
                 draft.IsoMode=layout.Iso.GetDisplayMode2();
                 if(!profile.applyIsoToExisting)Require(draft.IsoMode==views.Iso.GetDisplayMode2(),"轴测图显示模式变化。");
             }
+            if(pattern.Rear){
+                PlateViews.ShowRearEdges(v);
+                copy.ForceRebuild3(false);
+            }
             var plan=new Pattern(v);
             double w=0,h=0;
             ((ISheet)drawing.GetCurrentSheet()).GetSize(ref w,ref h);
@@ -136,7 +156,8 @@ namespace SWOffline {
                 Require(result=="created" || result=="present",(axis==0?"X":"Y")+" 组已有标注不匹配或排版无解。");
             }
             if(draft.IncludeNotes)
-                draft.AddedNotes=new ThroughHoles(v,plan.Holes).Fill(copy,bounds,w,h,gap);
+                draft.AddedNotes=plan.Stepped?BoreNotes.Fill(copy,v,bounds,w,h,gap):
+                    new ThroughHoles(v,plan.Holes).Fill(copy,bounds,w,h,gap);
             draft.AddedThickness=layout.Thickness(copy,true)?1:0;
             var final=AllSignatures(layout,draft.Work);
             Require(!draft.Protected.Except(final).Any(),"已有标注发生变化。");
@@ -184,10 +205,14 @@ namespace SWOffline {
             layout.Thickness(d.Document,false);
             var view=layout.Main;
             var plan=new Pattern(view);
+            if(plan.Rear)PlateViews.CheckRearEdges(view);
             Require(!d.Protected.Except(AllSignatures(layout,d.Work)).Any(),"已有尺寸被改动，请核对。");
             for(int k=0;k<2;k++)Require(PlateCoordinates.MatchesAxis(application,view,k,plan.Datum[k],plan.Holes),"坐标与模型不一致。");
             if(d.IncludeNotes || PlateCoordinates.All(view).Any(dim=>dim.IsHoleCallout()))
-                new ThroughHoles(view,plan.Holes).Verify(d.IncludeNotes);
+            {
+                if(plan.Stepped)BoreNotes.Verify(view,d.IncludeNotes);
+                else new ThroughHoles(view,plan.Holes).Verify(d.IncludeNotes);
+            }
             var stage=d.Output+"-"+Guid.NewGuid().ToString("N")+".tmp";
             var name=Path.Combine(stage,Path.GetFileName(d.Output));
             Directory.CreateDirectory(stage);

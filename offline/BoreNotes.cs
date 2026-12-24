@@ -64,12 +64,54 @@ namespace SWOffline.Layout {
 
             return note;
         }
-        internal static void Verify(IView view){
+        internal static int Fill(IModelDoc2 doc,IView view,double[] bounds,double w,double h,double gap){
+            var groups=BoreReader.Read(view).GroupBy(b=>b.Size).ToArray();
+            Verify(view,false);
+            var existing=PlateCoordinates.All(view);
+            if(existing.Any(d=>!d.IsHoleCallout() && d.Type2==(int)swDimensionType_e.swDiameterDimension))
+                throw new InvalidDataException("B17 已有直径标注，请核对后手动补充孔注。");
+            var layout=new PlateViews((IDrawingDoc)doc);
+            var fixedItems=layout.All.SelectMany(PlateCoordinates.All).ToList();
+            // GetOutline includes existing dimensions. Derive the plate envelope
+            // from the model so leaders stay on the nearest side of the plate.
+            var corners=((object[])Body(view).GetVertices()).Cast<IVertex>()
+                .Select(p=>(double[])p.GetPoint()).ToArray();
+            var pos=(double[])view.Position;
+            var scale=view.ScaleDecimal;
+            double x=pos[0],y=pos[1];
+            double midX=(corners.Max(p=>p[0])+corners.Min(p=>p[0]))/2;
+            double midY=(corners.Max(p=>p[1])+corners.Min(p=>p[1]))/2;
+            double rx=(corners.Max(p=>p[0])-midX)*scale;
+            double ry=(corners.Max(p=>p[1])-midY)*scale;
+            var outline=new Footprint(new Point(x*1000,y*1000),rx*2000,ry*2000,0);
+            int added=0;
+            foreach(var group in groups.OrderBy(g=>g.Key.Face).ThenBy(g=>g.Min(b=>b.X))){
+                if(existing.Any(d=>d.IsHoleCallout() && Label(d)==Expected(group.Key,group.Count())))continue;
+                var b=group.OrderBy(q=>q.X).ThenByDescending(q=>q.Y).First();
+                var px=x+(b.X*.001-midX)*scale;
+                var py=y+(b.Y*.001-midY)*scale;
+                // Keep the lower and right ordinate rails clear of note text.
+                var left=px<x;
+                var above=py>=y;
+                var cx=x+(left?-1:1)*(rx+.045);
+                var cy=y+(above?1:-1)*(ry+.016);
+                if(b.Size.Face==Side.Rear){cx=px+(left?-.016:.016);cy=y+ry+.038;}
+                var note=Add(doc,view,b,group.Count(),cx,cy);
+                if(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,w*1000,h*1000,gap,out var tries)==CalloutPlacement.Result.NeedsReview)
+                    throw new InvalidDataException("B18 孔注空间不足，请核对孔中心 X="+Num(b.X)+" Y="+Num(b.Y)+" mm。");
+                fixedItems.Add(note);
+                added++;
+            }
+            Verify(view);
+            return added;
+        }
+        internal static void Verify(IView view,bool complete=true){
             var body=Body(view);
             var notes=PlateCoordinates.All(view).Where(d=>d.IsHoleCallout()).ToList();
             foreach(var group in BoreReader.Read(view).GroupBy(b=>b.Size)){
                 var z=FaceZ(body,group.Key);
                 var found=notes.Where(n=>Label(n)==Expected(group.Key,group.Count())).ToArray();
+                if(!complete && found.Length==0)continue;
                 if(found.Length!=1)throw new InvalidDataException("B14 孔注与孔型或数量不匹配。");
                 var targets=((IAnnotation)found[0].GetAnnotation()).GetAttachedEntities3() as object[];
                 if(targets==null || !targets.OfType<IEdge>().Any(e=>group.Any(b=>IsOpening(e,b,z))))

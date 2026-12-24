@@ -48,7 +48,7 @@ namespace SWOffline {
             Cut(-1,3,new double[]{10,13,8});
             part.ForceRebuild3(false);
         }
-        void BoreTrial(ref IModelDoc2 doc,IView v,string folder,double x,double y){
+        void BoreTrial(ref IModelDoc2 doc,IView v,string folder,double x,double y,bool menu){
             facts["fixtureId"]=Path.GetFileName(folder);
             var items=BoreReader.Read(v);
             facts["classified"]=String.Join(";",items.OrderByDescending(b=>b.Y).ThenBy(b=>b.X)
@@ -64,6 +64,21 @@ namespace SWOffline {
             ConfigureNewIso(iso);
             doc.ForceRebuild3(false);
             var layout=new PlateViews(drawing);
+            if(menu){
+                var source=Path.Combine(folder,"demo.SLDDRW");
+                doc.ClearSelection2(true);
+                Check(v.SelectEntity(Side(Visible(v),1,true),false),"topEdge");
+                Check(doc.AddHorizontalDimension2(x,y+.088,0)!=null,"seedWidth");
+                doc.ClearSelection2(true);
+                var common=items.Single(b=>b.Size.Type==BoreGeometry.Kind.Through);
+                BoreNotes.Add(doc,v,common,1,x-.087,y-.064);
+                Save(doc,source);
+                facts["protected"]=PlateCoordinates.All(v).Count.ToString();
+                DraftTrial(doc,v,source,folder,true,true,true);
+                return;
+            }
+            PlateViews.ShowRearEdges(v);
+            doc.ForceRebuild3(false);
             Check(layout.Thickness(doc,true),"sideThickness");
             var positions=layout.Positions();
             int i=0;
@@ -93,6 +108,7 @@ namespace SWOffline {
             Check(positions.SequenceEqual(after.Positions()) && PlateCoordinates.All(after.Iso).Count==0,"viewsKept");
             facts["isoReopened"]=after.Iso.GetDisplayMode2().ToString();
             Check(facts["isoReopened"]=="1","isoHidden");
+            PlateViews.CheckRearEdges(after.Main);
             Check(!after.Thickness(doc,false),"thicknessKept");
             BoreNotes.Verify(after.Main);
             Check(SheetReview.Read((IDrawingDoc)doc).Findings.Count==0,"afterRead");
