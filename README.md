@@ -143,3 +143,5 @@ python3 tests/check_views.py stepped
 [十二孔测试板与打印对照样张的生成方法](examples/README.md)涵盖同径异用途、加工面、沉孔锥面和钻尖深度。
 
 [四类机加工特征及槽类验收清单](docs/Features.md)
+
+单个横向腰形通槽的副本补标可用 `./sw.sh slots` 和 `python3 tests/check_slots.py` 验证。参见 [V1 验收记录](docs/V1.md)。

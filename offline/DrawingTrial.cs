@@ -51,7 +51,7 @@ namespace SWOffline {
                 var sm=part.SketchManager;
                 sm.InsertSketch(true);
                 Check(sm.CreateCornerRectangle(-.04,-.025,0,.04,.025,0)!=null,"rect");
-                if(mode=="bores" || mode=="stepped")SeedBores(sm);else if(dense){
+                if(mode=="slots")SeedSlot(sm);else if(mode=="bores" || mode=="stepped")SeedBores(sm);else if(dense){
                     bool add=sm.AddToDB;
                     try {
                         sm.AddToDB=true;
@@ -80,9 +80,14 @@ namespace SWOffline {
                 Check(reload==0 && String.Equals(sheet.GetTemplateName(),format,StringComparison.OrdinalIgnoreCase)
                     && Math.Abs(w*1000-widthMm)<.1 && Math.Abs(h*1000-heightMm)<.1,"sheetFormat");
                 double x=Math.Max(.09,w*.32),y=h*.56;
-                if(mode=="stepped"){x=.166;y=.192;}
+                if(mode=="stepped" || mode=="slots"){x=.166;y=.192;}
                 var front=dr.CreateDrawViewFromModelView3(partPath,names[1],x,y,0);
                 Check(front!=null,"front");
+                if(mode=="slots"){
+                    front.ScaleDecimal=2;doc.ForceRebuild3(false);
+                    SlotTrial(ref doc,front,folder,x,y);
+                    facts["stage"]="passed";return facts;
+                }
                 if(mode=="bores" || mode=="stepped"){
                     front.ScaleDecimal=mode=="stepped"?2:1;doc.ForceRebuild3(false);
                     BoreTrial(ref doc,front,folder,x,y,mode=="stepped");
@@ -207,7 +212,7 @@ namespace SWOffline {
                 app.CloseDoc(doc.GetTitle());doc=null;
                 Advanced(ref doc,part,partPath,drawing,folder,names[1],x,y);
                 facts["stage"]="passed";
-            } catch(Exception ex){if((mode=="bores" || mode=="stepped" || mode=="views") && ex is InvalidDataException)facts["detail"]=ex.Message.Split(' ')[0];facts["error"]=ex.GetType().Name;facts["hr"]=ex.HResult.ToString();}
+            } catch(Exception ex){if((mode=="bores" || mode=="stepped" || mode=="views" || mode=="slots") && ex is InvalidDataException)facts["detail"]=ex.Message.Split(' ')[0];facts["error"]=ex.GetType().Name;facts["hr"]=ex.HResult.ToString();}
             finally {
                 if(doc!=null) app.CloseDoc(doc.GetTitle());
                 if(part!=null) app.CloseDoc(part.GetTitle());

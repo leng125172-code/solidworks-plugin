@@ -1,0 +1,110 @@
+using System;
+using System.IO;
+using System.Linq;
+using SolidWorks.Interop.sldworks;
+using SolidWorks.Interop.swconst;
+
+namespace SWOffline.Layout {
+    // Validate an unrotated rectangular plate from its projected and solid edges.
+    internal sealed class SlotDimensions {
+        readonly IView view;
+        readonly IEdge[] sides;
+        readonly WindowContour outline;
+        readonly bool horizontal;
+        internal readonly IEdge[] Ends,Datum;
+        static void Check(bool ok,string error){
+            if(!ok)throw new InvalidDataException(error);
+        }
+        static double[] P(object vertex)=>(double[])((IVertex)vertex).GetPoint();
+        static Point XY(double[] p)=>new Point(p[0]*1000,p[1]*1000);
+        static bool Near(double a,double b)=>Math.Abs(a-b)<1e-8;
+        internal static WindowContour.Edge Trim(IEdge edge){
+            var crv=(ICurve)edge.GetCurve();
+            var a=XY(P(edge.GetStartVertex()));var b=XY(P(edge.GetEndVertex()));
+            if(crv.IsLine())return new WindowContour.Edge(a,b);
+            Check(crv.IsCircle(),"S02 请核对非圆弧槽端。");
+            var circle=(double[])crv.CircleParams;
+            var center=XY(circle);
+            var offset=a-center;
+            Check(Near(Math.Abs(circle[5]),1) && Near((a.X+b.X)/2,center.X) && Near((a.Y+b.Y)/2,center.Y),
+                "S03 槽端并非正投影半圆。");
+            // Test both possible midpoints against the bounded edge, not the
+            // underlying periodic curve, whose parameter interval may wrap.
+            var normal=new Point(-offset.Y,offset.X);
+            var mids=new[]{center+normal,center-normal}.Where(q=>{
+                var hit=(double[])edge.GetClosestPointOn(q.X*.001,q.Y*.001,circle[2]);
+                return hit!=null && Near(hit[0],q.X*.001) && Near(hit[1],q.Y*.001);
+            }).ToArray();
+            Check(mids.Length==1,"S16 无法判定槽端方向。");
+            return new WindowContour.Edge(a,b,center,Math.PI,mids[0]);
+        }
+        internal SlotDimensions(IView v,IEdge[] edges){
+            view=v;
+            var model=(IModelDoc2)v.ReferencedDocument;
+            Check(model is IPartDoc && model.ConfigurationManager.ActiveConfiguration.Name==v.ReferencedConfiguration,
+                "S04 活动配置与视图不符。");
+            var bodies=(object[])((IPartDoc)model).GetBodies2(0,false);
+            Check(bodies.Length==1,"S05 仅支持单实体。");
+            var body=(IBody2)bodies[0];
+            var pts=((object[])body.GetVertices()).Cast<IVertex>().Select(p=>P(p)).ToArray();
+            var faces=((object[])body.GetFaces()).Cast<IFace2>().ToArray();
+            Check(pts.Length==16 && edges.Length==8 && faces.Length==10 &&
+                faces.Count(f=>((ISurface)f.GetSurface()).IsCylinder())==2 &&
+                faces.Count(f=>((ISurface)f.GetSurface()).IsPlane())==8,
+                "S06 请复核盲槽、复合槽或其他特征。仅支持单一腰形通槽。");
+            var lo=Enumerable.Range(0,3).Select(k=>pts.Min(p=>p[k])).ToArray();
+            var hi=Enumerable.Range(0,3).Select(k=>pts.Max(p=>p[k])).ToArray();
+            Check(pts.All(p=>Near(p[2],lo[2]) || Near(p[2],hi[2])) && edges.All(e=>e.GetStartVertex()!=null &&
+                e.GetEndVertex()!=null && Near(P(e.GetStartVertex())[2],hi[2]) && Near(P(e.GetEndVertex())[2],hi[2])),
+                "S07 槽底或可见面不确定。");
+            IEdge Boundary(int k,double at){
+                var matches=edges.Where(e=>((ICurve)e.GetCurve()).IsLine() && Near(P(e.GetStartVertex())[k],at)
+                    && Near(P(e.GetEndVertex())[k],at) &&
+                    Near(Math.Abs(P(e.GetStartVertex())[1-k]-P(e.GetEndVertex())[1-k]),hi[1-k]-lo[1-k])).ToArray();
+                Check(matches.Length==1,"S08 外轮廓需完整矩形。");
+                return matches[0];
+            }
+            Datum=new[]{Boundary(0,lo[0]),Boundary(1,lo[1])};
+            var inner=edges.Except(Datum).Except(new[]{Boundary(0,hi[0]),Boundary(1,hi[1])}).ToArray();
+            var trims=inner.Select(Trim).ToArray();
+            outline=new WindowContour(trims);
+            Check(outline.ArcCount==2,"S09 槽端应为两段半圆。");
+            horizontal=outline.Right-outline.Left>outline.Top-outline.Bottom;
+            Ends=inner.Where(e=>((ICurve)e.GetCurve()).IsCircle()).ToArray();
+            sides=inner.Except(Ends).ToArray();
+            var layer=new SlotProfile.Layer(0,(hi[2]-lo[2])*1000,trims,hi[0]*1000);
+            var mass=(double[])body.GetMassProperties(1);
+            double removed=((hi[0]-lo[0])*(hi[1]-lo[1])*(hi[2]-lo[2])-mass[3])*1e9;
+            Check(new SlotProfile(layer.High,removed,layer).Type==SlotProfile.Kind.Through,"S10 槽未贯穿。");
+        }
+        internal bool Width(ISldWorks app,IModelDoc2 doc,bool create){
+            var width=outline.Radius*.002;
+            bool found=false;
+            foreach(var d in PlateCoordinates.All(view)){
+                var ann=(IAnnotation)d.GetAnnotation();
+                var refs=ann.GetAttachedEntities3() as object[];
+                var n=sides.Count(s=>refs!=null && refs.OfType<IEdge>().Any(e=>app.IsSame(s,e)==1));
+                if(n==0)continue;
+                Check(n==2 && !found && !ann.IsDangling() && Near(d.GetDimension2(0).SystemValue,width),
+                    "S11 槽边已有尺寸，请核对重复或失效标注。");
+                var text=DisplayReader.Read(d);
+                Check(text.Issues.Count==0 && text.Text.Any(t=>t.Text.Contains("贯穿")),"S12 槽宽缺少贯穿说明。");
+                found=true;
+            }
+            if(found)return false;
+            Check(create,"S13 未找到关联槽宽。");
+            var bounds=(double[])view.GetOutline();
+            doc.ClearSelection2(true);
+            try{
+                Check(view.SelectEntity(sides[0],false) && view.SelectEntity(sides[1],true),"S14 槽边选择失败。");
+                var d=(IDisplayDimension)(horizontal?doc.AddVerticalDimension2(bounds[0]-.018,(bounds[1]+bounds[3])/2,0):
+                    doc.AddHorizontalDimension2((bounds[0]+bounds[2])/2,bounds[3]+.018,0));
+                Check(d!=null && Near(d.GetDimension2(0).SystemValue,width),"S15 槽宽尺寸无效。");
+                d.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix," 贯穿");
+            }finally{doc.ClearSelection2(true);}
+            doc.ForceRebuild3(false);
+            Width(app,doc,false);
+            return true;
+        }
+    }
+}

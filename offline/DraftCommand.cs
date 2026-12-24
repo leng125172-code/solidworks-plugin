@@ -16,8 +16,8 @@ namespace SWOffline {
             internal IModelDoc2 Document;
             internal bool Ready;
             internal string[] Protected,Positions;
-            internal int Count,AddedNotes,AddedThickness,IsoMode;
-            internal bool IncludeNotes;
+            internal int Count,AddedNotes,AddedThickness,AddedSlot,IsoMode;
+            internal bool IncludeNotes,HasSlot;
         }
         Draft pending;
         static void Require(bool condition,string reason){
@@ -45,12 +45,19 @@ namespace SWOffline {
         sealed class Pattern {
             internal IEdge[] Holes,Datum;
             internal bool Stepped,Rear;
+            internal SlotDimensions Slot;
+            internal IEdge[] Locations=>Slot==null?Holes:Slot.Ends;
             internal Pattern(IView v){
                 var edges=((object[])v.GetVisibleEntities2(v.RootDrawingComponent.Component,
                     (int)swViewEntityType_e.swViewEntityType_Edge)).Cast<IEdge>().ToArray();
                 var lines=edges.Where(e=>((ICurve)e.GetCurve()).IsLine()).ToArray();
                 Holes=edges.Where(e=>((ICurve)e.GetCurve()).IsCircle() && e.GetStartVertex()==null &&
                     Math.Abs(Math.Abs(((double[])((ICurve)e.GetCurve()).CircleParams)[5])-1)<1e-8).ToArray();
+                if(Holes.Length==0 && edges.Any(e=>((ICurve)e.GetCurve()).IsCircle() && e.GetStartVertex()!=null)){
+                    Slot=new SlotDimensions(v,edges);
+                    Datum=Slot.Datum;
+                    return;
+                }
                 Require(lines.Length==4 && Holes.Length>0 && lines.Length+Holes.Length==edges.Length,
                     "仅支持矩形外轮廓和完整圆孔，请人工核对开窗、圆角、遮挡及异形边。");
                 var centers=Holes.Select(e=>(double[])((ICurve)e.GetCurve()).CircleParams).ToArray();
@@ -111,11 +118,13 @@ namespace SWOffline {
             var gap=profile.clearanceMm;
             if(views.Iso!=null && profile.applyIsoToExisting)
                 sideInfo+=profile.isoHiddenLines?"副本轴测图将显示隐藏线。":"副本轴测图将移除隐藏线。";
-            var answer=Ask($"视图 {view.Name}，共 {pattern.Holes.Length} 个圆孔。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n按 {profile.name} 的净距 {gap} mm 排列新增坐标，保留原图格式。{sideInfo}孔注按几何合并。请确认无螺纹、销孔配合及特殊公差，并核对加工方向。有特殊要求时仅预览坐标。\r\n\r\n将在原目录建立临时副本。调整后再次运行此命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
+            var answer=pattern.Slot!=null?
+                Ask($"视图 {view.Name}，一处腰形通槽。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n将定位两端圆心并标注槽宽及贯穿。{sideInfo}请复核圆心位置与加工要求。\r\n\r\n仅在副本中补标。调整后再次运行本命令，复核交付或放弃。","确认基准并预览"):
+                Ask($"视图 {view.Name}，共 {pattern.Holes.Length} 个圆孔。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n按 {profile.name} 的净距 {gap} mm 排列新增坐标，保留原图格式。{sideInfo}孔注按几何合并。请确认无螺纹、销孔配合及特殊公差，并核对加工方向。有特殊要求时仅预览坐标。\r\n\r\n将在原目录建立临时副本。调整后再次运行此命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
             if(answer!=DialogResult.OK && answer!=DialogResult.Yes)return;
             Require(ReferenceEquals(doc,application.IActiveDoc2) && !doc.GetSaveFlag(),"原图状态已变更。");
             var dir=Path.GetDirectoryName(source);
-            var draft=new Draft{IncludeNotes=answer==DialogResult.Yes,Positions=views.Positions(),Protected=AllSignatures(views,source),
+            var draft=new Draft{HasSlot=pattern.Slot!=null,IncludeNotes=answer==DialogResult.Yes,Positions=views.Positions(),Protected=AllSignatures(views,source),
                 Work=Path.Combine(dir,"SWDraft-"+Guid.NewGuid().ToString("N")+".SLDDRW"),
                 Output=Path.Combine(dir,Path.GetFileNameWithoutExtension(source)+"-复核")};
             var part=(IModelDoc2)view.ReferencedDocument;
@@ -152,9 +161,11 @@ namespace SWOffline {
                 var px=axis==0?x:bounds[2]+.026;
                 var py=axis==0?bounds[1]-.028:y;
                 Require(px<w-.01 && py>.01,"视图外侧空间不足。");
-                var result=PlateCoordinates.Fill(application,copy,v,axis,plan.Datum[axis],plan.Holes,px,py,(axis==0?w:h)*1000-10,gap);
+                var result=PlateCoordinates.Fill(application,copy,v,axis,plan.Datum[axis],plan.Locations,px,py,(axis==0?w:h)*1000-10,gap);
                 Require(result=="created" || result=="present",(axis==0?"X":"Y")+" 组已有标注不匹配或排版无解。");
             }
+            Require(draft.HasSlot==(plan.Slot!=null),"槽特征发生变化，请重新开始。");
+            if(plan.Slot!=null)draft.AddedSlot=plan.Slot.Width(application,copy,true)?1:0;
             if(draft.IncludeNotes)
                 draft.AddedNotes=plan.Stepped?BoreNotes.Fill(copy,v,bounds,w,h,gap):
                     new ThroughHoles(v,plan.Holes).Fill(copy,bounds,w,h,gap);
@@ -190,7 +201,7 @@ namespace SWOffline {
             var drawing=(IDrawingDoc)d.Document;
             var review=SheetReview.Read(drawing);
             var ok=d.Ready && review.Count>=d.Count && review.Findings.Count==0;
-            var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length-d.AddedNotes-d.AddedThickness} 项，孔注 {d.AddedNotes} 项，板厚 {d.AddedThickness} 项。请人工确认孔位、遗漏、加工要求和遮挡。\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
+            var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length-d.AddedNotes-d.AddedThickness-d.AddedSlot} 项，孔注 {d.AddedNotes} 项，槽宽 {d.AddedSlot} 项，板厚 {d.AddedThickness} 项。请人工确认孔位、遗漏、加工要求和遮挡。\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
                 "无法交付。请使用“复核当前图纸”定位问题或放弃副本。\r\n"+String.Join("\r\n",review.Findings.Take(3));
             if(ok){
                 double width=0,height=0;
@@ -220,7 +231,9 @@ namespace SWOffline {
             var plan=new Pattern(view);
             if(plan.Rear)PlateViews.CheckRearEdges(view);
             Require(!d.Protected.Except(AllSignatures(layout,d.Work)).Any(),"已有尺寸被改动，请核对。");
-            for(int k=0;k<2;k++)Require(PlateCoordinates.MatchesAxis(application,view,k,plan.Datum[k],plan.Holes),"坐标与模型不一致。");
+            for(int k=0;k<2;k++)Require(PlateCoordinates.MatchesAxis(application,view,k,plan.Datum[k],plan.Locations),"坐标与模型不一致。");
+            Require(d.HasSlot==(plan.Slot!=null),"槽特征发生变化，请重新开始。");
+            if(plan.Slot!=null)plan.Slot.Width(application,d.Document,false);
             if(d.IncludeNotes || PlateCoordinates.All(view).Any(dim=>dim.IsHoleCallout()))
             {
                 if(plan.Stepped)BoreNotes.Verify(view,d.IncludeNotes);

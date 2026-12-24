@@ -7,7 +7,7 @@ using SWOffline.Layout;
 
 namespace SWOffline {
     public sealed partial class DrawingTrial {
-        void DraftTrial(IModelDoc2 original,IView view,string source,string folder,bool withNotes,bool multiple,bool stepped=false){
+        void DraftTrial(IModelDoc2 original,IView view,string source,string folder,bool withNotes,bool multiple,bool stepped=false,bool slot=false){
             const string title="安装板助手 · 坐标补标与交付";
             var root=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline");
             var marker=File.ReadAllText(Path.Combine(root,"draft-command.txt")).Split(' ');
@@ -75,8 +75,8 @@ namespace SWOffline {
             Run("返回");WaitDone();Original();
             Check(!Directory.Exists(output),"noEarlyExport");
             facts["beforeDatum"]="unchanged";
-            int expected=stepped?15:withNotes?17:15;
-            for(int step=withNotes?2:0;step<3;step++){
+            int expected=slot?7:stepped?15:withNotes?17:15;
+            for(int step=withNotes?2:slot?1:0;step<3;step++){
                 Run(withNotes?"确认基准并补孔注":"确认基准并预览");
                 WaitDone();
                 var copy=app.IActiveDoc2;
@@ -149,7 +149,8 @@ namespace SWOffline {
                         facts["sheetCount"]=SheetReview.Read((IDrawingDoc)reopened).Count.ToString();
                     }
                     Check(Signature(read).Replace("@demo-复核.SLDDRW ","@demo.SLDDRW ")==originalNames && SheetReview.Read((IDrawingDoc)reopened).Findings.Count==0,"draftRoundTrip");
-                    if(stepped){
+                    if(slot)VerifySlot(reopened,read);
+                    else if(stepped){
                         PlateViews.CheckRearEdges(read);
                         facts["rearHidden"]=read.GetDisplayMode2().ToString();
                         BoreNotes.Verify(read);
