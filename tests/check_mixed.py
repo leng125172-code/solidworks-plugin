@@ -22,7 +22,9 @@ def check_report(report):
     t=report['trial']
     for field,expected in {'stage':'passed','protected':'8','existingX':'present',
                            'missingY':'created','clear':'True','count':'17','mismatch':'review','reviewed':'17','findings':'0',
-                           'diameter3':'6','diameter5':'1','source':'unchanged'}.items():
+                           'beforeDatum':'unchanged','draftDimensions':'15','draftDiscard':'clean',
+                           'existingOutput':'protected','draftPair':'saved','draftSource':'unchanged',
+                           'draftReopen':'15','diameter3':'6','diameter5':'1','source':'unchanged'}.items():
         require(t[field]==expected,field)
 
 
@@ -32,7 +34,7 @@ def words(path):
             for w in page.findall('.//{*}word')]
 
 
-def check_pdf(path):
+def check_pdf(path, with_holes=True):
     labels=['0','20','25','30','35','40','45']
     items=words(path)
     selected=[(s,b) for s,b in items if s in labels+['80']]
@@ -43,7 +45,7 @@ def check_pdf(path):
         row=sorted((b[0],s) for s,b in items if abs(b[1]-bounds[1])<.25
                    and bounds[0]-30 < b[0] <= bounds[0])
         hole_notes.append(''.join(s for _,s in row))
-    require(sorted(hole_notes)==['5贯穿','6x3贯穿'],'hole quantity and diameter')
+    require(sorted(hole_notes)==(['5贯穿','6x3贯穿'] if with_holes else []),'hole quantity and diameter')
     require(Counter(s for s,_ in selected)==Counter(labels*2+['80']),'PDF labels')
     for (_,a),(_,b) in combinations(selected,2):
         require(min(overlap(a,b))<=0,'word overlap')
@@ -61,3 +63,4 @@ def check_pdf(path):
 if __name__=='__main__':
     check_report(json.loads(Path(sys.argv[1]).read_text(encoding='utf-8-sig')))
     check_pdf(Path(sys.argv[2]))
+    check_pdf(Path(sys.argv[3]), False)

@@ -1,0 +1,204 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+using SolidWorks.Interop.sldworks;
+using SolidWorks.Interop.swconst;
+using SWOffline.Layout;
+using SWOffline.Profiles;
+using Environment=System.Environment;
+
+namespace SWOffline {
+    public sealed partial class Probe {
+        const string DraftTitle="安装板助手 · 坐标补标与交付";
+        sealed class Draft {
+            internal string Work,Output,Source;
+            internal IModelDoc2 Document;
+            internal bool Ready;
+            internal string[] Protected;
+            internal int Count;
+        }
+        Draft pending;
+        static void Require(bool condition,string reason){
+            if(!condition)throw new InvalidDataException(reason);
+        }
+        DialogResult Ask(string message,string action,string cancel="返回",bool discard=false){
+            using(var form=new Form{Text=DraftTitle,Width=600,Height=310,StartPosition=FormStartPosition.CenterParent,
+                MinimizeBox=false,MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog}){
+                var footer=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=56,Padding=new Padding(8),FlowDirection=FlowDirection.RightToLeft};
+                Button Add(string text,DialogResult result){
+                    var b=new Button{Text=text,Width=160,Height=32,DialogResult=result};
+                    footer.Controls.Add(b);return b;
+                }
+                form.CancelButton=Add(cancel,DialogResult.Cancel);
+                if(action!=null)Add(action,DialogResult.OK);
+                if(discard)Add("放弃并删除副本",DialogResult.Abort);
+                form.Controls.Add(new Label{Dock=DockStyle.Fill,Text=message,Padding=new Padding(16),AutoEllipsis=true});
+                form.Controls.Add(footer);
+                return form.ShowDialog(new Owner(((IFrame)application.Frame()).GetHWndx64()));
+            }
+        }
+        static IView Front(IDrawingDoc drawing){
+            var v=(IView)((IView)drawing.GetFirstView()).GetNextView();
+            Require(drawing.GetSheetCount()==1 && v!=null && v.GetNextView()==null,"当前仅支持单页单正视图，请人工核对多视图图纸。");
+            var matrix=(double[])v.ModelToViewTransform.ArrayData;
+            Require(matrix[9]>0 && new[]{0,4,8}.All(i=>Math.Abs(matrix[i]-1)<1e-9),"视图方向不明确，仅支持未旋转的正视图。");
+            Require(v.ReferencedDocument is IPartDoc,"请先解析零件引用。");
+            return v;
+        }
+        sealed class Pattern {
+            internal IEdge[] Holes,Datum;
+            internal Pattern(IView v){
+                var edges=((object[])v.GetVisibleEntities2(v.RootDrawingComponent.Component,
+                    (int)swViewEntityType_e.swViewEntityType_Edge)).Cast<IEdge>().ToArray();
+                var lines=edges.Where(e=>((ICurve)e.GetCurve()).IsLine()).ToArray();
+                Holes=edges.Where(e=>((ICurve)e.GetCurve()).IsCircle() && e.GetStartVertex()==null &&
+                    Math.Abs(Math.Abs(((double[])((ICurve)e.GetCurve()).CircleParams)[5])-1)<1e-8).ToArray();
+                Require(lines.Length==4 && Holes.Length>0 && lines.Length+Holes.Length==edges.Length,
+                    "仅支持矩形外轮廓和完整圆孔，请人工核对开窗、圆角、遮挡及异形边。");
+                var centers=Holes.Select(e=>(double[])((ICurve)e.GetCurve()).CircleParams).ToArray();
+                Require(centers.GroupBy(c=>new{X=Math.Round(c[0],8),Y=Math.Round(c[1],8)}).All(g=>g.Count()==1),
+                    "发现同心圆，请核对沉孔和孔位。");
+                double[] A(IEdge e)=>(double[])((IVertex)e.GetStartVertex()).GetPoint();
+                double[] B(IEdge e)=>(double[])((IVertex)e.GetEndVertex()).GetPoint();
+                Datum=new IEdge[2];
+                for(int k=0;k<2;k++){
+                    var pair=lines.Where(e=>Math.Abs(A(e)[k]-B(e)[k])<1e-8).OrderBy(e=>A(e)[k]).ToArray();
+                    Require(pair.Length==2 && centers.All(c=>c[k]-c[6]>A(pair[0])[k] && c[k]+c[6]<A(pair[1])[k]),
+                        "无法确认左边与下边基准，已停止。");
+                    Datum[k]=pair[0];
+                }
+            }
+        }
+        static string[] SignatureOf(IView v,string path)=>PlateCoordinates.All(v).Select(d=>{
+            var p=(double[])((IAnnotation)d.GetAnnotation()).GetPosition();
+            // SW appends the drawing filename to sketch ordinate selection names.
+            var id=d.GetNameForSelection();
+            var suffix="@"+Path.GetFileName(path);
+            if(id.EndsWith(suffix,StringComparison.OrdinalIgnoreCase))id=id.Substring(0,id.Length-suffix.Length);
+            return id+"|"+Math.Round(d.GetDimension2(0).SystemValue,8)+"|"+Math.Round(p[0],6)+"|"+Math.Round(p[1],6);
+        }).OrderBy(s=>s,StringComparer.Ordinal).ToArray();
+        static void CopyOpenFile(string source,string dest){
+            using(var input=new FileStream(source,FileMode.Open,FileAccess.Read,FileShare.ReadWrite))
+            using(var output=new FileStream(dest,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                try{input.CopyTo(output);output.Flush(true);}
+                catch{output.Close();File.Delete(dest);throw;}
+            }
+        }
+        void BeginDraft(IModelDoc2 doc){
+            var source=doc.GetPathName();
+            Require(!doc.GetSaveFlag() && File.Exists(source) && !Path.GetFileName(source).StartsWith("SWDraft-",StringComparison.OrdinalIgnoreCase),
+                "请先保存原工程图，不能从临时副本开始。");
+            var view=Front((IDrawingDoc)doc);
+            var pattern=new Pattern(view);
+            var seed=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SWOffline","templates.json");
+            var set=new ProfileStore(ProfilePath()).Load(seed);
+            var profile=set.profiles.Single(p=>p.name==set.Default);
+            var gap=profile.clearanceMm;
+            if(Ask($"视图 {view.Name}，共 {pattern.Holes.Length} 个圆孔。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n按 {profile.name} 的净距 {gap} mm 排列新增坐标，保留原图格式。仅处理孔中心坐标，孔径、沉孔、开窗、板厚等须人工检查。\r\n\r\n将在原目录建立临时副本。调整后再次运行此命令，复核交付或放弃。","确认基准并预览")!=DialogResult.OK)return;
+            Require(ReferenceEquals(doc,application.IActiveDoc2) && !doc.GetSaveFlag(),"原图状态已变更。");
+            var dir=Path.GetDirectoryName(source);
+            var draft=new Draft{Source=source,Protected=SignatureOf(view,source),
+                Work=Path.Combine(dir,"SWDraft-"+Guid.NewGuid().ToString("N")+".SLDDRW"),
+                Output=Path.Combine(dir,Path.GetFileNameWithoutExtension(source)+"-复核")};
+            var part=(IModelDoc2)view.ReferencedDocument;
+            var config=view.ReferencedConfiguration;
+            CopyOpenFile(source,draft.Work);
+            pending=draft;
+            int err=0,warn=0;
+            var copy=draft.Document=application.OpenDoc6(draft.Work,3,1,"",ref err,ref warn);
+            Require(copy!=null && IsCurrent(draft) && err==0 && warn==0,$"打开副本时出现错误或警告。{err} / {warn}");
+            var drawing=(IDrawingDoc)copy;
+            var v=Front(drawing);
+            Require(ReferenceEquals(part,v.ReferencedDocument),"零件引用已变化。");
+            Require(config==v.ReferencedConfiguration,"零件配置已变化。");
+            var loaded=SignatureOf(v,draft.Work);
+            Require(draft.Protected.SequenceEqual(loaded),"原有标注已变化。");
+            var plan=new Pattern(v);
+            double w=0,h=0;
+            ((ISheet)drawing.GetCurrentSheet()).GetSize(ref w,ref h);
+            var bounds=(double[])v.GetOutline();
+            var x=(bounds[0]+bounds[2])/2;
+            var y=(bounds[1]+bounds[3])/2;
+            for(int axis=0;axis<2;axis++){
+                var px=axis==0?x:bounds[2]+.026;
+                var py=axis==0?bounds[1]-.028:y;
+                Require(px<w-.01 && py>.01,"视图外侧空间不足。");
+                var result=PlateCoordinates.Fill(application,copy,v,axis,plan.Datum[axis],plan.Holes,px,py,(axis==0?w:h)*1000-10,gap);
+                Require(result=="created" || result=="present",(axis==0?"X":"Y")+" 组已有标注不匹配或排版无解。");
+            }
+            var final=SignatureOf(v,draft.Work);
+            Require(!draft.Protected.Except(final).Any(),"已有标注发生变化。");
+            draft.Count=final.Length;
+            draft.Ready=true;
+        }
+        bool IsCurrent(Draft d)=>d.Document!=null && ReferenceEquals(application.IActiveDoc2,d.Document) &&
+            String.Equals(d.Document.GetPathName(),d.Work,StringComparison.OrdinalIgnoreCase);
+        void CloseDraft(Draft d){
+            Require(IsCurrent(d),"请先切换到待处理的临时副本。");
+            application.CloseDoc(d.Document.GetTitle());
+            Require(application.GetOpenDocumentByName(d.Work)==null,"临时副本仍在使用。");
+            pending=null;
+            File.Delete(d.Work);
+        }
+        void FinishDraft(Draft d){
+            Require(IsCurrent(d),"请先切换到待处理的临时副本。");
+            var drawing=(IDrawingDoc)d.Document;
+            var review=SheetReview.Read(drawing);
+            var ok=d.Ready && review.Count>=d.Count && review.Findings.Count==0;
+            var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length} 项。请人工确认孔位、遗漏、加工要求和遮挡。\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
+                "无法交付。请使用“复核当前图纸”定位问题或放弃副本。\r\n"+String.Join("\r\n",review.Findings.Take(3));
+            var answer=Ask(message,ok?"已复核，另存两份":null,"继续调整",true);
+            if(answer==DialogResult.Abort){
+                if(Ask("是否删除本次临时副本？在副本中的所有修改将丢失。原图保留。","确认放弃")==DialogResult.OK)CloseDraft(d);
+                return;
+            }
+            if(!ok || answer!=DialogResult.OK)return;
+            Require(IsCurrent(d) && !Directory.Exists(d.Output) && !File.Exists(d.Output),"目标已存在或副本已切换，未覆盖。");
+            var view=Front(drawing);
+            var plan=new Pattern(view);
+            Require(!d.Protected.Except(SignatureOf(view,d.Work)).Any(),"已有尺寸被改动，请核对。");
+            for(int k=0;k<2;k++)Require(PlateCoordinates.MatchesAxis(application,view,k,plan.Datum[k],plan.Holes),"坐标与模型不一致。");
+            var stage=d.Output+"-"+Guid.NewGuid().ToString("N")+".tmp";
+            var name=Path.Combine(stage,Path.GetFileName(d.Output));
+            Directory.CreateDirectory(stage);
+            try {
+                d.Document.ClearSelection2(true);
+                int err=0,warn=0;
+                Require(d.Document.Save3(1,ref err,ref warn) && err==0 && warn==0,"副本保存失败或存在警告。");
+                CopyOpenFile(d.Work,name+".SLDDRW");
+                Require(d.Document.Extension.SaveAs(name+".pdf",0,1,null,ref err,ref warn) && err==0 && warn==0 &&
+                    new FileInfo(name+".pdf").Length>0,"PDF 生成失败或存在警告。");
+                Directory.Move(stage,d.Output);
+            } finally {
+                if(Directory.Exists(stage)){
+                    File.Delete(name+".SLDDRW");File.Delete(name+".pdf");Directory.Delete(stage);
+                }
+            }
+            CloseDraft(d);
+        }
+        static void TestState(string state){
+            if(!Guid.TryParseExact(Environment.GetEnvironmentVariable("SWPLATE_TEST_PROFILE"),"N",out var id))return;
+            try{Mark("draft-state",state);}catch(IOException){}
+        }
+        public void DraftCommand(){
+            if(CanReview()!=1)return;
+            reviewing=true;
+            TestState("busy");
+            try{
+                if(pending==null)BeginDraft(application.IActiveDoc2);
+                else FinishDraft(pending);
+            }catch(Exception ex){
+                var msg=ex is InvalidDataException?ex.Message:"操作未完成，请检查文件、权限及引用。";
+                if(pending!=null && !pending.Ready){
+                    try{
+                        if(IsCurrent(pending))CloseDraft(pending);
+                        else if(application.GetOpenDocumentByName(pending.Work)==null){File.Delete(pending.Work);pending=null;}
+                    }catch{msg+=" 请手动检查临时副本。";}
+                }
+                TestState("issue "+ex.HResult+" "+msg);
+                Ask(msg,null);
+            }finally{reviewing=false;TestState("done");}
+        }
+    }
+}

@@ -27,8 +27,10 @@ namespace SWOffline.Layout {
             }
             return result.OrderBy(d=>d.GetDimension2(0).SystemValue).ToList();
         }
+        public static bool MatchesAxis(ISldWorks app,IView view,int axis,IEdge datum,IEnumerable<IEdge> holes)=>
+            Fill(app,null,view,axis,datum,holes,0,0,0,checkOnly:true)=="present";
         public static string Fill(ISldWorks app,IModelDoc2 doc,IView view,int axis,IEdge datum,
-            IEnumerable<IEdge> holes,double x,double y,double limit){
+            IEnumerable<IEdge> holes,double x,double y,double limit,double gap=.75,bool checkOnly=false){
             var origin=((double[])((IVertex)datum.GetStartVertex()).GetPoint())[axis];
             var ordered=holes.Select(e=>new {Edge=e,Offset=((double[])((ICurve)e.GetCurve()).CircleParams)[axis]-origin})
                 .OrderBy(p=>p.Offset).ToList();
@@ -67,6 +69,7 @@ namespace SWOffline.Layout {
             }
             var existing=Axis(view,axis);
             if(existing.Count>0)return Matches(existing)?"present":"review";
+            if(checkOnly)return "review";
             doc.ClearSelection2(true);
             try {
                 if(!view.SelectEntity(datum,false))return "review";
@@ -76,7 +79,7 @@ namespace SWOffline.Layout {
             doc.ForceRebuild3(false);
             var created=Axis(view,axis);
             if(!Matches(created))return "discard";
-            string result=OrdinateLayout.Spread(doc,created,axis,limit,.75);
+            string result=OrdinateLayout.Spread(doc,created,axis,limit,gap);
             return result=="adjusted" || result=="unchanged"?"created":"discard";
         }
     }

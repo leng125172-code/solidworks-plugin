@@ -27,7 +27,7 @@ try {
     $exe='C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\SLDWORKS.exe'
     if((Get-Item $exe).VersionInfo.ProductVersion -ne '29.5.1.0001'){throw 'Wrong executable'}
     if($Mode -ne "baseline"){[void][Reflection.Assembly]::LoadFrom($dll)}
-    if($Mode -eq 'review'){$env:SWPLATE_TEST_PROFILE=[guid]::NewGuid().ToString('N')}
+    if($Mode -in 'review','mixed'){$env:SWPLATE_TEST_PROFILE=[guid]::NewGuid().ToString('N')}
     $started=Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
     $null=$started.Handle
     $r.process=$started.Id

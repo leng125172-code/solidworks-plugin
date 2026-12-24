@@ -31,6 +31,7 @@ namespace SWOffline {
             facts["seedX"]=PlateCoordinates.Fill(app,doc,view,0,Side(edges,0),Holes(edges),x,y-.045,w*1000-10);
             Check(facts["seedX"]=="created","seedX");
             Save(doc,path);
+            DraftTrial(doc,view,path,folder);
             app.CloseDoc(doc.GetTitle());doc=null;
             var source=File.ReadAllBytes(path);
             var copy=Path.Combine(folder,"combined.SLDDRW");
