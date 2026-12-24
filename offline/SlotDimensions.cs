@@ -9,6 +9,9 @@ namespace SWOffline.Layout {
     internal sealed class SlotDimensions {
         readonly IView view;
         readonly IEdge[] sides;
+        internal readonly IEdge[] Holes;
+        internal IEdge[] Locations=>Ends.Concat(Holes).ToArray();
+        internal bool Matches(IView source,IEdge[] rims)=>ReferenceEquals(source,view) && Holes.SequenceEqual(rims);
         readonly WindowContour outline;
         readonly bool horizontal;
         internal readonly IEdge[] Ends,Datum;
@@ -48,10 +51,12 @@ namespace SWOffline.Layout {
             var body=(IBody2)bodies[0];
             var pts=((object[])body.GetVertices()).Cast<IVertex>().Select(p=>P(p)).ToArray();
             var faces=((object[])body.GetFaces()).Cast<IFace2>().ToArray();
-            Check(pts.Length==16 && edges.Length==8 && faces.Length==10 &&
-                faces.Count(f=>((ISurface)f.GetSurface()).IsCylinder())==2 &&
+            Holes=edges.Where(e=>e.GetStartVertex()==null && ((ICurve)e.GetCurve()).IsCircle()).ToArray();
+            edges=edges.Except(Holes).ToArray();
+            Check(pts.Length==16 && edges.Length==8 && faces.Length==10+Holes.Length &&
+                faces.Count(f=>((ISurface)f.GetSurface()).IsCylinder())==2+Holes.Length &&
                 faces.Count(f=>((ISurface)f.GetSurface()).IsPlane())==8,
-                "S06 请复核盲槽、复合槽或其他特征。仅支持单一腰形通槽。");
+                "S06 请复核盲槽、复合槽或其他特征。只支持一个腰形通槽与普通通孔。");
             var lo=Enumerable.Range(0,3).Select(k=>pts.Min(p=>p[k])).ToArray();
             var hi=Enumerable.Range(0,3).Select(k=>pts.Max(p=>p[k])).ToArray();
             Check(pts.All(p=>Near(p[2],lo[2]) || Near(p[2],hi[2])) && edges.All(e=>e.GetStartVertex()!=null &&
@@ -75,6 +80,14 @@ namespace SWOffline.Layout {
             var layer=new SlotProfile.Layer(0,(hi[2]-lo[2])*1000,trims,hi[0]*1000);
             var mass=(double[])body.GetMassProperties(1);
             double removed=((hi[0]-lo[0])*(hi[1]-lo[1])*(hi[2]-lo[2])-mass[3])*1e9;
+            if(Holes.Length>0){
+                new ThroughHoles(v,Holes,this);
+                foreach(var hole in Holes){
+                    var c=(double[])((ICurve)hole.GetCurve()).CircleParams;
+                    Check(Near(c[2],hi[2]) && Near(Math.Abs(c[5]),1),"S17 孔口方向不符。");
+                    removed-=Math.PI*c[6]*c[6]*(hi[2]-lo[2])*1e9;
+                }
+            }
             Check(new SlotProfile(layer.High,removed,layer).Type==SlotProfile.Kind.Through,"S10 槽未贯穿。");
         }
         internal bool Width(ISldWorks app,IModelDoc2 doc,bool create){
@@ -85,20 +98,23 @@ namespace SWOffline.Layout {
                 var refs=ann.GetAttachedEntities3() as object[];
                 var n=sides.Count(s=>refs!=null && refs.OfType<IEdge>().Any(e=>app.IsSame(s,e)==1));
                 if(n==0)continue;
-                Check(n==2 && !found && !ann.IsDangling() && Near(d.GetDimension2(0).SystemValue,width),
+                Check(n==2 && !found && !ann.IsDangling() && !d.GetOverride() && Near(d.GetDimension2(0).SystemValue,width),
                     "S11 槽边已有尺寸，请核对重复或失效标注。");
                 var text=DisplayReader.Read(d);
-                Check(text.Issues.Count==0 && text.Text.Any(t=>t.Text.Contains("贯穿")),"S12 槽宽缺少贯穿说明。");
+                Check(text.Issues.Count==0 && string.Concat(text.Text.Select(t=>t.Text)).Replace(" ","")==
+                    (width*1000).ToString("0.########",System.Globalization.CultureInfo.InvariantCulture)+"贯穿","S12 槽宽缺少贯穿说明。");
                 found=true;
             }
             if(found)return false;
             Check(create,"S13 未找到关联槽宽。");
             var bounds=(double[])view.GetOutline();
+            var pos=(double[])view.Position;
+            double top=P(Datum[0].GetStartVertex())[1]-P(Datum[0].GetEndVertex())[1];
             doc.ClearSelection2(true);
             try{
                 Check(view.SelectEntity(sides[0],false) && view.SelectEntity(sides[1],true),"S14 槽边选择失败。");
                 var d=(IDisplayDimension)(horizontal?doc.AddVerticalDimension2(bounds[0]-.018,(bounds[1]+bounds[3])/2,0):
-                    doc.AddHorizontalDimension2((bounds[0]+bounds[2])/2,bounds[3]+.018,0));
+                    doc.AddHorizontalDimension2(pos[0],pos[1]+Math.Abs(top)*view.ScaleDecimal/2+.010,0));
                 Check(d!=null && Near(d.GetDimension2(0).SystemValue,width),"S15 槽宽尺寸无效。");
                 d.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix," 贯穿");
             }finally{doc.ClearSelection2(true);}

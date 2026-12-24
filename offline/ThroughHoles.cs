@@ -25,7 +25,7 @@ namespace SWOffline.Layout {
         static void Require(bool ok,string message){
             if(!ok)throw new InvalidDataException(message);
         }
-        internal ThroughHoles(IView source,IEdge[] visible){
+        internal ThroughHoles(IView source,IEdge[] visible,SlotDimensions slot=null){
             view=source;holes=visible;
             var doc=(IModelDoc2)view.ReferencedDocument;
             Require(doc.ConfigurationManager.ActiveConfiguration.Name==view.ReferencedConfiguration,
@@ -36,7 +36,11 @@ namespace SWOffline.Layout {
             var corners=((object[])solid.GetVertices()).Cast<IVertex>().Select(p=>((double[])p.GetPoint())[2]).ToArray();
             var faces=((object[])solid.GetFaces()).Cast<IFace2>().ToList();
             var walls=faces.Where(f=>((ISurface)f.GetSurface()).IsCylinder()).ToList();
-            Require(corners.Length==8 && corners.Max()-corners.Min()>Tolerance &&
+            if(slot!=null){
+                Require(slot.Matches(source,visible),"H16 孔槽组合与视图不一致。");
+                walls=walls.Where(f=>((object[])f.GetEdges()).Cast<IEdge>().All(e=>e.GetStartVertex()==null)).ToList();
+                Require(walls.Count==holes.Length,"H17 孔壁数不符。");
+            }else Require(corners.Length==8 && corners.Max()-corners.Min()>Tolerance &&
                 faces.Count==6+holes.Length && walls.Count==holes.Length &&
                 faces.Count(f=>((ISurface)f.GetSurface()).IsPlane())==6,
                 "H03 存在阶梯、沉孔、盲孔或额外特征，不能按普通通孔合并。");
@@ -97,7 +101,7 @@ namespace SWOffline.Layout {
             int added=0;
             foreach(var group in groups){
                 if(fixedItems.Any(d=>d.IsHoleCallout() && Near(d.GetDimension2(0).SystemValue,group.Key*2)))continue;
-                var edge=group.OrderBy(e=>Circle(e)[1]).First();
+                var edge=group.OrderBy(e=>Circle(e)[0]).ThenBy(e=>Circle(e)[1]).First();
                 IDisplayDimension note;
                 doc.ClearSelection2(true);
                 try {

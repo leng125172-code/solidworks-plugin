@@ -46,16 +46,16 @@ namespace SWOffline {
             internal IEdge[] Holes,Datum;
             internal bool Stepped,Rear;
             internal SlotDimensions Slot;
-            internal IEdge[] Locations=>Slot==null?Holes:Slot.Ends;
+            internal IEdge[] Locations=>Slot==null?Holes:Slot.Locations;
             internal Pattern(IView v){
                 var edges=((object[])v.GetVisibleEntities2(v.RootDrawingComponent.Component,
                     (int)swViewEntityType_e.swViewEntityType_Edge)).Cast<IEdge>().ToArray();
                 var lines=edges.Where(e=>((ICurve)e.GetCurve()).IsLine()).ToArray();
                 Holes=edges.Where(e=>((ICurve)e.GetCurve()).IsCircle() && e.GetStartVertex()==null &&
                     Math.Abs(Math.Abs(((double[])((ICurve)e.GetCurve()).CircleParams)[5])-1)<1e-8).ToArray();
-                if(Holes.Length==0 && edges.Any(e=>((ICurve)e.GetCurve()).IsCircle() && e.GetStartVertex()!=null)){
+                if(edges.Any(e=>((ICurve)e.GetCurve()).IsCircle() && e.GetStartVertex()!=null)){
                     Slot=new SlotDimensions(v,edges);
-                    Datum=Slot.Datum;
+                    Holes=Slot.Holes;Datum=Slot.Datum;
                     return;
                 }
                 Require(lines.Length==4 && Holes.Length>0 && lines.Length+Holes.Length==edges.Length,
@@ -119,7 +119,7 @@ namespace SWOffline {
             if(views.Iso!=null && profile.applyIsoToExisting)
                 sideInfo+=profile.isoHiddenLines?"副本轴测图将显示隐藏线。":"副本轴测图将移除隐藏线。";
             var answer=pattern.Slot!=null?
-                Ask($"视图 {view.Name}，一处腰形通槽。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n将定位两端圆心并标注槽宽及贯穿。{sideInfo}请复核圆心位置与加工要求。\r\n\r\n仅在副本中补标。调整后再次运行本命令，复核交付或放弃。","确认基准并预览"):
+                Ask($"视图 {view.Name}，一处腰形通槽、{pattern.Holes.Length} 个圆孔。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n将定位两端圆心并标注槽宽及贯穿。{sideInfo}补孔注前请确认无螺纹、销孔配合或特殊要求。\r\n\r\n仅在副本中补标。调整后再次运行本命令，复核交付或放弃。","确认基准并预览",offerNotes:pattern.Holes.Length>0):
                 Ask($"视图 {view.Name}，共 {pattern.Holes.Length} 个圆孔。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n按 {profile.name} 的净距 {gap} mm 排列新增坐标，保留原图格式。{sideInfo}孔注按几何合并。请确认无螺纹、销孔配合及特殊公差，并核对加工方向。有特殊要求时仅预览坐标。\r\n\r\n将在原目录建立临时副本。调整后再次运行此命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
             if(answer!=DialogResult.OK && answer!=DialogResult.Yes)return;
             Require(ReferenceEquals(doc,application.IActiveDoc2) && !doc.GetSaveFlag(),"原图状态已变更。");
@@ -168,7 +168,7 @@ namespace SWOffline {
             if(plan.Slot!=null)draft.AddedSlot=plan.Slot.Width(application,copy,true)?1:0;
             if(draft.IncludeNotes)
                 draft.AddedNotes=plan.Stepped?BoreNotes.Fill(copy,v,bounds,w,h,gap):
-                    new ThroughHoles(v,plan.Holes).Fill(copy,bounds,w,h,gap);
+                    new ThroughHoles(v,plan.Holes,plan.Slot).Fill(copy,bounds,w,h,gap);
             draft.AddedThickness=layout.Thickness(copy,true)?1:0;
             var final=AllSignatures(layout,draft.Work);
             Require(!draft.Protected.Except(final).Any(),"已有标注发生变化。");
@@ -237,7 +237,7 @@ namespace SWOffline {
             if(d.IncludeNotes || PlateCoordinates.All(view).Any(dim=>dim.IsHoleCallout()))
             {
                 if(plan.Stepped)BoreNotes.Verify(view,d.IncludeNotes);
-                else new ThroughHoles(view,plan.Holes).Verify(d.IncludeNotes);
+                else new ThroughHoles(view,plan.Holes,plan.Slot).Verify(d.IncludeNotes);
             }
             var stage=d.Output+"-"+Guid.NewGuid().ToString("N")+".tmp";
             var name=Path.Combine(stage,Path.GetFileName(d.Output));

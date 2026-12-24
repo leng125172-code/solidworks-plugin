@@ -75,7 +75,7 @@ namespace SWOffline {
             Run("返回");WaitDone();Original();
             Check(!Directory.Exists(output),"noEarlyExport");
             facts["beforeDatum"]="unchanged";
-            int expected=slot?7:stepped?15:withNotes?17:15;
+            int expected=slot?(withNotes?10:7):stepped?15:withNotes?17:15;
             for(int step=withNotes?2:slot?1:0;step<3;step++){
                 Run(withNotes?"确认基准并补孔注":"确认基准并预览");
                 WaitDone();
@@ -149,7 +149,7 @@ namespace SWOffline {
                         facts["sheetCount"]=SheetReview.Read((IDrawingDoc)reopened).Count.ToString();
                     }
                     Check(Signature(read).Replace("@demo-复核.SLDDRW ","@demo.SLDDRW ")==originalNames && SheetReview.Read((IDrawingDoc)reopened).Findings.Count==0,"draftRoundTrip");
-                    if(slot)VerifySlot(reopened,read);
+                    if(slot)VerifySlot(reopened,read,withNotes);
                     else if(stepped){
                         PlateViews.CheckRearEdges(read);
                         facts["rearHidden"]=read.GetDisplayMode2().ToString();

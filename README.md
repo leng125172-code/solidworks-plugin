@@ -145,3 +145,5 @@ python3 tests/check_views.py stepped
 [四类机加工特征及槽类验收清单](docs/Features.md)
 
 单个横向腰形通槽的副本补标可用 `./sw.sh slots` 和 `python3 tests/check_slots.py` 验证。参见 [V1 验收记录](docs/V1.md)。
+
+竖向腰形通槽与两处普通通孔的组合测试使用 `./sw.sh slotmix`，再运行 `python3 tests/check_slots.py slotmix`。测试仅修改本次生成的临时零件，对照改宽前后的 PDF、原生尺寸和工程图文件。
