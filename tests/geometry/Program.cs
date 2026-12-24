@@ -1,4 +1,9 @@
 using System;
+using System.Linq;
+using System.IO;
+using Wall=SWOffline.Layout.BoreGeometry.Wall;
+using Kind=SWOffline.Layout.BoreGeometry.Kind;
+using Side=SWOffline.Layout.BoreGeometry.Side;
 using SWOffline.Layout;
 
 int checks=0;
@@ -49,4 +54,30 @@ for(int i=0;i<200;i++){
         Assert(Math.Abs(r[k]-again[k])<1e-9,"no drift");
     }
 }
+var walls=new[]{
+    new Wall(-27,13,4,0,5),new Wall(-27,13,8,8,5),
+    new Wall(-10,13,4,5,0),new Wall(-10,13,8,5,8),
+    new Wall(10,13,8,0,3),new Wall(10,13,4,3,8),
+    new Wall(27,13,4,0,4),new Wall(27,13,8,4,8),
+    new Wall(-27,-13,4,0,5),new Wall(-27,-13,10,5,8),
+    new Wall(-10,-13,4,8,0),new Wall(10,-13,4,5,8)};
+var bore=BoreGeometry.Classify(0,8,walls.Reverse());
+Assert(bore.Length==7 && bore.GroupBy(b=>b.Size).Count()==6,"distinct bore groups");
+Assert(bore.Count(b=>b.Size.Equals(new BoreGeometry.Spec(Kind.Counterbore,Side.Front,4,8,3)))==2,"paired");
+Assert(bore.Single(b=>b.Size.Face==Side.Rear).X==10,"rear shoulder");
+Assert(bore.Single(b=>b.Size.Type==Kind.Through).X==-10,"through");
+Assert(bore.Single(b=>b.Size.Type==Kind.Blind).Size.Depth==3,"blind");
+Assert(BoreGeometry.Classify(-8,0,new[]{new Wall(0,0,4,-8,-6)})[0].Size.Face==Side.Rear,"rear blind");
+void Reject(params Wall[] input){
+    try{BoreGeometry.Classify(0,8,input);Assert(false,"invalid bore accepted");}
+    catch(InvalidDataException){checks++;}
+}
+Reject();
+Reject(new Wall(0,0,4,1,7));
+Reject(new Wall(0,0,4,0,3),new Wall(0,0,8,4,8));
+Reject(new Wall(0,0,4,0,5),new Wall(0,0,8,4,8));
+Reject(new Wall(0,0,4,0,3),new Wall(0,0,4,3,8));
+Reject(new Wall(0,0,4,0,2),new Wall(0,0,5,2,4),new Wall(0,0,6,4,8));
+Reject(new Wall(0,0,double.NaN,0,8));
+Reject(new Wall(0,0,4,0,5),new Wall(0,0,8,5,7));
 Console.WriteLine($"PASS {checks} geometry checks");

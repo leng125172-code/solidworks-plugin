@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using SolidWorks.Interop.sldworks;
@@ -25,10 +26,18 @@ namespace SWOffline {
             var sheet=(IView)drawing.GetFirstView();
             for(var v=(IView)sheet.GetNextView();v!=null;v=(IView)v.GetNextView()) yield return v;
         }
+        void ConfigureNewIso(IView iso){
+            var seed=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline","templates.json");
+            var data=new Profiles.ProfileStore(Probe.ProfilePath()).Load(seed);
+            var profile=data.profiles.Single(p=>p.name==data.Default);
+            Check(profile.isoHiddenLines,"isoDefault");
+            Layout.PlateViews.SetIsoLines(iso,profile.isoHiddenLines);
+            facts["isoInitial"]=iso.GetDisplayMode2().ToString();
+        }
         public Dictionary<string,string> Run(string drawing,string format,double widthMm,double heightMm,string mode) {
             var folder=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline","fixtures",Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
-            bool dense=mode=="review" || mode=="dense" || mode=="mixed" || mode=="holes";
+            bool dense=mode=="review" || mode=="dense" || mode=="mixed" || mode=="holes" || mode=="views";
             var partPath=Path.Combine(folder,"demo.SLDPRT");
             var drawingPath=Path.Combine(folder,"demo.SLDDRW");
             IModelDoc2 part=null,doc=null;
@@ -42,18 +51,19 @@ namespace SWOffline {
                 var sm=part.SketchManager;
                 sm.InsertSketch(true);
                 Check(sm.CreateCornerRectangle(-.04,-.025,0,.04,.025,0)!=null,"rect");
-                if(dense){
+                if(mode=="bores")SeedBores(sm);else if(dense){
                     bool add=sm.AddToDB;
                     try {
                         sm.AddToDB=true;
                         for(int i=0;i<6;i++)
                             Check(sm.CreateCircleByRadius(-.020+i*.005,-.005+i*.005,0,.0015)!=null,"row"+i);
-                        if(mode=="mixed" || mode=="holes")Check(sm.CreateCircleByRadius(-.020,.020,0,.0025)!=null,"sharedCoordinates");
+                        if(mode=="mixed" || mode=="holes" || mode=="views")Check(sm.CreateCircleByRadius(-.020,.020,0,.0025)!=null,"sharedCoordinates");
                     } finally { sm.AddToDB=add; }
                 }else Check(sm.CreateCircleByRadius(.010,.005,0,.005)!=null,"circle");
                 sm.InsertSketch(true);
                 var boss=part.FeatureManager.FeatureExtrusion2(true,false,false,0,0,.008,0,false,false,false,false,0,0,false,false,false,false,true,true,true,0,0,false);
                 Check(boss!=null,"extrude");
+                if(mode=="bores")CutBores(part);
                 part.ClearSelection2(true);
                 Save(part,partPath);
                 var names=(string[])part.GetModelViewNames();
@@ -72,6 +82,11 @@ namespace SWOffline {
                 double x=Math.Max(.09,w*.32),y=h*.56;
                 var front=dr.CreateDrawViewFromModelView3(partPath,names[1],x,y,0);
                 Check(front!=null,"front");
+                if(mode=="bores"){
+                    front.ScaleDecimal=1;doc.ForceRebuild3(false);
+                    BoreTrial(ref doc,front,folder,x,y);
+                    facts["stage"]="passed";return facts;
+                }
                 if(dense){
                     front.ScaleDecimal=.5;
                     doc.ForceRebuild3(false);
@@ -80,8 +95,18 @@ namespace SWOffline {
                         facts["stage"]="passed";
                         return facts;
                     }
-                    if(mode=="mixed" || mode=="holes"){
-                        Mixed(ref doc,front,drawingPath,folder,x,y,w,h,mode=="holes");
+                    if(mode=="mixed" || mode=="holes" || mode=="views"){
+                        if(mode=="views"){
+                            var elevation=dr.CreateDrawViewFromModelView3(partPath,names[4],w*.63,y,0);
+                            var iso=dr.CreateDrawViewFromModelView3(partPath,names[7],w*.64,h*.31,0);
+                            Check(elevation!=null && iso!=null,"multiViews");
+                            elevation.ScaleDecimal=front.ScaleDecimal;
+                            iso.ScaleDecimal=.5;
+                            ConfigureNewIso(iso);
+                            doc.ForceRebuild3(false);
+                            facts["matrices"]=String.Join(";",new[]{elevation,iso}.Select(z=>String.Join(",",((double[])z.ModelToViewTransform.ArrayData).Take(9).Select(n=>Math.Round(n,3)))));
+                        }
+                        Mixed(ref doc,front,drawingPath,folder,x,y,w,h,mode!="mixed",mode=="views");
                         if(mode=="holes"){
                             app.CloseDoc(doc.GetTitle());doc=null;
                             CountChange(part,folder);
@@ -177,7 +202,7 @@ namespace SWOffline {
                 app.CloseDoc(doc.GetTitle());doc=null;
                 Advanced(ref doc,part,partPath,drawing,folder,names[1],x,y);
                 facts["stage"]="passed";
-            } catch(Exception ex){facts["error"]=ex.GetType().Name;facts["hr"]=ex.HResult.ToString();}
+            } catch(Exception ex){if((mode=="bores" || mode=="views") && ex is InvalidDataException)facts["detail"]=ex.Message.Split(' ')[0];facts["error"]=ex.GetType().Name;facts["hr"]=ex.HResult.ToString();}
             finally {
                 if(doc!=null) app.CloseDoc(doc.GetTitle());
                 if(part!=null) app.CloseDoc(part.GetTitle());

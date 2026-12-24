@@ -23,6 +23,9 @@ try {
     $writer=Open-TemporaryStore
     $data=$writer.Load($seed)
     $profile=$data.profiles[0].Copy('custom-test')
+    if(!$profile.isoHiddenLines -or $profile.applyIsoToExisting){throw 'Incorrect default for view style'}
+    $profile.isoHiddenLines=$false
+    $profile.applyIsoToExisting=$true
     $profile.font='Arial'
     $profile.scaleNumerator=3
     $profile.scaleDenominator=4
@@ -40,7 +43,7 @@ try {
     $stale=Open-TemporaryStore
     $snapshot=$stale.Load($seed)
     $p=$snapshot.profiles[$snapshot.profiles.Count-1]
-    if($snapshot.Default -ne 'custom-test' -or $p.fields[0].property -ne 'Description' -or
+    if($p.isoHiddenLines -or !$p.applyIsoToExisting -or $snapshot.Default -ne 'custom-test' -or $p.fields[0].property -ne 'Description' -or
        $p.font -ne 'Arial' -or $p.textHeightMm -ne 4.5 -or $p.decimals -ne 3 -or
        $p.clearanceMm -ne 1.25 -or $p.scaleNumerator -ne 3 -or $p.scaleDenominator -ne 4){ throw 'Round trip failed' }
     $profile.decimals=4

@@ -15,8 +15,8 @@ namespace SWOffline {
             internal string Work,Output;
             internal IModelDoc2 Document;
             internal bool Ready;
-            internal string[] Protected;
-            internal int Count,AddedNotes;
+            internal string[] Protected,Positions;
+            internal int Count,AddedNotes,AddedThickness,IsoMode;
             internal bool IncludeNotes;
         }
         Draft pending;
@@ -40,14 +40,8 @@ namespace SWOffline {
                 return form.ShowDialog(new Owner(((IFrame)application.Frame()).GetHWndx64()));
             }
         }
-        static IView Front(IDrawingDoc drawing){
-            var v=(IView)((IView)drawing.GetFirstView()).GetNextView();
-            Require(drawing.GetSheetCount()==1 && v!=null && v.GetNextView()==null,"当前仅支持单页单正视图，请人工核对多视图图纸。");
-            var matrix=(double[])v.ModelToViewTransform.ArrayData;
-            Require(matrix[9]>0 && new[]{0,4,8}.All(i=>Math.Abs(matrix[i]-1)<1e-9),"视图方向不明确，仅支持未旋转的正视图。");
-            Require(v.ReferencedDocument is IPartDoc,"请先解析零件引用。");
-            return v;
-        }
+        static string[] AllSignatures(PlateViews views,string path)=>views.All.SelectMany(v=>
+            SignatureOf(v,path).Select(s=>v.Name+"|"+s)).OrderBy(s=>s,StringComparer.Ordinal).ToArray();
         sealed class Pattern {
             internal IEdge[] Holes,Datum;
             internal Pattern(IView v){
@@ -91,17 +85,21 @@ namespace SWOffline {
             var source=doc.GetPathName();
             Require(!doc.GetSaveFlag() && File.Exists(source) && !Path.GetFileName(source).StartsWith("SWDraft-",StringComparison.OrdinalIgnoreCase),
                 "请先保存原工程图，不能从临时副本开始。");
-            var view=Front((IDrawingDoc)doc);
+            var views=new PlateViews((IDrawingDoc)doc);
+            var view=views.Main;
+            string sideInfo=views.Side==null?"没有侧视图，请人工核对板厚。":"在侧视图检查并补标板厚。";
             var pattern=new Pattern(view);
             var seed=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SWOffline","templates.json");
             var set=new ProfileStore(ProfilePath()).Load(seed);
             var profile=set.profiles.Single(p=>p.name==set.Default);
             var gap=profile.clearanceMm;
-            var answer=Ask($"视图 {view.Name}，共 {pattern.Holes.Length} 个圆孔。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n按 {profile.name} 的净距 {gap} mm 排列新增坐标，保留原图格式。默认仅补坐标。确认所有孔均为无螺纹的普通通孔时，可同时补孔注。沉孔、开窗、板厚等须人工检查。\r\n\r\n将在原目录建立临时副本。调整后再次运行此命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
+            if(views.Iso!=null && profile.applyIsoToExisting)
+                sideInfo+=profile.isoHiddenLines?"副本轴测图将显示隐藏线。":"副本轴测图将移除隐藏线。";
+            var answer=Ask($"视图 {view.Name}，共 {pattern.Holes.Length} 个圆孔。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n按 {profile.name} 的净距 {gap} mm 排列新增坐标，保留原图格式。{sideInfo}确认所有孔均为无螺纹的普通通孔时，可同时补孔注。沉孔、开窗须人工检查。\r\n\r\n将在原目录建立临时副本。调整后再次运行此命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
             if(answer!=DialogResult.OK && answer!=DialogResult.Yes)return;
             Require(ReferenceEquals(doc,application.IActiveDoc2) && !doc.GetSaveFlag(),"原图状态已变更。");
             var dir=Path.GetDirectoryName(source);
-            var draft=new Draft{IncludeNotes=answer==DialogResult.Yes,Protected=SignatureOf(view,source),
+            var draft=new Draft{IncludeNotes=answer==DialogResult.Yes,Positions=views.Positions(),Protected=AllSignatures(views,source),
                 Work=Path.Combine(dir,"SWDraft-"+Guid.NewGuid().ToString("N")+".SLDDRW"),
                 Output=Path.Combine(dir,Path.GetFileNameWithoutExtension(source)+"-复核")};
             var part=(IModelDoc2)view.ReferencedDocument;
@@ -112,11 +110,18 @@ namespace SWOffline {
             var copy=draft.Document=application.OpenDoc6(draft.Work,3,1,"",ref err,ref warn);
             Require(copy!=null && IsCurrent(draft) && err==0 && warn==0,$"打开副本时出现错误或警告。{err} / {warn}");
             var drawing=(IDrawingDoc)copy;
-            var v=Front(drawing);
+            var layout=new PlateViews(drawing);
+            Require(layout.Positions().SequenceEqual(draft.Positions),"V11 视图位置或比例变化。");
+            var v=layout.Main;
             Require(ReferenceEquals(part,v.ReferencedDocument),"零件引用已变化。");
             Require(config==v.ReferencedConfiguration,"零件配置已变化。");
-            var loaded=SignatureOf(v,draft.Work);
+            var loaded=AllSignatures(layout,draft.Work);
             Require(draft.Protected.SequenceEqual(loaded),"原有标注已变化。");
+            if(layout.Iso!=null){
+                if(profile.applyIsoToExisting)PlateViews.SetIsoLines(layout.Iso,profile.isoHiddenLines);
+                draft.IsoMode=layout.Iso.GetDisplayMode2();
+                if(!profile.applyIsoToExisting)Require(draft.IsoMode==views.Iso.GetDisplayMode2(),"轴测图显示模式变化。");
+            }
             var plan=new Pattern(v);
             double w=0,h=0;
             ((ISheet)drawing.GetCurrentSheet()).GetSize(ref w,ref h);
@@ -132,7 +137,8 @@ namespace SWOffline {
             }
             if(draft.IncludeNotes)
                 draft.AddedNotes=new ThroughHoles(v,plan.Holes).Fill(copy,bounds,w,h,gap);
-            var final=SignatureOf(v,draft.Work);
+            draft.AddedThickness=layout.Thickness(copy,true)?1:0;
+            var final=AllSignatures(layout,draft.Work);
             Require(!draft.Protected.Except(final).Any(),"已有标注发生变化。");
             draft.Count=final.Length;
             draft.Ready=true;
@@ -163,7 +169,7 @@ namespace SWOffline {
             var drawing=(IDrawingDoc)d.Document;
             var review=SheetReview.Read(drawing);
             var ok=d.Ready && review.Count>=d.Count && review.Findings.Count==0;
-            var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length-d.AddedNotes} 项，孔注 {d.AddedNotes} 项。请人工确认孔位、遗漏、加工要求和遮挡。\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
+            var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length-d.AddedNotes-d.AddedThickness} 项，孔注 {d.AddedNotes} 项，板厚 {d.AddedThickness} 项。请人工确认孔位、遗漏、加工要求和遮挡。\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
                 "无法交付。请使用“复核当前图纸”定位问题或放弃副本。\r\n"+String.Join("\r\n",review.Findings.Take(3));
             var answer=Ask(message,ok?"已复核，另存两份":null,"继续调整",true);
             if(answer==DialogResult.Abort){
@@ -172,9 +178,13 @@ namespace SWOffline {
             }
             if(!ok || answer!=DialogResult.OK)return;
             Require(IsCurrent(d) && !Directory.Exists(d.Output) && !File.Exists(d.Output),"目标已存在或副本已切换，未覆盖。");
-            var view=Front(drawing);
+            var layout=new PlateViews(drawing);
+            Require(layout.Positions().SequenceEqual(d.Positions),"V12 原有视图发生变化，请核对。");
+            Require(layout.Iso==null || layout.Iso.GetDisplayMode2()==d.IsoMode,"请复核轴测图显示模式。");
+            layout.Thickness(d.Document,false);
+            var view=layout.Main;
             var plan=new Pattern(view);
-            Require(!d.Protected.Except(SignatureOf(view,d.Work)).Any(),"已有尺寸被改动，请核对。");
+            Require(!d.Protected.Except(AllSignatures(layout,d.Work)).Any(),"已有尺寸被改动，请核对。");
             for(int k=0;k<2;k++)Require(PlateCoordinates.MatchesAxis(application,view,k,plan.Datum[k],plan.Holes),"坐标与模型不一致。");
             if(d.IncludeNotes || PlateCoordinates.All(view).Any(dim=>dim.IsHoleCallout()))
                 new ThroughHoles(view,plan.Holes).Verify(d.IncludeNotes);

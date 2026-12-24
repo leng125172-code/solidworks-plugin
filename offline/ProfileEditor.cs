@@ -14,6 +14,8 @@ namespace SWOffline.Profiles {
         readonly TextBox name=new TextBox(), drawing=new TextBox(), format=new TextBox(),font=new TextBox();
         readonly NumericUpDown w=Number(1,10000),h=Number(1,10000),num=Number(.01m,1000),den=Number(.01m,1000),
             text=Number(.1m,100),gap=Number(0,100),places=Number(0,8,0);
+        readonly CheckBox hidden=new CheckBox{Text="轴测图显示隐藏线",AutoSize=true};
+        readonly CheckBox existing=new CheckBox{Text="应用到已有图副本",AutoSize=true};
         readonly DataGridView map=new DataGridView{Dock=DockStyle.Fill,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,
             AllowUserToAddRows=true,AllowUserToDeleteRows=true,RowHeadersWidth=30};
         DrawingProfile current,preferred;
@@ -44,6 +46,7 @@ namespace SWOffline.Profiles {
             current.widthMm=(double)w.Value;current.heightMm=(double)h.Value;
             current.scaleNumerator=(double)num.Value;current.scaleDenominator=(double)den.Value;
             current.textHeightMm=(double)text.Value;current.clearanceMm=(double)gap.Value;
+            current.isoHiddenLines=hidden.Checked;current.applyIsoToExisting=existing.Checked;
             current.decimals=(int)places.Value;current.font=font.Text.Trim();
             current.fields=map.Rows.Cast<DataGridViewRow>().Where(r=>!r.IsNewRow)
                 .Select(r=>new Mapping{target=Convert.ToString(r.Cells[0].Value).Trim(),property=Convert.ToString(r.Cells[1].Value).Trim()}).ToList();
@@ -59,6 +62,7 @@ namespace SWOffline.Profiles {
                 w.Value=(decimal)profile.widthMm;h.Value=(decimal)profile.heightMm;
                 num.Value=(decimal)profile.scaleNumerator;den.Value=(decimal)profile.scaleDenominator;
                 text.Value=(decimal)profile.textHeightMm;gap.Value=(decimal)profile.clearanceMm;
+                hidden.Checked=profile.isoHiddenLines;existing.Checked=profile.applyIsoToExisting;
                 places.Value=profile.decimals;font.Text=profile.font;
                 map.Rows.Clear();
                 foreach(var f in profile.fields)map.Rows.Add(f.target,f.property);
@@ -102,7 +106,7 @@ namespace SWOffline.Profiles {
             side.Controls.Add(Row(ActionButton("复制",Duplicate),ActionButton("移除",Remove)),0,2);
             side.Controls.Add(Row(ActionButton("设为默认",()=>{CaptureFields();preferred=current;ShowProfile(current);},162)),0,3);
             root.Controls.Add(side,0,0);
-            var grid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=9};
+            var grid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=10};
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,102));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,86));
@@ -120,13 +124,14 @@ namespace SWOffline.Profiles {
             Field("图纸格式",format,ActionButton("选择…",()=>Pick(format,"slddrt")));
             Field("纸幅（mm）",Row(Caption("宽"),w,Caption("高"),h));
             Field("视图比例",Row(num,Caption("∶"),den));
+            Field("轴测显示",Row(hidden,existing));
             Field("标注（mm）",Row(Caption("字高"),text,Caption("净距"),gap,Caption("小数位"),places));
             Field("字体",font);
             Field("标题栏映射",Row(Caption("空白字体沿用模板。选中映射行后按 Delete 可移除。")));
             grid.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             map.Columns.Add("field","标题栏字段");map.Columns.Add("property","模型属性名");
             foreach(DataGridViewColumn col in map.Columns)col.SortMode=DataGridViewColumnSortMode.NotSortable;
-            grid.Controls.Add(map,0,8);grid.SetColumnSpan(map,3);
+            grid.Controls.Add(map,0,9);grid.SetColumnSpan(map,3);
             root.Controls.Add(grid,1,0);
             var footer=new TableLayoutPanel{ColumnCount=3,RowCount=1,Dock=DockStyle.Fill};
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));

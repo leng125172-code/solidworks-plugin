@@ -11,9 +11,11 @@ namespace SWOffline.Profiles {
         [DataMember] public string name,drawing,format;
         [DataMember] public double widthMm,heightMm,scaleNumerator,scaleDenominator,textHeightMm,clearanceMm;
         [DataMember] public int decimals;
+        [DataMember] public bool isoHiddenLines,applyIsoToExisting;
         [DataMember] public string font;
         [DataMember] public List<Mapping> fields;
         [OnDeserializing] void Defaults(StreamingContext context){
+            isoHiddenLines=true;applyIsoToExisting=false;
             scaleNumerator=1;scaleDenominator=2;textHeightMm=3.5;clearanceMm=.75;
             font="";decimals=2;fields=new List<Mapping>();
         }

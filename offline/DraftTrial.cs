@@ -7,7 +7,7 @@ using SWOffline.Layout;
 
 namespace SWOffline {
     public sealed partial class DrawingTrial {
-        void DraftTrial(IModelDoc2 original,IView view,string source,string folder,bool withNotes){
+        void DraftTrial(IModelDoc2 original,IView view,string source,string folder,bool withNotes,bool multiple){
             const string title="安装板助手 · 坐标补标与交付";
             var root=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline");
             var marker=File.ReadAllText(Path.Combine(root,"draft-command.txt")).Split(' ');
@@ -65,6 +65,7 @@ namespace SWOffline {
             facts["fixtureId"]=Path.GetFileName(folder);
             var before=ReadDrawing();
             var signature=Signature(view);
+            var originalViews=new PlateViews((IDrawingDoc)original).Positions();
             string output=Path.Combine(folder,"demo-复核");
             string[] Temps()=>Directory.GetFiles(folder,"SWDraft-*.SLDDRW");
             void Original(){
@@ -80,7 +81,7 @@ namespace SWOffline {
                 WaitDone();
                 var copy=app.IActiveDoc2;
                 Check(Temps().Length==1 && copy.GetPathName()==Temps()[0] && !Directory.Exists(output),"isolatedPreview");
-                var v=Views((IDrawingDoc)copy).Single();
+                var v=new PlateViews((IDrawingDoc)copy).Main;
                 var final=Signature(v);
                 var originalNames=final.Replace("@"+Path.GetFileName(copy.GetPathName())+" ","@demo.SLDDRW ");
                 Check(PlateCoordinates.All(v).Count==expected && signature.Split('|').All(s=>originalNames.Split('|').Contains(s)),"draftProtection");
@@ -130,7 +131,23 @@ namespace SWOffline {
                 var reopened=app.OpenDoc6(delivered,3,1,"",ref err,ref warn);
                 Check(reopened!=null && err==0 && warn==0 && reopened.GetPathName()==delivered,"reopenDraft");
                 try {
-                    var read=Views((IDrawingDoc)reopened).Single();
+                    var layout=new PlateViews((IDrawingDoc)reopened);
+                    var read=layout.Main;
+                    if(multiple){
+                        Check(layout.All.Count==3 && layout.Side!=null && layout.Iso!=null &&
+                            originalViews.SequenceEqual(layout.Positions()),"viewPositions");
+                        var thickness=PlateCoordinates.All(layout.Side).Single();
+                        Check(Math.Abs(thickness.GetDimension2(0).SystemValue-.008)<1e-8 &&
+                            !((IAnnotation)thickness.GetAnnotation()).IsDangling(),"plateThickness");
+                        Check(!layout.Thickness(reopened,true) && PlateCoordinates.All(layout.Side).Count==1,"thicknessRerun");
+                        Check(PlateCoordinates.All(layout.Iso).Count==0,"isoClean");
+                        facts["sideThicknessMm"]="8";
+                        facts["isoDimensions"]="0";
+                        facts["isoReopened"]=layout.Iso.GetDisplayMode2().ToString();
+                        Check(facts["isoReopened"]=="1","isoHidden");
+                        facts["positions"]="preserved";
+                        facts["sheetCount"]=SheetReview.Read((IDrawingDoc)reopened).Count.ToString();
+                    }
                     Check(Signature(read).Replace("@demo-复核.SLDDRW ","@demo.SLDDRW ")==originalNames && SheetReview.Read((IDrawingDoc)reopened).Findings.Count==0,"draftRoundTrip");
                     if(withNotes){
                         var group=new ThroughHoles(read,Holes(Visible(read)));

@@ -1,0 +1,85 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using SolidWorks.Interop.sldworks;
+using SolidWorks.Interop.swconst;
+
+namespace SWOffline.Layout {
+    internal sealed class PlateViews {
+        internal readonly IView Main,Side,Iso;
+        internal readonly List<IView> All=new List<IView>();
+        static void Check(bool ok,string message){
+            if(!ok)throw new InvalidDataException(message);
+        }
+        internal PlateViews(IDrawingDoc drawing){
+            Check(drawing.GetSheetCount()==1,"V01 请复核多页工程图。");
+            var sheet=(IView)drawing.GetFirstView();
+            for(var v=(IView)sheet.GetNextView();v!=null;v=(IView)v.GetNextView()){
+                var m=(double[])v.ModelToViewTransform.ArrayData;
+                Check(m[9]>0 && v.ReferencedDocument is IPartDoc,"V02 需已解析的零件视图。");
+                if(new[]{0,4,8}.All(i=>Math.Abs(m[i]-1)<1e-8) && Main==null)Main=v;
+                else if(Math.Abs(m[4]-1)<1e-8 && Math.Abs(Math.Abs(m[6])-1)<1e-8 &&
+                    Math.Abs(m[2]+m[6])<1e-8 && Side==null)Side=v;
+                else if(new[]{2,5,8}.All(i=>Math.Abs(Math.Abs(m[i])-1/Math.Sqrt(3))<.002) && Iso==null)Iso=v;
+                else throw new InvalidDataException("V03 视图方向重复或无法判定，请人工核对。");
+                All.Add(v);
+            }
+            Check(Main!=null && All.All(v=>ReferenceEquals(v.ReferencedDocument,Main.ReferencedDocument) &&
+                v.ReferencedConfiguration==Main.ReferencedConfiguration),"V04 主视图缺失或模型配置不同。");
+        }
+        internal string[] Positions()=>All.Select(v=>v.Name+"|"+String.Join(",",((double[])v.ModelToViewTransform.ArrayData)
+            .Take(13).Select(n=>Math.Round(n,8)))).OrderBy(x=>x).ToArray();
+
+        internal static void SetIsoLines(IView iso,bool visible){
+            int mode=(int)(visible?swDisplayMode_e.swHIDDEN_GREYED:swDisplayMode_e.swHIDDEN);
+            if(iso.GetDisplayMode2()!=mode || iso.GetUseParentDisplayMode())
+                Check(iso.SetDisplayMode4(false,mode,false,true,false),"V13 轴测图显示模式设置失败。");
+            Check(iso.GetDisplayMode2()==mode,"V14 轴测图显示模式与模板不一致。");
+        }
+
+        // Only use a real, projected model edge spanning the full plate thickness.
+        internal bool Thickness(IModelDoc2 doc,bool create){
+            if(Side==null)return false;
+            var part=(IPartDoc)Main.ReferencedDocument;
+            var bodies=(object[])part.GetBodies2((int)swBodyType_e.swSolidBody,false);
+            Check(bodies.Length==1 && ((IModelDoc2)part).ConfigurationManager.ActiveConfiguration.Name==Main.ReferencedConfiguration,
+                "V05 请核对板件实体和配置。");
+            var points=((object[])((IBody2)bodies[0]).GetVertices()).Cast<IVertex>().Select(v=>(double[])v.GetPoint()).ToArray();
+            double low=points.Min(p=>p[2]),high=points.Max(p=>p[2]);
+            bool Full(IEdge edge){
+                if(!((ICurve)edge.GetCurve()).IsLine())return false;
+                var a=(double[])((IVertex)edge.GetStartVertex()).GetPoint();
+                var b=(double[])((IVertex)edge.GetEndVertex()).GetPoint();
+                return Math.Abs(a[0]-b[0])<1e-8 && Math.Abs(a[1]-b[1])<1e-8 &&
+                    Math.Abs(Math.Min(a[2],b[2])-low)<1e-8 && Math.Abs(Math.Max(a[2],b[2])-high)<1e-8;
+            }
+            var current=PlateCoordinates.All(Side);
+            if(current.Count>0){
+                Check(current.Count==1,"V06 侧视图存在多项尺寸，请手工核对板厚。");
+                var d=current.Single();
+                var ann=(IAnnotation)d.GetAnnotation();
+                var targets=ann.GetAttachedEntities3() as object[];
+                Check(!ann.IsDangling() && targets!=null && targets.OfType<IEdge>().Any(Full) &&
+                    Math.Abs(d.GetDimension2(0).SystemValue-(high-low))<1e-8,"V07 已有板厚关联不明确。");
+                return false;
+            }
+            Check(create,"V08 侧视图板厚已缺失。");
+            var edges=((object[])Side.GetVisibleEntities2(Side.RootDrawingComponent.Component,
+                (int)swViewEntityType_e.swViewEntityType_Edge)).Cast<IEdge>().Where(Full)
+                .OrderByDescending(e=>((double[])((IVertex)e.GetStartVertex()).GetPoint())[1]).ToList();
+            var box=(double[])Side.GetOutline();
+            double w=0,h=0;
+            ((ISheet)((IDrawingDoc)doc).GetCurrentSheet()).GetSize(ref w,ref h);
+            Check(edges.Count>0 && box[3]+.025<h,"V09 侧视图缺少厚度边或上方空间不足。");
+            doc.ClearSelection2(true);
+            try{
+                Check(Side.SelectEntity(edges[0],false) && doc.AddHorizontalDimension2((box[0]+box[2])/2,box[3]+.016,0)!=null,
+                    "V10 板厚尺寸创建失败。");
+            }finally{doc.ClearSelection2(true);}
+            doc.ForceRebuild3(false);
+            Thickness(doc,false);
+            return true;
+        }
+    }
+}

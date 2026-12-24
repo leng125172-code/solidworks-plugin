@@ -1,4 +1,4 @@
-param([ValidateSet('review','holes','mixed','dense','drawing','baseline','com','test','status','remove')]$Action)
+param([ValidateSet('review','views','bores','holes','mixed','dense','drawing','baseline','com','test','status','remove')]$Action)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $name='SWOffline-2021-Probe'
@@ -27,7 +27,7 @@ $s=New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 8) -M
 Register-ScheduledTask -TaskName $name -Action $a -Principal $p -Settings $s -Force|Out-Null
 Remove-Item result.json -ea 0
 try {
-    if($Action -in 'review','holes','mixed','dense','drawing','test'){
+    if($Action -in 'review','views','bores','holes','mixed','dense','drawing','test'){
     $regasm="$env:windir\Microsoft.NET\Framework64\v4.0.30319\RegAsm.exe"
     & $regasm $dll /codebase /silent
     if($LASTEXITCODE -or !(Test-Path $cls)){throw 'RegAsm failed'}
@@ -45,7 +45,7 @@ try {
     if(Test-Path result.json){$r=Get-Content result.json -Raw|ConvertFrom-Json;$r|ConvertTo-Json}
     if($r.mode -ne $Action -or $r.errorReport -ne $false -or $r.remaining -ne 0 -or $r.status -ne 'passed' -or $r.phase -ne 'done' -or !$r.exitOk -or $null -eq $r.exitCode -or $r.exitCode -ne 0){throw 'Desktop probe incomplete'}
 } finally {
-    if($Action -in 'review','holes','mixed','dense','drawing','test'){
+    if($Action -in 'review','views','bores','holes','mixed','dense','drawing','test'){
     if(Test-Path $cls){& $regasm $dll /unregister /silent}
     if(Test-Path $addin){Remove-Item $addin -Recurse -Force}
     $startup="HKCU:\Software\SolidWorks\AddInsStartup\$id"
