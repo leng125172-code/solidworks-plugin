@@ -41,7 +41,14 @@ namespace SWOffline {
             try {
                 return !ownsGroup || manager.RemoveCommandGroup2(ReviewGroupId,false)==1;
             } catch { return false; }
-            finally {ownsGroup=false;manager=null;application=null;}
+            finally {
+                // The user may already have closed or renamed the working copy.
+                // Drop the reference without touching the document or its file.
+                pending=null;
+                ownsGroup=false;
+                manager=null;
+                application=null;
+            }
         }
 
         internal static string ProfilePath(){

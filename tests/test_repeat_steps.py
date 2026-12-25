@@ -61,3 +61,22 @@ class Repeat(unittest.TestCase):
         with self.assertRaises(ValueError):
             repeat(None,['stepnotes'],self.root,self.fake,hours=8,binary='a'*64)
         self.assertEqual(self.calls,1)
+
+    def test_cad_failure_preserves_raw_evidence_and_stops(self):
+        from subprocess import CalledProcessError
+        def crash(mode,folder):
+            self.fake(mode,folder)
+            raw=next((self.root/'reports/runs').glob('*/output.log'))
+            record=json.loads(raw.read_text())
+            record.update(status='failed',failedAt='applicationEvent',
+                          eventCheck='fault',faults=[dict(event=1000,code='c0000374')])
+            raw.write_text(json.dumps(record))
+            raise CalledProcessError(1,mode)
+        with self.assertRaises(CalledProcessError):
+            repeat(3,['stepnotes'],self.root,crash)
+        batch=next(self.root.glob('reports/series-*'))
+        state=json.loads((batch/'summary.json').read_text())
+        self.assertEqual((state['status'],state['passed'],self.calls),('stopped',0,1))
+        self.assertEqual(state['failure']['faults'][0]['code'],'c0000374')
+        self.assertEqual(next(batch.glob('*/failed-output.log')).read_bytes(),
+                         next(self.root.glob('reports/runs/*/output.log')).read_bytes())

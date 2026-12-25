@@ -20,7 +20,8 @@ namespace SWOffline {
         public int UnloadAddIn(string dll) => app.UnloadAddIn(dll);
         // Test controller only. Drop unreachable document proxies while
         // the CAD server still runs. Never force a collection inside the add-in.
-        public void DrainClient() {
+        public void DrainClient() => DrainController();
+        internal static void DrainController() {
             GC.Collect();
             GC.WaitForPendingFinalizers();
             GC.Collect();

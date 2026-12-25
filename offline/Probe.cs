@@ -31,7 +31,13 @@ namespace SWOffline {
             } catch (Exception ex) { RemoveReview(); Mark("entry",stage+" "+ex.HResult.ToString()); return false; }
         }
         public bool DisconnectFromSW() {
-            try { if(!RemoveReview())return false; Mark("disconnected","OK"); return true; }
+            try {
+                bool hadDraft=pending!=null;
+                if(!RemoveReview() || pending!=null || manager!=null || application!=null)return false;
+                if(hadDraft && Guid.TryParseExact(System.Environment.GetEnvironmentVariable("SWPLATE_TEST_PROFILE"),"N",out _))Mark("draft-detached","OK");
+                Mark("disconnected","OK");
+                return true;
+            }
             catch { return false; }
         }
     }

@@ -12,7 +12,7 @@ from check_drawing import require
 from check_mixed import words, check_pdf, check_shutdown, check_gb_frame
 
 CONTROLS = ('stepcontrol','stepload','stepcancel','stepcopy')
-PREVIEWS = ('stepcoords','stepnotes','steppreview')
+PREVIEWS = ('stepcoords','stepnotes','stepdrain','steppending','steppreview')
 STEP_MODES = PREVIEWS+('stepreopen','stepped')
 
 
@@ -81,10 +81,19 @@ def verify(data,mode):
             if mode=='stepcoords':
                 expected.update(draftDimensions='11',sheetCount='12')
                 del expected['notesRerun']
-            if mode=="stepnotes":
+            require(('livePreviewProxies' in t)==(mode in ('stepdrain','steppreview')),'unexpected drain evidence')
+            if mode in ('stepdrain','steppreview'):
+                expected['livePreviewProxies']='0'
+            if mode in ("stepnotes","stepdrain","steppending"):
                 expected["notesRerun"]="skipped"
             if mode in PREVIEWS:
-                expected.update(draftDiscard='clean',delivery='absent')
+                expected['delivery']='absent'
+                if mode=='steppending':
+                    require(data.get('pendingPreserved') is True and 'draftDiscard' not in t,'pending copy')
+                    expected['closedDraft']='retained'
+                else:
+                    require('pendingPreserved' not in data and 'closedDraft' not in t,'unexpected retention')
+                    expected['draftDiscard']='clean'
                 require(not {'draftPair','draftReopen','isoReopened','existingOutput'}.intersection(t),'early delivery')
             else:
                 expected.update(existingOutput='protected',draftPair='saved',draftReopen='16')
@@ -194,7 +203,7 @@ def fetch(mode):
         print('PASS',mode,'seven-hole plate creation and shutdown without preview')
         return
     if mode in PREVIEWS:
-        print('PASS',mode,'preview, discard without export and shutdown')
+        print('PASS',mode,'preview without export and shutdown')
         return
     name='bores.pdf' if mode=='bores' else 'demo-复核/demo-复核.pdf'
     variants=[(name,mode+'.pdf','8')]

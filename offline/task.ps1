@@ -1,4 +1,4 @@
-param([ValidateSet('review','views','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','steppreview','stepreopen','stepped','bores','holes','draftonly','mixed','dense','drawing','baseline','com','test','status','remove')]$Action,[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')))
+param([ValidateSet('review','views','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepped','bores','holes','draftonly','mixed','dense','drawing','baseline','com','test','status','remove')]$Action,[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')))
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 . "$PSScriptRoot\TrialState.ps1"
@@ -29,7 +29,7 @@ Register-ScheduledTask -TaskName $name -Action $a -Principal $p -Settings $s -Fo
 Save-PreviousTrial
 $submitted=$false
 try {
-    if($Action -in 'review','views','slotmix','slots','stepload','stepcancel','stepcopy','stepcoords','stepnotes','steppreview','stepreopen','stepped','bores','holes','draftonly','mixed','dense','drawing','test'){
+    if($Action -in 'review','views','slotmix','slots','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepped','bores','holes','draftonly','mixed','dense','drawing','test'){
     $regasm="$env:windir\Microsoft.NET\Framework64\v4.0.30319\RegAsm.exe"
     & $regasm $dll /codebase /silent
     if($LASTEXITCODE -or !(Test-Path $cls)){throw 'RegAsm failed'}
@@ -49,7 +49,7 @@ try {
     if($submitted -and (Get-ScheduledTask -TaskName $name -ErrorAction Stop).State -ne 'Ready'){
         throw 'Desktop task not confirmed stopped. Registration retained for inspection.'
     }
-    if($Action -in 'review','views','slotmix','slots','stepload','stepcancel','stepcopy','stepcoords','stepnotes','steppreview','stepreopen','stepped','bores','holes','draftonly','mixed','dense','drawing','test'){
+    if($Action -in 'review','views','slotmix','slots','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepped','bores','holes','draftonly','mixed','dense','drawing','test'){
     if(Test-Path $cls){& $regasm $dll /unregister /silent}
     if(Test-Path $addin){Remove-Item $addin -Recurse -Force}
     $startup="HKCU:\Software\SolidWorks\AddInsStartup\$id"

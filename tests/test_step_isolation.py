@@ -21,9 +21,11 @@ def example(mode):
     if mode=='stepcoords':
         t={k:v for k,v in t.items() if not k.startswith('note')}
         t.update(note0=base,draftDimensions='11',sheetCount='12')
-    if mode=="stepnotes":
+    if mode in ("stepdrain","steppreview"):
+        t["livePreviewProxies"]="0"
+    if mode in ("stepnotes","stepdrain"):
         t["notesRerun"]="skipped"
-    if mode in ('stepcoords','stepnotes','steppreview'):
+    if mode in ('stepcoords','stepnotes','stepdrain','steppending','steppreview'):
         t.update(previewIso='1',draftDiscard='clean',delivery='absent')
     else:
         t.update(isoReopened='1',existingOutput='protected',draftPair='saved',draftReopen='16')
@@ -36,6 +38,10 @@ def example(mode):
     for key,second in zip(('startedAt','trialEnded','unloadedAt','detachedAt','closeRequestedAt',
                            'observedAt','finishedAt'),(0,10,12,13,14,18,28)):
         data[key]=f'2026-01-01T00:00:{second:02d}+00:00'
+    if mode=='steppending':
+        del t['draftDiscard']
+        t.update(notesRerun='skipped',closedDraft='retained')
+        data['pendingPreserved']=True
     return data
 
 
@@ -53,7 +59,7 @@ class StepIsolation(unittest.TestCase):
                     verify({**data,key:bad},mode)
 
     def test_unconfirmed_outputs_or_missing_proofs(self):
-        for mode,key,value in [('stepcoords','note1','extra'),('steppreview','draftPair','saved'),('steppreview','delivery','exported'),
+        for mode,key,value in [('stepdrain','livePreviewProxies','1'),('steppreview','livePreviewProxies','1'),('stepcoords','note1','extra'),('steppreview','draftPair','saved'),('steppreview','delivery','exported'),
                                ('stepreopen','draftReopen','0'),('stepreopen','updatedThicknessMm','12'),
                                ('stepped','updatedThicknessMm','8'),('stepped','thicknessReread','16 clean')]:
             record=example(mode)

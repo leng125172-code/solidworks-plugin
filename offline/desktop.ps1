@@ -1,4 +1,4 @@
-param([ValidateSet('review','views','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','steppreview','stepreopen','stepped','bores','holes','draftonly','mixed','dense','drawing','baseline','com','test')]$Mode='test',[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')))
+param([ValidateSet('review','views','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepped','bores','holes','draftonly','mixed','dense','drawing','baseline','com','test')]$Mode='test',[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')))
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 . "$PSScriptRoot\ExitCheck.ps1"
@@ -19,8 +19,8 @@ $r.startedAt=[DateTimeOffset]::Now.ToString('o')
 try {
     Save-State 'preflight'
     if([ExitMonitor]::Seen -or !$session -or (Get-Process SLDWORKS -ea 0)){throw 'Session busy'}
-    Remove-Item entry.txt,connected.txt,disconnected.txt -ea 0
-    if($Mode -in 'review','views','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','steppreview','stepreopen','stepped','bores','holes','draftonly','mixed','dense','drawing'){
+    Remove-Item entry.txt,connected.txt,disconnected.txt,draft-detached.txt -ea 0
+    if($Mode -in 'review','views','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepped','bores','holes','draftonly','mixed','dense','drawing'){
         . "$PSScriptRoot\Templates.ps1"
         $profile=Resolve-DrawingProfile "$PSScriptRoot\templates.json" ''
     }
@@ -28,7 +28,7 @@ try {
     $exe='C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\SLDWORKS.exe'
     if((Get-Item $exe).VersionInfo.ProductVersion -ne '29.5.1.0001'){throw 'Wrong executable'}
     if($Mode -ne "baseline"){[void][Reflection.Assembly]::LoadFrom($dll)}
-    if($Mode -in 'review','views','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','steppreview','stepreopen','stepped','bores','holes','draftonly','mixed'){$env:SWPLATE_TEST_PROFILE=[guid]::NewGuid().ToString('N')}
+    if($Mode -in 'review','views','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepped','bores','holes','draftonly','mixed'){$env:SWPLATE_TEST_PROFILE=[guid]::NewGuid().ToString('N')}
     $started=Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
     $null=$started.Handle
     $r.process=$started.Id
@@ -98,7 +98,7 @@ try {
     if(!$r.loaded -or (Test-Path disconnected.txt)){throw 'Load callback check failed'}
     }
     if($Mode -notin 'baseline','com'){
-    if($Mode -in 'review','views','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','steppreview','stepreopen','stepped','bores','holes','draftonly','mixed','dense','drawing'){
+    if($Mode -in 'review','views','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepped','bores','holes','draftonly','mixed','dense','drawing'){
         Save-State 'drawing'
         $r.trial=$sw.Trial($profile.drawing,$profile.format,$profile.widthMm,$profile.heightMm,$Mode)
     }
@@ -112,14 +112,28 @@ try {
         }
         $r.controlNoCallbacks=$true
     }else{
+    if($Mode -eq 'steppending' -and $r.trial['stage'] -eq 'passed'){
+        $folder=Join-Path "$PSScriptRoot\fixtures" $r.trial['fixtureId']
+        $copies=@(Get-ChildItem -LiteralPath $folder -Filter 'SWDraft-*.SLDDRW' -File)
+        if($copies.Count -ne 1 -or $r.beforeUnload -ne 0){throw 'Unexpected preview state'}
+        $saved=(Get-FileHash -LiteralPath $copies[0].FullName).Hash
+    }
     Save-State 'unload'
     $r.unloadCode=$sw.UnloadAddIn($dll)
     $r.unloadedAt=[DateTimeOffset]::Now.ToString('o')
     $r.unloaded=($r.unloadCode -eq 0) -and (Wait-Marker disconnected.txt "$($r.process) OK")
     if(!$r.unloaded){throw 'Unload callback check failed'}
+    if($Mode -eq 'steppending' -and $saved){
+        if(!(Wait-Marker draft-detached.txt "$($r.process) OK") -or
+           (Get-FileHash -LiteralPath $copies[0].FullName).Hash -ne $saved -or
+           @(Get-ChildItem -LiteralPath $folder -Recurse -File -Filter '*.pdf').Count){
+            throw 'Pending draft not preserved'
+        }
+        $r.pendingPreserved=$true
     }
     }
-    if($Mode -in 'review','views','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','steppreview','stepreopen','stepped','bores','holes','draftonly','mixed','dense','drawing' -and $r.trial['stage'] -ne 'passed'){$r.phase=$Mode;throw 'Drawing trial failed'}
+    }
+    if($Mode -in 'review','views','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepped','bores','holes','draftonly','mixed','dense','drawing' -and $r.trial['stage'] -ne 'passed'){$r.phase=$Mode;throw 'Drawing trial failed'}
     $r.status='checksComplete'
 } catch {
     $r.status='failed';$r.failedAt=$r.phase;$r.line=$_.InvocationInfo.ScriptLineNumber;$r.hresult=$_.Exception.HResult

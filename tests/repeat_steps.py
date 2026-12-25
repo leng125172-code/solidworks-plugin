@@ -23,6 +23,27 @@ def run_one(mode,folder):
                        stderr=subprocess.STDOUT,check=True)
 
 
+def case_path(folder,reports,mode):
+    log=(folder/'controller.log').read_text(errors='replace')
+    ids=re.findall(r'^Trial evidence: reports/runs/'+re.escape(mode)+r'-([0-9a-f]{32})\s*$',log,re.M)
+    require(len(ids)==1,'missing unique evidence')
+    return ids[0],reports/'runs'/(mode+'-'+ids[0])/'output.log'
+
+
+def capture_failure(folder,reports,mode):
+    """Keep raw output, even on truncation. Never promote a failed trial."""
+    try:
+        run_id,path=case_path(folder,reports,mode)
+        raw=path.read_bytes()
+        (folder/'failed-output.log').write_bytes(raw)
+        record=json.loads(raw.decode('utf-8-sig'))
+        require(record.get('runId')==run_id and record.get('mode')==mode,'wrong report')
+        return {key:record[key] for key in ('runId','failedAt','eventCheck','faults',
+                'remaining','beforeClose','beforeUnload','exitCode','probeHash') if key in record}
+    except (OSError,ValueError,AttributeError):
+        return {'evidence':'incomplete'}
+
+
 def now():
     return datetime.now().astimezone().isoformat(timespec='seconds')
 
@@ -64,18 +85,21 @@ def repeat(rounds,modes,root=ROOT,execute=run_one,*,hours=None,binary=None,clock
                     folder.mkdir()
                     update(current=folder.name)
                     print(folder.name,flush=True)
-                    execute(mode,folder)
-                    log=(folder/'controller.log').read_text(errors='replace')
-                    ids=re.findall(r'^Trial evidence: reports/runs/'+mode+r'-([0-9a-f]{32})\s*$',log,re.M)
-                    require(len(ids)==1,'missing unique evidence')
-                    raw=reports/'runs'/(mode+'-'+ids[0])/'output.log'
+                    try:
+                        execute(mode,folder)
+                    except subprocess.CalledProcessError:
+                        update(failure=capture_failure(folder,reports,mode))
+                        raise
+                    run_id,raw=case_path(folder,reports,mode)
                     data=raw.read_bytes()
                     require(data==(reports/(mode+'.log')).read_bytes(),'mismatched latest report')
                     (folder/'result.json').write_bytes(data)
                     record=json.loads(data.decode('utf-8-sig'))
-                    require(record['runId']==ids[0],'wrong run')
+                    require(record['runId']==run_id,'wrong run')
                     if binary:
                         require(record.get('probeHash')==binary,'unapproved probe binary')
+                    if not records:
+                        state['probeHash']=record.get('probeHash')
                     records.append(record)
                     order.append(mode)
                     check(records,order)

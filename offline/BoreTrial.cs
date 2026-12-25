@@ -83,7 +83,7 @@ namespace SWOffline {
                     facts["seedOnly"]="three views, no command";
                     return;
                 }
-                DraftTrial(doc,v,source,folder,mode!="stepcoords",true,true,previewOnly:mode=="stepnotes" || mode=="steppreview" || mode=="stepcoords",control:mode);
+                DraftTrial(doc,v,source,folder,mode!="stepcoords",true,true,previewOnly:mode=="stepdrain" || mode=="steppending" || mode=="stepnotes" || mode=="steppreview" || mode=="stepcoords",control:mode);
                 return;
             }
             PlateViews.ShowRearEdges(v);

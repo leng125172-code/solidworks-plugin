@@ -6,7 +6,7 @@ from pathlib import Path
 from check_drawing import require
 from check_views import verify
 
-MODES=('stepnotes','steppreview','stepreopen','stepped')
+MODES=('stepdrain','steppreview','stepreopen','stepped')
 
 
 def check(records,modes=MODES):
