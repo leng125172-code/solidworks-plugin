@@ -17,6 +17,9 @@ def check(records,modes=MODES):
     fixtures=set()
     runs=set()
     for mode,report in zip(modes,records):
+        require(type(report.get('monitorsBefore')) is int and report['monitorsBefore']==0
+                and report.get('monitorPids')==[] and report.get('probeCleanup') is True,
+                'missing or failed process and registration cleanup')
         fixture=verify(report,mode)
         require(report.get('probeHash')==binary,'mixed binaries')
         run=report.get('runId','')

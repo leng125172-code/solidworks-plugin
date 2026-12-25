@@ -40,7 +40,7 @@ def example(mode):
         t.update(isoReopened='1',existingOutput='protected',draftPair='saved',draftReopen='16')
     if mode=='stepped':
         t.update(printScales='2,2,0.8',updatedThicknessMm='12',thicknessReread='17 clean')
-    data=dict(mode=mode,trial=t,status='passed',phase='done',revision='29.5.1',
+    data=dict(mode=mode,trial=t,monitorsBefore=0,monitorPids=[],probeCleanup=True,status='passed',phase='done',revision='29.5.1',
               loaded=True,unloaded=True,closed=True,exitOk=True,exitRequested=True,exitCode=0,
               remaining=0,loadCode=0,unloadCode=0,beforeClose=0,beforeUnload=0,
               eventCheck='clear',remainingPids=[],observationSeconds=10,errorReport=False)
@@ -127,7 +127,11 @@ class StepIsolation(unittest.TestCase):
                     r[k]=r[k][:8]+f'{i:02}'+r[k][10:]
             records.append(r)
         check(records)
-        for change in (dict(probeHash='b'*64),dict(runId='1'*32),
+        for k in ('monitorPids','monitorsBefore','probeCleanup'):
+            with self.assertRaises(ValueError):
+                check(records[:-1]+[{key:v for key,v in records[-1].items() if key!=k}])
+        for change in (dict(monitorsBefore=False),dict(monitorsBefore=1),dict(monitorPids=[33]),
+                       dict(probeCleanup=False),dict(probeHash='b'*64),dict(runId='1'*32),
                        dict(startedAt=records[0]['startedAt']),
                        dict(trial=dict(records[-1]['trial'],fixtureId='1'*32))):
             with self.assertRaises(ValueError):
