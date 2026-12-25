@@ -2,6 +2,7 @@ using Environment=System.Environment;
 using System;
 using System.Windows.Forms;
 using System.IO;
+using System.Runtime.InteropServices;
 using SWOffline.Profiles;
 using SolidWorks.Interop.sldworks;
 using SWOffline.Layout;
@@ -38,17 +39,25 @@ namespace SWOffline {
             Mark("draft-command",group.get_CommandID(draft).ToString());
         }
         bool RemoveReview(){
+            // Detach first so reentrant command callbacks cannot reuse the manager.
+            var local=manager;
+            var remove=ownsGroup;
+            pending=null;
+            ownsGroup=false;
+            manager=null;
+            application=null;
+            bool ok=false;
             try {
-                return !ownsGroup || manager.RemoveCommandGroup2(ReviewGroupId,false)==1;
-            } catch { return false; }
+                ok=!remove || local.RemoveCommandGroup2(ReviewGroupId,false)==1;
+            } catch { ok=false; }
             finally {
-                // The user may already have closed or renamed the working copy.
-                // Drop the reference without touching the document or its file.
-                pending=null;
-                ownsGroup=false;
-                manager=null;
-                application=null;
+                // Balance only the one GetCommandManager(cookie) acquired by this add-in.
+                // Never final-release the application, documents or shared geometry.
+                try {
+                    if(local!=null && Marshal.IsComObject(local))Marshal.ReleaseComObject(local);
+                } catch { ok=false; }
             }
+            return ok;
         }
 
         internal static string ProfilePath(){

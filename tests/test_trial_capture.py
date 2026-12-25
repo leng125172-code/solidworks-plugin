@@ -22,7 +22,7 @@ if case=='interrupt':
     print('{"phase":"drawing"')
     raise SystemExit(255)
 r=dict(runId=sys.argv[-1].split()[-1],mode='mixed',phase='done',status='passed',
-       exitOk=True,exitRequested=True,exitCode=0,closed=True,remaining=0,remainingPids=[],
+       monitorsBefore=0,monitorPids=[],probeCleanup=True,exitOk=True,exitRequested=True,exitCode=0,closed=True,remaining=0,remainingPids=[],
        errorReport=False,eventCheck='clear',observationSeconds=10)
 r.update(json.loads(case))
 print(json.dumps(r))
@@ -57,7 +57,7 @@ print(json.dumps(r))
     def test_stale_or_bad_report(self):
         for change in [dict(runId='a'*32),dict(mode='test'),dict(phase='drawing'),
                        dict(status='failed'),dict(eventCheck='unavailable'),dict(exitCode=False),
-                       dict(remainingPids=[312]),dict(timeout={}),dict(errorReport=True)]:
+                       dict(remainingPids=[312]),dict(timeout={}),dict(probeCleanup=False),dict(monitorPids=[11]),dict(monitorsBefore=1),dict(errorReport=True)]:
             with self.subTest(change=change):
                 self.assertNotEqual(self.sample(json.dumps(change)).returncode,0)
                 self.assertFalse(self.latest.exists())

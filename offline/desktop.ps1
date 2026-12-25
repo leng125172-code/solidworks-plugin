@@ -1,4 +1,4 @@
-param([ValidateSet('review','views','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepped','bores','holes','draftonly','mixed','dense','drawing','baseline','com','test')]$Mode='test',[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')))
+param([ValidateSet('review','views','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing','baseline','com','test')]$Mode='test',[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')))
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 . "$PSScriptRoot\ExitCheck.ps1"
@@ -18,9 +18,11 @@ $r.startedAt=[DateTimeOffset]::Now.ToString('o')
 [ExitMonitor]::Start()
 try {
     Save-State 'preflight'
+    $r.monitorsBefore=@(Get-SwMonitorIds).Count
+    if($r.monitorsBefore){throw 'Existing CAD performance monitor'}
     if([ExitMonitor]::Seen -or !$session -or (Get-Process SLDWORKS -ea 0)){throw 'Session busy'}
     Remove-Item entry.txt,connected.txt,disconnected.txt,draft-detached.txt -ea 0
-    if($Mode -in 'review','views','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepped','bores','holes','draftonly','mixed','dense','drawing'){
+    if($Mode -in 'review','views','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing'){
         . "$PSScriptRoot\Templates.ps1"
         $profile=Resolve-DrawingProfile "$PSScriptRoot\templates.json" ''
     }
@@ -28,7 +30,7 @@ try {
     $exe='C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\SLDWORKS.exe'
     if((Get-Item $exe).VersionInfo.ProductVersion -ne '29.5.1.0001'){throw 'Wrong executable'}
     if($Mode -ne "baseline"){[void][Reflection.Assembly]::LoadFrom($dll)}
-    if($Mode -in 'review','views','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepped','bores','holes','draftonly','mixed'){$env:SWPLATE_TEST_PROFILE=[guid]::NewGuid().ToString('N')}
+    if($Mode -in 'review','views','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed'){$env:SWPLATE_TEST_PROFILE=[guid]::NewGuid().ToString('N')}
     $started=Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
     $null=$started.Handle
     $r.process=$started.Id
@@ -98,9 +100,10 @@ try {
     if(!$r.loaded -or (Test-Path disconnected.txt)){throw 'Load callback check failed'}
     }
     if($Mode -notin 'baseline','com'){
-    if($Mode -in 'review','views','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepped','bores','holes','draftonly','mixed','dense','drawing'){
+    if($Mode -in 'review','views','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing'){
         Save-State 'drawing'
-        $r.trial=$sw.Trial($profile.drawing,$profile.format,$profile.widthMm,$profile.heightMm,$Mode)
+        $trialMode=if($Mode -eq 'stepexit'){'stepped'}else{$Mode}
+        $r.trial=$sw.Trial($profile.drawing,$profile.format,$profile.widthMm,$profile.heightMm,$trialMode)
     }
     $r.trialEnded=[DateTimeOffset]::Now.ToString('o')
     Save-State 'drain'
@@ -111,6 +114,9 @@ try {
             throw 'Unexpected probe callback in unregistered control'
         }
         $r.controlNoCallbacks=$true
+    }elseif($Mode -eq 'stepexit'){
+        if($r.beforeUnload -ne 0 -or (Test-Path disconnected.txt)){throw 'Unexpected pre-close state'}
+        $r.hostUnload=$true
     }else{
     if($Mode -eq 'steppending' -and $r.trial['stage'] -eq 'passed'){
         $folder=Join-Path "$PSScriptRoot\fixtures" $r.trial['fixtureId']
@@ -133,7 +139,7 @@ try {
     }
     }
     }
-    if($Mode -in 'review','views','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepped','bores','holes','draftonly','mixed','dense','drawing' -and $r.trial['stage'] -ne 'passed'){$r.phase=$Mode;throw 'Drawing trial failed'}
+    if($Mode -in 'review','views','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing' -and $r.trial['stage'] -ne 'passed'){$r.phase=$Mode;throw 'Drawing trial failed'}
     $r.status='checksComplete'
 } catch {
     $r.status='failed';$r.failedAt=$r.phase;$r.line=$_.InvocationInfo.ScriptLineNumber;$r.hresult=$_.Exception.HResult
@@ -170,10 +176,26 @@ try {
         $r.observationSeconds=10
         Start-Sleep -Seconds $r.observationSeconds
     }
+    if($Mode -eq 'stepexit' -and $r.hostUnload){
+        if(Test-Path disconnected.txt){
+            $r.unloadedAt=([DateTimeOffset](Get-Item disconnected.txt).LastWriteTime).ToString('o')
+            $r.unloaded=((Get-Content disconnected.txt -Raw) -eq "$($r.process) OK") -and
+                ([DateTimeOffset]$r.unloadedAt -ge [DateTimeOffset]$r.closeRequestedAt) -and
+                ([DateTimeOffset]$r.unloadedAt -le [DateTimeOffset]$r.observedAt)
+        }
+        if(!$r.unloaded){$r.status='failed';$r.failedAt='hostUnload'}
+    }
     [ExitMonitor]::Stop()
     $r.errorReport=[ExitMonitor]::Seen
     $r.remainingPids=@(Get-Process SLDWORKS -ea 0 | ForEach-Object {$_.Id})
     $r.remaining=$r.remainingPids.Count
+    try { $r.monitorPids=@(Get-SwMonitorIds) } catch {
+        $r.status="failed";$r.failedAt="monitorInventory"
+    }
+    if($r.monitorPids.Count){
+        $r.status='failed'
+        if(!$r.failedAt){$r.failedAt='performanceMonitor'}
+    }
     $r.finishedAt=[DateTimeOffset]::Now.ToString('o')
     $r.eventCheck='unverified'
     if($started){

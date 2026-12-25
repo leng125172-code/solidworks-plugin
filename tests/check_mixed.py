@@ -17,7 +17,11 @@ def check_shutdown(report, *, unloaded=True):
     require(report['loaded'] is unloaded and report['unloaded'] is unloaded,'plugin state')
     for field in ('exitOk','exitRequested','closed'):
         require(report[field] is True,field)
-    for key in ('exitCode','remaining')+(('loadCode','unloadCode') if unloaded else ()):
+    host=report.get('mode')=='stepexit'
+    require((report.get('hostUnload') is True and 'unloadCode' not in report) if host else
+            'hostUnload' not in report,'unload path')
+    codes=('loadCode',) if host else ('loadCode','unloadCode') if unloaded else ()
+    for key in ('exitCode','remaining')+codes:
         require(type(report[key]) is int and report[key]==0,key)
     require(report['errorReport'] is False and report['observationSeconds']>=10,'monitor')
     require(report.get('eventCheck')=='clear' and not report.get('faults'),'CAD event log')
@@ -26,7 +30,7 @@ def check_shutdown(report, *, unloaded=True):
         require(type(report.get(key)) is int and report[key]==0,key)
     stages=['startedAt','trialEnded','detachedAt','closeRequestedAt','observedAt','finishedAt']
     if unloaded:
-        stages.insert(2,'unloadedAt')
+        stages.insert(4 if host else 2,'unloadedAt')
     stamps=[datetime.fromisoformat(report.get(k,'')) for k in stages]
     require(all(t.tzinfo for t in stamps) and stamps==sorted(stamps),'shutdown order')
     require((stamps[-1]-stamps[-2]).total_seconds()>=9.99,'exit observation interval')

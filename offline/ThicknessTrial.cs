@@ -23,6 +23,14 @@ namespace SWOffline {
             Check(Math.Abs(depth.SystemValue-.012)<1e-8 && model.Save3(1,ref err,ref warn) && err==0 && warn==0,"saveThickness");
             doc=app.OpenDoc6(delivered,3,1,"",ref err,ref warn);
             Check(doc!=null && err==0 && doc.GetPathName()==delivered,"openThickness");
+            CheckReleased("liveThicknessProxies",ReadChangedSheet(doc,folder));
+            app.CloseDoc(doc.GetTitle());doc=null;
+            Check(original.SequenceEqual(File.ReadAllBytes(source)) && copy.SequenceEqual(File.ReadAllBytes(delivered)),"unchangedDrawings");
+            facts["thicknessReread"]="17 clean";
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        WeakReference[] ReadChangedSheet(IModelDoc2 doc,string folder){
             doc.ForceRebuild3(false);
             var layout=new PlateViews((IDrawingDoc)doc);
             var dim=PlateCoordinates.All(layout.Side).Single();
@@ -41,9 +49,7 @@ namespace SWOffline {
             Check(report.Count==17 && report.Findings.Count==0 && PlateCoordinates.All(layout.Iso).Count==0 &&
                 layout.Iso.GetDisplayMode2()==1 && PlateCoordinates.All(layout.Main).Count(d=>d.IsHoleCallout())==6,"changedSheet");
             Save(doc,Path.Combine(folder,"thicker.pdf"));
-            app.CloseDoc(doc.GetTitle());doc=null;
-            Check(original.SequenceEqual(File.ReadAllBytes(source)) && copy.SequenceEqual(File.ReadAllBytes(delivered)),"unchangedDrawings");
-            facts["thicknessReread"]="17 clean";
+            return ViewProxies(layout,dim);
         }
     }
 }

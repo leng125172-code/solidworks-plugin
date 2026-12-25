@@ -4,6 +4,11 @@ from check_views import verify, STEP_MODES
 
 
 def example(mode):
+    if mode=='stepexit':
+        r=example('stepped')
+        del r['unloadCode']
+        r.update(mode=mode,hostUnload=True,unloadedAt='2026-01-01T00:00:16+00:00')
+        return r
     t=dict(stage='passed',fixtureId='a'*32,isoInitial='1',beforeDatum='unchanged',
            protected='2',draftDimensions='16',draftSource='unchanged',notesRerun='unchanged',
            sheetCount='17',sideThicknessMm='8',isoDimensions='0',positions='preserved',
@@ -21,7 +26,11 @@ def example(mode):
     if mode=='stepcoords':
         t={k:v for k,v in t.items() if not k.startswith('note')}
         t.update(note0=base,draftDimensions='11',sheetCount='12')
-    if mode in ("stepdrain","steppreview"):
+    if mode=='stepped':
+        t['liveThicknessProxies']='0'
+    if mode in ('stepped','stepreopen'):
+        t['liveReopenProxies']='0'
+    if mode in ("stepdrain","steppreview","stepped","stepreopen"):
         t["livePreviewProxies"]="0"
     if mode in ("stepnotes","stepdrain"):
         t["notesRerun"]="skipped"
@@ -123,3 +132,24 @@ class StepIsolation(unittest.TestCase):
                        dict(trial=dict(records[-1]['trial'],fixtureId='1'*32))):
             with self.assertRaises(ValueError):
                 check(records[:-1]+[dict(records[-1],**change)])
+
+    def test_reopened_sheet_lifetime(self):
+        for mode in ('stepreopen','stepped'):
+            for key in ('livePreviewProxies','liveReopenProxies','liveThicknessProxies'):
+                if key=='liveThicknessProxies' and mode!='stepped':
+                    continue
+                report=example(mode)
+                del report['trial'][key]
+                with self.assertRaises(ValueError):
+                    verify(report,mode)
+                report['trial'][key]='1'
+                with self.assertRaises(ValueError):
+                    verify(report,mode)
+
+    def test_disconnect_must_follow_close_request_in_host_mode(self):
+        report=example('stepexit')
+        verify(report,'stepexit')
+        for change in (dict(hostUnload=False),dict(unloadCode=0),
+                       dict(unloadedAt=report['trialEnded']),dict(unloadedAt=report['finishedAt'])):
+            with self.assertRaises(ValueError):
+                verify(dict(report,**change),'stepexit')

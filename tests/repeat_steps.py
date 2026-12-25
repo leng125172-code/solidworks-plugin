@@ -14,7 +14,7 @@ from check_step_series import check, MODES
 from check_views import CONTROLS, STEP_MODES
 
 ROOT=Path(__file__).resolve().parents[1]
-PDFS={'stepreopen':['stepreopen.pdf'],'stepped':['stepped.pdf','stepped-12mm.pdf']}
+PDFS={'stepexit':['stepexit.pdf','stepexit-12mm.pdf'],'stepreopen':['stepreopen.pdf'],'stepped':['stepped.pdf','stepped-12mm.pdf']}
 
 
 def run_one(mode,folder):
@@ -39,7 +39,7 @@ def capture_failure(folder,reports,mode):
         record=json.loads(raw.decode('utf-8-sig'))
         require(record.get('runId')==run_id and record.get('mode')==mode,'wrong report')
         return {key:record[key] for key in ('runId','failedAt','eventCheck','faults',
-                'remaining','beforeClose','beforeUnload','exitCode','probeHash') if key in record}
+                'remaining','monitorPids','monitorsBefore','probeCleanup','beforeClose','beforeUnload','exitCode','probeHash') if key in record}
     except (OSError,ValueError,AttributeError):
         return {'evidence':'incomplete'}
 
@@ -115,9 +115,13 @@ def repeat(rounds,modes,root=ROOT,execute=run_one,*,hours=None,binary=None,clock
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('rounds',type=int,nargs='?')
+    parser.add_argument('rounds',type=int,nargs='?',help='round count or use --hours')
     parser.add_argument('--hours',type=int)
     parser.add_argument('--binary')
+    parser.add_argument('--compare-unload',action='store_true',help='include both host and explicit unload after thickness change')
     parser.add_argument('modes',nargs='*',help='default: '+' '.join(MODES))
     args=parser.parse_args()
-    repeat(args.rounds,args.modes or MODES,hours=args.hours,binary=args.binary)
+    if args.compare_unload and args.modes:
+        parser.error('choose either --compare-unload or explicit modes')
+    modes=MODES+('stepexit',) if args.compare_unload else args.modes or MODES
+    repeat(args.rounds,modes,hours=args.hours,binary=args.binary)

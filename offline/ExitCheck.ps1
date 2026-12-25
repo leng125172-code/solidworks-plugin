@@ -48,3 +48,9 @@ function Get-CadFaultEvidence([int]$ProcessId,[datetimeoffset]$Since) {
         [pscustomobject]$fault
     }
 }
+
+# Read only IDs. An inaccessible process inventory must not look like an empty one.
+function Get-SwMonitorIds {
+    Get-CimInstance -ClassName Win32_Process -Filter "Name='sldProcMon.exe'" -Property ProcessId -ErrorAction Stop |
+        ForEach-Object { [int]$_.ProcessId }
+}

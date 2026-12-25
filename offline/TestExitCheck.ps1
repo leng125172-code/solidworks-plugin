@@ -40,3 +40,19 @@ $rejected=$false
 try {Get-CadFaultEvidence 53 $since} catch {$rejected=$true}
 if(!$rejected){throw 'Read failure ignored'}
 'PASS fault PID, hang, unrelated process and inaccessible log'
+
+function Get-CimInstance {
+    param($ClassName,$Filter,$Property,$ErrorAction)
+    if($Filter -ne "Name='sldProcMon.exe'" -or $Property -ne 'ProcessId'){throw 'Unexpected query'}
+    if($script:failInventory){throw 'Unavailable'}
+    foreach($item in $script:sampleIds){[pscustomobject]@{ProcessId=$item}}
+}
+$script:sampleIds=@()
+if(@(Get-SwMonitorIds).Count -ne 0){throw 'False positive'}
+$script:sampleIds=@(9,27)
+if((@(Get-SwMonitorIds) -join ',') -ne '9,27'){throw 'Missing monitor'}
+$script:failInventory=$true
+$rejected=$false
+try {Get-SwMonitorIds} catch {$rejected=$true}
+if(!$rejected){throw 'Unavailable inventory accepted'}
+'PASS empty, residual and unavailable performance monitor inventory'

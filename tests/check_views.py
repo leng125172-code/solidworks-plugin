@@ -13,7 +13,7 @@ from check_mixed import words, check_pdf, check_shutdown, check_gb_frame
 
 CONTROLS = ('stepcontrol','stepload','stepcancel','stepcopy')
 PREVIEWS = ('stepcoords','stepnotes','stepdrain','steppending','steppreview')
-STEP_MODES = PREVIEWS+('stepreopen','stepped')
+STEP_MODES = PREVIEWS+('stepreopen','stepexit','stepped')
 
 
 def verify(data,mode):
@@ -26,8 +26,8 @@ def verify(data,mode):
                 {'entry','loadCode','unloadCode','unloadedAt','preloaded'}.intersection(data),'external only')
     for field in ('exitRequested','closed','exitOk'):
         require(data[field] is True,field)
-    for key in ('exitCode','remaining')+(() if external else ('loadCode','unloadCode')):
-        require(type(data[key]) is int and data[key]==0,key)
+    for key in ('exitCode','remaining')+(() if external or mode=='stepexit' else ('loadCode','unloadCode')):
+        require(type(data.get(key)) is int and data[key]==0,key)
     require(data['errorReport'] is False and data['observationSeconds']>=10,'monitor')
     t=data['trial']
     require(t['stage']=='passed' and re.fullmatch('[0-9a-f]{32}',t['fixtureId']),'fixture')
@@ -81,9 +81,11 @@ def verify(data,mode):
             if mode=='stepcoords':
                 expected.update(draftDimensions='11',sheetCount='12')
                 del expected['notesRerun']
-            require(('livePreviewProxies' in t)==(mode in ('stepdrain','steppreview')),'unexpected drain evidence')
-            if mode in ('stepdrain','steppreview'):
-                expected['livePreviewProxies']='0'
+            for field,required in [
+                ('livePreviewProxies',mode in ('stepdrain','steppreview','stepreopen','stepexit','stepped')),
+                ('liveReopenProxies',mode in ('stepreopen','stepexit','stepped')),
+                ('liveThicknessProxies',mode in ('stepexit','stepped'))]:
+                require((field in t)==required and (not required or t[field]=='0'),field)
             if mode in ("stepnotes","stepdrain","steppending"):
                 expected["notesRerun"]="skipped"
             if mode in PREVIEWS:
@@ -97,7 +99,7 @@ def verify(data,mode):
                 require(not {'draftPair','draftReopen','isoReopened','existingOutput'}.intersection(t),'early delivery')
             else:
                 expected.update(existingOutput='protected',draftPair='saved',draftReopen='16')
-            if mode=='stepped':
+            if mode in ('stepexit','stepped'):
                 expected.update(printScales='2,2,0.8',updatedThicknessMm='12',thicknessReread='17 clean')
             else:
                 require(not {'updatedThicknessMm','thicknessReread','printScales'}.intersection(t),'unexpected thickness change')
@@ -207,14 +209,14 @@ def fetch(mode):
         return
     name='bores.pdf' if mode=='bores' else 'demo-复核/demo-复核.pdf'
     variants=[(name,mode+'.pdf','8')]
-    if mode=='stepped':
-        variants.append(('thicker.pdf','stepped-12mm.pdf','12'))
+    if mode in ('stepexit','stepped'):
+        variants.append(('thicker.pdf',mode+'-12mm.pdf','12'))
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         for name,file,thickness in variants:
             dest=Path(tmp)/file
             source=f'win11:AppData/Local/SWOffline/fixtures/{fixture}/{name}'
             subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(dest)],check=True)
-            check_sheet(dest,'stepped' if mode=='stepreopen' else mode,thickness)
+            check_sheet(dest,'stepped' if mode in ('stepreopen','stepexit') else mode,thickness)
             if mode in STEP_MODES:
                 check_gb_frame(words(dest))
         for _,file,_ in variants:

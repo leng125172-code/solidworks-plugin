@@ -102,113 +102,117 @@ namespace SWOffline {
             for(int step=withNotes || previewOnly?2:slot?1:0;step<3;step++){
                 Run(withNotes?"确认基准并补孔注":"确认基准并预览");
                 WaitDone();
-                if(control=="stepdrain" || control=="steppreview"){
+                string originalNames;
+                if(control=="stepdrain" || control=="steppreview" || (stepped && !previewOnly)){
                     // Return from a separate frame before collecting the controller's
                     // transient proxies. Never run a GC in the CAD process.
                     Check(!Directory.Exists(output),"noEarlyOutput");
-                    var probes=InspectBeforeClose(Temps().Single(),signature,originalViews,Run,WaitDone,control=="steppreview");
+                    var probes=InspectBeforeClose(Temps().Single(),signature,originalViews,Run,WaitDone,control=="steppreview",out originalNames);
                     CadSession.DrainController();
                     if(probes!=null)facts["livePreviewProxies"]=probes.Count(p=>p.IsAlive).ToString();
                     Check(!Directory.Exists(output),"noEarlyPair");
-                    Run("放弃并删除副本");Click("确认放弃");WaitDone();
-                    Original();
-                    Check(!Directory.Exists(output) && !Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),
-                        "previewNoDelivery");
-                    facts["draftDiscard"]="clean";
-                    facts["draftSource"]="unchanged";
-                    facts["delivery"]="absent";
-                    Check(probes!=null,"previewConflict");
-                    Check(facts["livePreviewProxies"]=="0","proxyLifetime");
-                    return;
-                }
-                var copy=app.IActiveDoc2;
-                Check(Temps().Length==1 && copy.GetPathName()==Temps()[0] && !Directory.Exists(output),"isolatedPreview");
-                var v=new PlateViews((IDrawingDoc)copy).Main;
-                var final=Signature(v);
-                var originalNames=final.Replace("@"+Path.GetFileName(copy.GetPathName())+" ","@demo.SLDDRW ");
-                Check(PlateCoordinates.All(v).Count==expected && signature.Split('|').All(s=>originalNames.Split('|').Contains(s)),"draftProtection");
-                facts["draftDimensions"]=expected.ToString();
-                var preview=SheetReview.Read((IDrawingDoc)copy);
-                if(preview.Findings.Count>0){
-                    facts["conflicts"]=string.Join("|",preview.Findings.Take(3));
-                    foreach(var dim in PlateCoordinates.All(v)){
-                        var pos=(double[])((IAnnotation)dim.GetAnnotation()).GetPosition();
-                        facts["mark"+dim.GetNameForSelection().Split('@')[0]]=string.Join(",",dim.Type2,dim.GetDimension2(0).SystemValue,pos[0],pos[1]);
+                    if(previewOnly || probes==null || facts["livePreviewProxies"]!="0"){
+                        Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                        Original();
+                        Check(!Directory.Exists(output) && !Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),
+                            "previewNoDelivery");
+                        facts["draftDiscard"]="clean";
+                        facts["draftSource"]="unchanged";
+                        facts["delivery"]="absent";
+                        Check(probes!=null,"previewConflict");
+                        Check(facts["livePreviewProxies"]=="0","proxyLifetime");
+                        return;
                     }
-                    Run("放弃并删除副本");Click("确认放弃");WaitDone();
-                    Original();
-                    Check(false,"previewConflict");
-                }
-                Run("继续调整");WaitDone();
-                Check(!Directory.Exists(output) && Signature(v)==final,"noEarlyPair");
-                if(previewOnly){
-                    var layout=new PlateViews((IDrawingDoc)copy);
-                    Check(stepped && layout.Side!=null && layout.Iso!=null &&
-                        originalViews.SequenceEqual(layout.Positions()) && preview.Count==expected+1 &&
-                        layout.Iso.GetDisplayMode2()==1 && PlateCoordinates.All(layout.Iso).Count==0 &&
-                        !layout.Thickness(copy,false),"stepPreview");
-                    var side=PlateCoordinates.All(layout.Side).Single();
-                    Check(Math.Abs(side.GetDimension2(0).SystemValue-.008)<1e-8,"previewThickness");
-                    facts["previewIso"]="1";
-                    facts["sheetCount"]=preview.Count.ToString();
-                    facts["sideThicknessMm"]="8";
-                    facts["isoDimensions"]="0";
-                    facts["positions"]="preserved";
-                    CheckStepNotes(copy,v,withNotes,false);
-                    if(control=="steppending"){
-                        // Simulate saving and closing the test preview outside the
-                        // menu. Leave the add-in state pending until disconnect.
-                        var retained=Temps().Single();
-                        Check(copy.GetPathName()==retained && ReferenceEquals(app.IActiveDoc2,copy),"pendingOwner");
-                        int saveErrors=0,saveWarnings=0;
-                        Check(copy.Save3(1,ref saveErrors,ref saveWarnings) && saveErrors==0 &&
-                            saveWarnings==0 && !copy.GetSaveFlag(),"pendingSave");
-                        app.CloseDoc(copy.GetTitle());
-                        Check(app.GetOpenDocumentByName(retained)==null && File.Exists(retained) &&
-                            !Directory.Exists(output) && !Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),
-                            "pendingClosed");
-                        Check(!original.GetSaveFlag() && Signature(view)==signature &&
-                            ReadDrawing().SequenceEqual(before),"pendingOriginal");
-                        facts["closedDraft"]="retained";
+                }else{
+                    var copy=app.IActiveDoc2;
+                    Check(Temps().Length==1 && copy.GetPathName()==Temps()[0] && !Directory.Exists(output),"isolatedPreview");
+                    var v=new PlateViews((IDrawingDoc)copy).Main;
+                    var final=Signature(v);
+                    originalNames=final.Replace("@"+Path.GetFileName(copy.GetPathName())+" ","@demo.SLDDRW ");
+                    Check(PlateCoordinates.All(v).Count==expected && signature.Split('|').All(s=>originalNames.Split('|').Contains(s)),"draftProtection");
+                    facts["draftDimensions"]=expected.ToString();
+                    var preview=SheetReview.Read((IDrawingDoc)copy);
+                    if(preview.Findings.Count>0){
+                        facts["conflicts"]=string.Join("|",preview.Findings.Take(3));
+                        foreach(var dim in PlateCoordinates.All(v)){
+                            var pos=(double[])((IAnnotation)dim.GetAnnotation()).GetPosition();
+                            facts["mark"+dim.GetNameForSelection().Split('@')[0]]=string.Join(",",dim.Type2,dim.GetDimension2(0).SystemValue,pos[0],pos[1]);
+                        }
+                        Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                        Original();
+                        Check(false,"previewConflict");
+                    }
+                    Run("继续调整");WaitDone();
+                    Check(!Directory.Exists(output) && Signature(v)==final,"noEarlyPair");
+                    if(previewOnly){
+                        var layout=new PlateViews((IDrawingDoc)copy);
+                        Check(stepped && layout.Side!=null && layout.Iso!=null &&
+                            originalViews.SequenceEqual(layout.Positions()) && preview.Count==expected+1 &&
+                            layout.Iso.GetDisplayMode2()==1 && PlateCoordinates.All(layout.Iso).Count==0 &&
+                            !layout.Thickness(copy,false),"stepPreview");
+                        var side=PlateCoordinates.All(layout.Side).Single();
+                        Check(Math.Abs(side.GetDimension2(0).SystemValue-.008)<1e-8,"previewThickness");
+                        facts["previewIso"]="1";
+                        facts["sheetCount"]=preview.Count.ToString();
+                        facts["sideThicknessMm"]="8";
+                        facts["isoDimensions"]="0";
+                        facts["positions"]="preserved";
+                        CheckStepNotes(copy,v,withNotes,false);
+                        if(control=="steppending"){
+                            // Simulate saving and closing the test preview outside the
+                            // menu. Leave the add-in state pending until disconnect.
+                            var retained=Temps().Single();
+                            Check(copy.GetPathName()==retained && ReferenceEquals(app.IActiveDoc2,copy),"pendingOwner");
+                            int saveErrors=0,saveWarnings=0;
+                            Check(copy.Save3(1,ref saveErrors,ref saveWarnings) && saveErrors==0 &&
+                                saveWarnings==0 && !copy.GetSaveFlag(),"pendingSave");
+                            app.CloseDoc(copy.GetTitle());
+                            Check(app.GetOpenDocumentByName(retained)==null && File.Exists(retained) &&
+                                !Directory.Exists(output) && !Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),
+                                "pendingClosed");
+                            Check(!original.GetSaveFlag() && Signature(view)==signature &&
+                                ReadDrawing().SequenceEqual(before),"pendingOriginal");
+                            facts["closedDraft"]="retained";
+                            facts["draftSource"]="unchanged";
+                            facts["delivery"]="absent";
+                            return;
+                        }
+                        Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                        Original();
+                        Check(!Directory.Exists(output) && !Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),
+                            "previewNoDelivery");
+                        facts["draftDiscard"]="clean";
                         facts["draftSource"]="unchanged";
                         facts["delivery"]="absent";
                         return;
                     }
-                    Run("放弃并删除副本");Click("确认放弃");WaitDone();
-                    Original();
-                    Check(!Directory.Exists(output) && !Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),
-                        "previewNoDelivery");
-                    facts["draftDiscard"]="clean";
-                    facts["draftSource"]="unchanged";
-                    facts["delivery"]="absent";
-                    return;
-                }
-                if(step==0){
-                    var temp=copy.GetPathName();
-                    int errors=0,warnings=0;
-                    app.ActivateDoc3(original.GetTitle(),false,0,ref errors);
-                    Check(app.IActiveDoc2.GetPathName()==source,"switchSource");
-                    Run("暂不处理");WaitDone();
-                    Check(app.IActiveDoc2.GetPathName()==source && File.Exists(temp) && !Directory.Exists(output),"guardSwitch");
-                    facts["switched"]="protected";
-                    app.ActivateDoc3(copy.GetTitle(),false,0,ref errors);
-                    Check(app.IActiveDoc2.GetPathName()==temp && Signature(v)==final,"switchBack");
-                    Check(copy.Save3(1,ref errors,ref warnings) && errors==0 && warnings==0,"manualSave");
-                    app.CloseDoc(copy.GetTitle());
-                    var saved=File.ReadAllBytes(temp);
-                    app.ActivateDoc3(original.GetTitle(),false,0,ref errors);
-                    Run("知道了");WaitDone();
-                    Check(File.ReadAllBytes(temp).SequenceEqual(saved) && !Directory.Exists(output),"manualClose");
-                    facts["closedDraft"]="retained";
-                    File.Move(temp,Path.Combine(folder,"retained.SLDDRW"));
-                    Original();
-                    continue;
-                }
-                if(step==1){
-                    Run("放弃并删除副本");Click("确认放弃");WaitDone();
-                    Original();Check(!Directory.Exists(output),"cancelNoFiles");
-                    facts["draftDiscard"]="clean";
-                    continue;
+                    if(step==0){
+                        var temp=copy.GetPathName();
+                        int errors=0,warnings=0;
+                        app.ActivateDoc3(original.GetTitle(),false,0,ref errors);
+                        Check(app.IActiveDoc2.GetPathName()==source,"switchSource");
+                        Run("暂不处理");WaitDone();
+                        Check(app.IActiveDoc2.GetPathName()==source && File.Exists(temp) && !Directory.Exists(output),"guardSwitch");
+                        facts["switched"]="protected";
+                        app.ActivateDoc3(copy.GetTitle(),false,0,ref errors);
+                        Check(app.IActiveDoc2.GetPathName()==temp && Signature(v)==final,"switchBack");
+                        Check(copy.Save3(1,ref errors,ref warnings) && errors==0 && warnings==0,"manualSave");
+                        app.CloseDoc(copy.GetTitle());
+                        var saved=File.ReadAllBytes(temp);
+                        app.ActivateDoc3(original.GetTitle(),false,0,ref errors);
+                        Run("知道了");WaitDone();
+                        Check(File.ReadAllBytes(temp).SequenceEqual(saved) && !Directory.Exists(output),"manualClose");
+                        facts["closedDraft"]="retained";
+                        File.Move(temp,Path.Combine(folder,"retained.SLDDRW"));
+                        Original();
+                        continue;
+                    }
+                    if(step==1){
+                        Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                        Original();Check(!Directory.Exists(output),"cancelNoFiles");
+                        facts["draftDiscard"]="clean";
+                        continue;
+                    }
                 }
                 Directory.CreateDirectory(output);
                 var sentinel=Path.Combine(output,"demo-复核.pdf");
@@ -226,49 +230,68 @@ namespace SWOffline {
                 var reopened=app.OpenDoc6(delivered,3,1,"",ref err,ref warn);
                 Check(reopened!=null && err==0 && warn==0 && reopened.GetPathName()==delivered,"reopenDraft");
                 try {
-                    var layout=new PlateViews((IDrawingDoc)reopened);
-                    var read=layout.Main;
-                    if(multiple){
-                        Check(layout.All.Count==3 && layout.Side!=null && layout.Iso!=null &&
-                            originalViews.SequenceEqual(layout.Positions()),"viewPositions");
-                        var thickness=PlateCoordinates.All(layout.Side).Single();
-                        Check(Math.Abs(thickness.GetDimension2(0).SystemValue-.008)<1e-8 &&
-                            !((IAnnotation)thickness.GetAnnotation()).IsDangling(),"plateThickness");
-                        Check(!layout.Thickness(reopened,true) && PlateCoordinates.All(layout.Side).Count==1,"thicknessRerun");
-                        Check(PlateCoordinates.All(layout.Iso).Count==0,"isoClean");
-                        facts["sideThicknessMm"]="8";
-                        facts["isoDimensions"]="0";
-                        facts["isoReopened"]=layout.Iso.GetDisplayMode2().ToString();
-                        Check(facts["isoReopened"]=="1","isoHidden");
-                        facts["positions"]="preserved";
-                        facts["sheetCount"]=SheetReview.Read((IDrawingDoc)reopened).Count.ToString();
-                    }
-                    Check(Signature(read).Replace("@demo-复核.SLDDRW ","@demo.SLDDRW ")==originalNames && SheetReview.Read((IDrawingDoc)reopened).Findings.Count==0,"draftRoundTrip");
-                    if(slot)VerifySlot(reopened,read,withNotes);
-                    else if(stepped){
-                        CheckStepNotes(reopened,read);
-                    }else if(withNotes){
-                        var group=new ThroughHoles(read,Holes(Visible(read)));
-                        var savedSignature=Signature(read);
-                        bool dirty=reopened.GetSaveFlag();
-                        group.Verify(true);
-                        Check(group.Fill(reopened,(double[])read.GetOutline(),.420,.297,.75)==0 && Signature(read)==savedSignature && reopened.GetSaveFlag()==dirty,"rerunNotes");
-                        facts["notesRerun"]="unchanged";
-                    }
-                    facts["draftReopen"]=PlateCoordinates.All(read).Count.ToString();
+                    var proxies=ReadDelivery(reopened,originalViews,originalNames,multiple,slot,stepped,withNotes);
+                    if(stepped)CheckReleased("liveReopenProxies",proxies);
                 }finally{app.CloseDoc(reopened.GetTitle());}
                 Original();
                 facts["draftPair"]="saved";
                 facts["draftSource"]="unchanged";
             }
         }
+        void CheckReleased(string field,WeakReference[] proxies){
+            CadSession.DrainController();
+            facts[field]=proxies.Count(p=>p.IsAlive).ToString();
+            Check(proxies.Length==4 && facts[field]=="0",field);
+        }
+
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        WeakReference[] InspectBeforeClose(string temp,string signature,string[] positions,Action<string> run,Action wait,bool repeat){
+        WeakReference[] ReadDelivery(IModelDoc2 reopened,string[] originalViews,string originalNames,
+                                     bool multiple,bool slot,bool stepped,bool withNotes){
+            IDisplayDimension side=null;
+            var layout=new PlateViews((IDrawingDoc)reopened);
+            var read=layout.Main;
+            if(multiple){
+                Check(layout.All.Count==3 && layout.Side!=null && layout.Iso!=null &&
+                    originalViews.SequenceEqual(layout.Positions()),"viewPositions");
+                var thickness=side=PlateCoordinates.All(layout.Side).Single();
+                Check(Math.Abs(thickness.GetDimension2(0).SystemValue-.008)<1e-8 &&
+                    !((IAnnotation)thickness.GetAnnotation()).IsDangling(),"plateThickness");
+                Check(!layout.Thickness(reopened,true) && PlateCoordinates.All(layout.Side).Count==1,"thicknessRerun");
+                Check(PlateCoordinates.All(layout.Iso).Count==0,"isoClean");
+                facts["sideThicknessMm"]="8";
+                facts["isoDimensions"]="0";
+                facts["isoReopened"]=layout.Iso.GetDisplayMode2().ToString();
+                Check(facts["isoReopened"]=="1","isoHidden");
+                facts["positions"]="preserved";
+                facts["sheetCount"]=SheetReview.Read((IDrawingDoc)reopened).Count.ToString();
+            }
+            Check(Signature(read).Replace("@demo-复核.SLDDRW ","@demo.SLDDRW ")==originalNames && SheetReview.Read((IDrawingDoc)reopened).Findings.Count==0,"draftRoundTrip");
+            if(slot)VerifySlot(reopened,read,withNotes);
+            else if(stepped){
+                CheckStepNotes(reopened,read);
+            }else if(withNotes){
+                var group=new ThroughHoles(read,Holes(Visible(read)));
+                var savedSignature=Signature(read);
+                bool dirty=reopened.GetSaveFlag();
+                group.Verify(true);
+                Check(group.Fill(reopened,(double[])read.GetOutline(),.420,.297,.75)==0 && Signature(read)==savedSignature && reopened.GetSaveFlag()==dirty,"rerunNotes");
+                facts["notesRerun"]="unchanged";
+            }
+            facts["draftReopen"]=PlateCoordinates.All(read).Count.ToString();
+            return stepped ? ViewProxies(layout,side) : null;
+        }
+
+        static WeakReference[] ViewProxies(PlateViews layout,IDisplayDimension side){
+            return new object[]{layout.Main,layout.Side,layout.Iso,side}.Select(o=>new WeakReference(o)).ToArray();
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        WeakReference[] InspectBeforeClose(string temp,string signature,string[] positions,Action<string> run,Action wait,bool repeat,out string savedNames){
             var copy=app.IActiveDoc2;
             Check(copy.GetPathName()==temp,"isolatedPreview");
             var v=new PlateViews((IDrawingDoc)copy).Main;
             var final=Signature(v);
-            var originalNames=final.Replace("@"+Path.GetFileName(temp)+" ","@demo.SLDDRW ");
+            var originalNames=savedNames=final.Replace("@"+Path.GetFileName(temp)+" ","@demo.SLDDRW ");
             Check(PlateCoordinates.All(v).Count==16 && signature.Split('|').All(s=>originalNames.Split('|').Contains(s)),"draftProtection");
             facts["draftDimensions"]="16";
             var preview=SheetReview.Read((IDrawingDoc)copy);

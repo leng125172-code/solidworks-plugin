@@ -24,6 +24,9 @@ import json,sys
 with open(sys.argv[1],encoding='utf-8-sig') as file:
     result=json.load(file)
 if (result.get('runId')!=sys.argv[3] or result.get('mode')!=sys.argv[2]
+        or result.get('probeCleanup') is not True
+        or type(result.get('monitorsBefore')) is not int or result['monitorsBefore']!=0
+        or result.get('monitorPids')!=[]
         or result.get('phase')!='done' or result.get('status')!='passed'
         or result.get('exitOk') is not True or result.get('closed') is not True
         or result.get('exitRequested') is not True or result.get('errorReport') is not False
@@ -43,9 +46,9 @@ case "$1" in
    if [[ -f offline/templates.local.json ]]; then config=offline/templates.local.json; fi
    scp -q -o BatchMode=yes "$config" win11:$target/templates.json
    sshcmd 'powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\Local\SWOffline\build.ps1' | tee reports/build.log ;;
- review|views|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepped|bores|holes|draftonly|mixed|dense|drawing|baseline|com|test)
+ review|views|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|holes|draftonly|mixed|dense|drawing|baseline|com|test)
    capture_trial "$1" ;;
  status|remove)
    sshcmd "powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\\Local\\SWOffline\\task.ps1 $1" | tee "reports/$1.log" ;;
- *) echo "usage: ./sw.sh build|review|views|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepped|bores|holes|draftonly|mixed|dense|drawing|baseline|com|test|status|remove"; exit 2;;
+ *) echo "usage: ./sw.sh build|review|views|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|holes|draftonly|mixed|dense|drawing|baseline|com|test|status|remove"; exit 2;;
 esac
