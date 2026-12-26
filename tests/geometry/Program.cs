@@ -250,4 +250,9 @@ Assert(FitPlate(1,false).Scale==1,"manual scale preserved");
 Assert(FitPlate(.5).Scale>2,"small plate enlarged");
 try{FitPlate(4,false,2);Assert(false,"oversize accepted");}catch(InvalidDataException){checks++;}
 try{FitPlate(1000);Assert(false,"no fit");}catch(InvalidDataException){checks++;}
+var a4Zones=new SheetZones(210,297,10,new[]{new ReservedArea{name="title",x=10,y=10,width=190,height=56}});
+var a4=SheetPlan.Choose(80,50,8,210,297,a4Zones,true,.5);
+Assert(a4.Scale==1 && a4.IsoScale==.8 && a4.SideX>a4.IsoX,"portrait layout");
+Assert(a4.IsoY-31>71 && a4.Y-72>a4.IsoY+36,"portrait title and rail clearance");
+try{SheetPlan.Choose(80,50,8,210,297,a4Zones,false,2);Assert(false,"A4 excessive scale");}catch(InvalidDataException){checks++;}
 Console.WriteLine($"PASS {checks} geometry checks");

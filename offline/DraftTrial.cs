@@ -71,7 +71,7 @@ namespace SWOffline {
             }
             facts["fixtureId"]=Path.GetFileName(folder);
             var before=ReadDrawing();
-            bool precise=control=="precision" || control=="profileload",large=control=="largepart",fromPart=control=="partwindow" || control=="partpanel" || control=="partslots" || precise || large || control=="frompart";
+            bool precise=control=="precision" || control=="profileload",large=control=="largepart",a4=control=="a4part",fromPart=a4 || control=="partwindow" || control=="partpanel" || control=="partslots" || precise || large || control=="frompart";
             double factor=large?4:1;
             var signature=fromPart?"":Signature(view);
             var originalViews=fromPart?null:new PlateViews((IDrawingDoc)original).Positions();
@@ -144,10 +144,10 @@ namespace SWOffline {
                         facts["sheetMm"]=Math.Round(w*1000)+"x"+Math.Round(h*1000);
                         facts["isoInitial"]=copyViews.Iso.GetDisplayMode2().ToString();
                         Check(ReferenceEquals(original,copyViews.Main.ReferencedDocument) &&
-                            Math.Abs(copyViews.Main.ScaleDecimal-2/factor)<1e-8 && Math.Abs(copyViews.Side.ScaleDecimal-2/factor)<1e-8 &&
+                            Math.Abs(copyViews.Main.ScaleDecimal-(a4?1:2/factor))<1e-8 && Math.Abs(copyViews.Side.ScaleDecimal-(a4?1:2/factor))<1e-8 &&
                             Math.Abs(copyViews.Iso.ScaleDecimal-.8/factor)<1e-8 &&
-                            string.Equals(Path.GetFileName(sheet.GetTemplateName()),"a3 - gb.slddrt",StringComparison.OrdinalIgnoreCase),"partTemplate");
-                        facts["holeScales"]=large?"0.5/0.5/0.2":"2/2/0.8";
+                            string.Equals(Path.GetFileName(sheet.GetTemplateName()),a4?"a4 - gb.slddrt":"a3 - gb.slddrt",StringComparison.OrdinalIgnoreCase),"partTemplate");
+                        facts["holeScales"]=a4?"1/1/0.8":large?"0.5/0.5/0.2":"2/2/0.8";
                     }
                     var v=copyViews.Main;
                     var final=Signature(v);
@@ -335,7 +335,7 @@ namespace SWOffline {
                 var savedSignature=Signature(read);
                 bool dirty=reopened.GetSaveFlag();
                 group.Verify(true);
-                Check(group.Fill(reopened,(double[])read.GetOutline(),.420,.297,.75)==0 && Signature(read)==savedSignature && reopened.GetSaveFlag()==dirty,"rerunNotes");
+                Check(group.Fill(reopened,(double[])read.GetOutline(),fromPart && facts["sheetMm"]=="210x297"?.210:.420,.297,.75)==0 && Signature(read)==savedSignature && reopened.GetSaveFlag()==dirty,"rerunNotes");
                 facts["notesRerun"]="unchanged";
             }
             facts["draftReopen"]=PlateCoordinates.All(read).Count.ToString();

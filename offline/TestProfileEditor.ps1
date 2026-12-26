@@ -61,7 +61,7 @@ try {
         $list.SelectedIndex=1
         Assert-Editor ((Get-Field w).Value -eq 210 -and (Get-Field h).Value -eq 297 -and
             (Get-Field format).Text -eq 'a4 - gb.slddrt' -and (Get-Field drawing).Text -eq 'gb_a4.drwdot' -and
-            (Get-Field num).Enabled -and $zones.Rows.Count -eq 1) 'A4'
+            !(Get-Field num).Enabled -and $zones.Rows.Count -eq 2 -and $zones.Rows[0].Cells[3].Value -eq 190) 'A4'
         $list.SelectedIndex=0
         Invoke-Button '复制'
         (Get-Field name).Text='安装板专用'

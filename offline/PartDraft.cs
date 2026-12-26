@@ -75,7 +75,7 @@ namespace SWOffline {
                 }
                 var main=Add(1,plan.X,plan.Y,scale);
                 PlateViews.ShowSideEdges(Add(4,plan.SideX,plan.Y,scale));
-                var iso=Add(7,plan.SideX,plan.IsoY,plan.IsoScale);
+                var iso=Add(7,plan.IsoX,plan.IsoY,plan.IsoScale);
                 PlateViews.SetIsoLines(iso,p.isoHiddenLines);
                 doc.ForceRebuild3(false);
                 var views=new PlateViews(drawing);

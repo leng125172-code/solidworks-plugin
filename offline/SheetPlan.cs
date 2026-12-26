@@ -6,9 +6,9 @@ namespace SWOffline.Layout {
     // Sheet millimetres measured from bottom left. Reserve witness rails,
     // outboard hole labels, width above the part and space for thickness.
     internal sealed class SheetPlan {
-        internal readonly double X,Y,SideX,IsoY,Scale,IsoScale;
-        SheetPlan(double x,double y,double side,double isoY,double scale,double iso){
-            X=x;Y=y;SideX=side;IsoY=isoY;Scale=scale;IsoScale=iso;
+        internal readonly double X,Y,SideX,IsoX,IsoY,Scale,IsoScale;
+        SheetPlan(double x,double y,double side,double isoX,double isoY,double scale,double iso){
+            X=x;Y=y;SideX=side;IsoX=isoX;IsoY=isoY;Scale=scale;IsoScale=iso;
         }
         internal static SheetPlan Choose(double width,double height,double thickness,double w,double h,
                                          SheetZones zones,bool auto,double fixedScale){
@@ -22,19 +22,23 @@ namespace SWOffline.Layout {
                 double a=width*k,b=height*k,t=thickness*k;
                 if(auto && Math.Max(a,b)<55)continue;
                 double iso=Math.Min(k,Math.Min(64/isoH,Math.Min(96/isoW,Math.Min(80/width,40/height))));
-                foreach(double x in new[]{w*166/420,w*.44,w*.36,w*.49})
-                foreach(double y in new[]{h*192/297,h*.63,h*.61,h*.69,h*.56})
-                foreach(double side in new[]{w*353/420,w*.79,w*.87}){
-                    if(side-t/2<x+a/2+60)continue;
-                    var front=new Footprint(new Point(x-5,y-7),a+104,b+80,0);
+                bool portrait=w<h;
+                foreach(double x in portrait?new[]{w*.42,w*.45,w*.4}:new[]{w*166/420,w*.44,w*.36,w*.49})
+                foreach(double y in portrait?new[]{h*.72,h*.69,h*.75}:new[]{h*192/297,h*.63,h*.61,h*.69,h*.56})
+                foreach(double side in portrait?new[]{w-27,w-30,w-33}:new[]{w*353/420,w*.79,w*.87}){
+                    if(side-t/2<x+a/2+(portrait?48:60))continue;
+                    // On portrait sheets leave 36 mm on each side for the
+                    // compact hole notes and ordinate labels. Recheck native marks after placement.
+                    var front=new Footprint(new Point(portrait?x:x-5,y-7),a+(portrait?72:104),b+80,0);
                     var edge=new Footprint(new Point(side,y+12),Math.Max(30,t+10),b+32,0);
                     if(!Available(front,2)||!Available(edge,2)||front.Conflicts(edge,3))continue;
                     foreach(double ratio in new[]{iso,iso*.8,iso*.6}){
                         if(auto && Math.Max(isoW,isoH)*ratio<30)continue;
+                        foreach(double col in portrait?new[]{w*.65,w*.5,w*.35,side}:new[]{side})
                         foreach(double row in new[]{h*104/297,h*.32,h*.39,h*.28,h*.24}){
-                            var axon=new Footprint(new Point(side,row),isoW*ratio,isoH*ratio,0);
+                            var axon=new Footprint(new Point(col,row),isoW*ratio,isoH*ratio,0);
                             if(Available(axon,5) && !axon.Conflicts(front,5) && !axon.Conflicts(edge,2))
-                                return new SheetPlan(x,y,side,row,k,ratio);
+                                return new SheetPlan(x,y,side,col,row,k,ratio);
                         }
                     }
                 }

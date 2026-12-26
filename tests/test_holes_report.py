@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import unittest
 
-from check_holes import check, check_sheet, check_outlines, check_restart
+from check_holes import check, check_sheet, check_outlines, check_restart, check_a4, check_a4_edges
 from check_mixed import check_pdf, check_gb_frame, words
 
 
@@ -25,6 +25,28 @@ class HoleEvidence(unittest.TestCase):
             self.assertEqual(sorted(map(int,pages[5].split())),[0,20,25,30,35,40,45])
             self.assertEqual(sorted(map(int,pages[6].split())),[0,20,25,30,35,40,45,50])
             self.assertEqual(source.read_bytes(),(self.folder/source.name).read_bytes())
+
+    def test_a4(self):
+        import tempfile, subprocess
+        from check_slots import segments
+        report=json.loads((self.folder/'a4part.log').read_text(encoding='utf-8-sig'))
+        check(report,'a4part')
+        for key in ('savedDefault','sheetMm','holeScales','styleDimensions','draftSource','draftReopen'):
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                check({**report,'trial':{**report['trial'],key:'missing'}},'a4part')
+        path=self.folder/'a4part.pdf'
+        check_a4(path)
+        with self.assertRaises(ValueError):
+            check_a4(self.folder/'holes.pdf')
+        with tempfile.TemporaryDirectory() as tmp:
+            svg=Path(tmp)/'sheet.svg'
+            subprocess.run(['pdftocairo','-svg',path,svg],check=True)
+            solid=list(segments(svg))
+            dashed=list(segments(svg,dashed=True))
+            for i,(a,b) in enumerate(dashed):
+                if 178<a[0]<180 and 186<b[0]<188 and 60<a[1]<90:
+                    with self.assertRaises(ValueError):
+                        check_a4_edges(solid,dashed[:i]+dashed[i+1:])
 
     def test_restart(self):
         def load(mode):

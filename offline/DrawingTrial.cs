@@ -41,7 +41,7 @@ namespace SWOffline {
             bool dual=partSlots || mode=="dualslot",panel=mode=="panel" || mode=="partpanel",window=partWindow || panel || mode=="window";
             bool stepMenu=mode=="stepcontrol" || mode=="stepload" || mode=="stepcancel" || mode=="stepcopy" || mode=="stepcoords" || mode=="stepdrain" || mode=="steppending" || mode=="stepnotes" || mode=="steppreview" || mode=="stepreopen" || mode=="stepped";
             bool precise=mode=="precision" || mode=="profileload";
-            bool fromPart=partWindow || partSlots || precise || mode=="frompart" || mode=="largepart";
+            bool fromPart=mode=="a4part" || partWindow || partSlots || precise || mode=="frompart" || mode=="largepart";
             double factor=mode=="largepart"?4:1;
             bool dense=fromPart || mode=="review" || mode=="dense" || mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views";
             var partPath=Path.Combine(folder,"demo.SLDPRT");
@@ -49,6 +49,13 @@ namespace SWOffline {
             IModelDoc2 part=null,doc=null;
             try {
                 Check(app.GetDocumentCount()==0,"empty");
+                if(mode=="a4part"){
+                    Check(!File.Exists(Probe.ProfilePath()),"freshA4");
+                    DispatchReview("保存配置",true,true);
+                    var selected=new Profiles.ProfileStore(Probe.ProfilePath()).Load(null);
+                    Check(selected.Default=="GB-A4","selectA4");
+                    facts["savedDefault"]=selected.Default;
+                }
                 if(mode=="profilesave" || mode=="profileload"){
                     Check(Guid.TryParseExact(System.Environment.GetEnvironmentVariable("SWPLATE_TEST_PROFILE"),"N",out var run),"profileIsolation");
                     var path=Probe.ProfilePath();

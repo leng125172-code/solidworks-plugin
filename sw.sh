@@ -50,9 +50,9 @@ case "$1" in
    if [[ -f offline/templates.local.json ]]; then config=offline/templates.local.json; fi
    scp -q -o BatchMode=yes "$config" "$host":$target/templates.json
    sshcmd 'powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\Local\SWOffline\build.ps1' | tee reports/build.log ;;
- review|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|holes|draftonly|mixed|dense|drawing|baseline|com|test)
+ review|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|holes|draftonly|mixed|dense|drawing|baseline|com|test)
    capture_trial "$1" ;;
  status|remove)
    sshcmd "powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\\Local\\SWOffline\\task.ps1 $1" | tee "reports/$1.log" ;;
- *) echo "usage: ./sw.sh build|review|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|holes|draftonly|mixed|dense|drawing|baseline|com|test|status|remove"; exit 2;;
+ *) echo "usage: ./sw.sh build|review|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|holes|draftonly|mixed|dense|drawing|baseline|com|test|status|remove"; exit 2;;
 esac

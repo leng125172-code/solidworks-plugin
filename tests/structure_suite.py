@@ -15,6 +15,7 @@ from repeat_steps import ROOT, case_path, capture_failure, run_one
 # Each mode belongs to one primary group, including cases with auxiliary holes.
 GROUPS = {
     'holes': ('孔板', '锥孔、螺纹、销孔配合和多级阶梯孔', {
+        'a4part': ('从零件新建 A4 竖版、坐标间距和标题栏避让', ('a4part.pdf',)),
         'precision': ('三位小数孔位与板厚、字体切换、舍入拦截', ('precision.pdf',)),
         'largepart': ('从 SLDPRT 新建大孔板、自动缩放', ('largepart.pdf',)),
         'frompart': ('从 SLDPRT 新建普通孔板、取消再交付', ('frompart.pdf',)),
@@ -98,7 +99,7 @@ def run(names,root=ROOT,execute=run_one):
                     require((source/pdf).read_bytes().startswith(b'%PDF-'),'invalid PDF')
                     shutil.copyfile(source/pdf,folder/pdf)
                     links.append(f'[{pdf}]({group}/{mode}/{pdf})')
-                    if mode in ('holes','frompart','largepart','precision','partslots','partwindow','partpanel') and shutil.which('gs') and shutil.which('pdfunite'):
+                    if mode in ('holes','a4part','frompart','largepart','precision','partslots','partwindow','partpanel') and shutil.which('gs') and shutil.which('pdfunite'):
                         review=preview(folder/pdf)
                         caption='主侧视、轴测、孔注和坐标放大' if mode=='holes' else '分视图放大复核'
                         links.append(f'[{caption}]({group}/{mode}/{review.name})')

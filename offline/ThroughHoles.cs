@@ -89,7 +89,7 @@ namespace SWOffline.Layout {
             Require(notes.Count==0,"H11 存在无法匹配的孔注。");
         }
 
-        internal int Fill(IModelDoc2 doc,double[] bounds,double width,double height,double gap,SheetZones zones=null){
+        internal int Fill(IModelDoc2 doc,double[] bounds,double width,double height,double gap,SheetZones zones=null,bool compact=false){
             Verify(false);
             var layout=new PlateViews((IDrawingDoc)doc);
             var neighbors=ViewEnvelope.Others(layout,view);
@@ -109,7 +109,7 @@ namespace SWOffline.Layout {
                 doc.ClearSelection2(true);
                 try {
                     Require(view.SelectEntity(edge,false),"H13 无法定位孔边。");
-                    note=(IDisplayDimension)((IDrawingDoc)doc).AddHoleCallout2(bounds[0]-.030,y+(group.Count()==1?.027:-.015),0);
+                    note=(IDisplayDimension)((IDrawingDoc)doc).AddHoleCallout2(bounds[0]-(compact?.018:.030),y+(group.Count()==1?.027:-.015),0);
                     Require(note!=null && note.IsHoleCallout(),"H14 无法创建原生孔注。");
                 } finally {doc.ClearSelection2(true);}
                 doc.ForceRebuild3(false);

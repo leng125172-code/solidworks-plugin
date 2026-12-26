@@ -33,7 +33,7 @@ def check_restart(saved,loaded):
 
 
 def check(report,mode='holes'):
-    require(mode in ('holes','frompart','largepart','precision','profileload') and report['mode']==mode and report['status']=='passed' and report['phase']=='done'
+    require(mode in ('holes','frompart','largepart','precision','profileload','a4part') and report['mode']==mode and report['status']=='passed' and report['phase']=='done'
             and report['revision']=='29.5.1','session')
     for field in ('loaded','unloaded','exitRequested','closed','exitOk'):
         require(report[field] is True,field)
@@ -61,9 +61,11 @@ def check(report,mode='holes'):
     if mode in ('precision','profileload'):
         expected.update(sideThicknessMm='8.125',fractionalText='8.125/30.125/30.375',roundedCount='3')
         require(re.fullmatch(r'8[.]1[23]/30[.]1[23]/30[.]3[78]',t['reducedText']),'reduced precision')
+    if mode=='a4part':
+        expected.update(savedDefault='GB-A4',sheetMm='210x297',holeScales='1/1/0.8')
     if mode=='largepart':
         expected.update(sideThicknessMm='32',holeScales='0.5/0.5/0.2')
-    if mode in ('frompart','largepart','precision','profileload'):
+    if mode in ('frompart','largepart','precision','profileload','a4part'):
         expected.update(entryPoint='SLDPRT',draftDiscard='clean',styleHeights='4',styleDimensions='19')
         require(report.get('probeCleanup') is True and report.get('eventCheck')=='clear' and
                 report.get('remainingPids')==[] and report.get('monitorPids')==[],'cleanup')
@@ -121,10 +123,45 @@ def check_sheet(path, large=False, *, existing=False, precise=False):
                         for a,b in edges),f'missing side hidden edge at {y} mm')
 
 
+def check_a4_edges(solid,dashed):
+    # Sheet millimetres, top-left origin. Account for PDF vector rounding.
+    def edge(lines,p,q):
+        require(sum(math.dist(a,p)<.35 and math.dist(b,q)<.35 for a,b in lines)==1,f'A4 edge {p} {q}')
+    for x,w in [(48.2,80),(179,8)]:
+        for side in (x,x+w):
+            edge(solid,(side,58.16),(side,108.16))
+        for y in (58.16,108.16):
+            edge(solid,(x,y),(x+w,y))
+    for y in [60.66,65.66]+[63.16+5*i+d for i in range(6) for d in (-1.5,1.5)]:
+        edge(dashed,(179,y),(187,y))
+
+
+def check_a4(path):
+    info=subprocess.check_output(['pdfinfo',path],text=True)
+    require(re.search(r'Pages:\s+1\b',info) and re.search(r'Page size:\s+595[.]\d+ x 841[.]\d+ pts',info),'A4 portrait')
+    check_pdf(path)
+    items=words(path)
+    require([s for s,b in items if 170<b[0]<195 and 20<b[1]<50]==['8'],'A4 thickness')
+    require([s for s,b in items if 138<b[0]<150 and 260<b[1]<270]==['1:1'],'A4 title scale')
+    for field in ('材质','比例','重量','“图样名称”','“图样代号”'):
+        require(sum(s==field and 100<b[0]<200 and 231<b[1]<287 for s,b in items)==1,field)
+    marks=[b for s,b in items if 10<b[0]<200 and 16<b[1]<153 and
+           (s=='贯穿' or (b[0]>40 and s.isdecimal()))]
+    require(len(marks)==19 and all(abs((u-x if y>130 else v-y)-5.10)<.08 for x,y,u,v in marks),'A4 dimension text')
+    for axis,n in [(0,7),(1,8)]:
+        boxes=sorted([b for b in marks if (b[1]>130 if axis==0 else 150<b[0]<168)],key=lambda b:b[axis])
+        require(len(boxes)==n and all(b[axis]-a[axis+2]>=.75 for a,b in zip(boxes,boxes[1:])),'A4 ordinate gap')
+    check_hidden(path,'a4part')
+    with tempfile.TemporaryDirectory() as folder:
+        svg=Path(folder)/'sheet.svg'
+        subprocess.run(['pdftocairo','-svg',str(path),str(svg)],check=True)
+        check_a4_edges(list(segments(svg)),list(segments(svg,dashed=True)))
+
+
 if __name__=='__main__':
     import argparse
     parser=argparse.ArgumentParser()
-    parser.add_argument('mode',choices=('holes','frompart','largepart','precision','profileload'),nargs='?',default='holes')
+    parser.add_argument('mode',choices=('holes','frompart','largepart','precision','profileload','a4part'),nargs='?',default='holes')
     mode=parser.parse_args().mode
     folder=Path(__file__).resolve().parents[1]/'reports'
     report=json.loads((folder/f'{mode}.log').read_text(encoding='utf-8-sig'))
@@ -135,6 +172,7 @@ if __name__=='__main__':
         dest=Path(tmp)/'holes.pdf'
         source=f'{host_alias()}:AppData/Local/SWOffline/fixtures/{fixture}/demo-复核/demo-复核.pdf'
         subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(dest)],check=True)
-        check_sheet(dest,mode=='largepart',existing=mode=='holes',precise=mode in ('precision','profileload'))
+        if mode=='a4part':check_a4(dest)
+        else:check_sheet(dest,mode=='largepart',existing=mode=='holes',precise=mode in ('precision','profileload'))
         dest.replace(folder/f'{mode}.pdf')
     print('PASS',mode,'menu delivery, projections, hole groups and reopen')

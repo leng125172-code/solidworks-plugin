@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 if (( $# == 0 )); then set -- panel window dualslot slotmix slots views holes mixed stepped; fi
 for mode in "$@"; do
     case "$mode" in
-        restart|partpanel|partwindow|panel|window|partslots|dualslot|slotmix|slots|views|precision|largepart|frompart|holes|draftonly|mixed|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped) ;;
+        restart|partpanel|partwindow|panel|window|partslots|dualslot|slotmix|slots|views|a4part|precision|largepart|frompart|holes|draftonly|mixed|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped) ;;
         *) echo "Unknown test: $mode" >&2; exit 2 ;;
     esac
 done
@@ -25,7 +25,7 @@ for mode in "$@"; do
         partpanel|partwindow|panel|window) python3 tests/check_window.py "$mode" ;;
         partslots|dualslot|slotmix|slots) python3 tests/check_slots.py "$mode" ;;
         views|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped) python3 tests/check_views.py "$mode" ;;
-        precision|largepart|frompart|holes) python3 tests/check_holes.py "$mode" ;;
+        a4part|precision|largepart|frompart|holes) python3 tests/check_holes.py "$mode" ;;
         draftonly|mixed) python3 tests/fetch_mixed.py "$mode" ;;
     esac
 done
