@@ -32,7 +32,13 @@ namespace SWOffline {
             Check(doc!=null && err==0,"readChangedModel");
             try{
                 doc.ForceRebuild3(false);
-                var v=Views((IDrawingDoc)doc).Single();
+                var layout=new PlateViews((IDrawingDoc)doc);
+                var v=layout.Main;
+                Check(layout.All.Count==3 && layout.Side!=null && layout.Iso!=null &&
+                    Math.Abs(v.ScaleDecimal-2)<1e-8 && Math.Abs(layout.Side.ScaleDecimal-2)<1e-8 &&
+                    Math.Abs(layout.Iso.ScaleDecimal-.8)<1e-8 && layout.Iso.GetDisplayMode2()==1 &&
+                    !layout.Thickness(doc,false),"changedHoleViews");
+                facts["holeScales"]="2/2/0.8";
                 var edges=Visible(v);
                 var holes=Holes(edges);
                 Check(holes.Length==8 && holes.Count(e=>Math.Abs(((double[])((ICurve)e.GetCurve()).CircleParams)[6]-.0015)<1e-8)==7,"newCount");

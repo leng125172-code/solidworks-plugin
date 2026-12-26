@@ -14,7 +14,7 @@ from repeat_steps import ROOT, case_path, capture_failure, run_one
 # Each mode belongs to one primary group, including cases with auxiliary holes.
 GROUPS = {
     'holes': ('孔板', '锥孔、螺纹、销孔配合和多级阶梯孔', {
-        'holes': ('普通通孔、共享坐标、数量变化拦截', ('holes.pdf',)),
+        'holes': ('普通通孔、主侧视 2:1、轴测隐藏线、共享坐标和数量变化拦截', ('holes.pdf',)),
         'stepped': ('七孔板、平底盲孔、正反沉孔、改板厚', ('stepped.pdf','stepped-12mm.pdf'))}),
     'slots': ('槽类', '同板多槽、盲槽、斜槽、T 形槽、燕尾槽及功能槽', {
         'slots': ('单个横向腰形通槽', ('slots.pdf',)),

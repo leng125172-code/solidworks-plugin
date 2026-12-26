@@ -167,7 +167,7 @@ def check_hidden(path,mode):
     # Poppler's vector export for these A3 fixtures. Restrict to the ISO
     # envelope so dash-dot centrelines elsewhere cannot satisfy this test.
     x,y=(268.8,92.07) if mode=='views' else (284.4,98.32)
-    if mode=='stepped':
+    if mode in ('stepped','holes'):
         x,y=353,104
     with tempfile.TemporaryDirectory() as folder:
         svg=Path(folder)/'sheet.svg'
@@ -181,7 +181,7 @@ def check_hidden(path,mode):
             if not m:
                 continue
             a,b,c,d,tx,ty=map(float,m[1].replace(',',' ').split())
-            if mode=='stepped':
+            if mode in ('stepped','holes'):
                 if abs(tx*25.4/72-x)>34 or abs(297-ty*25.4/72-y)>44:
                     continue
                 path=[((a*float(i)+c*float(j)+tx)*25.4/72,297-(b*float(i)+d*float(j)+ty)*25.4/72)
@@ -198,7 +198,7 @@ def check_hidden(path,mode):
                 counts['dashed']+=1
                 if p.get('d','').count(' L ')>4:
                     counts['curved']+=1
-        if mode=='stepped':
+        if mode in ('stepped','holes'):
             print('ISO clearance mm',*(round(gap,2) for gap in iso_clearance(limits)))
         print(mode,dict(counts))
         require(counts['solidSegments']>=4 and counts['dashed']>=3 and counts['curved']>=1,'iso hidden edges')

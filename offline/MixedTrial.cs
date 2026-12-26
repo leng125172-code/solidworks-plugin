@@ -26,9 +26,10 @@ namespace SWOffline {
             Check(Holes(edges).Length==7,"sevenHoles");
             doc.ClearSelection2(true);
             Check(view.SelectEntity(Side(edges,1,true),false),"selectTop");
-            Check(doc.AddHorizontalDimension2(x,y+.045,0)!=null,"seedWidth");
+            var offset=Math.Max(.045,.025*view.ScaleDecimal+.023);
+            Check(doc.AddHorizontalDimension2(x,y+offset,0)!=null,"seedWidth");
             doc.ClearSelection2(true);
-            facts["seedX"]=PlateCoordinates.Fill(app,doc,view,0,Side(edges,0),Holes(edges),x,y-.045,w*1000-10);
+            facts["seedX"]=PlateCoordinates.Fill(app,doc,view,0,Side(edges,0),Holes(edges),x,y-offset,w*1000-10);
             Check(facts["seedX"]=="created","seedX");
             Save(doc,path);
             DraftTrial(doc,view,path,folder,withNotes,multiple);
@@ -45,7 +46,7 @@ namespace SWOffline {
             var before=Signature(view);
             facts["protected"]=PlateCoordinates.All(view).Count.ToString();
             Check(facts["protected"]=="8","existingCount");
-            facts["existingX"]=PlateCoordinates.Fill(app,doc,view,0,Side(edges,0),Holes(edges),x,y-.045,w*1000-10);
+            facts["existingX"]=PlateCoordinates.Fill(app,doc,view,0,Side(edges,0),Holes(edges),x,y-offset,w*1000-10);
             Check(facts["existingX"]=="present" && before==Signature(view),"skipExisting");
             facts["missingY"]=PlateCoordinates.Fill(app,doc,view,1,Side(edges,1),Holes(edges),x+.05,y,h*1000-10);
             Check(facts["missingY"]=="created","fillY");

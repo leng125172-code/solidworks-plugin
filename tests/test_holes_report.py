@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import unittest
 
-from check_holes import check
+from check_holes import check, check_sheet, check_outlines
 from check_mixed import check_pdf
 
 
@@ -13,14 +13,25 @@ class HoleEvidence(unittest.TestCase):
     def test_guards(self):
         report=json.loads((self.folder/'holes.log').read_text(encoding='utf-8-sig'))
         check(report)
-        for key in ('notesRerun','countChange','changedDrawing','draftReopen','fixtureId','draftPair'):
+        for key in ('notesRerun','countChange','changedDrawing','draftReopen','fixtureId','draftPair','positions','sheetCount',
+                    'sideThicknessMm','isoInitial','isoReopened','isoDimensions','holeScales'):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 check({**report,'trial':{**report['trial'],key:'missing'}})
         for key,value in [('errorReport',True),('exitCode',False),('unloaded',False),('remaining',1)]:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 check({**report,key:value})
 
+    def test_projection_scale(self):
+        edges=[]
+        for left,right in [(86,246),(345,361)]:
+            edges.extend([((x,55),(x,155)) for x in (left,right)])
+            edges.extend([((left,y),(right,y)) for y in (55,155)])
+        check_outlines(edges)
+        for bad in (edges[:4],edges[4:], [((x/4,y/4),(u/4,v/4)) for (x,y),(u,v) in edges]):
+            with self.assertRaises(ValueError):
+                check_outlines(bad)
+
     def test_native_notes_required(self):
-        check_pdf(self.folder/'holes.pdf')
+        check_sheet(self.folder/'holes.pdf')
         with self.assertRaises(ValueError):
             check_pdf(self.folder/'draft.pdf')

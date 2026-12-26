@@ -83,7 +83,7 @@ namespace SWOffline {
                 Check(reload==0 && String.Equals(sheet.GetTemplateName(),format,StringComparison.OrdinalIgnoreCase)
                     && Math.Abs(w*1000-widthMm)<.1 && Math.Abs(h*1000-heightMm)<.1,"sheetFormat");
                 double x=Math.Max(.09,w*.32),y=h*.56;
-                if(stepMenu || mode=="slots" || mode=="slotmix" || window){x=.166;y=.192;}
+                if(stepMenu || mode=="holes" || mode=="slots" || mode=="slotmix" || window){x=.166;y=.192;}
                 var front=dr.CreateDrawViewFromModelView3(partPath,names[1],x,y,0);
                 Check(front!=null,"front");
                 if(mode=="slots" || mode=="slotmix" || window){
@@ -101,7 +101,8 @@ namespace SWOffline {
                     facts["stage"]="passed";return facts;
                 }
                 if(dense){
-                    front.ScaleDecimal=.5;
+                    bool holeSheet=mode=="holes";
+                    front.ScaleDecimal=holeSheet?2:.5;
                     doc.ForceRebuild3(false);
                     if(mode=="review"){
                         ReviewTrial(doc,front,folder,x,y);
@@ -109,17 +110,17 @@ namespace SWOffline {
                         return facts;
                     }
                     if(mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views"){
-                        if(mode=="views"){
-                            var elevation=dr.CreateDrawViewFromModelView3(partPath,names[4],w*.63,y,0);
-                            var iso=dr.CreateDrawViewFromModelView3(partPath,names[7],w*.64,h*.31,0);
+                        if(mode=="views" || holeSheet){
+                            var elevation=dr.CreateDrawViewFromModelView3(partPath,names[4],holeSheet?.353:w*.63,y,0);
+                            var iso=dr.CreateDrawViewFromModelView3(partPath,names[7],holeSheet?.353:w*.64,holeSheet?.104:h*.31,0);
                             Check(elevation!=null && iso!=null,"multiViews");
                             elevation.ScaleDecimal=front.ScaleDecimal;
-                            iso.ScaleDecimal=.5;
+                            iso.ScaleDecimal=holeSheet?.8:.5;
                             ConfigureNewIso(iso);
                             doc.ForceRebuild3(false);
                             facts["matrices"]=String.Join(";",new[]{elevation,iso}.Select(z=>String.Join(",",((double[])z.ModelToViewTransform.ArrayData).Take(9).Select(n=>Math.Round(n,3)))));
                         }
-                        Mixed(ref doc,front,drawingPath,folder,x,y,w,h,mode!="mixed" && mode!="draftonly",mode=="views",mode=="draftonly");
+                        Mixed(ref doc,front,drawingPath,folder,x,y,w,h,mode!="mixed" && mode!="draftonly",mode=="views" || holeSheet,mode=="draftonly");
                         if(mode=="holes"){
                             app.CloseDoc(doc.GetTitle());doc=null;
                             CountChange(part,folder);
