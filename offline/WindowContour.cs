@@ -25,6 +25,32 @@ namespace SWOffline.Layout {
         static void Require(bool ok){
             if(!ok)throw new InvalidDataException("W01 开窗轮廓不完整、圆角不等或非标准直槽，请人工复核。");
         }
+        // Return indices so each dimension keeps the original native edges.
+        internal static int[][] Split(Edge[] edges){
+            Require(edges.Length==4 || edges.Length==8);
+            bool Shares(Edge a,Edge b)=>Near(a.A,b.A)||Near(a.A,b.B)||Near(a.B,b.A)||Near(a.B,b.B);
+            var remaining=Enumerable.Range(0,edges.Length).ToList();
+            var loops=new List<int[]>();
+            while(remaining.Count>0){
+                var group=new List<int>{remaining[0]};
+                remaining.RemoveAt(0);
+                for(int i=0;i<group.Count;i++){
+                    foreach(var n in remaining.Where(n=>Shares(edges[group[i]],edges[n])).ToArray()){
+                        group.Add(n);
+                        remaining.Remove(n);
+                    }
+                }
+                loops.Add(group.ToArray());
+            }
+            var shapes=loops.Select(ids=>new WindowContour(ids.Select(i=>edges[i]).ToArray())).ToArray();
+            if(shapes.Length>1){
+                Require(shapes.Length==2 && shapes.All(c=>c.ArcCount==2));
+                var a=shapes[0];var b=shapes[1];
+                Require((a.Right-a.Left>a.Top-a.Bottom)!=(b.Right-b.Left>b.Top-b.Bottom));
+                Require(a.Right+Tol<b.Left || b.Right+Tol<a.Left || a.Top+Tol<b.Bottom || b.Top+Tol<a.Bottom);
+            }
+            return loops.ToArray();
+        }
         internal WindowContour(Edge[] contour){
             Require(contour.Length==4 || contour.Length==8);
             var pts=contour.SelectMany(e=>new[]{e.A,e.B}).ToArray();

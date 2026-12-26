@@ -16,9 +16,10 @@ GROUPS = {
     'holes': ('孔板', '锥孔、螺纹、销孔配合和多级阶梯孔', {
         'holes': ('普通通孔、主侧视 2:1、轴测隐藏线、共享坐标和数量变化拦截', ('holes.pdf',)),
         'stepped': ('七孔板、平底盲孔、正反沉孔、改板厚', ('stepped.pdf','stepped-12mm.pdf'))}),
-    'slots': ('槽类', '同板多槽、盲槽、斜槽、T 形槽、燕尾槽及功能槽', {
+    'slots': ('槽类', '同向多槽、盲槽、斜槽、T 形槽、燕尾槽及功能槽', {
         'slots': ('单个横向腰形通槽', ('slots.pdf',)),
-        'slotmix': ('单个竖向腰形通槽配孔、改槽宽', ('slotmix.pdf','slotmix-12.pdf'))}),
+        'slotmix': ('单个竖向腰形通槽配孔、改槽宽', ('slotmix.pdf','slotmix-12.pdf')),
+        'dualslot': ('横竖双槽配孔、共用坐标、仅改竖槽宽', ('dualslot.pdf','dualslot-12.pdf'))}),
     'windows': ('开窗', '多窗、不等圆角和盲腔', {
         'window': ('四圆角通窗配普通孔、改半径和窗边', ('window-R4.pdf','window-R5.pdf'))}),
     'combined': ('组合板', '同板孔、槽、窗全部混合', {

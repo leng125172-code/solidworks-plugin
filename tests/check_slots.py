@@ -11,7 +11,7 @@ from check_drawing import require
 from check_mixed import words, check_gb_frame
 
 def verify(data,mode='slots'):
-    require(mode in ('slots','slotmix') and data['mode']==mode and data['revision']=='29.5.1' and
+    require(mode in ('slots','slotmix','dualslot') and data['mode']==mode and data['revision']=='29.5.1' and
             data['phase']=='done' and data['status']=='passed','session')
     for field in ('exitOk','exitRequested','closed','loaded','unloaded'):
         require(data[field] is True,field)
@@ -29,14 +29,18 @@ def verify(data,mode='slots'):
         del expected['draftDiscard']
         expected.update(draftDimensions='11',draftReopen='11',sheetCount='12',axis0='0,15,40,65',
                         axis1='0,15,35,50',slotHoles='2X<MOD-DIAM>6THRU',leaderX='15',linkedSlot='10->12')
+    if mode=='dualslot':
+        expected.update(draftDimensions='12',draftReopen='12',sheetCount='13',axis0='0,15,27,40',
+                        axis1='0,15,35,50',slotHoles='2X<MOD-DIAM>6THRU',leaderX='15',
+                        linkedSlot='10->12',fixedHorizontal='10',slotCount='2')
     for key,value in expected.items():
         require(trial[key]==value,key)
     return trial['fixtureId']
 
-def check_labels(items,mixed=False,width=10):
+def check_labels(items,mixed=False,width=10,dual=False):
     def region(x0,x1,y0,y1):
         return [(s,x,y) for s,(x,y,_,_) in items if x0<x<x1 and y0<y<y1]
-    require([s for s,x,y in sorted(region(78,260,174,205),key=lambda v:v[1])]==(['0','15','40','65'] if mixed else ['0','28','52','80']),'X centres')
+    require([s for s,x,y in sorted(region(78,260,174,205),key=lambda v:v[1])]==(['0','15','27','40'] if dual else ['0','15','40','65'] if mixed else ['0','28','52','80']),'X centres')
     require([s for s,x,y in sorted(region(266 if mixed else 65,293 if mixed else 83,48,165),key=lambda v:-v[2])]==(['0','15','35','50'] if mixed else ['0','25']),'Y centres')
     if mixed:
         require([s for s,x,y in region(150,182,15,38)]==['80'],'original width')
@@ -46,6 +50,11 @@ def check_labels(items,mixed=False,width=10):
     if mixed:
         def row(area):
             return ''.join(s for s,x,y in sorted(area,key=lambda v:v[1])).replace(' ','')
+        if dual:
+            require(row(region(143,190,39,54))==str(width)+'贯穿','vertical width')
+            require(''.join(s for s,x,y in sorted(region(48,74,108,144),key=lambda v:-v[2]))=='10贯穿','fixed width')
+            require(row(region(20,79,60,108))=='2x6贯穿','dual paired hole')
+            return
         require(row(region(143,190,39,54))==str(width)+'贯穿','slot width')
         note=row(region(20,79,70,155))
         require(note=='2x6贯穿','paired hole')
@@ -67,18 +76,24 @@ def segments(svg):
             prev=point
 
 
-def check_geometry(lines,width):
+def check_geometry(lines,width,dual=False):
     # A3 front centre (166,105), 2:1. Both straight sides extend from Y=85 to 125.
     # Check the geometry independently of the displayed number and witness lines.
+    lines=list(lines)
+    center=166
+    if dual:
+        for y in (115,135):
+            require(sum(abs(x1-116)<.2 and abs(x2-140)<.2 and abs(y1-y)<.2 and abs(y2-y)<.2
+                        for (x1,y1),(x2,y2) in lines)==1,'fixed horizontal rails')
     rails=[]
     leaders=[]
     for (x1,y1),(x2,y2) in lines:
-        if abs(x1-x2)<.1 and abs(min(y1,y2)-85)<.2 and abs(max(y1,y2)-125)<.2 and 149<x1<183:
+        if abs(x1-x2)<.1 and abs(min(y1,y2)-85)<.2 and abs(max(y1,y2)-125)<.2 and abs(x1-center)<17:
             rails.append(x1)
-        if 55<x1<74 and 112<y1<130 and x2-x1>25 and y1-y2>10:
+        if 55<x1<74 and (65<y1<114 and y1-y2>10 if dual else 112<y1<130 and y1-y2>10) and x2-x1>25:
             leaders.append((x2,y2))
     require(len(rails)==2 and all(abs(x-target)<.25 for x,target in
-            zip(sorted(rails),(166-width,166+width))),'slot geometry')
+            zip(sorted(rails),(center-width,center+width))),'slot geometry')
     require(len(leaders)==1 and 105<leaders[0][0]<123 and 77<leaders[0][1]<96,
             'leader crosses slot or misses left hole')
 
@@ -87,12 +102,12 @@ if __name__=='__main__':
     folder=Path(__file__).resolve().parents[1]/'reports'
     import argparse
     parser=argparse.ArgumentParser()
-    parser.add_argument('mode',choices=('slots','slotmix'),nargs='?',default='slots')
+    parser.add_argument('mode',choices=('slots','slotmix','dualslot'),nargs='?',default='slots')
     mode=parser.parse_args().mode
     fixture=verify(json.loads((folder/(mode+'.log')).read_text(encoding='utf-8-sig')),mode)
     variants=[('demo-复核/demo-复核.pdf',mode+'.pdf',10)]
-    if mode=='slotmix':
-        variants.append(('wider.pdf','slotmix-12.pdf',12))
+    if mode!='slots':
+        variants.append(('wider.pdf',mode+'-12.pdf',12))
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         for name,file,width in variants:
             pdf=Path(tmp)/file
@@ -100,11 +115,11 @@ if __name__=='__main__':
             subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(pdf)],check=True)
             items=words(pdf)
             check_gb_frame(items)
-            check_labels(items,mode=='slotmix',width)
-            if mode=='slotmix':
+            check_labels(items,mode!='slots',width,mode=='dualslot')
+            if mode!='slots':
                 svg=Path(tmp)/'sheet.svg'
                 subprocess.run(['pdftocairo','-svg',str(pdf),str(svg)],check=True)
-                check_geometry(segments(svg),width)
+                check_geometry(segments(svg),width,mode=="dualslot")
         for _,file,_ in variants:
             (Path(tmp)/file).replace(folder/file)
     print('PASS',mode,'native slot width, coordinates, protected original, repeat, reopen and exit')

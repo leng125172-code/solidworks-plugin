@@ -135,6 +135,18 @@ Assert(track.Left==-5 && track.Right==25 && track.Radius==5,"slot tips");
 Point Swap(Point p)=>new Point(p.Y,p.X);
 var vertical=new WindowContour(slot.Select(e=>new Segment(Swap(e.B),Swap(e.A),Swap(e.Center),e.Sweep,Swap(e.Mid))).ToArray());
 Assert(vertical.Bottom==-5 && vertical.Top==25,"vertical slot tips");
+Segment[] MoveSlot(double dx,bool swap){
+    Point Move(Point p)=>(swap?Swap(p):p)+new Point(dx,0);
+    return slot.Select(e=>new Segment(Move(e.B),Move(e.A),Move(e.Center),e.Sweep,Move(e.Mid))).ToArray();
+}
+var duo=slot.Zip(MoveSlot(40,true),(a,b)=>new[]{a,b}).SelectMany(p=>p).ToArray();
+var loops=WindowContour.Split(duo);
+Assert(loops.Length==2 && loops.All(ids=>ids.Length==4 && ids.All(i=>i%2==ids[0]%2)),"separate equal-width contours");
+Assert(WindowContour.Split(rounded).Single().Length==8,"keep window together");
+foreach(var bad in new[]{MoveSlot(40,false),MoveSlot(15,true),MoveSlot(25,true),slot,rect}){
+    try{WindowContour.Split(slot.Concat(bad).ToArray());Assert(false,"unsafe pair accepted");}
+    catch(InvalidDataException){checks++;}
+}
 void BadContour(Segment[] contour){
     try{new WindowContour(contour);Assert(false,"invalid contour accepted");}
     catch(InvalidDataException){checks++;}

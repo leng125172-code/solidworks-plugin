@@ -2,10 +2,10 @@
 # Sequential tests on the dedicated Host-only desktop. Stop at the first failure.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if (( $# == 0 )); then set -- panel window slotmix slots views holes mixed stepped; fi
+if (( $# == 0 )); then set -- panel window dualslot slotmix slots views holes mixed stepped; fi
 for mode in "$@"; do
     case "$mode" in
-        panel|window|slotmix|slots|views|holes|draftonly|mixed|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped) ;;
+        panel|window|dualslot|slotmix|slots|views|holes|draftonly|mixed|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped) ;;
         *) echo "Unknown test: $mode" >&2; exit 2 ;;
     esac
 done
@@ -15,7 +15,7 @@ for mode in "$@"; do
     ./sw.sh remove
     case "$mode" in
         panel|window) python3 tests/check_window.py "$mode" ;;
-        slotmix|slots) python3 tests/check_slots.py "$mode" ;;
+        dualslot|slotmix|slots) python3 tests/check_slots.py "$mode" ;;
         views|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped) python3 tests/check_views.py "$mode" ;;
         holes) python3 tests/check_holes.py ;;
         draftonly|mixed) python3 tests/fetch_mixed.py "$mode" ;;

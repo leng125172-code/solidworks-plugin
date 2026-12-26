@@ -17,8 +17,8 @@ namespace SWOffline {
             internal DrawingProfile Profile;
             internal bool Ready;
             internal string[] Protected,Positions;
-            internal int Count,AddedNotes,AddedThickness,AddedSlot,IsoMode;
-            internal bool IncludeNotes,HasSlot,HasWindow;
+            internal int OpeningCount,Count,AddedNotes,AddedThickness,AddedSlot,IsoMode;
+            internal bool IncludeNotes,HasWindow;
         }
         Draft pending;
         static void Require(bool condition,string reason){
@@ -112,12 +112,12 @@ namespace SWOffline {
             var answer=pattern.Slot?.IsWindow==true?
                 Ask($"视图 {view.Name}，一处四圆角矩形通窗、{pattern.Holes.Length} 个圆孔。请确认板左边为 X 零点、下边为 Y 零点。\r\n将标注窗边坐标、四处相同圆角及贯穿。{sideInfo}补孔注前请核对加工方向、螺纹、配合和特殊公差。仅在副本中补标。","确认基准并预览",offerNotes:pattern.Holes.Length>0):
                 pattern.Slot!=null?
-                Ask($"视图 {view.Name}，一处腰形通槽、{pattern.Holes.Length} 个圆孔。将补齐缺失的外形坐标。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n将定位两端圆心并标注槽宽及贯穿。{sideInfo}补孔注前请确认无螺纹、销孔配合或特殊要求。\r\n\r\n仅在副本中补标。调整后再次运行本命令，复核交付或放弃。","确认基准并预览",offerNotes:pattern.Holes.Length>0):
+                Ask($"视图 {view.Name}，{pattern.Slot.Count} 处腰形通槽、{pattern.Holes.Length} 个圆孔。将补齐缺失的外形坐标。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n将定位两端圆心并标注槽宽及贯穿。{sideInfo}补孔注前请确认无螺纹、销孔配合或特殊要求。\r\n\r\n仅在副本中补标。调整后再次运行本命令，复核交付或放弃。","确认基准并预览",offerNotes:pattern.Holes.Length>0):
                 Ask($"视图 {view.Name}，共 {pattern.Holes.Length} 个圆孔。将补齐缺失的外形坐标。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n按 {profile.name} 的净距 {gap} mm 排列新增坐标，保留原图格式。{sideInfo}孔注按几何合并。请确认无螺纹、销孔配合及特殊公差，并核对加工方向。有特殊要求时仅预览坐标。\r\n\r\n将在原目录建立临时副本。调整后再次运行此命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
             if(answer!=DialogResult.OK && answer!=DialogResult.Yes)return;
             Require(ReferenceEquals(doc,application.IActiveDoc2) && !doc.GetSaveFlag(),"原图状态已变更。");
             var dir=Path.GetDirectoryName(source);
-            var draft=new Draft{Profile=profile,HasSlot=pattern.Slot!=null,HasWindow=pattern.Slot?.IsWindow==true,IncludeNotes=answer==DialogResult.Yes,Positions=views.Positions(),Protected=AllSignatures(views,source),
+            var draft=new Draft{Profile=profile,OpeningCount=pattern.Slot?.Count??0,HasWindow=pattern.Slot?.IsWindow==true,IncludeNotes=answer==DialogResult.Yes,Positions=views.Positions(),Protected=AllSignatures(views,source),
                 Work=Path.Combine(dir,"SWDraft-"+Guid.NewGuid().ToString("N")+".SLDDRW"),
                 Output=Path.Combine(dir,Path.GetFileNameWithoutExtension(source)+"-复核")};
             var part=(IModelDoc2)view.ReferencedDocument;
@@ -181,8 +181,8 @@ namespace SWOffline {
                 var result=PlateCoordinates.Fill(application,copy,v,axis,plan.Datum[axis],plan.Locations(axis),px,py,(axis==0?w:h)*1000-10,gap,datumEdges:plan.Datum,farEdges:plan.Far);
                 Require(result=="created" || result=="present",(axis==0?"X":"Y")+" 组已有标注不匹配或排版无解。");
             }
-            Require(draft.HasSlot==(plan.Slot!=null),"槽特征发生变化，请重新开始。");
-            if(plan.Slot!=null)draft.AddedSlot=plan.Slot.Width(application,copy,true,gap)?1:0;
+            Require(draft.OpeningCount==(plan.Slot?.Count??0) && draft.HasWindow==(plan.Slot?.IsWindow==true),"槽特征发生变化，请重新开始。");
+            if(plan.Slot!=null)draft.AddedSlot=plan.Slot.ApplyWidths(application,copy,true,gap);
             if(draft.IncludeNotes)
                 draft.AddedNotes=plan.Stepped?BoreNotes.Fill(copy,v,bounds,w,h,gap,zones,plan.Slot):
                     new ThroughHoles(v,plan.Holes,plan.Slot).Fill(copy,bounds,w,h,gap,zones);
@@ -250,7 +250,7 @@ namespace SWOffline {
             if(plan.Rear)PlateViews.CheckRearEdges(view);
             Require(!d.Protected.Except(AllSignatures(layout,d.Work)).Any(),"已有尺寸被改动，请核对。");
             for(int k=0;k<2;k++)Require(PlateCoordinates.MatchesAxis(application,view,k,plan.Datum[k],plan.Locations(k),plan.Datum,plan.Far),"坐标与模型不一致。");
-            Require(d.HasSlot==(plan.Slot!=null) && d.HasWindow==(plan.Slot?.IsWindow==true),"槽特征发生变化，请重新开始。");
+            Require(d.OpeningCount==(plan.Slot?.Count??0) && d.HasWindow==(plan.Slot?.IsWindow==true),"槽特征发生变化，请重新开始。");
             if(plan.Slot!=null)plan.Slot.Width(application,d.Document,false);
             if(d.IncludeNotes || PlateCoordinates.All(view).Any(dim=>dim.IsHoleCallout()))
             {

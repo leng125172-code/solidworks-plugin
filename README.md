@@ -172,6 +172,6 @@ python3 tests/check_views.py stepped
 
 在默认 GB A3 模板下运行 `./sw.sh window`，再执行 `python3 tests/check_window.py`。测试从已保存的三视图安装板开始，通过插件命令预览、取消、重做和另存。工程师确认左、下边基准，窗边纳入坐标组，左上角关联原生半径，四处等圆角共用一条水平文字标注。模板和图纸须能容纳该标注，狭小开窗应人工复核。自建测试件在交付重开后改变圆角半径并移动窗边，复查原生尺寸、轮廓和 PDF。
 
-单窗与正反面沉孔组合使用 `tests/run_plate.sh panel`，覆盖两组同规格但加工方向不同的孔注、背面外圆虚线、窗内文字避让和改模重开。腰形通槽当前每板仅支持一个。[槽类原生验收范围与组合板预期](docs/V1.md)。
+单窗与正反面沉孔组合使用 `tests/run_plate.sh panel`，覆盖两组同规格但加工方向不同的孔注、背面外圆虚线、窗内文字避让和改模重开。腰形通槽支持单槽及一横一竖的分离双槽。运行 `tests/run_plate.sh dualslot` 复查双槽配孔与独立改宽。[槽类原生验收范围与组合板预期](docs/V1.md)。
 
 [按结构运行出图测试](docs/StructureTests.md) · 使用 `python3 tests/structure_suite.py` 查看孔板、槽类、开窗和组合板的独立测试计划。

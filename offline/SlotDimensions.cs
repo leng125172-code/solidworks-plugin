@@ -17,7 +17,9 @@ namespace SWOffline.Layout {
         internal IEdge[] Locations(int axis)=>IsWindow?sides.Where(e=>Near(P(e.GetStartVertex())[axis],P(e.GetEndVertex())[axis])).Concat(Holes).ToArray():Ends.Concat(Holes).ToArray();
         internal bool Matches(IView source,IEdge[] rims)=>ReferenceEquals(source,view) && Holes.SequenceEqual(rims);
         readonly WindowContour outline;
-        readonly bool horizontal;
+        readonly WindowContour[] contours;
+        readonly IEdge[][] rails;
+        internal int Count=>contours.Length;
         internal readonly IEdge[] Ends,Datum,Far;
         static void Check(bool ok,string error){
             if(!ok)throw new InvalidDataException(error);
@@ -65,12 +67,12 @@ namespace SWOffline.Layout {
             var faces=((object[])body.GetFaces()).Cast<IFace2>().ToArray();
             Holes=edges.Where(e=>e.GetStartVertex()==null && ((ICurve)e.GetCurve()).IsCircle()).ToArray();
             edges=edges.Except(Holes).ToArray();
-            bool window=edges.Length==12;
-            bool composite=window && faces.Count(f=>((ISurface)f.GetSurface()).IsPlane())>10;
-            Check(pts.Length==(window?24:16) && (window || edges.Length==8) && (composite || (faces.Length==(window?14:10)+Holes.Length &&
-                faces.Count(f=>((ISurface)f.GetSurface()).IsCylinder())==(window?4:2)+Holes.Length &&
-                faces.Count(f=>((ISurface)f.GetSurface()).IsPlane())==(window?10:8))),
-                "S06 请复核盲槽、复合槽或其他特征。支持一个腰形通槽或等圆角矩形通窗与圆孔。");
+            bool eightInner=edges.Length==12;
+            bool composite=eightInner && faces.Count(f=>((ISurface)f.GetSurface()).IsPlane())>10;
+            Check(pts.Length==(eightInner?24:16) && (eightInner || edges.Length==8) && (composite || (faces.Length==(eightInner?14:10)+Holes.Length &&
+                faces.Count(f=>((ISurface)f.GetSurface()).IsCylinder())==(eightInner?4:2)+Holes.Length &&
+                faces.Count(f=>((ISurface)f.GetSurface()).IsPlane())==(eightInner?10:8))),
+                "S06 请复核盲槽、复合槽或其他特征。支持单槽、横竖双通槽配普通孔或单个四圆角通窗配圆孔。");
             var lo=Enumerable.Range(0,3).Select(k=>pts.Min(p=>p[k])).ToArray();
             var hi=Enumerable.Range(0,3).Select(k=>pts.Max(p=>p[k])).ToArray();
             Check(pts.All(p=>Near(p[2],lo[2]) || Near(p[2],hi[2])) && edges.All(e=>e.GetStartVertex()!=null &&
@@ -87,17 +89,21 @@ namespace SWOffline.Layout {
             Far=new[]{Boundary(0,hi[0]),Boundary(1,hi[1])};
             var inner=edges.Except(Datum).Except(Far).ToArray();
             var trims=inner.Select(Trim).ToArray();
-            outline=new WindowContour(trims);
-            Check(outline.ArcCount==(window?4:2),"S09 内轮廓圆弧数量不符。");
-            horizontal=outline.Right-outline.Left>outline.Top-outline.Bottom;
+            var loops=WindowContour.Split(trims);
+            var profiles=loops.Select(ids=>ids.Select(i=>trims[i]).ToArray()).ToArray();
+            contours=profiles.Select(t=>new WindowContour(t)).ToArray();
+            outline=contours[0];
+            Check((IsWindow && Count==1) || (!composite && contours.All(c=>c.ArcCount==2)),
+                "S09 请确认开窗或横竖腰形通槽，双槽暂不支持沉孔。");
+            rails=loops.Select(ids=>ids.Where(i=>trims[i].Sweep==0).Select(i=>inner[i]).ToArray()).ToArray();
             Ends=inner.Where(e=>((ICurve)e.GetCurve()).IsCircle()).ToArray();
             sides=inner.Except(Ends).ToArray();
-            if(window){
+            if(eightInner){
                 // Require matching lower rim, vertical walls and a full-depth cut.
                 var bottom=((object[])body.GetEdges()).Cast<IEdge>().Where(e=>e.GetStartVertex()!=null &&
                     e.GetEndVertex()!=null && Near(P(e.GetStartVertex())[2],lo[2]) && Near(P(e.GetEndVertex())[2],lo[2]))
                     .Select(Trim).ToArray();
-                Check(bottom.Length==12 && trims.All(t=>bottom.Count(t.Same)==1),"W04 上下窗边不一致。");
+                Check(bottom.Length==12 && trims.All(t=>bottom.Count(t.Same)==1),"W04 上下槽或窗边不一致。");
                 Check(faces.All(f=>{
                     var surface=(ISurface)f.GetSurface();
                     if(surface.IsCylinder())return Near(Math.Abs(((double[])surface.CylinderParams)[5]),1);
@@ -105,7 +111,8 @@ namespace SWOffline.Layout {
                     return Near(z,0)||Near(z,1);
                 }),"W05 非直壁轮廓需人工确认。");
             }
-            var layer=new SlotProfile.Layer(0,(hi[2]-lo[2])*1000,trims,hi[0]*1000);
+            var layers=profiles.Select(t=>new SlotProfile.Layer(0,(hi[2]-lo[2])*1000,t,hi[0]*1000)).ToArray();
+            var layer=layers[0];
             var mass=(double[])body.GetMassProperties(1);
             double removed=((hi[0]-lo[0])*(hi[1]-lo[1])*(hi[2]-lo[2])-mass[3])*1e9;
             if(composite){
@@ -120,6 +127,7 @@ namespace SWOffline.Layout {
                     removed-=Math.PI*c[6]*c[6]*(hi[2]-lo[2])*1e9;
                 }
             }
+            if(Count==2)removed-=layers[1].Area*layer.High;
             Check(new SlotProfile(layer.High,removed,layer).Type==SlotProfile.Kind.Through,"S10 槽未贯穿。");
         }
         bool Radius(ISldWorks app,IModelDoc2 doc,bool create,double gap){
@@ -186,13 +194,23 @@ namespace SWOffline.Layout {
             throw new InvalidDataException("W13 窗内圆角文字与尺寸线无法避让，请人工调整。");
         }
         internal bool Width(ISldWorks app,IModelDoc2 doc,bool create,double gap=0){
-            if(IsWindow)return Radius(app,doc,create,gap);
-            var width=outline.Radius*.002;
+            return ApplyWidths(app,doc,create,gap)>0;
+        }
+        internal int ApplyWidths(ISldWorks app,IModelDoc2 doc,bool create,double gap){
+            if(IsWindow)return Radius(app,doc,create,gap)?1:0;
+            int added=0;
+            for(int i=0;i<Count;i++)
+                if(OneWidth(app,doc,create,contours[i],rails[i]))added++;
+            return added;
+        }
+        bool OneWidth(ISldWorks app,IModelDoc2 doc,bool create,WindowContour shape,IEdge[] pair){
+            var horizontal=shape.Right-shape.Left>shape.Top-shape.Bottom;
+            var width=shape.Radius*.002;
             bool found=false;
             foreach(var d in PlateCoordinates.All(view)){
                 var ann=(IAnnotation)d.GetAnnotation();
                 var refs=ann.GetAttachedEntities3() as object[];
-                var n=sides.Count(s=>refs!=null && refs.OfType<IEdge>().Any(e=>app.IsSame(s,e)==1));
+                var n=pair.Count(s=>refs!=null && refs.OfType<IEdge>().Any(e=>app.IsSame(s,e)==1));
                 if(n==0)continue;
                 Check(n==2 && !found && !ann.IsDangling() && !d.GetOverride() && Near(d.GetDimension2(0).SystemValue,width),
                     "S11 槽边已有尺寸，请核对重复或失效标注。");
@@ -205,17 +223,20 @@ namespace SWOffline.Layout {
             Check(create,"S13 未找到关联槽宽。");
             var bounds=(double[])view.GetOutline();
             var pos=(double[])view.Position;
+            var math=(IMathUtility)app.GetMathUtility();
+            var center=(IMathPoint)math.CreatePoint(new[]{(shape.Left+shape.Right)*.0005,(shape.Top+shape.Bottom)*.0005,0.0});
+            var at=(double[])((IMathPoint)center.MultiplyTransform(view.ModelToViewTransform)).ArrayData;
             double top=P(Datum[0].GetStartVertex())[1]-P(Datum[0].GetEndVertex())[1];
             doc.ClearSelection2(true);
             try{
-                Check(view.SelectEntity(sides[0],false) && view.SelectEntity(sides[1],true),"S14 槽边选择失败。");
-                var d=(IDisplayDimension)(horizontal?doc.AddVerticalDimension2(bounds[0]-.018,(bounds[1]+bounds[3])/2,0):
-                    doc.AddHorizontalDimension2(pos[0],pos[1]+Math.Abs(top)*view.ScaleDecimal/2+.010,0));
+                Check(view.SelectEntity(pair[0],false) && view.SelectEntity(pair[1],true),"S14 槽边选择失败。");
+                var d=(IDisplayDimension)(horizontal?doc.AddVerticalDimension2(bounds[0]-.018,at[1],0):
+                    doc.AddHorizontalDimension2(at[0],pos[1]+Math.Abs(top)*view.ScaleDecimal/2+.010,0));
                 Check(d!=null && Near(d.GetDimension2(0).SystemValue,width),"S15 槽宽尺寸无效。");
                 d.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix," 贯穿");
             }finally{doc.ClearSelection2(true);}
             doc.ForceRebuild3(false);
-            Width(app,doc,false);
+            OneWidth(app,doc,false,shape,pair);
             return true;
         }
     }

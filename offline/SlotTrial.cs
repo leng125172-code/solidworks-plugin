@@ -22,17 +22,22 @@ namespace SWOffline {
                 if(panel)Check(sm.CreateCircleByRadius(-.025,0,0,.003)!=null,"panelThrough");
             }finally{sm.AddToDB=old;}
         }
-        void SeedSlot(ISketchManager sm,bool mixed){
+        void SeedSlot(ISketchManager sm,bool mixed,bool dual){
             var old=sm.AddToDB;
             try{
                 sm.AddToDB=true;
                 if(mixed){
-                    // Native straight slot, length measured centre to centre.
                     sm.AddToDB=false;
                     var slot=sm.CreateSketchSlot(0,0,.010,0,-.010,0,0,.010,0,0,0,0,1,false);
                     Check(slot!=null && Math.Abs(slot.Width-.010)<1e-8,"verticalSlot");
                     sm.AddToDB=true;
-                    foreach(double x in new[]{-.025,.025})
+                    if(dual){
+                        Check(sm.CreateLine(-.025,-.005,0,-.013,-.005,0)!=null &&
+                            sm.Create3PointArc(-.013,-.005,0,-.013,-.015,0,-.008,-.010,0)!=null &&
+                            sm.CreateLine(-.013,-.015,0,-.025,-.015,0)!=null &&
+                            sm.Create3PointArc(-.025,-.015,0,-.025,-.005,0,-.030,-.010,0)!=null,"horizontalPair");
+                    }
+                    foreach(double x in new[]{-.025,dual?-.013:.025})
                         Check(sm.CreateCircleByRadius(x,.010,0,.003)!=null,"pairedHoles");
                     return;
                 }
@@ -42,7 +47,7 @@ namespace SWOffline {
                     sm.Create3PointArc(-.012,-.005,0,-.012,.005,0,-.017,0,0)!=null,"slotSeed");
             }finally{sm.AddToDB=old;}
         }
-        void SlotTrial(ref IModelDoc2 doc,IView v,string folder,double x,double y,bool mixed,bool window=false,bool panel=false){
+        void SlotTrial(ref IModelDoc2 doc,IView v,string folder,double x,double y,bool mixed,bool window=false,bool panel=false,bool dual=false){
             facts["fixtureId"]=Path.GetFileName(folder);
             var drawing=(IDrawingDoc)doc;
             var model=(IModelDoc2)v.ReferencedDocument;
@@ -63,7 +68,7 @@ namespace SWOffline {
                 facts["arc"+Math.Sign(c[mixed?1:0])]=string.Join(",",new[]{ax[0],ax[1],bx[0],bx[1],c[0],c[1],mid[0],mid[1],cp.UMinValue,cp.UMaxValue});
             }
             var seed=new SlotDimensions(v,Visible(v));
-            Check(seed.IsWindow==window && seed.Stepped==panel && seed.Rear==panel,"openingType");
+            Check(seed.Count==(dual?2:1) && seed.IsWindow==window && seed.Stepped==panel && seed.Rear==panel,"openingType");
             doc.ClearSelection2(true);
             if(mixed)
                 Check(v.SelectEntity(seed.Far[1],false) && doc.AddHorizontalDimension2(x,y+.071,0)!=null,"slotSeedWidth");
@@ -72,7 +77,7 @@ namespace SWOffline {
             doc.ClearSelection2(true);
             var file=Path.Combine(folder,"demo.SLDDRW");
             Save(doc,file);
-            DraftTrial(doc,v,file,folder,mixed,true,slot:true,control:panel?"panel":window?"window":null);
+            DraftTrial(doc,v,file,folder,mixed,true,slot:true,control:dual?"dualslot":panel?"panel":window?"window":null);
             if(window){
                 app.CloseDoc(doc.GetTitle());doc=null;
                 ChangeWindow(ref doc,model,folder,panel);
@@ -80,7 +85,7 @@ namespace SWOffline {
             }
             if(mixed){
                 app.CloseDoc(doc.GetTitle());doc=null;
-                ChangeSlot(ref doc,model,folder);
+                ChangeSlot(ref doc,model,folder,dual);
             }
         }
         void ChangeWindow(ref IModelDoc2 doc,IModelDoc2 model,string folder,bool panel){
@@ -140,7 +145,7 @@ namespace SWOffline {
             Check(input.SequenceEqual(File.ReadAllBytes(source)) && delivery.SequenceEqual(File.ReadAllBytes(file)),"windowDrawingsUnchanged");
             facts["linkedWindow"]="R4->R5";
         }
-        void ChangeSlot(ref IModelDoc2 doc,IModelDoc2 model,string folder){
+        void ChangeSlot(ref IModelDoc2 doc,IModelDoc2 model,string folder,bool dual){
             var part=Path.Combine(folder,"demo.SLDPRT");
             var source=Path.Combine(folder,"demo.SLDDRW");
             var file=Path.Combine(folder,"demo-复核","demo-复核.SLDDRW");
@@ -172,7 +177,17 @@ namespace SWOffline {
             doc.ForceRebuild3(false);
             var layout=new PlateViews((IDrawingDoc)doc);
             var updated=new SlotDimensions(layout.Main,Visible(layout.Main));
-            Check(updated.Ends.All(e=>Math.Abs(((double[])((ICurve)e.GetCurve()).CircleParams)[6]-.006)<1e-8),"slotChangedEnds");
+            Check(updated.Count==(dual?2:1) && updated.Ends.All(e=>{
+                var c=(double[])((ICurve)e.GetCurve()).CircleParams;
+                return Math.Abs(c[6]-(dual && c[0]<-.010?.005:.006))<1e-8;
+            }),"slotChangedEnds");
+            if(dual){
+                var centers=updated.Ends.Select(e=>(double[])((ICurve)e.GetCurve()).CircleParams).ToArray();
+                foreach(var xy in new[]{new[]{-25,-10},new[]{-13,-10},new[]{0,-10},new[]{0,10}})
+                    Check(centers.Count(c=>Math.Abs(c[0]*1000-xy[0])<1e-6 &&
+                        Math.Abs(c[1]*1000-xy[1])<1e-6)==1,"fixedCenters");
+                facts["fixedHorizontal"]="10";
+            }
             Check(!updated.Width(app,doc,false),"slotLinkedWidth");
             VerifySlot(doc,layout.Main,true);
             Check(!layout.Thickness(doc,false) && layout.Iso.GetDisplayMode2()==1,"slotSidePreserved");
@@ -212,6 +227,10 @@ namespace SWOffline {
                     facts["windowLabel"]=string.Concat(DisplayReader.Read(radius).Text.Select(t=>t.Text)).Replace(" ","").Replace("贯穿","THRU");
                     Check(Math.Abs(radius.GetDimension2(0).SystemValue-.004)<1e-8 && facts["axis0"]=="0,15,26,54,65" &&
                         facts["axis1"]==(after.Stepped?"0,9,15,25,35,41,50":"0,9,35,41,50") && report.Count==(after.Stepped?18:14) && report.Findings.Count==0,"windowSheet");
+                }else if(after.Count==2){
+                    Check(facts["axis0"]=="0,15,27,40" && facts["axis1"]=="0,15,35,50" &&
+                        report.Count==13 && report.Findings.Count==0,"dualSlotSheet");
+                    facts["slotCount"]="2";
                 }else Check(facts["axis0"]=="0,15,40,65" && facts["axis1"]=="0,15,35,50" &&
                     report.Count==12 && report.Findings.Count==0,"mixedSlotSheet");
                 var note=PlateCoordinates.All(read).Single(d=>d.IsHoleCallout() && (!after.Stepped || BoreNotes.Label(d)=="<MOD-DIAM>6贯穿"));

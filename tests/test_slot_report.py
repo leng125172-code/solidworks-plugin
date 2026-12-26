@@ -47,3 +47,43 @@ class SlotDisplay(unittest.TestCase):
             for broken in [fields+[(s,(x+5,y+5,u+5,v+5))],[e for e in fields if e!=entry]]:
                 with self.subTest(field=s), self.assertRaises(ValueError):
                     check_gb_frame(broken)
+
+class DualSlotTests(unittest.TestCase):
+    def test_independent_rails(self):
+        from check_slots import check_geometry
+        left=[(61,110),(110,87)]
+        horizontal=[[(116,y),(140,y)] for y in (115,135)]
+        vertical=[[(x,85),(x,125)] for x in (154,178)]
+        check_geometry(horizontal+vertical+[left],12,True)
+        for edges in [horizontal[:1]+vertical, horizontal+vertical[:1], horizontal*2+vertical,
+                      horizontal+[[(x,85),(x,125)] for x in (156,176)],
+                      [[(116,y),(140,y)] for y in (113,137)]+vertical]:
+            with self.assertRaises(ValueError):
+                check_geometry(edges+[left],12,True)
+
+    def test_shared_coordinates(self):
+        from check_slots import check_labels
+        labels=[('80',164,30),('8',339,29),('12',161,41),('贯穿',165,41),
+                ('10',58,127),('贯穿',58,120),('2x6贯穿',40,106)]
+        labels.extend((s,x,190) for s,x in zip(['0','15','27','40'],[84,114,138,164]))
+        labels.extend((s,278,y) for s,y in zip(['0','15','35','50'],[153,123,83,53]))
+        def check(rows):
+            check_labels([(s,(x,y,x+2,y+3)) for s,x,y in rows],True,12,True)
+        check(labels)
+        for i in range(len(labels)):
+            for changed in [[],[labels[i]]*2]:
+                with self.assertRaises(ValueError):
+                    check(labels[:i]+changed+labels[i+1:])
+
+    def test_independent_reopen(self):
+        import json
+        from pathlib import Path
+        from check_slots import verify
+        path=Path(__file__).resolve().parents[1]/'reports'/'dualslot.log'
+        report=json.loads(path.read_text(encoding='utf-8-sig'))
+        verify(report,'dualslot')
+        for key,bad in [('slotCount','1'),('fixedHorizontal','12'),('linkedSlot','10->10'),
+                        ('axis0','0,15,27,41'),('axis1','0,15,35,35,50'),('sheetCount','12'),
+                        ('draftDiscard','dirty'),('slotRepeat','changed')]:
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                verify({**report,'trial':{**report['trial'],key:bad}},'dualslot')
