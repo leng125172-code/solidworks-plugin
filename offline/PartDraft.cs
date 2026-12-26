@@ -42,7 +42,7 @@ namespace SWOffline {
                 p.autoScale,p.scaleNumerator/p.scaleDenominator);
             var scale=plan.Scale;
             var ratioText=scale>=1?$"{scale:0.####}:1":$"1:{1/scale:0.####}";
-            var answer=Ask($"从当前零件新建 {p.name} 工程图，主视和侧视比例 {ratioText}。请确认标准正视图为加工正面，左边为 X 零点、下边为 Y 零点。\r\n核对孔加工方向、螺纹、配合和特殊公差。如有歧义，请只预览坐标。标注样式沿用图纸模板，标题栏需人工核对。\r\n生成后再次运行本命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
+            var answer=Ask($"从当前零件新建 {p.name} 工程图，主视和侧视比例 {ratioText}。请确认标准正视图为加工正面，左边为 X 零点、下边为 Y 零点。\r\n核对孔加工方向、螺纹、配合和特殊公差。如有歧义，请只预览坐标。尺寸字高 {p.textHeightMm} mm，线性精度 {p.decimals} 位，标题栏需人工核对。\r\n生成后再次运行本命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
             if(answer!=DialogResult.OK && answer!=DialogResult.Yes)return;
             Require(ReferenceEquals(part,application.IActiveDoc2) && !part.GetSaveFlag() &&
                 part.GetPathName()==source && part.ConfigurationManager.ActiveConfiguration.Name==config,"零件已变化。");
@@ -63,6 +63,7 @@ namespace SWOffline {
                 sheet.GetSize(ref w,ref h);
                 var zones=p.Zones();
                 Require(zones.Fits(w*1000,h*1000),"模板纸幅与配置不符。");
+                DimensionStyle.Apply(doc,p);
                 IView Add(int index,double x,double y,double ratio){
                     var view=drawing.CreateDrawViewFromModelView3(source,names[index],x*.001,y*.001,0);
                     Require(view!=null && view.ReferencedConfiguration==config &&

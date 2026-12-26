@@ -253,7 +253,7 @@ namespace SWOffline {
                 var reopened=app.OpenDoc6(delivered,3,1,"",ref err,ref warn);
                 Check(reopened!=null && err==0 && warn==0 && reopened.GetPathName()==delivered,"reopenDraft");
                 try {
-                    var proxies=ReadDelivery(reopened,originalViews,originalNames,multiple,slot,stepped,withNotes,factor);
+                    var proxies=ReadDelivery(reopened,originalViews,originalNames,multiple,slot,stepped,withNotes,factor,fromPart);
                     if(stepped)CheckReleased("liveReopenProxies",proxies);
                 }finally{app.CloseDoc(reopened.GetTitle());}
                 Original();
@@ -269,7 +269,7 @@ namespace SWOffline {
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         WeakReference[] ReadDelivery(IModelDoc2 reopened,string[] originalViews,string originalNames,
-                                     bool multiple,bool slot,bool stepped,bool withNotes,double factor){
+                                     bool multiple,bool slot,bool stepped,bool withNotes,double factor,bool fromPart){
             IDisplayDimension side=null;
             var layout=new PlateViews((IDrawingDoc)reopened);
             var read=layout.Main;
@@ -277,6 +277,15 @@ namespace SWOffline {
                 Check(layout.All.Count==3 && layout.Side!=null && layout.Iso!=null &&
                     originalViews.SequenceEqual(layout.Positions()),"viewPositions");
                 var thickness=side=PlateCoordinates.All(layout.Side).Single();
+                if(fromPart){
+                    Profiles.DimensionStyle.Verify(reopened,4,2,null);
+                    var fragments=PlateCoordinates.All(read).Concat(new[]{thickness}).Select(d=>DisplayReader.Read(d)).ToList();
+                    var heights=fragments.SelectMany(s=>s.Text).Select(f=>f.RawHeight*1000).ToList();
+                    facts["styleHeights"]=string.Join(",",heights.Select(x=>Math.Round(x,4)).Distinct());
+                    Check(fragments.Count==19 && fragments.All(s=>s.Text.Count>0 && s.Issues.Count==0) &&
+                        heights.All(x=>Math.Abs(x-4)<.001),"styleDisplay");
+                    facts["styleDimensions"]=fragments.Count.ToString();
+                }
                 Check(Math.Abs(thickness.GetDimension2(0).SystemValue-.008*factor)<1e-8 &&
                     !((IAnnotation)thickness.GetAnnotation()).IsDangling(),"plateThickness");
                 Check(!layout.Thickness(reopened,true) && PlateCoordinates.All(layout.Side).Count==1,"thicknessRerun");

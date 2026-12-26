@@ -31,7 +31,7 @@ def check(report,mode='holes'):
     if mode=='largepart':
         expected.update(sideThicknessMm='32',holeScales='0.5/0.5/0.2')
     if mode in ('frompart','largepart'):
-        expected.update(entryPoint='SLDPRT',draftDiscard='clean')
+        expected.update(entryPoint='SLDPRT',draftDiscard='clean',styleHeights='4',styleDimensions='19')
         require(report.get('probeCleanup') is True and report.get('eventCheck')=='clear' and
                 report.get('remainingPids')==[] and report.get('monitorPids')==[],'cleanup')
     else:
@@ -54,12 +54,22 @@ def check_outlines(lines):
                         for a,b in edges),'incorrect projected width')
 
 
-def check_sheet(path, large=False):
+def check_sheet(path, large=False, *, existing=False):
     check_pdf(path,factor=4 if large else 1)
     items=words(path)
     check_gb_frame(items)
     require([s for s,b in items if 323<b[0]<383 and 12<b[1]<55]==['32' if large else '8'],'side thickness')
     require([s for s,b in items if 347<b[0]<360 and 258<b[1]<267]==['1:2' if large else '2:1'],'title scale')
+    # GB fixture only. Poppler reports font boxes, not nominal CAD height.
+    # Include each hole note once and measure rotated X text across its width.
+    spans=[]
+    for s,(x,y,u,v) in items:
+        if not (25<x<380 and 22<y<210):
+            continue
+        if s=='贯穿' or (s.isdecimal() and x>75):
+            spans.append(u-x if y>165 else v-y)
+    expected=4.46 if existing else 5.10
+    require(len(spans)==19 and all(abs(span-expected)<.08 for span in spans),'PDF dimension text size')
     check_hidden(path,'holes')
     with tempfile.TemporaryDirectory() as folder:
         svg=Path(folder)/'sheet.svg'
@@ -84,6 +94,6 @@ if __name__=='__main__':
         dest=Path(tmp)/'holes.pdf'
         source=f'{host_alias()}:AppData/Local/SWOffline/fixtures/{fixture}/demo-复核/demo-复核.pdf'
         subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(dest)],check=True)
-        check_sheet(dest,mode=='largepart')
+        check_sheet(dest,mode=='largepart',existing=mode=='holes')
         dest.replace(folder/f'{mode}.pdf')
     print('PASS',mode,'menu delivery, projections, hole groups and reopen')

@@ -14,7 +14,7 @@ class HoleEvidence(unittest.TestCase):
         report=json.loads((self.folder/'frompart.log').read_text(encoding='utf-8-sig'))
         check(report,'frompart')
         check_sheet(self.folder/'frompart.pdf')
-        for key in ('entryPoint','draftDiscard','draftSource','draftReopen','holeScales','isoReopened','positions'):
+        for key in ('entryPoint','styleHeights','styleDimensions','draftDiscard','draftSource','draftReopen','holeScales','isoReopened','positions'):
             with self.subTest(key=key),self.assertRaises(ValueError):
                 check({**report,'trial':{**report['trial'],key:'missing'}},'frompart')
         with self.assertRaises(ValueError):
@@ -55,6 +55,10 @@ class HoleEvidence(unittest.TestCase):
                 check_outlines(bad)
 
     def test_native_notes_required(self):
-        check_sheet(self.folder/'holes.pdf')
+        check_sheet(self.folder/'holes.pdf',existing=True)
+        with self.assertRaisesRegex(ValueError,'PDF dimension text size'):
+            check_sheet(self.folder/'holes.pdf')
+        with self.assertRaisesRegex(ValueError,'PDF dimension text size'):
+            check_sheet(self.folder/'frompart.pdf',existing=True)
         with self.assertRaises(ValueError):
             check_pdf(self.folder/'draft.pdf')
