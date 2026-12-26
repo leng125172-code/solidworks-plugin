@@ -47,7 +47,7 @@ function zoom(on,event){
 }
 function picture(keep=false){
  const c=cases[tab],v=c.variants[variant];
- buttons('versions',c.variants.length>1?['改宽前 · 10 mm','改宽后 · 12 mm']:[],variant,i=>{variant=i;picture(true)});
+ buttons('versions',c.variants.length>1?c.variants.map((item,i)=>item.label||['改宽前 · 10 mm','改宽后 · 12 mm'][i]):[],variant,i=>{variant=i;picture(true)});
  buttons('views',labels.slice(0,v.pages.length),page,i=>{page=i;picture()});
  $('image').src='data:image/png;base64,'+v.pages[page];
  $('image').alt=c.title+' '+labels[page]+' '+v.name;

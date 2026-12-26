@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 from audit_installed import audit, digest
 from check_drawing import require
+from check_installed_panel import audit as audit_panel
 from hole_preview import preview
 
 CASES = [
@@ -44,8 +45,48 @@ def encode(file):
     return base64.b64encode(file.read_bytes()).decode('ascii')
 
 
-def build(draw,restart,target):
+PANEL_CHECKS=[
+    '左侧两个正面沉孔外圆为实线，右侧两个背面沉孔外圆为虚线并有反面说明。两组均为 Ø6 贯穿、沉孔 Ø10 深 3。',
+    '普通 Ø6 贯穿孔在 (15, 25)。沉孔中心为 X=15、65 与 Y=15、35 的四个组合。核对两组引线。',
+    '切换 R4 和 R5，四角同步变化。窗口两边 X 由 26、54 变为 25、55，Y 由 9、41 变为 8、42，板厚仍为 8。'
+]
+PANELS=[
+    ('engpanel','组合板补标','已有工程图 · A3 · 2∶1',PANEL_CHECKS+[
+        '侧视保留原图的隐藏线关闭设置。核对轴测图轮廓完整，已有视图未被移动。']),
+    ('engpartpanel','组合板新建','从零件新建 · A3 · 2∶1',PANEL_CHECKS+[
+        '侧视应有两侧沉孔台肩和窗口虚线。两侧台肩之间留有间隔，轴测图完整且不遮挡标题栏。'])
+]
+
+
+def add_panels(data,stage,folder,tmp):
+    seen=set()
+    for mode,title,entry,checks in PANELS:
+        case=folder/mode
+        row,hashes=audit_panel(mode,stage,case)
+        fixture=row['trial']['fixtureId']
+        require(fixture not in seen and row['runId'] not in data['runs'],'repeated panel evidence')
+        seen.add(fixture)
+        data['runs'].append(row['runId'])
+        variants=[]
+        for r in (4,5):
+            name=f'window-R{r}.pdf'
+            local=tmp/name
+            shutil.copyfile(case/name,local)
+            require(digest(local)==hashes[name],'panel changed after audit')
+            pdf=preview(local)
+            dest=tmp/f'{mode}-R{r}'
+            subprocess.run(['pdftoppm','-png','-scale-to','2400',str(pdf),str(dest)],check=True)
+            pages=sorted(tmp.glob(dest.name+'-*.png'))
+            require(len(pages)==4,'panel view set')
+            variants.append(dict(name=f'{mode}-R{r}.pdf',label=f'圆角 R{r}',pdf=encode(local),
+                                 pages=[encode(p) for p in pages]))
+        data['cases'].append(dict(id=mode,title=title,entry=entry,checks=checks,variants=variants))
+
+
+def build(draw,restart,target,panels=None):
     _,record=audit(draw,restart)
+    if panels is not None:
+        require(panels.resolve().parent==draw.resolve().parent,'different candidate directory')
     data=dict(archive=record['package'],runs=record['runs'],cases=[],operations=OPERATIONS)
     with tempfile.TemporaryDirectory() as tmp:
         for mode,title,entry,checks in CASES:
@@ -62,6 +103,8 @@ def build(draw,restart,target):
                 require(len(pages)==(7 if mode in ('engload','engholes') else 4),'unexpected view set')
                 info['variants'].append(dict(name=name,pdf=encode(local),pages=[encode(p) for p in pages]))
             data['cases'].append(info)
+        if panels is not None:
+            add_panels(data,draw.parent,panels,Path(tmp))
     html=Path(__file__).with_name('review.html').read_text()
     require(html.count('/*DATA*/')==1,'template placeholder')
     with target.open('x',encoding='utf-8') as out:
@@ -73,5 +116,6 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     for name in ('draw','restart','target'):
         parser.add_argument(name,type=Path)
+    parser.add_argument("--panels",type=Path,help="Installed engpanel and engpartpanel acceptance folder")
     args=parser.parse_args()
-    build(args.draw,args.restart,args.target)
+    build(args.draw,args.restart,args.target,args.panels)

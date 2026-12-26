@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from review_pack import build, CASES, OPERATIONS
+from review_pack import build, CASES, OPERATIONS, PANELS, add_panels, digest
 
 CHROME=shutil.which('google-chrome') or shutil.which('chromium')
 
@@ -19,17 +19,54 @@ class Worksheet(unittest.TestCase):
                 build(None,None,target)
             self.assertFalse(target.exists())
 
+    def test_panel_import(self):
+        evidence=Path(__file__).resolve().parents[1]/'reports'
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            work=root/'work'
+            work.mkdir()
+            rows={}
+            for mode,*_ in PANELS:
+                base=mode.removeprefix('eng')
+                row=json.loads((evidence/(base+'.log')).read_text(encoding='utf-8-sig'))
+                source=evidence/base/row['trial']['fixtureId']
+                (root/mode).mkdir()
+                for r in (4,5):
+                    name=f'window-R{r}.pdf'
+                    shutil.copyfile(source/name,root/mode/name)
+                rows[mode]=(row,{p.name:digest(p) for p in (root/mode).glob('*.pdf')})
+            data=dict(runs=[],cases=[])
+            with patch('review_pack.audit_panel',side_effect=lambda mode,*_:rows[mode]):
+                add_panels(data,root,root,work)
+                self.assertEqual(len(data['runs']),2)
+                self.assertEqual([len(v['pages']) for c in data['cases'] for v in c['variants']],[4]*4)
+                self.assertEqual(len({v['name'] for c in data['cases'] for v in c['variants']}),4)
+                with self.assertRaisesRegex(ValueError,'repeated panel'):
+                    add_panels(data,root,root,work)
+                (root/'engpanel'/'window-R4.pdf').write_bytes(b'changed')
+                with self.assertRaisesRegex(ValueError,'panel changed'):
+                    add_panels(dict(runs=[],cases=[]),root,root,work)
+
     @unittest.skipUnless(CHROME,'headless Chrome unavailable')
     def test_offline_ui(self):
+        for include_panels in (False,True):
+            with self.subTest(panels=include_panels):
+                self.exercise_ui(include_panels)
+
+    def exercise_ui(self,include_panels):
         template=Path(__file__).with_name('review.html').read_text()
         example=dict(archive='test',runs=['demo'],operations=OPERATIONS,cases=[])
         for mode,title,entry,checks in CASES:
             variants=[dict(name='sample.pdf',pdf='',pages=['']*n)
                       for n in ([4,4] if mode in ('engslots','engclose') else [7])]
             example['cases'].append(dict(id=mode,title=title,entry=entry,checks=checks,variants=variants))
+        for mode,title,entry,checks in (PANELS if include_panels else []):
+            variants=[dict(name=f'{mode}-R{r}.pdf',label=f'圆角 R{r}',pdf='',pages=['']*4) for r in (4,5)]
+            example['cases'].append(dict(id=mode,title=title,entry=entry,checks=checks,variants=variants))
         script="""
         function test(b){if(!b)throw Error('failed')}
-        test($('progress').textContent.includes('待核 20'));
+        const total=data.cases.length===6?28:20;
+        test($('progress').textContent.includes('待核 '+total));
         test(page===0 && $('views').children.length===7);
         $('tabs').children[1].click();
         $('views').children[2].click();
@@ -42,6 +79,16 @@ class Worksheet(unittest.TestCase):
         text.value='<i>问题</i>'; text.oninput();
         const saved=JSON.parse(JSON.stringify(record()));
         $('tabs').children[4].click();
+        if(total===28){
+            test($('items').children.length===4);
+            test($('versions').children[1].textContent==='圆角 R5');
+            $('views').children[3].click();
+            $('versions').children[1].click();
+            test(page===3 && $('pdf').download==='engpanel-R5.pdf');
+            $('tabs').children[5].click();
+            test($('pdf').download==='engpartpanel-R4.pdf');
+            $('tabs').children[6].click();
+        }
         test($('items').children.length===8);
         dirty=false;
         for(const bad of [{archive:'other'},{runs:[]},{items:[]}]){
@@ -52,7 +99,7 @@ class Worksheet(unittest.TestCase):
         restore(saved);
         $('tabs').children[1].click();
         test($('row0').value==='有问题' && document.querySelector('textarea').value==='<i>问题</i>');
-        test($('progress').textContent.includes('待核 19') && $('summary').textContent.includes('问题 1'));
+        test($('progress').textContent.includes('待核 '+(total-1)) && $('summary').textContent.includes('问题 1'));
         document.body.dataset.test='passed';
         """
         html=template.replace('/*DATA*/',json.dumps(example)).replace('</script>',script+'</script>')

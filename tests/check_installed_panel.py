@@ -47,14 +47,16 @@ def audit(mode,stage,out,fetch=False):
             if fetch:
                 preview(pdf)
     names=['result.json','controller.log','window-R4.pdf','window-R5.pdf']
-    manifest=''.join(hashlib.sha256((out/name).read_bytes()).hexdigest()+'  '+name+'\n'
-                     for name in names)
+    hashes={name:hashlib.sha256((out/name).read_bytes()).hexdigest() for name in names}
+    manifest=''.join(hashes[name]+'  '+name+'\n' for name in names)
     if fetch:
         with (out/'SHA256SUMS').open('x') as f:
             f.write(manifest)
     else:
         require((out/'SHA256SUMS').read_text()==manifest,'changed panel archive')
     print('PASS installed',mode,'R4 and R5',out)
+    return data,{name:hashes[name].upper()
+                 for name in names if name.endswith('.pdf')}
 
 
 if __name__=='__main__':

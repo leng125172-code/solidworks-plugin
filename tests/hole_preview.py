@@ -12,6 +12,8 @@ def preview(source):
     boxes=[(32,21,263,192),(322,20,65,140),(316,156,74,73)]
     if source.name in ("window-R4.pdf","window-R5.pdf"):
         boxes[0]=(16,18,293,192)
+        # Existing drawings center the ISO at 340 mm, new ones at 353 mm.
+        boxes[2]=(310,156,77,73)
     if source.name in ("a4part.pdf","engload.pdf"):
         paper_width=595.276
         boxes=[(11,22,155,128),(166,24,33,92),(103,156,67,73),
