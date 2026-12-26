@@ -257,6 +257,7 @@ namespace SWOffline {
                 var model=(IModelDoc2)view.ReferencedDocument;
                 Require(!model.GetSaveFlag() && model.GetPathName()==d.PartSource &&
                     view.ReferencedConfiguration==d.PartConfiguration,"零件或配置已变化，请重新出图。");
+                TitleFields.Bind(d.Document,model,d.PartConfiguration,d.Profile,false);
             }
             var plan=new Pattern(view);
             if(plan.Rear)PlateViews.CheckRearEdges(view);

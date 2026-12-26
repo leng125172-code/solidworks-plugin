@@ -4,7 +4,7 @@ from pathlib import Path
 import unittest
 
 from check_holes import check, check_sheet, check_outlines
-from check_mixed import check_pdf
+from check_mixed import check_pdf, check_gb_frame, words
 
 
 class HoleEvidence(unittest.TestCase):
@@ -14,13 +14,23 @@ class HoleEvidence(unittest.TestCase):
         report=json.loads((self.folder/'frompart.log').read_text(encoding='utf-8-sig'))
         check(report,'frompart')
         check_sheet(self.folder/'frompart.pdf')
-        for key in ('entryPoint','styleHeights','styleDimensions','draftDiscard','draftSource','draftReopen','holeScales','isoReopened','positions'):
+        for key in ('entryPoint','titleReopened','titleMissing','styleHeights','styleDimensions','draftDiscard','draftSource','draftReopen','holeScales','isoReopened','positions'):
             with self.subTest(key=key),self.assertRaises(ValueError):
                 check({**report,'trial':{**report['trial'],key:'missing'}},'frompart')
         with self.assertRaises(ValueError):
             check(report,'holes')
         with self.assertRaises(ValueError):
             check({**report,'probeCleanup':False},'frompart')
+
+    def test_title_fields(self):
+        items=words(self.folder/'frompart.pdf')
+        title=next(row for row in items if row[0]=='孔板')
+        code=next(row for row in items if row[0]=='PL-008')
+        other=[row for row in items if row not in (title,code)]
+        for wrong in ([title],[title,code,code],[title,code,('BASE',title[1])],
+                      [('孔板',code[1]),('PL-008',title[1])]):
+            with self.subTest(wrong=wrong),self.assertRaises(ValueError):
+                check_gb_frame(other+wrong,mapped=True)
 
     def test_large_part(self):
         report=json.loads((self.folder/'largepart.log').read_text(encoding='utf-8-sig'))

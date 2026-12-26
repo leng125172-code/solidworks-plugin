@@ -69,6 +69,22 @@ namespace SWOffline {
                 Check(boss!=null,"extrude");
                 if(mode=="bores" || stepMenu || panel)CutBores(part,panel);
                 part.ClearSelection2(true);
+                if(mode=="frompart"){
+                    Check(Guid.TryParseExact(System.Environment.GetEnvironmentVariable("SWPLATE_TEST_PROFILE"),"N",out var isolated) &&
+                        !File.Exists(Probe.ProfilePath()),"titleSandbox");
+                    var store=new Profiles.ProfileStore(Probe.ProfilePath());
+                    var data=store.Load(Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(folder)),"templates.json"));
+                    var profile=data.profiles.Single(a=>a.name==data.Default).Copy("Title-Test");
+                    profile.fields.Add(new Profiles.Mapping{target="图样名称",property="PlateName"});
+                    profile.fields.Add(new Profiles.Mapping{target="图样代号",property="PlateCode"});
+                    data.profiles.Add(profile);data.Default=profile.name;store.Save(data);
+                    void Add(string cfg,string name,string value){
+                        Check(part.Extension.get_CustomPropertyManager(cfg).Add3(name,(int)swCustomInfoType_e.swCustomInfoText,value,0)==0,"titleSeed");
+                    }
+                    Add("","PlateName","BASE");
+                    Add("","PlateCode","PL-008");
+                    Add(part.ConfigurationManager.ActiveConfiguration.Name,"PlateName","孔板");
+                }
                 Save(part,partPath);
                 if(fromPart){
                     Check(!File.Exists(drawingPath) && app.GetDocumentCount()==1,"onlyPart");

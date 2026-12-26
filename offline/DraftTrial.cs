@@ -254,6 +254,21 @@ namespace SWOffline {
                 Check(reopened!=null && err==0 && warn==0 && reopened.GetPathName()==delivered,"reopenDraft");
                 try {
                     var proxies=ReadDelivery(reopened,originalViews,originalNames,multiple,slot,stepped,withNotes,factor,fromPart);
+                    if(control=="frompart"){
+                        var data=new Profiles.ProfileStore(Probe.ProfilePath()).Load(null);
+                        var p=data.profiles.Single(a=>a.name==data.Default);
+                        Check(p.name=="Title-Test" && p.fields.Count==2,"mappedProfile");
+                        string cfg=original.ConfigurationManager.ActiveConfiguration.Name;
+                        Profiles.TitleFields.Bind(reopened,original,cfg,p,false);
+                        facts["titleReopened"]="linked";
+                        var wrong=p.Copy("Rejected");
+                        wrong.fields[0].property="MissingPlateProperty";
+                        bool rejected=false;
+                        try{Profiles.TitleFields.Bind(reopened,original,cfg,wrong,false);}
+                        catch(InvalidDataException e){rejected=e.Message.Contains("MissingPlateProperty");}
+                        Check(rejected,"missingTitleProperty");
+                        facts["titleMissing"]="rejected";
+                    }
                     if(stepped)CheckReleased("liveReopenProxies",proxies);
                 }finally{app.CloseDoc(reopened.GetTitle());}
                 Original();

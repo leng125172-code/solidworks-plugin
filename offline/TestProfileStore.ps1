@@ -64,12 +64,14 @@ try {
     Assert-Rejected {param($d) $d.Default='absent'}
     Assert-Rejected {param($d) $d.profiles[0].clearanceMm=-1}
     Assert-Rejected {param($d) $d.profiles[$d.profiles.Count-1].fields.Add($mapping)}
+    Assert-Rejected {param($d) $d.profiles[$d.profiles.Count-1].fields[0].property='Bad"Field'}
+    Assert-Rejected {param($d) $d.profiles[$d.profiles.Count-1].fields[0].target="Bad`nField"}
     Assert-Rejected {param($d) $d.profiles[0].widthMm=10001}
     Assert-Rejected {param($d) $d.profiles[0].textHeightMm=0.01}
     Assert-Rejected {param($d) $d.profiles[0].frameMm=150}
     Assert-Rejected {param($d) $d.profiles[0].reserved[0].width=200}
     Assert-Rejected {param($d) $d.profiles[0].reserved[0].x=[double]::NaN}
-    'PASS: profile round trip, backup, concurrent edit, eleven invalid inputs'
+    'PASS: profile round trip, backup, concurrent edit, thirteen invalid inputs'
 } finally {
     if(Test-Path -LiteralPath $folder){Remove-Item -LiteralPath $folder -Force -Recurse}
 }

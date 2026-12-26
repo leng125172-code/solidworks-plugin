@@ -28,6 +28,8 @@ def check(report,mode='holes'):
                       'positions':'preserved','sheetCount':'19',
                       'sideThicknessMm':'8','isoInitial':'1','isoReopened':'1','isoDimensions':'0',
                       'holeScales':'2/2/0.8','sheetMm':'420x297'}
+    if mode=='frompart':
+        expected.update(titleReopened='linked',titleMissing='rejected')
     if mode=='largepart':
         expected.update(sideThicknessMm='32',holeScales='0.5/0.5/0.2')
     if mode in ('frompart','largepart'):
@@ -57,7 +59,6 @@ def check_outlines(lines):
 def check_sheet(path, large=False, *, existing=False):
     check_pdf(path,factor=4 if large else 1)
     items=words(path)
-    check_gb_frame(items)
     require([s for s,b in items if 323<b[0]<383 and 12<b[1]<55]==['32' if large else '8'],'side thickness')
     require([s for s,b in items if 347<b[0]<360 and 258<b[1]<267]==['1:2' if large else '2:1'],'title scale')
     # GB fixture only. Poppler reports font boxes, not nominal CAD height.
@@ -70,6 +71,7 @@ def check_sheet(path, large=False, *, existing=False):
             spans.append(u-x if y>165 else v-y)
     expected=4.46 if existing else 5.10
     require(len(spans)==19 and all(abs(span-expected)<.08 for span in spans),'PDF dimension text size')
+    check_gb_frame(items,mapped=not large and not existing)
     check_hidden(path,'holes')
     with tempfile.TemporaryDirectory() as folder:
         svg=Path(folder)/'sheet.svg'

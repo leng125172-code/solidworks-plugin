@@ -59,7 +59,8 @@ namespace SWOffline.Profiles {
             Zones();
             var targets=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if(fields==null||fields.Any(f=>f==null||String.IsNullOrWhiteSpace(f.target)||String.IsNullOrWhiteSpace(f.property)||
-                !targets.Add(f.target.Trim())))throw new InvalidDataException("标题栏字段和属性不能为空，字段名不能重复");
+                f.target.Any(char.IsControl)||f.property.Any(char.IsControl)||f.property.Contains("\"")||
+                !targets.Add(f.target.Trim())))throw new InvalidDataException("标题栏字段和属性不能为空或包含控制符，属性名不能含英文双引号，字段名不能重复");
         }
         public void Validate(){
             CheckEditable();

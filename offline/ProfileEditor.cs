@@ -146,7 +146,7 @@ namespace SWOffline.Profiles {
             Field("字体",font);
             Field("图框边距 mm",Row(frame,Caption("禁放区以纸张左下角为原点，单位 mm。选行按 Delete 删除。")));
             grid.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-            map.Columns.Add("field","标题栏字段");map.Columns.Add("property","模型属性名");
+            map.Columns.Add("field","图框字段（如 图样名称）");map.Columns.Add("property","零件属性（配置优先）");
             foreach(DataGridViewColumn col in map.Columns)col.SortMode=DataGridViewColumnSortMode.NotSortable;
             var tabs=new TabControl{Dock=DockStyle.Fill};
             foreach(var key in new[]{"区域名称","左下 X","左下 Y","宽度","高度"})zones.Columns.Add(key,key);

@@ -86,9 +86,17 @@ def check_pdf(path, with_holes=True, *, menu=True, factor=1):
     print('PASS: X and Y have independent ordered labels and the width is preserved')
 
 
-def check_gb_frame(items):
+def check_gb_frame(items, *, mapped=False):
     """A3 GB disposable fixture only. Position is in sheet mm from top left."""
-    for field in ('材质','重量','比例','“图样名称”','“图样代号”'):
+    placeholders=('“图样名称”','“图样代号”')
+    if mapped:
+        require(not any(s in (*placeholders,'BASE') for s,b in items),'stale title field')
+        for value,top,bottom in [('孔板',249,269),('PL-008',269,278)]:
+            hits=[b for s,b in items if s==value]
+            require(len(hits)==1,'missing or duplicate '+value)
+            x,y,u,v=hits[0]
+            require(360<x<u<410 and top<y<v<bottom,'wrong title cell '+value)
+    for field in ('材质','重量','比例')+(() if mapped else placeholders):
         hits=[b for s,b in items if s==field and b[0]>300 and b[1]>225]
         require(len(hits)==1,'missing or duplicate title field '+field)
 

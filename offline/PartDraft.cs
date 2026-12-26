@@ -83,6 +83,7 @@ namespace SWOffline {
                 for(int i=0;i<boxes.Length;i++)
                     Require(boxes[i].Inside(w*1000,h*1000,5) && zones.Conflict(new[]{boxes[i]},5)==null &&
                         !boxes.Skip(i+1).Any(b=>boxes[i].Conflicts(b,5)),"视图空间不足，请减小模板比例或更换纸幅。");
+                TitleFields.Bind(doc,part,config,p,true);
                 var pattern=new Pattern(main);
                 var bounds=new ViewEnvelope(main);
                 doc.ClearSelection2(true);
