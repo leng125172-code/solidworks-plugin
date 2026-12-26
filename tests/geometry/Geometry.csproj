@@ -7,6 +7,7 @@
   <ItemGroup>
     <Compile Include="../../offline/SheetGeometry.cs" />
     <Compile Include="../../offline/SheetZones.cs" />
+    <Compile Include="../../offline/TitleCell.cs" />
     <Compile Include="../../offline/SheetPlan.cs" />
     <Compile Include="../../offline/BoreGeometry.cs" />
     <Compile Include="../../offline/WindowContour.cs" />

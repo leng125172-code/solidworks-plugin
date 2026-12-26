@@ -38,7 +38,15 @@ try {
     $mapping=[Activator]::CreateInstance($field)
     $mapping.target='Title'
     $mapping.property='Description'
+    $mapping.cell=[Activator]::CreateInstance($asm.GetType('SWOffline.Layout.TitleCell',$true))
+    $mapping.cell.x=361
+    $mapping.cell.y=29
+    $mapping.cell.width=48
+    $mapping.cell.height=18
     $profile.fields.Add($mapping)
+    $copied=$profile.Copy('cell-copy')
+    $copied.fields[0].cell.width=12
+    if($mapping.cell.width -ne 48){throw 'Shared title cell'}
     $data.profiles.Add($profile)
     $data.Default=$profile.name
     $writer.Save($data)
@@ -47,6 +55,7 @@ try {
     $snapshot=$stale.Load($seed)
     $p=$snapshot.profiles[$snapshot.profiles.Count-1]
     if($p.isoHiddenLines -or !$p.applyIsoToExisting -or $snapshot.Default -ne 'custom-test' -or $p.fields[0].property -ne 'Description' -or
+       $p.fields[0].cell.x -ne 361 -or $p.fields[0].cell.height -ne 18 -or
        $p.frameMm -ne 7 -or $p.reserved[0].width -ne 175 -or $p.font -ne 'Arial' -or $p.textHeightMm -ne 4.5 -or $p.decimals -ne 3 -or
        $p.clearanceMm -ne 1.25 -or $p.scaleNumerator -ne 3 -or $p.scaleDenominator -ne 4){ throw 'Round trip failed' }
     $profile.decimals=4
@@ -66,12 +75,20 @@ try {
     Assert-Rejected {param($d) $d.profiles[$d.profiles.Count-1].fields.Add($mapping)}
     Assert-Rejected {param($d) $d.profiles[$d.profiles.Count-1].fields[0].property='Bad"Field'}
     Assert-Rejected {param($d) $d.profiles[$d.profiles.Count-1].fields[0].target="Bad`nField"}
+    Assert-Rejected {param($d) $d.profiles[$d.profiles.Count-1].fields[0].cell.x=380}
+    Assert-Rejected {param($d) $d.profiles[$d.profiles.Count-1].fields[0].cell.y=[double]::NaN}
+    Assert-Rejected {param($d) $d.profiles[$d.profiles.Count-1].fields[0].cell.height=0}
     Assert-Rejected {param($d) $d.profiles[0].widthMm=10001}
     Assert-Rejected {param($d) $d.profiles[0].textHeightMm=0.01}
     Assert-Rejected {param($d) $d.profiles[0].frameMm=150}
     Assert-Rejected {param($d) $d.profiles[0].reserved[0].width=200}
     Assert-Rejected {param($d) $d.profiles[0].reserved[0].x=[double]::NaN}
-    'PASS: profile round trip, backup, concurrent edit, thirteen invalid inputs'
+    $mapping.cell=$null
+    $writer.Save($data)
+    $legacy=(Open-TemporaryStore).Load($seed)
+    $legacyMapping=$legacy.profiles[$legacy.profiles.Count-1].fields[0]
+    if($null -ne $legacyMapping.cell -or $legacyMapping.property -ne 'Description'){throw 'Legacy mapping changed'}
+    'PASS: profile round trip, legacy mapping, backup, concurrent edit, sixteen invalid inputs'
 } finally {
     if(Test-Path -LiteralPath $folder){Remove-Item -LiteralPath $folder -Force -Recurse}
 }

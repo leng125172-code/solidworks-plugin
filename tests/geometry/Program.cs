@@ -16,6 +16,16 @@ void Assert(bool ok,string name){
     if(!ok)throw new Exception(name);
     checks++;
 }
+var titleCell=new TitleCell{x=361,y=29,width=48,height=18};
+titleCell.Validate(420,297,"title");
+Assert(titleCell.Contains(361,29,409,47),"cell exact fit");
+Assert(!titleCell.Contains(360.99,29,409,47),"left overflow");
+Assert(!titleCell.Contains(361,28.99,409,47),"bottom overflow");
+Assert(!titleCell.Contains(361,29,409.01,47),"right overflow");
+Assert(!titleCell.Contains(361,29,409,47.01),"top overflow");
+Assert(!titleCell.Contains(361,29,361,47),"collapsed width");
+Assert(!titleCell.Contains(361,29,409,double.NaN),"bad extent");
+Assert(!titleCell.Contains(354.903,31.464,416.326,41.305),"wrapped title");
 var box=new Footprint(new Point(0,0),10,2,0);
 Assert(box.Inside(new Point(0,0),12,4,1),"window exact margin");
 Assert(!box.Inside(new Point(0,.01),12,4,1),"window offset");

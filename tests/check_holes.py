@@ -29,7 +29,16 @@ def check(report,mode='holes'):
                       'sideThicknessMm':'8','isoInitial':'1','isoReopened':'1','isoDimensions':'0',
                       'holeScales':'2/2/0.8','sheetMm':'420x297'}
     if mode=='frompart':
-        expected.update(titleReopened='linked',titleMissing='rejected')
+        expected.update(titleReopened='linked',titleMissing='rejected',titleRefresh='both',
+                        titleOverflow='both rejected',titleFiles='unchanged')
+        for field,y,h,overflow in [('oldName',29,18,False),('oldCode',19.5,8,False),
+                                   ('updatedName',29,18,False),('updatedCode',19.5,8,False),
+                                   ('longName',29,18,True),('wideCode',19.5,8,True)]:
+            left,bottom,_,right,top,_=map(float,t[field].split(','))
+            require(all(math.isfinite(v) for v in (left,bottom,right,top))
+                    and left<right and bottom<top,field)
+            inside=361<=left and right<=409 and y<=bottom and top<=y+h
+            require(inside!=overflow,field)
     if mode=='largepart':
         expected.update(sideThicknessMm='32',holeScales='0.5/0.5/0.2')
     if mode in ('frompart','largepart'):

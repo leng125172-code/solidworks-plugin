@@ -75,8 +75,8 @@ namespace SWOffline {
                     var store=new Profiles.ProfileStore(Probe.ProfilePath());
                     var data=store.Load(Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(folder)),"templates.json"));
                     var profile=data.profiles.Single(a=>a.name==data.Default).Copy("Title-Test");
-                    profile.fields.Add(new Profiles.Mapping{target="图样名称",property="PlateName"});
-                    profile.fields.Add(new Profiles.Mapping{target="图样代号",property="PlateCode"});
+                    profile.fields.Add(new Profiles.Mapping{target="图样名称",property="PlateName",cell=new Layout.TitleCell{x=361,y=29,width=48,height=18}});
+                    profile.fields.Add(new Profiles.Mapping{target="图样代号",property="PlateCode",cell=new Layout.TitleCell{x=361,y=19.5,width=48,height=8}});
                     data.profiles.Add(profile);data.Default=profile.name;store.Save(data);
                     void Add(string cfg,string name,string value){
                         Check(part.Extension.get_CustomPropertyManager(cfg).Add3(name,(int)swCustomInfoType_e.swCustomInfoText,value,0)==0,"titleSeed");
@@ -90,6 +90,7 @@ namespace SWOffline {
                     Check(!File.Exists(drawingPath) && app.GetDocumentCount()==1,"onlyPart");
                     DraftTrial(part,null,partPath,folder,true,true,control:mode);
                     Check(!File.Exists(drawingPath) && app.GetDocumentCount()==1,"partOnlyAfter");
+                    if(mode=="frompart")TitleTrial(part,folder);
                     facts["entryPoint"]="SLDPRT";
                     facts["stage"]="passed";return facts;
                 }

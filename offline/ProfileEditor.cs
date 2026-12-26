@@ -60,8 +60,13 @@ namespace SWOffline.Profiles {
             current.textHeightMm=(double)text.Value;current.clearanceMm=(double)gap.Value;
             current.isoHiddenLines=hidden.Checked;current.applyIsoToExisting=existing.Checked;
             current.decimals=(int)places.Value;current.font=font.Text.Trim();
+            TitleCell Cell(DataGridViewRow r){
+                object At(int n)=>r.Cells[n].Value;
+                if(Enumerable.Range(2,4).All(i=>string.IsNullOrWhiteSpace(Convert.ToString(At(i)))))return null;
+                return new TitleCell{x=Read(At(2)),y=Read(At(3)),width=Read(At(4)),height=Read(At(5))};
+            }
             current.fields=map.Rows.Cast<DataGridViewRow>().Where(r=>!r.IsNewRow)
-                .Select(r=>new Mapping{target=Convert.ToString(r.Cells[0].Value).Trim(),property=Convert.ToString(r.Cells[1].Value).Trim()}).ToList();
+                .Select(r=>new Mapping{cell=Cell(r),target=Convert.ToString(r.Cells[0].Value).Trim(),property=Convert.ToString(r.Cells[1].Value).Trim()}).ToList();
         }
         void ShowProfile(DrawingProfile profile){
             current=profile;
@@ -81,7 +86,7 @@ namespace SWOffline.Profiles {
                 zones.Rows.Clear();
                 foreach(var r in profile.reserved)zones.Rows.Add(r.name,r.x,r.y,r.width,r.height);
                 map.Rows.Clear();
-                foreach(var f in profile.fields)map.Rows.Add(f.target,f.property);
+                foreach(var f in profile.fields)map.Rows.Add(f.target,f.property,f.cell?.x,f.cell?.y,f.cell?.width,f.cell?.height);
             } finally {refreshing=false;}
         }
         void Duplicate(){
@@ -144,9 +149,11 @@ namespace SWOffline.Profiles {
             Field("轴测显示",Row(hidden,existing));
             Field("标注（mm）",Row(Caption("字高"),text,Caption("净距"),gap,Caption("小数位"),places));
             Field("字体",font);
-            Field("图框边距 mm",Row(frame,Caption("禁放区以纸张左下角为原点，单位 mm。选行按 Delete 删除。")));
+            Field("图框边距 mm",Row(frame,Caption("坐标以纸张左下角为原点，单位 mm。标题栏文字区四项留空时需人工检查。")));
             grid.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             map.Columns.Add("field","图框字段（如 图样名称）");map.Columns.Add("property","零件属性（配置优先）");
+            foreach(var key in new[]{"左下 X","左下 Y","宽度","高度"})map.Columns.Add(key,key);
+            map.Columns[0].FillWeight=map.Columns[1].FillWeight=210;
             foreach(DataGridViewColumn col in map.Columns)col.SortMode=DataGridViewColumnSortMode.NotSortable;
             var tabs=new TabControl{Dock=DockStyle.Fill};
             foreach(var key in new[]{"区域名称","左下 X","左下 Y","宽度","高度"})zones.Columns.Add(key,key);

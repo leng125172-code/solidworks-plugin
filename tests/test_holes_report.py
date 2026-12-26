@@ -14,9 +14,12 @@ class HoleEvidence(unittest.TestCase):
         report=json.loads((self.folder/'frompart.log').read_text(encoding='utf-8-sig'))
         check(report,'frompart')
         check_sheet(self.folder/'frompart.pdf')
-        for key in ('entryPoint','titleReopened','titleMissing','styleHeights','styleDimensions','draftDiscard','draftSource','draftReopen','holeScales','isoReopened','positions'):
+        for key in ('entryPoint','titleOverflow','titleRefresh','titleFiles','titleReopened','titleMissing','styleHeights','styleDimensions','draftDiscard','draftSource','draftReopen','holeScales','isoReopened','positions'):
             with self.subTest(key=key),self.assertRaises(ValueError):
                 check({**report,'trial':{**report['trial'],key:'missing'}},'frompart')
+        for key,bad in [('longName','oldName'),('updatedName','longName'),('wideCode','updatedCode')]:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                check({**report,'trial':{**report['trial'],key:report['trial'][bad]}},'frompart')
         with self.assertRaises(ValueError):
             check(report,'holes')
         with self.assertRaises(ValueError):

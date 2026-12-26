@@ -28,7 +28,7 @@ namespace SWOffline.Profiles {
             var copy=(DrawingProfile)MemberwiseClone();
             copy.name=newName;
             copy.reserved=reserved.Select(r=>r.Copy()).ToList();
-            copy.fields=fields.Select(f=>new Mapping{target=f.target,property=f.property}).ToList();
+            copy.fields=fields.Select(f=>new Mapping{target=f.target,property=f.property,cell=f.cell?.Copy()}).ToList();
             return copy;
         }
         public static string Resolve(string value,bool sheet){
@@ -61,6 +61,7 @@ namespace SWOffline.Profiles {
             if(fields==null||fields.Any(f=>f==null||String.IsNullOrWhiteSpace(f.target)||String.IsNullOrWhiteSpace(f.property)||
                 f.target.Any(char.IsControl)||f.property.Any(char.IsControl)||f.property.Contains("\"")||
                 !targets.Add(f.target.Trim())))throw new InvalidDataException("标题栏字段和属性不能为空或包含控制符，属性名不能含英文双引号，字段名不能重复");
+            foreach(var m in fields)m.cell?.Validate(widthMm,heightMm,m.target);
         }
         public void Validate(){
             CheckEditable();
@@ -70,6 +71,7 @@ namespace SWOffline.Profiles {
     [DataContract]
     internal sealed class Mapping {
         [DataMember] public string target,property;
+        [DataMember(EmitDefaultValue=false)] public TitleCell cell;
     }
     [DataContract]
     internal sealed class ProfileSet {
