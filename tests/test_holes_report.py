@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import unittest
 
-from check_holes import check, check_sheet, check_outlines
+from check_holes import check, check_sheet, check_outlines, check_restart
 from check_mixed import check_pdf, check_gb_frame, words
 
 
@@ -25,6 +25,23 @@ class HoleEvidence(unittest.TestCase):
             self.assertEqual(sorted(map(int,pages[5].split())),[0,20,25,30,35,40,45])
             self.assertEqual(sorted(map(int,pages[6].split())),[0,20,25,30,35,40,45,50])
             self.assertEqual(source.read_bytes(),(self.folder/source.name).read_bytes())
+
+    def test_restart(self):
+        def load(mode):
+            return json.loads((self.folder/(mode+'.log')).read_text(encoding='utf-8-sig'))
+        saved,loaded=load('profilesave'),load('profileload')
+        check_restart(saved,loaded)
+        check(loaded,'profileload')
+        check_sheet(self.folder/'profileload.pdf',precise=True)
+        for key,value in [('process',saved['process']),('startedAt',saved['startedAt']),
+                          ('runId',saved['runId']),('probeHash','a'*64),('profileId','a'*32),
+                          ('profileHash','b'*64),('remainingPids',[42]),('probeCleanup',False)]:
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                check_restart(saved,{**loaded,key:value})
+        for row in (saved,loaded):
+            damaged={**row,'trial':{**row['trial'],'savedDefault':'GB-A3'}}
+            with self.assertRaises(ValueError):
+                check_restart(damaged,loaded) if row is saved else check_restart(saved,damaged)
 
     def test_part_entry(self):
         report=json.loads((self.folder/'frompart.log').read_text(encoding='utf-8-sig'))

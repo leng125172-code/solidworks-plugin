@@ -13,8 +13,27 @@ from check_slots import segments
 import math
 
 
+def check_restart(saved,loaded):
+    from datetime import datetime
+    for row,mode in ((saved,'profilesave'),(loaded,'profileload')):
+        require(row['mode']==mode and row['phase']=='done' and row['status']=='passed'
+                and row['revision']=='29.5.1' and row['trial']['stage']=='passed'
+                and row['trial']['savedDefault']=='Restart-Test','profile session')
+        for key in ('loaded','unloaded','closed','exitRequested','exitOk','probeCleanup'):
+            require(row[key] is True,key)
+        for key in ('exitCode','loadCode','unloadCode','remaining','beforeClose','monitorsBefore'):
+            require(type(row[key]) is int and row[key]==0,key)
+        require(row['eventCheck']=='clear' and row['errorReport'] is False and row['observationSeconds']>=10
+                and row['monitorPids']==row['remainingPids']==[] and not row.get('faults')
+                and 'timeout' not in row and 0<=row['monitorCorePercent']<50,'shutdown')
+    for key,length in [('profileId',32),('profileHash',64),('probeHash',64)]:
+        require(saved[key]==loaded[key] and re.fullmatch('[a-fA-F0-9]{%d}'%length,saved[key]),key)
+    require(saved['runId']!=loaded['runId'] and saved['process']!=loaded['process']
+            and datetime.fromisoformat(saved['finishedAt'])<datetime.fromisoformat(loaded['startedAt']),'restart order')
+
+
 def check(report,mode='holes'):
-    require(mode in ('holes','frompart','largepart','precision') and report['mode']==mode and report['status']=='passed' and report['phase']=='done'
+    require(mode in ('holes','frompart','largepart','precision','profileload') and report['mode']==mode and report['status']=='passed' and report['phase']=='done'
             and report['revision']=='29.5.1','session')
     for field in ('loaded','unloaded','exitRequested','closed','exitOk'):
         require(report[field] is True,field)
@@ -39,12 +58,12 @@ def check(report,mode='holes'):
                     and left<right and bottom<top,field)
             inside=361<=left and right<=409 and y<=bottom and top<=y+h
             require(inside!=overflow,field)
-    if mode=='precision':
+    if mode in ('precision','profileload'):
         expected.update(sideThicknessMm='8.125',fractionalText='8.125/30.125/30.375',roundedCount='3')
         require(re.fullmatch(r'8[.]1[23]/30[.]1[23]/30[.]3[78]',t['reducedText']),'reduced precision')
     if mode=='largepart':
         expected.update(sideThicknessMm='32',holeScales='0.5/0.5/0.2')
-    if mode in ('frompart','largepart','precision'):
+    if mode in ('frompart','largepart','precision','profileload'):
         expected.update(entryPoint='SLDPRT',draftDiscard='clean',styleHeights='4',styleDimensions='19')
         require(report.get('probeCleanup') is True and report.get('eventCheck')=='clear' and
                 report.get('remainingPids')==[] and report.get('monitorPids')==[],'cleanup')
@@ -105,14 +124,17 @@ def check_sheet(path, large=False, *, existing=False, precise=False):
 if __name__=='__main__':
     import argparse
     parser=argparse.ArgumentParser()
-    parser.add_argument('mode',choices=('holes','frompart','largepart','precision'),nargs='?',default='holes')
+    parser.add_argument('mode',choices=('holes','frompart','largepart','precision','profileload'),nargs='?',default='holes')
     mode=parser.parse_args().mode
     folder=Path(__file__).resolve().parents[1]/'reports'
-    fixture=check(json.loads((folder/f'{mode}.log').read_text(encoding='utf-8-sig')),mode)
+    report=json.loads((folder/f'{mode}.log').read_text(encoding='utf-8-sig'))
+    if mode=='profileload':
+        check_restart(json.loads((folder/'profilesave.log').read_text(encoding='utf-8-sig')),report)
+    fixture=check(report,mode)
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         dest=Path(tmp)/'holes.pdf'
         source=f'{host_alias()}:AppData/Local/SWOffline/fixtures/{fixture}/demo-复核/demo-复核.pdf'
         subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(dest)],check=True)
-        check_sheet(dest,mode=='largepart',existing=mode=='holes',precise=mode=='precision')
+        check_sheet(dest,mode=='largepart',existing=mode=='holes',precise=mode in ('precision','profileload'))
         dest.replace(folder/f'{mode}.pdf')
     print('PASS',mode,'menu delivery, projections, hole groups and reopen')

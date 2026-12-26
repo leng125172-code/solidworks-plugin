@@ -40,7 +40,23 @@ namespace SWOffline {
             },IntPtr.Zero);
             return found;
         }
-        void DispatchReview(string caption,bool profiles=false){
+        [DllImport("user32.dll",CharSet=CharSet.Unicode)]
+        static extern int GetClassName(IntPtr window,System.Text.StringBuilder name,int length);
+        void SelectLastProfile(IntPtr dialog){
+            IntPtr list=IntPtr.Zero;
+            int count=0;
+            EnumChildWindows(dialog,(h,s)=>{
+                var name=new System.Text.StringBuilder(128);
+                if(IsWindowVisible(h) && IsWindowEnabled(h) && GetClassName(h,name,128)>0 &&
+                    name.ToString().StartsWith("WindowsForms10.LISTBOX.",StringComparison.OrdinalIgnoreCase)){
+                    list=h;count++;
+                }
+                return true;
+            },IntPtr.Zero);
+            Check(count==1 && PostMessage(list,0x100,new IntPtr(0x23),IntPtr.Zero),"profileSelectLast");
+            Thread.Sleep(300);
+        }
+        void DispatchReview(string caption,bool profiles=false,bool selectLast=false){
             string title=profiles?"安装板助手 · 模板配置":"安装板助手 · 当前图纸复核";
             int pid=app.GetProcessID();
             string path=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline",profiles?"profiles-command.txt":"review-command.txt");
@@ -58,7 +74,8 @@ namespace SWOffline {
                 Check(dialog!=IntPtr.Zero,"reviewVisible");
                 Thread.Sleep(250);
                 if(profiles){
-                    foreach(string action in new[]{"复制","设为默认"}){
+                    if(selectLast)SelectLastProfile(dialog);
+                    foreach(string action in selectLast?new[]{"设为默认"}:new[]{"复制","设为默认"}){
                         var h=FindButton(dialog,action);
                         Check(h!=IntPtr.Zero && PostMessage(h,0xf5,IntPtr.Zero,IntPtr.Zero),"profileAction");
                         Thread.Sleep(250);

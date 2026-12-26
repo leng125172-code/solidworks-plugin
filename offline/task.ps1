@@ -1,4 +1,4 @@
-param([ValidateSet('review','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing','baseline','com','test','status','remove')]$Action,[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')))
+param([ValidateSet('review','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing','baseline','com','test','status','remove')]$Action,[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')))
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 . "$PSScriptRoot\TrialState.ps1"
@@ -25,7 +25,18 @@ if((Get-NetRoute -PolicyStore ActiveStore | Where-Object DestinationPrefix -in '
 if(!(Get-Process explorer -ea 0)){throw 'No interactive session'}
 if((Test-Path $startup) -or (Test-Path 'Registry::HKEY_CLASSES_ROOT\SWOffline.Probe') -or (Test-Path "Registry::HKEY_CLASSES_ROOT\CLSID\$id") -or (Test-Path $cls) -or (Test-Path $addin)){throw 'Probe registration collision'}
 $exe="$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-$a=New-ScheduledTaskAction -Execute $exe -Argument ('-NoProfile -NonInteractive -STA -ExecutionPolicy RemoteSigned -File "'+$PSScriptRoot+'\desktop.ps1" -Mode '+$Action+' -RunId '+$runId) -WorkingDirectory $PSScriptRoot
+$extra=''
+if($Action -eq 'profileload'){
+    $prev=Get-Content -LiteralPath result.json -Raw|ConvertFrom-Json
+    if($prev.mode -ne 'profilesave' -or $prev.status -ne 'passed' -or $prev.phase -ne 'done' -or
+       $prev.profileId -notmatch '^[a-f0-9]{32}$' -or $prev.profileHash -notmatch '^[a-f0-9]{64}$' -or
+       $prev.probeHash -ne (Get-FileHash -LiteralPath $dll).Hash -or !$prev.exitOk -or !$prev.unloaded -or
+       $prev.remaining -ne 0 -or $prev.exitCode -ne 0 -or $prev.eventCheck -ne 'clear'){
+        throw 'Require a clean profilesave immediately before profileload'
+    }
+    $extra=' -SavedId '+$prev.profileId+' -SavedHash '+$prev.profileHash
+}
+$a=New-ScheduledTaskAction -Execute $exe -Argument ('-NoProfile -NonInteractive -STA -ExecutionPolicy RemoteSigned -File "'+$PSScriptRoot+'\desktop.ps1" -Mode '+$Action+' -RunId '+$runId+$extra) -WorkingDirectory $PSScriptRoot
 $p=New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
 $s=New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 15) -MultipleInstances IgnoreNew
 Register-ScheduledTask -TaskName $name -Action $a -Principal $p -Settings $s -Force|Out-Null
@@ -39,7 +50,7 @@ $r=$null
 try {
     $submitted=$true
     Start-ScheduledTask -TaskName $name
-    if($Action -in 'review','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','dualslot','slotmix','slots','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing','test'){
+    if($Action -in 'review','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','dualslot','slotmix','slots','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing','test'){
         # Do not expose the probe to the SOLIDWORKS startup scanner.
         $request=Join-Path $PSScriptRoot "$runId.request"
         $ack=Join-Path $PSScriptRoot "$runId.ready"

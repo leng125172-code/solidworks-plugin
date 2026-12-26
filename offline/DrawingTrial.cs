@@ -40,7 +40,7 @@ namespace SWOffline {
             bool partWindow=mode=="partpanel" || mode=="partwindow",partSlots=mode=="partslots";
             bool dual=partSlots || mode=="dualslot",panel=mode=="panel" || mode=="partpanel",window=partWindow || panel || mode=="window";
             bool stepMenu=mode=="stepcontrol" || mode=="stepload" || mode=="stepcancel" || mode=="stepcopy" || mode=="stepcoords" || mode=="stepdrain" || mode=="steppending" || mode=="stepnotes" || mode=="steppreview" || mode=="stepreopen" || mode=="stepped";
-            bool precise=mode=="precision";
+            bool precise=mode=="precision" || mode=="profileload";
             bool fromPart=partWindow || partSlots || precise || mode=="frompart" || mode=="largepart";
             double factor=mode=="largepart"?4:1;
             bool dense=fromPart || mode=="review" || mode=="dense" || mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views";
@@ -49,6 +49,26 @@ namespace SWOffline {
             IModelDoc2 part=null,doc=null;
             try {
                 Check(app.GetDocumentCount()==0,"empty");
+                if(mode=="profilesave" || mode=="profileload"){
+                    Check(Guid.TryParseExact(System.Environment.GetEnvironmentVariable("SWPLATE_TEST_PROFILE"),"N",out var run),"profileIsolation");
+                    var path=Probe.ProfilePath();
+                    if(mode=="profilesave"){
+                        Check(!File.Exists(path),"freshProfile");
+                        var store=new Profiles.ProfileStore(path);
+                        var set=store.Load(Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(folder)),"templates.json"));
+                        Check(set.profiles.Count==2 && set.Default=="GB-A3" && set.profiles[0].decimals==2,"initialProfile");
+                        var custom=set.profiles[0].Copy("Restart-Test");
+                        custom.font="宋体";custom.decimals=3;
+                        set.profiles.Add(custom);store.Save(set);
+                        DispatchReview("保存配置",true,true);
+                    }
+                    var saved=new Profiles.ProfileStore(path).Load(null);
+                    Check(saved.Default=="Restart-Test" && saved.profiles.Count==3 &&
+                        saved.profiles[2].name==saved.Default && saved.profiles[2].font=="宋体" &&
+                        saved.profiles[2].decimals==3 && saved.profiles[0].decimals==2,"profileDefault");
+                    facts["savedDefault"]=saved.Default;
+                    if(mode=="profilesave"){facts["stage"]="passed";return facts;}
+                }
                 part=(IModelDoc2)app.NewDocument(Path.Combine(templates,"gb_part.prtdot"),0,0,0);
                 Check(part!=null,"part");
                 var plane=(IFeature)part.FirstFeature();
@@ -71,7 +91,7 @@ namespace SWOffline {
                 Check(boss!=null,"extrude");
                 if(mode=="bores" || stepMenu || panel)CutBores(part,panel);
                 part.ClearSelection2(true);
-                if(mode=="frompart" || precise){
+                if(mode=="frompart" || mode=="precision"){
                     Check(Guid.TryParseExact(System.Environment.GetEnvironmentVariable("SWPLATE_TEST_PROFILE"),"N",out var isolated) &&
                         !File.Exists(Probe.ProfilePath()),"titleSandbox");
                     var store=new Profiles.ProfileStore(Probe.ProfilePath());

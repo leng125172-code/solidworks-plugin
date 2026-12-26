@@ -5,12 +5,20 @@ cd "$(dirname "$0")/.."
 if (( $# == 0 )); then set -- panel window dualslot slotmix slots views holes mixed stepped; fi
 for mode in "$@"; do
     case "$mode" in
-        partpanel|partwindow|panel|window|partslots|dualslot|slotmix|slots|views|precision|largepart|frompart|holes|draftonly|mixed|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped) ;;
+        restart|partpanel|partwindow|panel|window|partslots|dualslot|slotmix|slots|views|precision|largepart|frompart|holes|draftonly|mixed|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped) ;;
         *) echo "Unknown test: $mode" >&2; exit 2 ;;
     esac
 done
 for mode in "$@"; do
     echo "Running $mode"
+    if [[ "$mode" == restart ]]; then
+        ./sw.sh profilesave
+        ./sw.sh remove
+        ./sw.sh profileload
+        ./sw.sh remove
+        python3 tests/check_holes.py profileload
+        continue
+    fi
     ./sw.sh "$mode"
     ./sw.sh remove
     case "$mode" in
