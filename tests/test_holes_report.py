@@ -10,6 +10,22 @@ from check_mixed import check_pdf, check_gb_frame, words
 class HoleEvidence(unittest.TestCase):
     folder=Path(__file__).resolve().parents[1]/'reports'
 
+    def test_hole_detail_pages(self):
+        import shutil, subprocess, tempfile
+        from hole_preview import preview
+        if not all(shutil.which(tool) for tool in ('gs','pdfunite','pdftotext')):
+            self.skipTest('optional review tools')
+        with tempfile.TemporaryDirectory() as tmp:
+            source=Path(tmp)/'holes.pdf'
+            shutil.copyfile(self.folder/source.name,source)
+            review=preview(source)
+            pages=subprocess.check_output(['pdftotext',review,'-'],text=True).split('\f')
+            self.assertEqual(len(pages[:-1]),7)
+            self.assertEqual(''.join(pages[4].split()),'5贯穿6x3贯穿')
+            self.assertEqual(sorted(map(int,pages[5].split())),[0,20,25,30,35,40,45])
+            self.assertEqual(sorted(map(int,pages[6].split())),[0,20,25,30,35,40,45,50])
+            self.assertEqual(source.read_bytes(),(self.folder/source.name).read_bytes())
+
     def test_part_entry(self):
         report=json.loads((self.folder/'frompart.log').read_text(encoding='utf-8-sig'))
         check(report,'frompart')

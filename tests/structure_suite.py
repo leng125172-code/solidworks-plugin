@@ -98,7 +98,8 @@ def run(names,root=ROOT,execute=run_one):
                     links.append(f'[{pdf}]({group}/{mode}/{pdf})')
                     if mode in ('holes','frompart','largepart','precision','partslots') and shutil.which('gs') and shutil.which('pdfunite'):
                         review=preview(folder/pdf)
-                        links.append(f'[分视图放大复核]({group}/{mode}/{review.name})')
+                        caption='主侧视、轴测、孔注和坐标放大' if mode=='holes' else '分视图放大复核'
+                        links.append(f'[{caption}]({group}/{mode}/{review.name})')
                 update('通过 '+' '.join(links))
             except BaseException:
                 update(f'未通过，已停止 [日志]({group}/{mode}/controller.log)')

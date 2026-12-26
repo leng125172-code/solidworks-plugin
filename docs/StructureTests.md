@@ -16,7 +16,7 @@ python3 tests/structure_suite.py --run combined
 
 `--run slots holes` 按顺序运行两组，`--run` 不指定组名时执行下表全部十一个样件。复用 `tests/run_plate.sh` 和各样件的原生、PDF 检查。单次运行只允许同一插件构建。首个失败立即停测，保留日志和未运行行。输出目录为本地 `reports/structures-*/`，从 `index.md` 进入各组的样图和结果。测试图、原始日志及个人模板不发布。
 
-在装有 Ghostscript 和 pdfunite 的主机上，holes、frompart、largepart、precision 另附四页放大复核 PDF。第一页为整图，后三页按主视、侧视、轴测裁切，查看时选适合页面。分视图只供屏幕检查，打印交付仍使用单页原图。四种样件均校验主视 160 × 100 mm、侧视 16 × 100 mm（precision 为 16.25 × 100 mm）、侧视七孔的 14 条隐藏边及轴测虚线。
+在装有 Ghostscript 和 pdfunite 的主机上，holes、frompart、largepart、precision 及 partslots 另附放大复核 PDF。第一页为整图，第 2 至 4 页按主视、侧视、轴测裁切，查看时选适合页面。普通孔板 holes 的第 5 至 7 页分别放大孔注、X 坐标和 Y 坐标。分视图只供屏幕检查，打印交付仍使用单页原图。前四种孔板样件均校验主视 160 × 100 mm、侧视 16 × 100 mm（precision 为 16.25 × 100 mm）、侧视七孔的 14 条隐藏边及轴测虚线。
 
 |组别|样件|初始检查|变更或反例|
 |---|---|---|---|

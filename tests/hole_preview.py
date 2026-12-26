@@ -9,6 +9,9 @@ def preview(source):
     # Each box is measured from top left in sheet mm. Keep the original
     # page first and crop vector content without resizing dimensions.
     boxes=[(32,21,263,192),(322,20,65,140),(316,156,74,73)]
+    # Only the ordinary seven-hole fixture has these note and ordinate bands.
+    if source.name == "holes.pdf":
+        boxes.extend([(34,49,114,82),(78,148,109,46),(238,46,52,116)])
     with tempfile.TemporaryDirectory(dir=source.parent) as folder:
         pages=[]
         for index,(x,y,w,h) in enumerate(boxes):
