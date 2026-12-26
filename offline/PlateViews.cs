@@ -31,6 +31,13 @@ namespace SWOffline.Layout {
         internal string[] Positions()=>All.Select(v=>v.Name+"|"+String.Join(",",((double[])v.ModelToViewTransform.ArrayData)
             .Take(13).Select(n=>Math.Round(n,8)))).OrderBy(x=>x).ToArray();
 
+        internal static void ShowSideEdges(IView side){
+            int mode=(int)swDisplayMode_e.swHIDDEN_GREYED;
+            if(side.GetDisplayMode2()!=mode || side.GetUseParentDisplayMode())
+                Check(side.SetDisplayMode4(false,mode,false,true,false),"侧视图隐藏线设置失败。");
+            Check(side.GetDisplayMode2()==mode,"侧视图隐藏线未显示。");
+        }
+
         internal static void ShowRearEdges(IView main){
             if(main.GetDisplayMode2()!=(int)swDisplayMode_e.swHIDDEN_GREYED)
                 Check(main.SetDisplayMode4(false,(int)swDisplayMode_e.swHIDDEN_GREYED,false,true,false),

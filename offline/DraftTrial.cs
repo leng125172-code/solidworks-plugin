@@ -71,7 +71,8 @@ namespace SWOffline {
             }
             facts["fixtureId"]=Path.GetFileName(folder);
             var before=ReadDrawing();
-            bool fromPart=control=="frompart";
+            bool large=control=="largepart",fromPart=large || control=="frompart";
+            double factor=large?4:1;
             var signature=fromPart?"":Signature(view);
             var originalViews=fromPart?null:new PlateViews((IDrawingDoc)original).Positions();
             string output=Path.Combine(folder,"demo-复核");
@@ -143,10 +144,10 @@ namespace SWOffline {
                         facts["sheetMm"]=Math.Round(w*1000)+"x"+Math.Round(h*1000);
                         facts["isoInitial"]=copyViews.Iso.GetDisplayMode2().ToString();
                         Check(ReferenceEquals(original,copyViews.Main.ReferencedDocument) &&
-                            Math.Abs(copyViews.Main.ScaleDecimal-2)<1e-8 && Math.Abs(copyViews.Side.ScaleDecimal-2)<1e-8 &&
-                            Math.Abs(copyViews.Iso.ScaleDecimal-.8)<1e-8 &&
+                            Math.Abs(copyViews.Main.ScaleDecimal-2/factor)<1e-8 && Math.Abs(copyViews.Side.ScaleDecimal-2/factor)<1e-8 &&
+                            Math.Abs(copyViews.Iso.ScaleDecimal-.8/factor)<1e-8 &&
                             string.Equals(Path.GetFileName(sheet.GetTemplateName()),"a3 - gb.slddrt",StringComparison.OrdinalIgnoreCase),"partTemplate");
-                        facts["holeScales"]="2/2/0.8";
+                        facts["holeScales"]=large?"0.5/0.5/0.2":"2/2/0.8";
                     }
                     var v=copyViews.Main;
                     var final=Signature(v);
@@ -252,7 +253,7 @@ namespace SWOffline {
                 var reopened=app.OpenDoc6(delivered,3,1,"",ref err,ref warn);
                 Check(reopened!=null && err==0 && warn==0 && reopened.GetPathName()==delivered,"reopenDraft");
                 try {
-                    var proxies=ReadDelivery(reopened,originalViews,originalNames,multiple,slot,stepped,withNotes);
+                    var proxies=ReadDelivery(reopened,originalViews,originalNames,multiple,slot,stepped,withNotes,factor);
                     if(stepped)CheckReleased("liveReopenProxies",proxies);
                 }finally{app.CloseDoc(reopened.GetTitle());}
                 Original();
@@ -268,7 +269,7 @@ namespace SWOffline {
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         WeakReference[] ReadDelivery(IModelDoc2 reopened,string[] originalViews,string originalNames,
-                                     bool multiple,bool slot,bool stepped,bool withNotes){
+                                     bool multiple,bool slot,bool stepped,bool withNotes,double factor){
             IDisplayDimension side=null;
             var layout=new PlateViews((IDrawingDoc)reopened);
             var read=layout.Main;
@@ -276,11 +277,11 @@ namespace SWOffline {
                 Check(layout.All.Count==3 && layout.Side!=null && layout.Iso!=null &&
                     originalViews.SequenceEqual(layout.Positions()),"viewPositions");
                 var thickness=side=PlateCoordinates.All(layout.Side).Single();
-                Check(Math.Abs(thickness.GetDimension2(0).SystemValue-.008)<1e-8 &&
+                Check(Math.Abs(thickness.GetDimension2(0).SystemValue-.008*factor)<1e-8 &&
                     !((IAnnotation)thickness.GetAnnotation()).IsDangling(),"plateThickness");
                 Check(!layout.Thickness(reopened,true) && PlateCoordinates.All(layout.Side).Count==1,"thicknessRerun");
                 Check(PlateCoordinates.All(layout.Iso).Count==0,"isoClean");
-                facts["sideThicknessMm"]="8";
+                facts["sideThicknessMm"]=(8*factor).ToString();
                 facts["isoDimensions"]="0";
                 facts["isoReopened"]=layout.Iso.GetDisplayMode2().ToString();
                 Check(facts["isoReopened"]=="1","isoHidden");

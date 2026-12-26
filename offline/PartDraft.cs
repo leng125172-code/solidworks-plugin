@@ -28,8 +28,21 @@ namespace SWOffline {
             var format=DrawingProfile.Resolve(p.format,true);
             var names=(string[])part.GetModelViewNames();
             Require(names.Length>7,"缺少标准模型视图。");
-            var scale=p.scaleNumerator/p.scaleDenominator;
-            var answer=Ask($"从当前零件新建 {p.name} 工程图，主视和侧视比例 {p.scaleNumerator}:{p.scaleDenominator}。请确认标准正视图为加工正面，左边为 X 零点、下边为 Y 零点。\r\n核对孔加工方向、螺纹、配合和特殊公差。如有歧义，请只预览坐标。标注样式沿用图纸模板，标题栏需人工核对。\r\n生成后再次运行本命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
+            var bodies=(object[])((IPartDoc)part).GetBodies2(0,false);
+            Require(bodies!=null && bodies.Length==1,"请使用单实体安装板。");
+            var body=(IBody2)bodies[0];
+            double Limit(int axis,int sign){
+                double x=0,y=0,z=0;
+                Require(body.GetExtremePoint(axis==0?sign:0,axis==1?sign:0,axis==2?sign:0,out x,out y,out z),
+                    "无法获取零件外形。");
+                return new[]{x,y,z}[axis]*1000;
+            }
+            double Span(int axis)=>Limit(axis,1)-Limit(axis,-1);
+            var plan=SheetPlan.Choose(Span(0),Span(1),Span(2),p.widthMm,p.heightMm,p.Zones(),
+                p.autoScale,p.scaleNumerator/p.scaleDenominator);
+            var scale=plan.Scale;
+            var ratioText=scale>=1?$"{scale:0.####}:1":$"1:{1/scale:0.####}";
+            var answer=Ask($"从当前零件新建 {p.name} 工程图，主视和侧视比例 {ratioText}。请确认标准正视图为加工正面，左边为 X 零点、下边为 Y 零点。\r\n核对孔加工方向、螺纹、配合和特殊公差。如有歧义，请只预览坐标。标注样式沿用图纸模板，标题栏需人工核对。\r\n生成后再次运行本命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
             if(answer!=DialogResult.OK && answer!=DialogResult.Yes)return;
             Require(ReferenceEquals(part,application.IActiveDoc2) && !part.GetSaveFlag() &&
                 part.GetPathName()==source && part.ConfigurationManager.ActiveConfiguration.Name==config,"零件已变化。");
@@ -51,16 +64,16 @@ namespace SWOffline {
                 var zones=p.Zones();
                 Require(zones.Fits(w*1000,h*1000),"模板纸幅与配置不符。");
                 IView Add(int index,double x,double y,double ratio){
-                    var view=drawing.CreateDrawViewFromModelView3(source,names[index],x*w,y*h,0);
+                    var view=drawing.CreateDrawViewFromModelView3(source,names[index],x*.001,y*.001,0);
                     Require(view!=null && view.ReferencedConfiguration==config &&
                         ReferenceEquals(view.ReferencedDocument,part),"无法创建匹配当前配置的视图。");
                     view.ScaleDecimal=ratio;
                     Require(Math.Abs(view.ScaleDecimal-ratio)<1e-7,"视图比例设置失败。");
                     return view;
                 }
-                var main=Add(1,166d/420,192d/297,scale);
-                Add(4,353d/420,192d/297,scale);
-                var iso=Add(7,353d/420,104d/297,Math.Min(scale,.8));
+                var main=Add(1,plan.X,plan.Y,scale);
+                PlateViews.ShowSideEdges(Add(4,plan.SideX,plan.Y,scale));
+                var iso=Add(7,plan.SideX,plan.IsoY,plan.IsoScale);
                 PlateViews.SetIsoLines(iso,p.isoHiddenLines);
                 doc.ForceRebuild3(false);
                 var views=new PlateViews(drawing);

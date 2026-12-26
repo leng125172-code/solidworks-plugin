@@ -1,0 +1,26 @@
+"""Separate zoom pages for the validated A3 hole fixtures only."""
+from pathlib import Path
+import subprocess
+import tempfile
+
+
+def preview(source):
+    target=source.with_name(source.stem+'-review.pdf')
+    # Each box is measured from top left in sheet mm. Keep the original
+    # page first and crop vector content without resizing dimensions.
+    boxes=[(32,21,263,192),(322,20,65,140),(316,156,74,73)]
+    with tempfile.TemporaryDirectory(dir=source.parent) as folder:
+        pages=[]
+        for index,(x,y,w,h) in enumerate(boxes):
+            page=Path(folder)/f'{index}.pdf'
+            pages.append(page)
+            k=72/25.4
+            subprocess.run(['gs','-q','-dSAFER','-dBATCH','-dNOPAUSE','-sDEVICE=pdfwrite',
+                '-dFIXEDMEDIA','-dAutoRotatePages=/None',f'-dDEVICEWIDTHPOINTS={round(w*k)}',
+                f'-dDEVICEHEIGHTPOINTS={round(h*k)}','-sOutputFile='+str(page),
+                '-c',f'<</PageOffset [{-x*k} {-(297-y-h)*k}]>> setpagedevice',
+                '-f',str(source.resolve())],check=True)
+        combined=Path(folder)/'review.pdf'
+        subprocess.run(['pdfunite',source,*pages,combined],check=True)
+        combined.replace(target)
+    return target

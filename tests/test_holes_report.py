@@ -22,6 +22,17 @@ class HoleEvidence(unittest.TestCase):
         with self.assertRaises(ValueError):
             check({**report,'probeCleanup':False},'frompart')
 
+    def test_large_part(self):
+        report=json.loads((self.folder/'largepart.log').read_text(encoding='utf-8-sig'))
+        check(report,'largepart')
+        check_sheet(self.folder/'largepart.pdf',large=True)
+        with self.assertRaises(ValueError):
+            check(report,'frompart')
+        with self.assertRaises(ValueError):
+            check({**report,'trial':{**report['trial'],'holeScales':'2/2/0.8'}},'largepart')
+        with self.assertRaises(ValueError):
+            check_sheet(self.folder/'frompart.pdf',large=True)
+
     def test_guards(self):
         report=json.loads((self.folder/'holes.log').read_text(encoding='utf-8-sig'))
         check(report)

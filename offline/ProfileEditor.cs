@@ -15,6 +15,7 @@ namespace SWOffline.Profiles {
         readonly TextBox name=new TextBox(), drawing=new TextBox(), format=new TextBox(),font=new TextBox();
         readonly NumericUpDown w=Number(1,10000),h=Number(1,10000),num=Number(.01m,1000),den=Number(.01m,1000),
             text=Number(.1m,100),gap=Number(0,100),places=Number(0,8,0);
+        readonly CheckBox automatic=new CheckBox{Text="新建时自动选比例",AutoSize=true};
         readonly CheckBox hidden=new CheckBox{Text="轴测图显示隐藏线",AutoSize=true};
         readonly CheckBox existing=new CheckBox{Text="应用到已有图副本",AutoSize=true};
         readonly DataGridView map=new DataGridView{Dock=DockStyle.Fill,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,
@@ -54,6 +55,7 @@ namespace SWOffline.Profiles {
                     y=Read(r.Cells[2].Value),width=Read(r.Cells[3].Value),height=Read(r.Cells[4].Value)}).ToList();
             current.name=name.Text.Trim();current.drawing=drawing.Text.Trim();current.format=format.Text.Trim();
             current.widthMm=(double)w.Value;current.heightMm=(double)h.Value;
+            current.autoScale=automatic.Checked;
             current.scaleNumerator=(double)num.Value;current.scaleDenominator=(double)den.Value;
             current.textHeightMm=(double)text.Value;current.clearanceMm=(double)gap.Value;
             current.isoHiddenLines=hidden.Checked;current.applyIsoToExisting=existing.Checked;
@@ -70,6 +72,7 @@ namespace SWOffline.Profiles {
                 names.SelectedIndex=data.profiles.IndexOf(profile);
                 name.Text=profile.name;drawing.Text=profile.drawing;format.Text=profile.format;
                 w.Value=(decimal)profile.widthMm;h.Value=(decimal)profile.heightMm;
+                automatic.Checked=profile.autoScale;
                 num.Value=(decimal)profile.scaleNumerator;den.Value=(decimal)profile.scaleDenominator;
                 text.Value=(decimal)profile.textHeightMm;gap.Value=(decimal)profile.clearanceMm;
                 hidden.Checked=profile.isoHiddenLines;existing.Checked=profile.applyIsoToExisting;
@@ -136,7 +139,8 @@ namespace SWOffline.Profiles {
             Field("工程图模板",drawing,ActionButton("选择…",()=>Pick(drawing,"drwdot")));
             Field("图纸格式",format,ActionButton("选择…",()=>Pick(format,"slddrt")));
             Field("纸幅（mm）",Row(Caption("宽"),w,Caption("高"),h));
-            Field("视图比例",Row(num,Caption("∶"),den));
+            automatic.CheckedChanged+=(s,e)=>num.Enabled=den.Enabled=!automatic.Checked;
+            Field("视图比例",Row(num,Caption("∶"),den,automatic));
             Field("轴测显示",Row(hidden,existing));
             Field("标注（mm）",Row(Caption("字高"),text,Caption("净距"),gap,Caption("小数位"),places));
             Field("字体",font);

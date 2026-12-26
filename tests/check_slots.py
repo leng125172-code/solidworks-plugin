@@ -61,10 +61,10 @@ def check_labels(items,mixed=False,width=10,dual=False):
         return
     require(''.join(s for s,x,y in sorted(region(46,65,70,140),key=lambda v:-v[2]))=='10贯穿','slot width')
 
-def segments(svg):
+def segments(svg, *, dashed=False):
     for path in ET.parse(svg).iterfind('.//{*}path'):
         matrix=re.fullmatch(r'matrix[(]([^)]*)[)]',path.get('transform',''))
-        if not matrix or path.get('stroke','none')=='none' or path.get('stroke-dasharray'):
+        if not matrix or path.get('stroke','none')=='none' or bool(path.get('stroke-dasharray'))!=dashed:
             continue
         a,b,c,d,tx,ty=map(float,matrix[1].replace(',',' ').split())
         prev=None

@@ -39,7 +39,9 @@ namespace SWOffline {
             Directory.CreateDirectory(folder);
             bool dual=mode=="dualslot",panel=mode=="panel",window=panel || mode=="window";
             bool stepMenu=mode=="stepcontrol" || mode=="stepload" || mode=="stepcancel" || mode=="stepcopy" || mode=="stepcoords" || mode=="stepdrain" || mode=="steppending" || mode=="stepnotes" || mode=="steppreview" || mode=="stepreopen" || mode=="stepped";
-            bool dense=mode=="frompart" || mode=="review" || mode=="dense" || mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views";
+            bool fromPart=mode=="frompart" || mode=="largepart";
+            double factor=mode=="largepart"?4:1;
+            bool dense=fromPart || mode=="review" || mode=="dense" || mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views";
             var partPath=Path.Combine(folder,"demo.SLDPRT");
             var drawingPath=Path.Combine(folder,"demo.SLDDRW");
             IModelDoc2 part=null,doc=null;
@@ -52,25 +54,25 @@ namespace SWOffline {
                 Check(plane!=null && plane.Select2(false,0),"plane");
                 var sm=part.SketchManager;
                 sm.InsertSketch(true);
-                Check(sm.CreateCornerRectangle(-.04,-.025,0,.04,.025,0)!=null,"rect");
+                Check(sm.CreateCornerRectangle(-.04*factor,-.025*factor,0,.04*factor,.025*factor,0)!=null,"rect");
                 if(window)SeedWindow(sm,panel);else if(dual || mode=="slots" || mode=="slotmix")SeedSlot(sm,dual || mode=="slotmix",dual);else if(mode=="bores" || stepMenu)SeedBores(sm);else if(dense){
                     bool add=sm.AddToDB;
                     try {
                         sm.AddToDB=true;
                         for(int i=0;i<6;i++)
-                            Check(sm.CreateCircleByRadius(-.020+i*.005,-.005+i*.005,0,.0015)!=null,"row"+i);
-                        if(mode=="frompart" || mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views")Check(sm.CreateCircleByRadius(-.020,.020,0,.0025)!=null,"sharedCoordinates");
+                            Check(sm.CreateCircleByRadius((-.020+i*.005)*factor,(-.005+i*.005)*factor,0,.0015*factor)!=null,"row"+i);
+                        if(fromPart || mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views")Check(sm.CreateCircleByRadius(-.020*factor,.020*factor,0,.0025*factor)!=null,"sharedCoordinates");
                     } finally { sm.AddToDB=add; }
                 }else Check(sm.CreateCircleByRadius(.010,.005,0,.005)!=null,"circle");
                 sm.InsertSketch(true);
-                var boss=part.FeatureManager.FeatureExtrusion2(true,false,false,0,0,.008,0,false,false,false,false,0,0,false,false,false,false,true,true,true,0,0,false);
+                var boss=part.FeatureManager.FeatureExtrusion2(true,false,false,0,0,.008*factor,0,false,false,false,false,0,0,false,false,false,false,true,true,true,0,0,false);
                 Check(boss!=null,"extrude");
                 if(mode=="bores" || stepMenu || panel)CutBores(part,panel);
                 part.ClearSelection2(true);
                 Save(part,partPath);
-                if(mode=="frompart"){
+                if(fromPart){
                     Check(!File.Exists(drawingPath) && app.GetDocumentCount()==1,"onlyPart");
-                    DraftTrial(part,null,partPath,folder,true,true,control:"frompart");
+                    DraftTrial(part,null,partPath,folder,true,true,control:mode);
                     Check(!File.Exists(drawingPath) && app.GetDocumentCount()==1,"partOnlyAfter");
                     facts["entryPoint"]="SLDPRT";
                     facts["stage"]="passed";return facts;
@@ -122,6 +124,7 @@ namespace SWOffline {
                             var iso=dr.CreateDrawViewFromModelView3(partPath,names[7],holeSheet?.353:w*.64,holeSheet?.104:h*.31,0);
                             Check(elevation!=null && iso!=null,"multiViews");
                             elevation.ScaleDecimal=front.ScaleDecimal;
+                            if(holeSheet)Layout.PlateViews.ShowSideEdges(elevation);
                             iso.ScaleDecimal=holeSheet?.8:.5;
                             ConfigureNewIso(iso);
                             doc.ForceRebuild3(false);

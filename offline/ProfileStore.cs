@@ -15,7 +15,7 @@ namespace SWOffline.Profiles {
         [DataMember] public double frameMm;
         [DataMember] public List<ReservedArea> reserved;
         internal SheetZones Zones()=>new SheetZones(widthMm,heightMm,frameMm,reserved);
-        [DataMember] public bool isoHiddenLines,applyIsoToExisting;
+        [DataMember] public bool isoHiddenLines,applyIsoToExisting,autoScale;
         [DataMember] public string font;
         [DataMember] public List<Mapping> fields;
         [OnDeserializing] void Defaults(StreamingContext context){

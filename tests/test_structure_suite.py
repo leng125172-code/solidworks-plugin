@@ -9,7 +9,7 @@ from structure_suite import select, run, GROUPS
 class SuiteTests(unittest.TestCase):
     def test_plan(self):
         cases=select(list(GROUPS))
-        self.assertEqual(len(cases),8)
+        self.assertEqual(len(cases),9)
         self.assertEqual(len({mode for group,mode in cases}),len(cases))
         for names in [[],['bogus'],['holes','holes']]:
             with self.assertRaises(ValueError):

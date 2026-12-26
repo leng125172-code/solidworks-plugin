@@ -1,7 +1,7 @@
 {
   "default": "GB-A3",
   "profiles": [
-    {"name":"GB-A3","drawing":"gb_a3.drwdot","format":"a3 - gb.slddrt","scaleNumerator":2,"scaleDenominator":1,"widthMm":420,"heightMm":297,
+    {"name":"GB-A3","autoScale":true,"drawing":"gb_a3.drwdot","format":"a3 - gb.slddrt","scaleNumerator":2,"scaleDenominator":1,"widthMm":420,"heightMm":297,
      "frameMm":10,"reserved":[{"name":"标题栏","x":230,"y":10,"width":180,"height":56}]},
     {"name":"GB-A4","drawing":"gb_a4.drwdot","format":"a4 - gb.slddrt","widthMm":210,"heightMm":297}
   ]

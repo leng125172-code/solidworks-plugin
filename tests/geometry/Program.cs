@@ -220,4 +220,15 @@ BadSlot(9,First(9));
 BadSlot(7,First(7));
 BadSlot(10,First(10),First(10),slots[10].Layers.Last());
 BadSlot(10,slots[10].Layers.Skip(1).Take(3).ToArray());
+var gbPlanZones=new SheetZones(420,297,10,new[]{new ReservedArea{name="title",x=230,y=10,width=180,height=56}});
+SheetPlan FitPlate(double factor,bool automatic=true,double manual=1)=>SheetPlan.Choose(80*factor,50*factor,8*factor,420,297,gbPlanZones,automatic,manual);
+foreach(var f in new[]{1d,2d,4d,10d}){
+    var plan=FitPlate(f);
+    Assert(plan.Scale==2/f && Math.Abs(plan.IsoScale-.8/f)<1e-8,"matching sheet projections");
+    Assert(plan.X==166 && plan.Y==192 && plan.SideX==353 && plan.IsoY==104,"A3 centres");
+}
+Assert(FitPlate(1,false).Scale==1,"manual scale preserved");
+Assert(FitPlate(.5).Scale>2,"small plate enlarged");
+try{FitPlate(4,false,2);Assert(false,"oversize accepted");}catch(InvalidDataException){checks++;}
+try{FitPlate(1000);Assert(false,"no fit");}catch(InvalidDataException){checks++;}
 Console.WriteLine($"PASS {checks} geometry checks");

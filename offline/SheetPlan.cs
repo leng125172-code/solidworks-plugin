@@ -1,0 +1,45 @@
+using System;
+using System.IO;
+using System.Linq;
+
+namespace SWOffline.Layout {
+    // Sheet millimetres measured from bottom left. Reserve witness rails,
+    // outboard hole labels, width above the part and space for thickness.
+    internal sealed class SheetPlan {
+        internal readonly double X,Y,SideX,IsoY,Scale,IsoScale;
+        SheetPlan(double x,double y,double side,double isoY,double scale,double iso){
+            X=x;Y=y;SideX=side;IsoY=isoY;Scale=scale;IsoScale=iso;
+        }
+        internal static SheetPlan Choose(double width,double height,double thickness,double w,double h,
+                                         SheetZones zones,bool auto,double fixedScale){
+            if(!new[]{width,height,thickness,w,h,fixedScale}.All(v=>Point.Finite(v)&&v>0) || !zones.Fits(w,h))
+                throw new InvalidDataException("P01 纸幅或实体尺寸无效。");
+            bool Available(Footprint box,double gap)=>box.Inside(w,h,gap) && zones.Conflict(new[]{box},gap)==null;
+            double isoW=(width+thickness)/Math.Sqrt(2);
+            double isoH=(width+thickness+2*height)/Math.Sqrt(6);
+            var candidates=auto?new[]{10d,5,2,1,.5,.2,.1,.05,.02,.01}:new[]{fixedScale};
+            foreach(double k in candidates){
+                double a=width*k,b=height*k,t=thickness*k;
+                if(auto && Math.Max(a,b)<55)continue;
+                double iso=Math.Min(k,Math.Min(64/isoH,Math.Min(96/isoW,Math.Min(80/width,40/height))));
+                foreach(double x in new[]{w*166/420,w*.44,w*.36,w*.49})
+                foreach(double y in new[]{h*192/297,h*.63,h*.61,h*.69,h*.56})
+                foreach(double side in new[]{w*353/420,w*.79,w*.87}){
+                    if(side-t/2<x+a/2+60)continue;
+                    var front=new Footprint(new Point(x-5,y-7),a+104,b+80,0);
+                    var edge=new Footprint(new Point(side,y+12),Math.Max(30,t+10),b+32,0);
+                    if(!Available(front,2)||!Available(edge,2)||front.Conflicts(edge,3))continue;
+                    foreach(double ratio in new[]{iso,iso*.8,iso*.6}){
+                        if(auto && Math.Max(isoW,isoH)*ratio<30)continue;
+                        foreach(double row in new[]{h*104/297,h*.32,h*.39,h*.28,h*.24}){
+                            var axon=new Footprint(new Point(side,row),isoW*ratio,isoH*ratio,0);
+                            if(Available(axon,5) && !axon.Conflicts(front,5) && !axon.Conflicts(edge,2))
+                                return new SheetPlan(x,y,side,row,k,ratio);
+                        }
+                    }
+                }
+            }
+            throw new InvalidDataException("P02 无法同时容纳视图和标注，请核对纸幅、禁放区或固定比例。");
+        }
+    }
+}

@@ -14,7 +14,7 @@ import math
 
 
 def check(report,mode='holes'):
-    require(mode in ('holes','frompart') and report['mode']==mode and report['status']=='passed' and report['phase']=='done'
+    require(mode in ('holes','frompart','largepart') and report['mode']==mode and report['status']=='passed' and report['phase']=='done'
             and report['revision']=='29.5.1','session')
     for field in ('loaded','unloaded','exitRequested','closed','exitOk'):
         require(report[field] is True,field)
@@ -28,7 +28,9 @@ def check(report,mode='holes'):
                       'positions':'preserved','sheetCount':'19',
                       'sideThicknessMm':'8','isoInitial':'1','isoReopened':'1','isoDimensions':'0',
                       'holeScales':'2/2/0.8','sheetMm':'420x297'}
-    if mode=='frompart':
+    if mode=='largepart':
+        expected.update(sideThicknessMm='32',holeScales='0.5/0.5/0.2')
+    if mode in ('frompart','largepart'):
         expected.update(entryPoint='SLDPRT',draftDiscard='clean')
         require(report.get('probeCleanup') is True and report.get('eventCheck')=='clear' and
                 report.get('remainingPids')==[] and report.get('monitorPids')==[],'cleanup')
@@ -41,7 +43,7 @@ def check(report,mode='holes'):
 
 
 def check_outlines(lines):
-    # GB A3, top-left origin, mm. Require actual 2:1 projections on paper.
+    # GB A3, top-left origin, mm. Require actual printed projections on paper.
     edges=list(lines)
     for left,right in [(86,246),(345,361)]:
         for x in (left,right):
@@ -52,22 +54,29 @@ def check_outlines(lines):
                         for a,b in edges),'incorrect projected width')
 
 
-def check_sheet(path):
-    check_pdf(path)
+def check_sheet(path, large=False):
+    check_pdf(path,factor=4 if large else 1)
     items=words(path)
     check_gb_frame(items)
-    require([s for s,b in items if 323<b[0]<383 and 12<b[1]<55]==['8'],'side thickness')
+    require([s for s,b in items if 323<b[0]<383 and 12<b[1]<55]==['32' if large else '8'],'side thickness')
+    require([s for s,b in items if 347<b[0]<360 and 258<b[1]<267]==['1:2' if large else '2:1'],'title scale')
     check_hidden(path,'holes')
     with tempfile.TemporaryDirectory() as folder:
         svg=Path(folder)/'sheet.svg'
         subprocess.run(['pdftocairo','-svg',str(path),str(svg)],check=True)
         check_outlines(segments(svg))
+        # Six diameter-3 bores plus the diameter-5 bore sharing the top row.
+        # Both plates project to the same paper dimensions.
+        edges=list(segments(svg,dashed=True))
+        for y in [60,70]+[c+d for c in range(65,116,10) for d in (-3,3)]:
+            require(any(math.dist(a,(345,y))<.3 and math.dist(b,(361,y))<.3
+                        for a,b in edges),f'missing side hidden edge at {y} mm')
 
 
 if __name__=='__main__':
     import argparse
     parser=argparse.ArgumentParser()
-    parser.add_argument('mode',choices=('holes','frompart'),nargs='?',default='holes')
+    parser.add_argument('mode',choices=('holes','frompart','largepart'),nargs='?',default='holes')
     mode=parser.parse_args().mode
     folder=Path(__file__).resolve().parents[1]/'reports'
     fixture=check(json.loads((folder/f'{mode}.log').read_text(encoding='utf-8-sig')),mode)
@@ -75,6 +84,6 @@ if __name__=='__main__':
         dest=Path(tmp)/'holes.pdf'
         source=f'{host_alias()}:AppData/Local/SWOffline/fixtures/{fixture}/demo-复核/demo-复核.pdf'
         subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(dest)],check=True)
-        check_sheet(dest)
+        check_sheet(dest,mode=='largepart')
         dest.replace(folder/f'{mode}.pdf')
     print('PASS',mode,'menu delivery, projections, hole groups and reopen')
