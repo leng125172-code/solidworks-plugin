@@ -36,12 +36,14 @@ namespace SWOffline {
         }
         int[] product;
         public Dictionary<string,string> Run(string drawing,string format,double widthMm,double heightMm,string mode) {
-            bool installed=mode=="engmenu" || mode=="engholes" || mode=="engslots";
+            bool installed=mode=="engsave" || mode=="engload" || mode=="engmenu" || mode=="engholes" || mode=="engslots";
             if(installed){
                 product=((string)CadSession.ReadCommandInfo(app,"CommandIds")).Split(',').Select(int.Parse).ToArray();
                 Check(product.Length==3 && product.Distinct().Count()==3 && product.All(n=>n>0 && n<=65535),"installedIds");
                 facts["commandIds"]=string.Join(",",product);
-                if(mode!="engmenu")mode=mode=="engholes"?"holes":"partslots";
+                if(mode=="engholes")mode="holes";
+                if(mode=="engslots")mode="partslots";
+                if(mode=="engload")mode="a4part";
             }
             var folder=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline","fixtures",Guid.NewGuid().ToString("N"));
             if(mode=="titlesave" || mode=="titleload"){
@@ -65,6 +67,24 @@ namespace SWOffline {
             IModelDoc2 part=null,doc=null;
             try {
                 Check(app.GetDocumentCount()==0,"empty");
+                if(mode=="engsave" || (installed && mode=="a4part")){
+                    var path=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
+                        "SWPlateAssistant","profiles.json");
+                    if(mode=="engsave"){
+                        Check(!File.Exists(path) && !File.Exists(path+".bak"),"noUserSettings");
+                        DispatchReview("保存配置",true,true);
+                    }
+                    var config=new Profiles.ProfileStore(path).Load(null);
+                    Check(config.Default=="GB-A4" && config.profiles.Count==2 &&
+                        config.profiles.Any(p=>p.name=="GB-A3"),"installedDefault");
+                    facts["savedDefault"]=config.Default;
+                    if(mode=="engsave"){
+                        facts["settings"]="saved";
+                        facts["stage"]="passed";
+                        return facts;
+                    }
+                    facts["settings"]="reopened";
+                }
                 if(mode=="engmenu"){
                     DispatchReview("取消",true);
                     Check(app.GetDocumentCount()==0,"settingsEmpty");
@@ -76,7 +96,7 @@ namespace SWOffline {
                     ReopenTitles(folder,ref part,ref doc);
                     facts["stage"]="passed";return facts;
                 }
-                if(mode=="a4part"){
+                if(!installed && mode=="a4part"){
                     Check(!File.Exists(Probe.ProfilePath()),"freshA4");
                     DispatchReview("保存配置",true,true);
                     var selected=new Profiles.ProfileStore(Probe.ProfilePath()).Load(null);

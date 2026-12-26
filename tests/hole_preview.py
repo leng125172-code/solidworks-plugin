@@ -11,7 +11,7 @@ def preview(source):
     boxes=[(32,21,263,192),(322,20,65,140),(316,156,74,73)]
     if source.name in ("window-R4.pdf","window-R5.pdf"):
         boxes[0]=(16,18,293,192)
-    if source.name == "a4part.pdf":
+    if source.name in ("a4part.pdf","engload.pdf"):
         boxes=[(11,22,155,128),(166,24,33,92),(103,156,67,73),
                (11,48,72,58),(40,126,66,24),(143,46,25,70)]
     # Only the ordinary seven-hole fixture has these note and ordinate bands.

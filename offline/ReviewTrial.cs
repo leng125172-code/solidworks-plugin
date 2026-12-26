@@ -73,7 +73,7 @@ namespace SWOffline {
                 for(int i=0;i<200 && dialog==IntPtr.Zero;i++){Thread.Sleep(100);dialog=FindReview(pid,title);}
                 Check(dialog!=IntPtr.Zero,"reviewVisible");
                 Thread.Sleep(250);
-                if(profiles && product!=null){
+                if(profiles && product!=null && !selectLast){
                     Check(caption=="取消" && FindButton(dialog,"保存配置")!=IntPtr.Zero,"installedSettings");
                 }else if(profiles){
                     if(selectLast)SelectLastProfile(dialog);

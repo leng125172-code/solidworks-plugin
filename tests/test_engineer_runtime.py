@@ -35,3 +35,24 @@ class InstalledCommandChecks(unittest.TestCase):
             data['trial'][field]='wrong'
             with self.subTest(mode=mode),self.assertRaises(ValueError):
                 verify_product(data,mode,'A'*64)
+
+    def test_installed_restart_chain(self):
+        from check_engineer import verify_restart
+        from datetime import datetime, timezone, timedelta
+        def record(mode,offset):
+            t=datetime(2026,1,1,tzinfo=timezone.utc)+timedelta(minutes=offset)
+            timeline={k:(t+timedelta(seconds=i)).isoformat() for i,k in enumerate(
+                ('startedAt','trialEnded','detachedAt','closeRequestedAt','observedAt','finishedAt'))}
+            session=dict(self.session,mode=mode,installModule=True,preloaded=bool(offset),loadCode=2 if offset else 0,unloaded=False,hostUnload=True,commandsAtClose='51,52,53',
+                         profileHash='D'*64,trial=dict(self.session['trial'],savedDefault='GB-A4',
+                         settings='saved' if not offset else 'reopened'),**timeline)
+            session.pop('unloadCode')
+            return session
+        a=dict(record('engsave',0),runId='a'*32)
+        b=dict(record('engload',1),runId='b'*32,saveRun=a['runId'])
+        verify_restart(a,b,'A'*64)
+        for k,v in [('preloaded',False),('loadCode',0),('installModule',False),('profileHash','E'*64),('probeHash','F'*64),('saveRun','d'*32),('runId',a['runId']),
+                    ('unloadCode',0),('unloaded',True),('hostUnload',False),('commandsAtClose','1,2,3'),
+                    ('closeRequestedAt',a['startedAt']),('startedAt',a['startedAt'])]:
+            with self.subTest(k=k),self.assertRaises(ValueError):
+                verify_restart(a,dict(b,**{k:v}),'A'*64)

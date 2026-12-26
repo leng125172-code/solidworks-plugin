@@ -1,4 +1,4 @@
-param([ValidateSet('engmenu','engholes','engslots','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing','baseline','com','test')]$Mode='test',[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')),[ValidatePattern('^[a-f0-9]{32}$')][string]$SavedId,[ValidatePattern('^[a-f0-9]{64}$')][string]$SavedHash)
+param([ValidateSet('engmenu','engholes','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing','baseline','com','test')]$Mode='test',[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')),[ValidatePattern('^[a-f0-9]{32}$')][string]$SavedId,[ValidatePattern('^[a-f0-9]{64}$')][string]$SavedHash)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 . "$PSScriptRoot\ExitCheck.ps1"
@@ -12,7 +12,7 @@ function Save-State($phase){
 }
 $owned=$false
 $r.mode=$Mode
-$engineer=$Mode -in 'engmenu','engholes','engslots'
+$engineer=$Mode -in 'engmenu','engholes','engslots','engsave','engload'
 $r.probeHash=(Get-FileHash -Algorithm SHA256 -LiteralPath $dll).Hash
 $r.startedAt=[DateTimeOffset]::Now.ToString('o')
 . "$PSScriptRoot\ExitMonitor.ps1"
@@ -24,15 +24,25 @@ try {
     if([ExitMonitor]::Seen -or !$session -or (Get-Process SLDWORKS,LogonUI -ea 0)){throw 'Session busy'}
     if($env:__COMPAT_LAYER){throw 'Expected native desktop'}
     Remove-Item entry.txt,connected.txt,disconnected.txt,draft-detached.txt -ea 0
-    if($Mode -in 'engmenu','engholes','engslots','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing'){
+    if($Mode -in 'engmenu','engholes','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing'){
         . "$PSScriptRoot\Templates.ps1"
         $profile=Resolve-DrawingProfile "$PSScriptRoot\templates.json" ''
+    }
+    $productExit=$Mode -in 'engsave','engload'
+    if($productExit){
+        $productSettings="$env:LOCALAPPDATA\SWPlateAssistant\profiles.json"
+        if($Mode -eq 'engsave'){
+            if(Test-Path -LiteralPath $productSettings){throw 'Existing profile'}
+        }else{
+            $r.saveRun=$SavedId
+            if((Get-FileHash -LiteralPath $productSettings).Hash -ne $SavedHash){throw 'Profile changed before restart'}
+        }
     }
     Save-State 'start'
     $exe='C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\SLDWORKS.exe'
     if((Get-Item $exe).VersionInfo.ProductVersion -ne '29.5.1.0001'){throw 'Wrong executable'}
     if($Mode -ne "baseline"){[void][Reflection.Assembly]::LoadFrom($dll)}
-    if($Mode -in 'engmenu','engholes','engslots','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed'){$env:SWPLATE_TEST_PROFILE=[guid]::NewGuid().ToString('N')}
+    if($Mode -in 'engmenu','engholes','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed'){$env:SWPLATE_TEST_PROFILE=[guid]::NewGuid().ToString('N')}
     if($Mode -in 'titlesave','titleload','profilesave','profileload'){
         if($Mode -in 'titleload','profileload'){
             if(!$SavedId -or !$SavedHash){throw 'Missing profile identity'}
@@ -103,8 +113,22 @@ try {
         $installed=Join-Path $env:ProgramW6432 'SWPlateAssistant\SWPlateAssistant.dll'
         $r.engineerHash=(Get-FileHash $installed).Hash
         Save-State 'productLoad'
+        function Test-ProductModule {
+            $started.Refresh()
+            $modules=@((Get-Process -Id $started.Id).Modules | Where-Object ModuleName -eq 'SWPlateAssistant.dll')
+            if(!$modules.Count){return $false}
+            if($modules.Count -ne 1 -or $modules[0].FileName -ne $installed -or
+               (Get-FileHash -LiteralPath $modules[0].FileName).Hash -ne $r.engineerHash){
+                throw 'Unexpected product module'
+            }
+            return $true
+        }
+        $r.moduleBeforeLoad=Test-ProductModule
         $r.loadCode=$sw.LoadAddIn($installed)
-        if($r.loadCode -notin 0,2){throw 'Failed to load installed product'}
+        $r.installModule=Test-ProductModule
+        # Module enumeration cannot identify whether a loaded assembly has an active add-in.
+        $r.preloaded=$r.loadCode -eq 2
+        if(!$r.installModule -or $r.loadCode -notin 0,2){throw 'Inconsistent installed product state'}
         $r.loaded=$true
     }elseif($Mode -notin 'baseline','com','stepcontrol'){
     $r.beforeRegister=$sw.GetDocumentCount()
@@ -147,7 +171,7 @@ try {
     if(!$r.loaded -or (Test-Path disconnected.txt)){throw 'Load callback check failed'}
     }
     if($Mode -notin 'baseline','com'){
-    if($Mode -in 'engmenu','engholes','engslots','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing'){
+    if($Mode -in 'engmenu','engholes','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing'){
         Save-State 'drawing'
         $trialMode=if($Mode -eq 'stepexit'){'stepped'}else{$Mode}
         if($engineer){
@@ -165,7 +189,14 @@ try {
     Save-State 'drain'
     $sw.DrainClient()
     $r.beforeUnload=$sw.GetDocumentCount()
-    if($engineer){
+    if($productExit){
+        if($r.beforeUnload -ne 0 -or !(Test-ProductModule)){throw 'Unexpected installed state'}
+        $r.profileHash=(Get-FileHash -LiteralPath $productSettings).Hash
+        if($Mode -eq 'engload' -and $r.profileHash -ne $SavedHash){throw 'Changed profile'}
+        $r.commandsAtClose=$sw.ProductCommands()
+        if(!$r.commandsAtClose -or $r.commandsAtClose -ne $r.commandIds){throw 'Product detached'}
+        $r.hostUnload=$true
+    }elseif($engineer){
         if($r.beforeUnload -ne 0){throw 'Document still open'}
         Save-State 'productUnload'
         $r.unloadCode=$sw.UnloadAddIn($installed)
@@ -202,7 +233,7 @@ try {
     }
     }
     }
-    if($Mode -in 'engmenu','engholes','engslots','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing' -and $r.trial['stage'] -ne 'passed'){$r.phase=$Mode;throw 'Drawing trial failed'}
+    if($Mode -in 'engmenu','engholes','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing' -and $r.trial['stage'] -ne 'passed'){$r.phase=$Mode;throw 'Drawing trial failed'}
     $r.status='checksComplete'
 } catch {
     $r.status='failed';$r.failedAt=$r.phase;$r.line=$_.InvocationInfo.ScriptLineNumber;$r.hresult=$_.Exception.HResult

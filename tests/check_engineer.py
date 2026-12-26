@@ -1,4 +1,5 @@
 """Require evidence from the installed product, independent of probe marker files."""
+from datetime import datetime
 import hashlib
 import json
 import re
@@ -7,13 +8,19 @@ from check_drawing import require
 
 
 def verify_product(data,mode,digest):
-    require(mode in ('engmenu','engholes','engslots') and data['mode']==mode and
+    direct=mode in ('engsave','engload')
+    require((direct or mode in ('engmenu','engholes','engslots')) and data['mode']==mode and
             data['status']=='passed' and data['phase']=='done' and data['revision']=='29.5.1','product session')
     require(re.fullmatch('[A-F0-9]{64}',digest) and data['engineerHash']==digest and
             digest!=data['probeHash'],'installed assembly')
-    for key in ('loaded','unloaded','exitRequested','closed','exitOk','probeCleanup'):
+    for key in ('loaded','exitRequested','closed','exitOk','probeCleanup'):
         require(data[key] is True,key)
-    for key in ('beforeUnload','beforeClose','remaining','exitCode','loadCode','unloadCode'):
+    if direct:
+        require(data.get('installModule') is True and type(data.get('preloaded')) is bool and
+                type(data['loadCode']) is int and data['loadCode']==(2 if data['preloaded'] else 0),'installed module origin')
+    else:
+        require(type(data['loadCode']) is int and data['loadCode']==0,'explicit load')
+    for key in ('beforeUnload','beforeClose','remaining','exitCode'):
         require(type(data[key]) is int and data[key]==0,key)
     require(type(data['monitorCorePercent']) in (int,float) and 0<=data['monitorCorePercent']<50 and
             data['monitorsBefore']==0 and 'timeout' not in data,'performance monitor')
@@ -23,6 +30,15 @@ def verify_product(data,mode,digest):
     require(trial['stage']=='passed' and trial['commandIds']==data['commandIds'],'menu identity')
     ids=data['commandIds'].split(',')
     require(len(ids)==3 and all(re.fullmatch('[1-9][0-9]{0,4}',i) and int(i)<=65535 for i in ids) and len(set(ids))==3,'menu commands')
+    if direct:
+        require(data.get('hostUnload') is True and data['unloaded'] is False and
+                'unloadCode' not in data and data.get('commandsAtClose')==data['commandIds'],'still loaded at exit')
+        require(trial['settings']==('saved' if mode=='engsave' else 'reopened') and trial['savedDefault']=='GB-A4'
+                and re.fullmatch('[0-9A-F]{64}',data['profileHash']),'installed profile')
+        times=[datetime.fromisoformat(data[k]) for k in ('startedAt','trialEnded','detachedAt','closeRequestedAt','observedAt','finishedAt')]
+        require(all(t.tzinfo is not None for t in times) and times==sorted(times),'exit timeline')
+        return
+    require(data['unloaded'] is True and type(data['unloadCode']) is int and data['unloadCode']==0,'explicit unload')
     if mode=='engmenu':
         require(trial['settings']=='opened-cancelled','settings')
     elif mode=='engholes':
@@ -31,10 +47,22 @@ def verify_product(data,mode,digest):
         require(trial['entryPoint']=='SLDPRT','part')
 
 
+def verify_restart(saved,loaded,digest):
+    verify_product(saved,'engsave',digest)
+    verify_product(loaded,'engload',digest)
+    require(re.fullmatch('[a-f0-9]{32}',saved['runId']) and loaded['saveRun']==saved['runId']!=loaded['runId']
+            and loaded['profileHash']==saved['profileHash'] and loaded['probeHash']==saved['probeHash']
+            and datetime.fromisoformat(saved['finishedAt'])<=datetime.fromisoformat(loaded['startedAt']),'restart lineage')
+
+
 if __name__=='__main__':
     import sys
     mode=sys.argv[1]
     root=Path(__file__).resolve().parents[1]/'reports'
     report=json.loads((root/(mode+'.log')).read_text(encoding='utf-8-sig'))
-    verify_product(report,mode,hashlib.sha256((Path(sys.argv[2])/'SWPlateAssistant.dll').read_bytes()).hexdigest().upper())
+    digest=hashlib.sha256((Path(sys.argv[2])/'SWPlateAssistant.dll').read_bytes()).hexdigest().upper()
+    if mode=='engload':
+        verify_restart(json.loads((root/'engsave.log').read_bytes()),report,digest)
+    else:
+        verify_product(report,mode,digest)
     print('PASS installed commands and clean exit',mode)

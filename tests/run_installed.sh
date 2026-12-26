@@ -7,9 +7,15 @@ stage=${1:?Provide the engineer staging directory}
 shift
 (cd "$stage" && sha256sum --check SHA256SUMS)
 if (( $# == 0 )); then set -- engmenu engholes engslots; fi
-for mode in "$@"; do
-    case "$mode" in engmenu|engholes|engslots) ;; *) exit 2;; esac
-done
+restart=false
+if (( $# == 1 )) && [[ $1 == restart ]]; then
+    restart=true
+    set -- engsave engload
+else
+    for mode in "$@"; do
+        case "$mode" in engmenu|engholes|engslots) ;; *) exit 2;; esac
+    done
+fi
 out=$(mktemp -d "$stage/acceptance-XXXXXXXX")
 echo "Installed results: $out"
 for mode in "$@"; do
@@ -22,10 +28,24 @@ for mode in "$@"; do
     case "$mode" in
         engholes) python3 tests/check_holes.py "$mode"; files=(engholes.pdf) ;;
         engslots) python3 tests/check_slots.py "$mode"; files=(engslots.pdf engslots-12.pdf) ;;
-        engmenu) continue ;;
+        engmenu|engsave) continue ;;
+        engload) python3 tests/check_holes.py "$mode"; files=(engload.pdf) ;;
     esac
     for file in "${files[@]}"; do
         cp "reports/$file" "$out/$mode/$file"
         PYTHONPATH=tests python3 -c 'from pathlib import Path; from hole_preview import preview; import sys; print(preview(Path(sys.argv[1])))' "$out/$mode/$file"
     done
 done
+if [[ $restart == true ]]; then
+    read -r save load digest < <(python3 - "$out" <<'PY'
+import json, re, sys
+from pathlib import Path
+saved,loaded=(json.loads((Path(sys.argv[1])/mode/'result.json').read_bytes()) for mode in ('engsave','engload'))
+values=[saved['runId'],loaded['runId'],saved['profileHash']]
+if not all(re.fullmatch('[a-f0-9]{32}',v) for v in values[:2]) or not re.fullmatch('[A-F0-9]{64}',values[-1]):
+    raise SystemExit('Bad archive identity')
+print(*values)
+PY
+)
+    ssh -o BatchMode=yes win10 "powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\\Local\\SWOffline\\ArchiveTestProfile.ps1 $save $load $digest" | tee "$out/archive.log"
+fi
