@@ -10,12 +10,12 @@ from pathlib import Path
 from check_drawing import require
 from check_mixed import check_gb_frame, words
 from check_slots import segments
-from check_views import rim_lengths
+from check_views import rim_lengths, check_hidden
 from offline_host import host_alias
 
 
 def verify(data,mode='window'):
-    require(mode in ('window','panel'),'unsupported fixture')
+    require(mode in ('window','panel','partwindow','partpanel'),'unsupported fixture')
     for key,value in dict(mode=mode,phase='done',status='passed',revision='29.5.1',
                           eventCheck='clear',remainingPids=[],monitorPids=[]).items():
         require(data.get(key)==value,key)
@@ -36,13 +36,17 @@ def verify(data,mode='window'):
                   axis0='0,15,26,54,65',axis1='0,9,35,41,50',windowLabel='4-R4THRU',radiusStyle='2',radiusAngle='0',
                   slotHoles='2X<MOD-DIAM>6THRU',leaderX='15',slotRepeat='unchanged',
                   changedAxis0='0,15,25,55,65',changedAxis1='0,8,35,42,50',linkedWindow='R4->R5')
-    if mode=='panel':
+    if mode in ('panel','partpanel'):
         expected.update(draftDimensions='17',draftReopen='17',sheetCount='18',
                         axis1='0,9,15,25,35,41,50',changedAxis1='0,8,15,25,35,42,50',
                         slotHoles='<MOD-DIAM>6THRU')
         notes=['<MOD-DIAM>6THRU']+['2X<MOD-DIAM>6THRU'+face+'<HOLE-SPOT><MOD-DIAM>10<HOLE-DEPTH>3'
                                    for face in ('','REAR')]
         require(sorted(t.get('panelNotes','').split('|'))==sorted(notes),'panel notes')
+    if mode in ('partwindow','partpanel'):
+        del expected['reload']
+        expected.update(entryPoint='SLDPRT',holeScales='2/2/0.8',styleHeights='4',
+                        styleDimensions=expected['sheetCount'],windowSource='unchanged')
     for key,value in expected.items():
         require(t.get(key)==value,key)
     return t['fixtureId']
@@ -70,7 +74,7 @@ def check_labels(items,r,panel=False):
     require(row(150,182,15,38)=='80' and row(322,356,14,55)=='8','outer dimensions')
     require(row(20,79,70,155)==('6贯穿' if panel else '2x6贯穿'),'through holes')
     if panel:
-        for left,right,split,lower in [(20,65,37,'103'),(210,255,21,'反面103')]:
+        for left,right,split,lower in [(20,65,37,'103'),(254,306,42,'反面103')]:
             require(row(left,right,split-5,split)=='2x6贯穿','counterbore count and pilot')
             require(row(left,right,split,split+5)==lower,'counterbore face, diameter and depth')
         require(all(y1+.75<105 or y0>105+.75 for _,(x,y0,_,y1) in items
@@ -78,6 +82,19 @@ def check_labels(items,r,panel=False):
     parts=sorted(region(138,194,73,137),key=lambda v:v[1])
     require([s for s,x,y in parts]==[f'4-R{r}','贯穿'] and abs(parts[0][2]-parts[1][2])<.1,
             'horizontal radius and through label')
+
+
+def check_rear_leader(lines):
+    # Sheet mm. Trace the leader from the hidden Ø10 rim at (216,85)
+    # past the lower end of the overall width extension (246,55).
+    lines=list(lines)
+    leaders=[(a,b) for a,b in lines if abs(math.dist(a,(216,85))-10)<.3
+             and 254<b[0]<280 and 35<b[1]<49]
+    require(len(leaders)==1,'rear leader from hidden rim')
+    (x,y),(u,v)=leaders[0]
+    require(y+(v-y)*(246-x)/(u-x)>55.75,'rear leader crosses width extension')
+    require(any(math.dist(a,(u,v))<.3 and abs(b[1]-v)<.3 and b[0]>u+20
+                for a,b in lines),'rear leader shelf')
 
 
 def check_geometry(lines,r):
@@ -115,12 +132,15 @@ def fetch(mode='window'):
             subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(pdf)],check=True)
             items=words(pdf)
             check_gb_frame(items)
-            check_labels(items,r,mode=="panel")
+            if mode in ('partwindow','partpanel'):
+                check_hidden(pdf,'holes')
+            check_labels(items,r,mode in ('panel','partpanel'))
             svg=pdf.with_suffix('.svg')
             subprocess.run(['pdftocairo','-svg',str(pdf),str(svg)],check=True)
             check_geometry(segments(svg),r)
-            if mode=="panel":
+            if mode in ('panel','partpanel'):
                 check_panel_rims(svg)
+                check_rear_leader(segments(svg))
         for pdf in Path(tmp).glob('*.pdf'):
             pdf.replace(out/pdf.name)
     print('PASS',mode,'labels, geometry and linkage',out)

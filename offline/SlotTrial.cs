@@ -88,14 +88,23 @@ namespace SWOffline {
                 ChangeSlot(ref doc,model,folder,dual);
             }
         }
-        void ChangeWindow(ref IModelDoc2 doc,IModelDoc2 model,string folder,bool panel){
+        static byte[] WindowInput(string path){
+            using(var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite))
+            using(var copy=new MemoryStream()){
+                input.CopyTo(copy);
+                return copy.ToArray();
+            }
+        }
+        void ChangeWindow(ref IModelDoc2 doc,IModelDoc2 model,string folder,bool panel,bool fromPart=false){
             var source=Path.Combine(folder,"demo.SLDDRW");
             var file=Path.Combine(folder,"demo-复核","demo-复核.SLDDRW");
             int err=0,warn=0;
             app.ActivateDoc3(model.GetTitle(),false,2,ref err);
             Check(err==0 && model.GetPathName()==Path.Combine(folder,"demo.SLDPRT") &&
                 app.IActiveDoc2.GetPathName()==model.GetPathName() && app.GetDocumentCount()==1,"ownedWindowFixture");
-            var input=File.ReadAllBytes(source);
+            Check(!fromPart || !File.Exists(source),"windowPartOnly");
+            var inputPath=fromPart?model.GetPathName():source;
+            var input=WindowInput(inputPath);
             var delivery=File.ReadAllBytes(file);
             var profile=(IFeature)model.FirstFeature();
             while(profile!=null && profile.GetTypeName2()!="ProfileFeature")profile=(IFeature)profile.GetNextFeature();
@@ -120,7 +129,7 @@ namespace SWOffline {
                 Check(moved==8,"windowSketchSides");
             }finally{sm.InsertSketch(true);}
             model.ForceRebuild3(false);
-            Check(model.Save3(1,ref err,ref warn) && err==0 && warn==0,"windowModelSave");
+            if(!fromPart)Check(model.Save3(1,ref err,ref warn) && err==0 && warn==0,"windowModelSave");
             doc=app.OpenDoc6(file,3,1,"",ref err,ref warn);
             Check(doc!=null && err==0 && doc.GetPathName()==file,"windowChangedOpen");
             doc.ForceRebuild3(false);
@@ -142,7 +151,9 @@ namespace SWOffline {
             Check(review.Findings.Count==0 && review.Count==(panel?18:14) && !layout.Thickness(doc,false),"windowChangedSheet");
             Save(doc,Path.Combine(folder,"window-R5.pdf"));
             app.CloseDoc(doc.GetTitle());doc=null;
-            Check(input.SequenceEqual(File.ReadAllBytes(source)) && delivery.SequenceEqual(File.ReadAllBytes(file)),"windowDrawingsUnchanged");
+            Check((!fromPart || !File.Exists(source)) && input.SequenceEqual(WindowInput(inputPath)) &&
+                delivery.SequenceEqual(File.ReadAllBytes(file)),"windowDrawingsUnchanged");
+            facts["windowSource"]="unchanged";
             facts["linkedWindow"]="R4->R5";
         }
         void ChangeSlot(ref IModelDoc2 doc,IModelDoc2 model,string folder,bool dual,bool fromPart=false){

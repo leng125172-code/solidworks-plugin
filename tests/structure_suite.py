@@ -26,8 +26,10 @@ GROUPS = {
         'partslots': ('从零件新建横竖双槽板、仅改竖槽宽、验证原件保护', ('partslots.pdf','partslots-12.pdf')),
         'dualslot': ('横竖双槽配孔、共用坐标、仅改竖槽宽', ('dualslot.pdf','dualslot-12.pdf'))}),
     'windows': ('开窗', '多窗、不等圆角和盲腔', {
+        'partwindow': ('从零件新建通窗配孔、改半径和窗边', ('window-R4.pdf','window-R5.pdf')),
         'window': ('四圆角通窗配普通孔、改半径和窗边', ('window-R4.pdf','window-R5.pdf'))}),
     'combined': ('组合板', '同板孔、槽、窗全部混合', {
+        'partpanel': ('从零件新建通窗、普通孔和正反沉孔组合板', ('window-R4.pdf','window-R5.pdf')),
         'panel': ('通窗、普通孔、正反沉孔、文字避让', ('window-R4.pdf','window-R5.pdf'))}),
 }
 
@@ -85,7 +87,7 @@ def run(names,root=ROOT,execute=run_one):
                 require(re.fullmatch('[a-fA-F0-9]{64}',binary) and binary==record['probeHash'],'binary changed')
                 (folder/'result.json').write_bytes(data)
                 source=reports
-                if mode in ('panel','window'):
+                if mode in ('panel','window','partwindow','partpanel'):
                     fixture=record['trial']['fixtureId']
                     require(re.fullmatch('[0-9a-f]{32}',fixture),'fixture')
                     source=reports/mode/fixture
@@ -96,7 +98,7 @@ def run(names,root=ROOT,execute=run_one):
                     require((source/pdf).read_bytes().startswith(b'%PDF-'),'invalid PDF')
                     shutil.copyfile(source/pdf,folder/pdf)
                     links.append(f'[{pdf}]({group}/{mode}/{pdf})')
-                    if mode in ('holes','frompart','largepart','precision','partslots') and shutil.which('gs') and shutil.which('pdfunite'):
+                    if mode in ('holes','frompart','largepart','precision','partslots','partwindow','partpanel') and shutil.which('gs') and shutil.which('pdfunite'):
                         review=preview(folder/pdf)
                         caption='主侧视、轴测、孔注和坐标放大' if mode=='holes' else '分视图放大复核'
                         links.append(f'[{caption}]({group}/{mode}/{review.name})')

@@ -102,6 +102,12 @@ namespace SWOffline.Layout {
                 var cy=y+(above?1:-1)*(ry+.016);
                 if(opening!=null && b.Size.Type==Kind.Through)cy=py;
                 if(b.Size.Face==Side.Rear){cx=px+(left?-.016:.016);cy=y+ry+(scale>1.5 ? .026 : .038);}
+                // Approach from outside the plate width, below the overall
+                // dimension and above the top of the right ordinate rail.
+                if(opening!=null && b.Size.Face==Side.Rear && !left && above){
+                    cx=x+rx+.033;
+                    cy=y+ry+.011;
+                }
                 var note=Add(doc,view,b,group.Count(),cx,cy);
                 if(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,w*1000,h*1000,gap,out var tries,zones,neighbors)==CalloutPlacement.Result.NeedsReview)
                     throw new InvalidDataException("B18 孔注空间不足，请核对孔中心 X="+Num(b.X)+" Y="+Num(b.Y)+" mm。");

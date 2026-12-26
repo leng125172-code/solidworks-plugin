@@ -71,7 +71,7 @@ namespace SWOffline {
             }
             facts["fixtureId"]=Path.GetFileName(folder);
             var before=ReadDrawing();
-            bool precise=control=="precision",large=control=="largepart",fromPart=control=="partslots" || precise || large || control=="frompart";
+            bool precise=control=="precision",large=control=="largepart",fromPart=control=="partwindow" || control=="partpanel" || control=="partslots" || precise || large || control=="frompart";
             double factor=large?4:1;
             var signature=fromPart?"":Signature(view);
             var originalViews=fromPart?null:new PlateViews((IDrawingDoc)original).Positions();
@@ -107,7 +107,7 @@ namespace SWOffline {
                 Check(!Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),"noCancelPdf");
                 return;
             }
-            int expected=control=="dualslot" || control=="partslots"?12:control=="panel"?17:control=="window"?13:slot?(withNotes?11:8):stepped?(withNotes?16:11):withNotes?18:16;
+            int expected=control=="dualslot" || control=="partslots"?12:(control=="panel" || control=="partpanel")?17:(control=="window" || control=="partwindow")?13:slot?(withNotes?11:8):stepped?(withNotes?16:11):withNotes?18:16;
             for(int step=fromPart || control=="dualslot" || control=="panel" || control=="window"?1:withNotes || previewOnly?2:slot?1:0;step<3;step++){
                 Run(withNotes?"确认基准并补孔注":"确认基准并预览");
                 WaitDone();
@@ -266,7 +266,7 @@ namespace SWOffline {
                 var reopened=app.OpenDoc6(delivered,3,1,"",ref err,ref warn);
                 Check(reopened!=null && err==0 && warn==0 && reopened.GetPathName()==delivered,"reopenDraft");
                 try {
-                    var proxies=ReadDelivery(reopened,originalViews,originalNames,multiple,slot,stepped,withNotes,factor,fromPart,precise);
+                    var proxies=ReadDelivery(reopened,originalViews,originalNames,multiple,slot,stepped,withNotes,factor,fromPart,precise,expected);
                     if(precise)PrecisionTrial(reopened);
                     if(control=="frompart"){
                         var data=new Profiles.ProfileStore(Probe.ProfilePath()).Load(null);
@@ -298,7 +298,7 @@ namespace SWOffline {
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         WeakReference[] ReadDelivery(IModelDoc2 reopened,string[] originalViews,string originalNames,
-                                     bool multiple,bool slot,bool stepped,bool withNotes,double factor,bool fromPart,bool precise){
+                                     bool multiple,bool slot,bool stepped,bool withNotes,double factor,bool fromPart,bool precise,int expected){
             IDisplayDimension side=null;
             var layout=new PlateViews((IDrawingDoc)reopened);
             var read=layout.Main;
@@ -311,7 +311,7 @@ namespace SWOffline {
                     var fragments=PlateCoordinates.All(read).Concat(new[]{thickness}).Select(d=>DisplayReader.Read(d)).ToList();
                     var heights=fragments.SelectMany(s=>s.Text).Select(f=>f.RawHeight*1000).ToList();
                     facts["styleHeights"]=string.Join(",",heights.Select(x=>Math.Round(x,4)).Distinct());
-                    Check(fragments.Count==(slot?13:19) && fragments.All(s=>s.Text.Count>0 && s.Issues.Count==0) &&
+                    Check(fragments.Count==expected+1 && fragments.All(s=>s.Text.Count>0 && s.Issues.Count==0) &&
                         heights.All(x=>Math.Abs(x-4)<.001),"styleDisplay");
                     facts["styleDimensions"]=fragments.Count.ToString();
                 }

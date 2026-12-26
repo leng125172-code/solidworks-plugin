@@ -3,10 +3,23 @@ import math
 from pathlib import Path
 import unittest
 
-from check_window import verify,check_labels,check_geometry
+from check_window import verify,check_labels,check_geometry,check_rear_leader
 
 
 class WindowProof(unittest.TestCase):
+    def test_new_drawing_evidence(self):
+        folder=Path(__file__).resolve().parents[1]/'reports'
+        for mode in ('partwindow','partpanel'):
+            report=json.loads((folder/f'{mode}.log').read_text(encoding='utf-8-sig'))
+            verify(report,mode)
+            for key in ('entryPoint','holeScales','styleHeights','styleDimensions','windowSource',
+                        'draftSource','draftDiscard','linkedWindow','changedAxis0','changedAxis1',
+                        'draftReopen','slotRepeat','isoReopened','sheetCount','existingOutput'):
+                with self.subTest(mode=mode,key=key),self.assertRaises(ValueError):
+                    verify({**report,'trial':{**report['trial'],key:'missing'}},mode)
+            with self.assertRaises(ValueError):
+                verify({**report,'remainingPids':[1]},mode)
+
     def test_regression(self):
         report=json.loads((Path(__file__).resolve().parents[1]/'reports/window.log').read_text(encoding='utf-8-sig'))
         verify(report)
@@ -30,10 +43,18 @@ class WindowProof(unittest.TestCase):
             with self.subTest(key=key),self.assertRaises(ValueError):
                 verify({**report,'trial':{**report['trial'],key:bad}},'panel')
 
+    def test_rear_leader(self):
+        def sample(x):
+            return [((224,79),(x,44)),((x,44),(295,44))]
+        check_rear_leader(sample(262))
+        for bad in (sample(255),sample(262)[:1],sample(262)*2):
+            with self.assertRaises(ValueError):
+                check_rear_leader(bad)
+
     def test_panel_labels(self):
         rows=[('80',165,28),('8',340,28),('6贯穿',45,118),('4-R4',160,96),('贯穿',168,96),
-              ('2x6贯穿',31,35),('10',42,39),('3',49,39),('2x6贯穿',222,19),
-              ('反面',218,23),('10',237,23),('3',244,23)]
+              ('2x6贯穿',31,35),('10',42,39),('3',49,39),('2x6贯穿',268,39),
+              ('反面',263,44),('10',285,44),('3',293,44)]
         rows.extend((v,84+i*30,190) for i,v in enumerate(['0','15','26','54','65']))
         rows.extend((v,278,153-i*16) for i,v in enumerate(['0','9','15','25','35','41','50']))
         def check(items):
