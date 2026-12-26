@@ -107,6 +107,10 @@ def verify(data,mode):
             for key,value in expected.items():
                 require(t.get(key)==value,key)
         else:
+            for key,value in dict(isoConflict='located',sideLine='located',neighborNoRoom='restored',
+                                  sideConflict='resolved').items():
+                require(t.get(key)==value,key)
+            require(t.get('neighborMoveMm')=='18','expected nearby placement')
             require(t['issues']=='0' and t['reopened']=='6+1+0' and t['changedPair']=='4->5','reopen')
     return t['fixtureId']
 
@@ -210,6 +214,8 @@ def fetch(mode):
         return
     name='bores.pdf' if mode=='bores' else 'demo-复核/demo-复核.pdf'
     variants=[(name,mode+'.pdf','8')]
+    if mode=='bores':
+        variants.extend((name,name,'8') for name in ('neighbor-hit.pdf','neighbor-clear.pdf'))
     if mode in ('stepexit','stepped'):
         variants.append(('thicker.pdf',mode+'-12mm.pdf','12'))
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
@@ -217,12 +223,29 @@ def fetch(mode):
             dest=Path(tmp)/file
             source=f'{host_alias()}:AppData/Local/SWOffline/fixtures/{fixture}/{name}'
             subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(dest)],check=True)
+            if file.startswith('neighbor-'):
+                check_neighbor(words(dest),file=='neighbor-hit.pdf')
+                continue
             check_sheet(dest,'stepped' if mode in ('stepreopen','stepexit') else mode,thickness)
             if mode in STEP_MODES:
                 check_gb_frame(words(dest))
         for _,file,_ in variants:
             (Path(tmp)/file).replace(folder/file)
     print('PASS',mode,'sheet, thickness and native dimensions')
+
+
+def check_neighbor(items,hit):
+    # Synthetic GB A3 only. Side projection 284.4 +/- 4, 166.32 +/- 25 mm.
+    # PDF boxes are measured from the top left. Locate the blind hole 4 and 3.
+    labels=[(s,b) for s,b in items if 235<b[0]<350 and 95<b[1]<170]
+    require(Counter(s for s,b in labels)==Counter(['4','3']),'blind hole labels')
+    require(abs(labels[0][1][1]-labels[1][1][1])<.2,'blind hole row')
+    depths=[]
+    for _,(x,y,r,b) in labels:
+        require(0<x<r<420 and 0<y<b<297,'valid blind hole box')
+        depths.append(min(min(288.4,r)-max(280.4,x),min(155.68,b)-max(105.68,y)))
+    require(max(depths)>0 if hit else max(depths)<=-.5,'side interference')
+    print('side projection signed overlaps mm',*[round(v,3) for v in depths])
 
 
 def check_sheet(dest,mode,thickness):

@@ -91,7 +91,10 @@ namespace SWOffline.Layout {
 
         internal int Fill(IModelDoc2 doc,double[] bounds,double width,double height,double gap,SheetZones zones=null){
             Verify(false);
-            var fixedItems=PlateCoordinates.All(view);
+            var layout=new PlateViews((IDrawingDoc)doc);
+            var neighbors=ViewEnvelope.Others(layout,view);
+            var existing=PlateCoordinates.All(view);
+            var fixedItems=layout.All.SelectMany(PlateCoordinates.All).ToList();
             Require(!fixedItems.Any(d=>!d.IsHoleCallout() && d.Type2==(int)swDimensionType_e.swDiameterDimension),
                 "H12 已有直径尺寸，请核对后手动补充孔注。");
             var groups=holes.GroupBy(e=>Math.Round(Circle(e)[6],10)).OrderByDescending(g=>g.Key).ToList();
@@ -100,7 +103,7 @@ namespace SWOffline.Layout {
             var outline=new Footprint(new Point(x*1000,y*1000),(bounds[2]-bounds[0])*1000,(bounds[3]-bounds[1])*1000,0);
             int added=0;
             foreach(var group in groups){
-                if(fixedItems.Any(d=>d.IsHoleCallout() && Near(d.GetDimension2(0).SystemValue,group.Key*2)))continue;
+                if(existing.Any(d=>d.IsHoleCallout() && Near(d.GetDimension2(0).SystemValue,group.Key*2)))continue;
                 var edge=group.OrderBy(e=>Circle(e)[0]).ThenBy(e=>Circle(e)[1]).First();
                 IDisplayDimension note;
                 doc.ClearSelection2(true);
@@ -115,7 +118,7 @@ namespace SWOffline.Layout {
                     note.SetText(prefix,group.Count()+" x "+note.GetText(prefix));
                     doc.ForceRebuild3(false);
                 }
-                Require(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,width*1000,height*1000,gap,out var tries,zones)
+                Require(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,width*1000,height*1000,gap,out var tries,zones,neighbors)
                     !=CalloutPlacement.Result.NeedsReview,"H15 无法避让孔注，请先调整视图空白。");
                 fixedItems.Add(note);
                 added++;

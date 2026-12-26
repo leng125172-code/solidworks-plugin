@@ -75,6 +75,7 @@ namespace SWOffline.Layout {
             // traversal of the same native drawing is needed for a no-op.
             if(matched.Count==groups.Length)return 0;
             var layout=new PlateViews((IDrawingDoc)doc);
+            var neighbors=ViewEnvelope.Others(layout,view);
             var fixedItems=layout.All.SelectMany(PlateCoordinates.All).ToList();
             // GetOutline includes existing dimensions. Derive the plate envelope
             // from the model so leaders stay on the nearest side of the plate.
@@ -101,7 +102,7 @@ namespace SWOffline.Layout {
                 var cy=y+(above?1:-1)*(ry+.016);
                 if(b.Size.Face==Side.Rear){cx=px+(left?-.016:.016);cy=y+ry+(scale>1.5 ? .026 : .038);}
                 var note=Add(doc,view,b,group.Count(),cx,cy);
-                if(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,w*1000,h*1000,gap,out var tries,zones)==CalloutPlacement.Result.NeedsReview)
+                if(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,w*1000,h*1000,gap,out var tries,zones,neighbors)==CalloutPlacement.Result.NeedsReview)
                     throw new InvalidDataException("B18 孔注空间不足，请核对孔中心 X="+Num(b.X)+" Y="+Num(b.Y)+" mm。");
                 fixedItems.Add(note);
                 added++;

@@ -9,9 +9,10 @@ namespace SWOffline.Layout {
     internal static class CalloutPlacement {
         public enum Result { Unchanged, Placed, NeedsReview }
         static bool Clear(IDisplayDimension item,IList<IDisplayDimension> others,
-                          Footprint view,double w,double h,double gap,SheetZones zones){
+                          Footprint view,double w,double h,double gap,SheetZones zones,ViewEnvelope[] neighbors){
             var mark=new Mark(DisplayReader.Read(item));
             if(mark.Review.Count!=0 || ((IAnnotation)item.GetAnnotation()).IsDangling())return false;
+            if(neighbors!=null && neighbors.Any(n=>n.TextHit(mark,gap)||n.LineHit(mark,gap)))return false;
             if(zones!=null && (!zones.Fits(w,h) || zones.Conflict(mark.Text,gap)!=null))return false;
             if(mark.Text.Any(t=>!t.Inside(w,h,gap)||t.Conflicts(view,gap)))return false;
             foreach(var other in others){
@@ -24,22 +25,29 @@ namespace SWOffline.Layout {
 
         public static Result TryPlace(IModelDoc2 doc,IDisplayDimension item,
             IList<IDisplayDimension> others,Footprint view,double w,double h,
-            double gap,out int attempts,SheetZones zones=null){
+            double gap,out int attempts,SheetZones zones=null,ViewEnvelope[] neighbors=null){
             attempts=0;
             var ann=(IAnnotation)item.GetAnnotation();
             if(!item.IsHoleCallout() || ann.IsDangling() ||
                new Mark(DisplayReader.Read(item)).Review.Count>0 ||
                others.Any(o=>new Mark(DisplayReader.Read(o)).Review.Count>0))
                 return Result.NeedsReview;
-            if(Clear(item,others,view,w,h,gap,zones))return Result.Unchanged;
+            if(Clear(item,others,view,w,h,gap,zones,neighbors))return Result.Unchanged;
             var origin=(double[])ann.GetPosition();
             double mm=item.GetDimension2(0).SystemValue*1000;
-            foreach(int step in new[]{6,-6,12,-12,18,-18,24,-24,30,-30}){
+            // Exhaust nearby candidates before a larger move. The same-view
+            // trial keeps its original vertical-only ten-position search.
+            var moves=new[]{6,12,18,24,30}.SelectMany(distance=>
+                neighbors!=null && neighbors.Length>0
+                ? new[]{new Point(0,distance),new Point(0,-distance),
+                        new Point(-distance,0),new Point(distance,0)}
+                : new[]{new Point(0,distance),new Point(0,-distance)});
+            foreach(var delta in moves){
                 attempts++;
-                bool moved=ann.SetPosition2(origin[0],origin[1]+step*.001,origin[2]);
+                bool moved=ann.SetPosition2(origin[0]+delta.X*.001,origin[1]+delta.Y*.001,origin[2]);
                 doc.ForceRebuild3(false);
                 if(moved && Math.Abs(item.GetDimension2(0).SystemValue*1000-mm)<.001 &&
-                   Clear(item,others,view,w,h,gap,zones))return Result.Placed;
+                   Clear(item,others,view,w,h,gap,zones,neighbors))return Result.Placed;
             }
             if(!ann.SetPosition2(origin[0],origin[1],origin[2]))
                 throw new InvalidOperationException("Discard working copy: rollback refused");

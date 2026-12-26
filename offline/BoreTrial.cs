@@ -48,6 +48,69 @@ namespace SWOffline {
             Cut(-1,3,new double[]{10,13,8});
             part.ForceRebuild3(false);
         }
+        void CheckNeighbor(IModelDoc2 doc,PlateViews layout,IDisplayDimension note,string folder){
+            var drawing=(IDrawingDoc)doc;
+            var neighbors=ViewEnvelope.Others(layout,layout.Main);
+            var side=neighbors.Single(e=>e.Name==layout.Side.Name);
+            var iso=neighbors.Single(e=>e.Name==layout.Iso.Name);
+            var own=new ViewEnvelope(layout.Main);
+            Check(Math.Abs(side.Right-side.Left-8)<.01 && Math.Abs(side.Top-side.Bottom-50)<.01 &&
+                Math.Abs((side.Left+side.Right)/2-284.4)<.01 && Math.Abs(own.Right-own.Left-80)<.01,
+                "projectSolid");
+            var ann=(IAnnotation)note.GetAnnotation();
+            var origin=(double[])ann.GetPosition();
+            var label=BoreNotes.Label(note);
+            var name=note.GetNameForSelection();
+            var fixedItems=layout.All.SelectMany(PlateCoordinates.All).Where(d=>d.GetNameForSelection()!=name).ToList();
+            Check(fixedItems.Count==6,"neighborObstacles");
+            void Move(double x,double y){
+                Check(ann.SetPosition2(x/1000,y/1000,origin[2]),"neighborMove");
+                doc.ForceRebuild3(false);
+            }
+            void Over(ViewEnvelope e){
+                Move((e.Left+e.Right)/2,(e.Bottom+e.Top)/2);
+                var shot=DisplayReader.Read(note);
+                var t=shot.Text.First();
+                var pos=(double[])ann.GetPosition();
+                Move(pos[0]*1000+(e.Left+e.Right)/2-1000*(t.RawPosition[0]+t.RawWidth/2),
+                     pos[1]*1000+(e.Bottom+e.Top)/2-1000*(t.RawPosition[1]+t.RawHeight/2));
+                var report=SheetReview.Read(drawing);
+                var i=report.Findings.FindIndex(f=>f.Contains(name) && f.EndsWith(" → "+e.Name,StringComparison.Ordinal));
+                Check(report.ForeignText==1 && i>=0 && report.Targets[i].Length==1 &&
+                    ((IDisplayDimension)report.Targets[i][0].GetSpecificAnnotation()).GetNameForSelection()==name,
+                    "locateForeignText");
+            }
+            Over(iso);
+            facts["isoConflict"]="located";
+            Move(side.Right+16,(side.Top+side.Bottom)/2);
+            var crossed=SheetReview.Read(drawing);
+            Check(crossed.ForeignLines==1 && crossed.ForeignText==0,"foreignLineOnly");
+            facts["sideLine"]="located";
+            Over(side);
+            Save(doc,Path.Combine(folder,"neighbor-hit.pdf"));
+            double w=0,h=0;
+            ((ISheet)drawing.GetCurrentSheet()).GetSize(ref w,ref h);
+            var before=(double[])ann.GetPosition();
+            var blocked=new SheetZones(w*1000,h*1000,0,new[]{new ReservedArea{name="test",width=w*1000,height=h*1000}});
+            Check(CalloutPlacement.TryPlace(doc,note,fixedItems,own.Box,w*1000,h*1000,.5,out int attempts,blocked,neighbors)
+                ==CalloutPlacement.Result.NeedsReview && attempts==20,"neighborNoRoom");
+            var back=(double[])ann.GetPosition();
+            Check(Math.Abs(back[0]-before[0])<1e-6 && Math.Abs(back[1]-before[1])<1e-6 &&
+                SheetReview.Read(drawing).ForeignText==1,"neighborRollback");
+            facts["neighborNoRoom"]="restored";
+            Check(CalloutPlacement.TryPlace(doc,note,fixedItems,own.Box,w*1000,h*1000,.5,out attempts,null,neighbors)
+                ==CalloutPlacement.Result.Placed,"neighborPlace");
+            var clear=SheetReview.Read(drawing,null,.5);
+            Check(clear.Findings.Count==0 && BoreNotes.Label(note)==label,"neighborClear");
+            var adjusted=(double[])ann.GetPosition();
+            double moved=1000*Math.Sqrt(Math.Pow(adjusted[0]-before[0],2)+Math.Pow(adjusted[1]-before[1],2));
+            facts["neighborMoveMm"]=Math.Round(moved,3).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Check(moved>0 && moved<29.99,"neighborShorterMove");
+            Save(doc,Path.Combine(folder,"neighbor-clear.pdf"));
+            facts["sideConflict"]="resolved";
+            Move(origin[0]*1000,origin[1]*1000);
+            Check(SheetReview.Read(drawing).Findings.Count==0,"restoreNote");
+        }
         void BoreTrial(ref IModelDoc2 doc,IView v,string folder,double x,double y,string mode){
             bool menu=mode!="bores";
             facts["fixtureId"]=Path.GetFileName(folder);
@@ -106,6 +169,8 @@ namespace SWOffline {
             var report=SheetReview.Read(drawing);
             facts["issues"]=report.Findings.Count.ToString();
             Check(report.Count==7 && report.Findings.Count==0,"reviewBores");
+            CheckNeighbor(doc,layout,PlateCoordinates.All(v).Single(n=>BoreNotes.Label(n).EndsWith("<HOLE-DEPTH>3") &&
+                !BoreNotes.Label(n).Contains("<HOLE-SPOT>")),folder);
             var path=Path.Combine(folder,"bores.SLDDRW");
             Save(doc,path);
             Save(doc,Path.Combine(folder,"bores.pdf"));

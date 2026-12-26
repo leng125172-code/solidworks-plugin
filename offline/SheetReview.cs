@@ -16,7 +16,7 @@ namespace SWOffline.Layout {
         internal int ViewCount;
         internal int TextPairs;
         internal int LinePairs;
-        internal int OutsideSheet,ZoneHits;
+        internal int OutsideSheet,ZoneHits,ForeignText,ForeignLines;
 
         internal static SheetReview Read(IDrawingDoc drawing,SheetZones zones=null,double gap=0) {
             var report=new SheetReview();
@@ -33,7 +33,18 @@ namespace SWOffline.Layout {
                 report.Add("纸幅与禁放区配置不符，请核对模板");
                 zones=null;
             }
-            for(var view=(IView)sheet.GetNextView();view!=null;view=(IView)view.GetNextView()){
+            var views=new List<IView>();
+            for(var v=(IView)sheet.GetNextView();v!=null;v=(IView)v.GetNextView())views.Add(v);
+            var envelopes=new List<ViewEnvelope>();
+            if(views.Count>1){
+                foreach(var v in views){
+                    try{envelopes.Add(new ViewEnvelope(v));}
+                    catch(System.IO.InvalidDataException ex){report.Add(ex.Message);}
+                    catch(System.Runtime.InteropServices.COMException){report.Add("无法核对视图投影　"+v.Name);}
+                }
+            }
+            foreach(var view in views){
+                var otherViews=envelopes.Where(e=>e.Name!=view.Name).ToArray();
                 report.ViewCount++;
                 var seen=new HashSet<string>();
                 for(IDisplayDimension d=view.GetFirstDisplayDimension5();d!=null;d=d.GetNext5()){
@@ -57,6 +68,14 @@ namespace SWOffline.Layout {
                     else if(valid && zones?.Conflict(mark.Text,gap) is string area){
                         report.ZoneHits++;
                         report.Add("文字进入禁放区或净距不足　"+area+"　"+label,ann);
+                    }
+                    foreach(var other in otherViews){
+                        bool text=other.TextHit(mark,gap),line=other.LineHit(mark,gap);
+                        if(!text && !line)continue;
+                        if(text)report.ForeignText++;
+                        if(line)report.ForeignLines++;
+                        var kind=text?(line?"文字及线段":"文字"):"线段";
+                        report.Add(kind+"接近或进入其他视图投影范围　"+label+" → "+other.Name,ann);
                     }
                     items.Add(new KeyValuePair<string,Mark>(label,mark));
                 }

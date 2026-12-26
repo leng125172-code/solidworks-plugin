@@ -65,3 +65,16 @@ class ThicknessEvidence(unittest.TestCase):
         for limits in [[],[65,127],[78,140],[86,122],[69,139]]:
             with self.subTest(limits=limits), self.assertRaises(ValueError):
                 iso_clearance(limits)
+
+
+class NeighborEvidence(unittest.TestCase):
+    def test_require_intersection_then_clearance(self):
+        from check_views import check_neighbor
+        def row(x):
+            return [('4',(x,130,x+1.5,134)),('3',(x+5,130,x+6.5,134))]
+        check_neighbor(row(282),True)
+        check_neighbor(row(260),False)
+        for labels,hit in [(row(260),True),(row(282),False),(row(273.6),False),
+                           (row(260)[:1],False),(row(260)*2,False)]:
+            with self.subTest(labels=labels,hit=hit),self.assertRaises(ValueError):
+                check_neighbor(labels,hit)
