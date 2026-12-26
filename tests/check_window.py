@@ -17,7 +17,7 @@ from offline_host import host_alias
 
 
 def verify(data,mode='window'):
-    require(mode in ('window','panel','partwindow','partpanel'),'unsupported fixture')
+    require(mode in ('window','panel','partwindow','partpanel','engpanel','engpartpanel'),'unsupported fixture')
     for key,value in dict(mode=mode,phase='done',status='passed',revision='29.5.1',
                           eventCheck='clear',remainingPids=[],monitorPids=[]).items():
         require(data.get(key)==value,key)
@@ -29,6 +29,7 @@ def verify(data,mode='window'):
             and not data.get('faults') and 'timeout' not in data,'exit observation')
     cpu=data.get('monitorCorePercent')
     require(type(cpu) in (int,float) and 0<=cpu<50,'monitor CPU')
+    mode=mode.removeprefix('eng')
     t=data['trial']
     require(re.fullmatch('[0-9a-f]{32}',t['fixtureId']),'fixture')
     expected=dict(stage='passed',reload='0',sheetMm='420x297',isoInitial='1',isoReopened='1',

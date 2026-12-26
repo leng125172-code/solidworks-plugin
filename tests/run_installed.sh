@@ -13,7 +13,7 @@ if (( $# == 1 )) && [[ $1 == restart ]]; then
     set -- engsave engload
 else
     for mode in "$@"; do
-        case "$mode" in engmenu|engholes|engclose|engslots) ;; *) exit 2;; esac
+        case "$mode" in engmenu|engholes|engclose|engslots|engpanel|engpartpanel) ;; *) exit 2;; esac
     done
 fi
 out=$(mktemp -d "$stage/acceptance-XXXXXXXX")
@@ -26,6 +26,9 @@ for mode in "$@"; do
     cp "reports/$mode.log" "$out/$mode/result.json"
     python3 tests/check_engineer.py "$mode" "$stage"
     case "$mode" in
+        engpanel|engpartpanel)
+            python3 tests/check_installed_panel.py "$mode" "$stage" "$out/$mode" --fetch
+            continue ;;
         engholes) python3 tests/check_holes.py "$mode"; files=(engholes.pdf) ;;
         engslots|engclose) python3 tests/check_slots.py "$mode"; files=("$mode.pdf" "$mode-12.pdf") ;;
         engmenu|engsave) continue ;;

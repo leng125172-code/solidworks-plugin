@@ -9,7 +9,7 @@ from check_drawing import require
 
 def verify_product(data,mode,digest):
     direct=mode in ('engsave','engload')
-    require((direct or mode in ('engmenu','engholes','engclose','engslots')) and data['mode']==mode and
+    require((direct or mode in ('engmenu','engholes','engclose','engslots','engpanel','engpartpanel')) and data['mode']==mode and
             data['status']=='passed' and data['phase']=='done' and data['revision']=='29.5.1','product session')
     require(re.fullmatch('[A-F0-9]{64}',digest) and data['engineerHash']==digest and
             digest!=data['probeHash'],'installed assembly')
@@ -45,7 +45,7 @@ def verify_product(data,mode,digest):
         require(trial['settings']=='opened-cancelled','settings')
     elif mode=='engholes':
         require(trial['reviewMenu']=='opened-closed','review')
-    elif mode=='engclose':
+    elif mode in ('engclose','engpanel'):
         require(trial.get('entryPoint')=='SLDDRW','existing drawing')
     else:
         require(trial['entryPoint']=='SLDPRT','part')

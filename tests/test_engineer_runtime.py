@@ -39,6 +39,7 @@ class InstalledCommandChecks(unittest.TestCase):
     def test_entry_points(self):
         for mode,field,value in [('engmenu','settings','opened-cancelled'),
                                  ('engholes','reviewMenu','opened-closed'),('engslots','entryPoint','SLDPRT'),
+                                 ('engpanel','entryPoint','SLDDRW'),('engpartpanel','entryPoint','SLDPRT'),
                                  ('engclose','entryPoint','SLDDRW')]:
             data={**self.session,'mode':mode,'trial':{**self.session['trial'],field:value}}
             verify_product(data,mode,'A'*64)

@@ -119,3 +119,19 @@ done
 ```
 
 四种 A3 样件均检查侧视外框 16 × 100 mm。window、panel 保留既有图的隐藏线关闭状态。partwindow、partpanel 检查窗口边界随圆角变化移动、通孔投影及隐藏线线型。partpanel 的正反沉孔在侧视图重合，分别核对两侧 3 mm 深的台肩和中间间隔。孔数和方向还要结合主视外圆虚实、引线和孔注复核。此检查仅适用于这四种固定样件的纸面位置和线型。
+
+### 安装版组合板单独复验
+
+仅在长测结束、测试桌面空闲且候选包已安装时执行。用同一候选包的目录作为 `stage`，重新构建测试探针，不替换工程师插件。第一场打开并取消设置页，完成显式卸载。后两场分别从已有图和零件调用安装版出图命令。此组独立记录，不计入既有长测轮数。
+
+```bash
+./sw.sh build && bash tests/run_installed.sh "$stage" engmenu engpanel engpartpanel
+```
+
+用命令输出的安装验收目录作为 `out`。保留同次运行的 reports/runs 原始日志后可离线复核。核对安装 DLL、命令编号、入口、源件保护、重开、退出、两张图的投影和归档摘要。放大复核页用于人工阅读。
+
+```bash
+for mode in engpanel engpartpanel; do
+    python3 tests/check_installed_panel.py "$mode" "$stage" "$out/$mode" || exit 1
+done
+```
