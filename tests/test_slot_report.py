@@ -54,10 +54,14 @@ class DualSlotTests(unittest.TestCase):
         rail=[(62.03,108.65),(62.03,115)]
         def shelf(y):
             return [(38.93,y),(62.7,y)]
-        self.assertAlmostEqual(check_slot_clearance([rail,shelf(104.38)]),4.27)
+        leader=[(62.7,104.38),(110,87)]
+        self.assertAlmostEqual(check_slot_clearance([rail,shelf(104.38),leader]),4.27)
+        for other in [[],[leader,leader],[[(63,104.38),(110,87)]],[[(62.7,104.38),(140,87)]]]:
+            with self.assertRaises(ValueError):
+                check_slot_clearance([rail,shelf(104.38)]+other)
         for bad in [[rail,shelf(110.38)],[rail,shelf(108.4)],[rail],[shelf(104.38)]]:
             with self.assertRaises(ValueError):
-                check_slot_clearance(bad)
+                check_slot_clearance(bad+[[bad[-1][-1],(110,87)]])
 
     def test_independent_rails(self):
         from check_slots import check_geometry
@@ -123,3 +127,26 @@ class DualSlotTests(unittest.TestCase):
                         ('draftDiscard','dirty'),('slotRepeat','changed')]:
             with self.subTest(key=key),self.assertRaises(ValueError):
                 verify({**report,'trial':{**report['trial'],key:bad}},'dualslot')
+
+    def test_offset_rails_reject_center_drift(self):
+        from check_slots import check_geometry
+        fixed=[[(116,y),(140,y)] for y in (115,135)]+[[(61,105),(111,89)]]
+        for width in (10,12):
+            def rails(center):
+                return [[(x,85),(x,125)] for x in (center-width,center+width)]
+            check_geometry(fixed+rails(196),width,dual=True,offset=True)
+            for shifted in (166,194,198):
+                with self.subTest(width=width,center=shifted),self.assertRaises(ValueError):
+                    check_geometry(fixed+rails(shifted),width,dual=True,offset=True)
+
+    def test_offset_model_and_drawing_must_agree(self):
+        import json
+        from pathlib import Path
+        from check_slots import verify
+        data=json.loads((Path(__file__).resolve().parents[1]/'reports'/'offsetslot.log').read_text(encoding='utf-8-sig'))
+        verify(data,'offsetslot')
+        centers=data['trial']['offsetModel']
+        for key,value in [('offsetModel',centers.replace('15.000','16.000',1)),
+                          ('offsetModel',centers.split('|',1)[1]),('axis0','0,15,27,56')]:
+            with self.subTest(key=key,value=value),self.assertRaises(ValueError):
+                verify({**data,'trial':{**data['trial'],key:value}},'offsetslot')

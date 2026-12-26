@@ -44,7 +44,8 @@ namespace SWOffline {
             }
             Directory.CreateDirectory(folder);
             bool partWindow=mode=="partpanel" || mode=="partwindow",partSlots=mode=="partslots";
-            bool dual=partSlots || mode=="dualslot",panel=mode=="panel" || mode=="partpanel",window=partWindow || panel || mode=="window";
+            offsetSlot=mode=="offsetslot";
+            bool dual=offsetSlot || partSlots || mode=="dualslot",panel=mode=="panel" || mode=="partpanel",window=partWindow || panel || mode=="window";
             bool stepMenu=mode=="stepcontrol" || mode=="stepload" || mode=="stepcancel" || mode=="stepcopy" || mode=="stepcoords" || mode=="stepdrain" || mode=="steppending" || mode=="stepnotes" || mode=="steppreview" || mode=="stepreopen" || mode=="stepped";
             bool precise=mode=="precision" || mode=="profileload";
             bool fromPart=mode=="titleblock" || mode=="titlesave" || mode=="a4part" || partWindow || partSlots || precise || mode=="frompart" || mode=="largepart";
@@ -94,7 +95,7 @@ namespace SWOffline {
                 var sm=part.SketchManager;
                 sm.InsertSketch(true);
                 Check(sm.CreateCornerRectangle(-.04*factor,-.025*factor,0,.04*factor,.025*factor,0)!=null,"rect");
-                if(window)SeedWindow(sm,panel);else if(dual || mode=="slots" || mode=="slotmix")SeedSlot(sm,dual || mode=="slotmix",dual);else if(mode=="bores" || stepMenu)SeedBores(sm);else if(dense){
+                if(window)SeedWindow(sm,panel);else if(dual || mode=="slots" || mode=="slotmix")SeedSlot(part,sm,dual || mode=="slotmix",dual);else if(mode=="bores" || stepMenu)SeedBores(sm);else if(dense){
                     bool add=sm.AddToDB;
                     try {
                         sm.AddToDB=true;

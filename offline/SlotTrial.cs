@@ -22,14 +22,24 @@ namespace SWOffline {
                 if(panel)Check(sm.CreateCircleByRadius(-.025,0,0,.003)!=null,"panelThrough");
             }finally{sm.AddToDB=old;}
         }
-        void SeedSlot(ISketchManager sm,bool mixed,bool dual){
+        bool offsetSlot;
+        void SeedSlot(IModelDoc2 part,ISketchManager sm,bool mixed,bool dual){
             var old=sm.AddToDB;
             try{
                 sm.AddToDB=true;
                 if(mixed){
                     sm.AddToDB=false;
-                    var slot=sm.CreateSketchSlot(0,0,.010,0,-.010,0,0,.010,0,0,0,0,1,false);
+                    double sx=offsetSlot?.015:0;
+                    var slot=sm.CreateSketchSlot(0,0,.010,sx,-.010,0,sx,.010,0,0,0,0,1,false);
                     Check(slot!=null && Math.Abs(slot.Width-.010)<1e-8,"verticalSlot");
+                    if(offsetSlot){
+                        var axis=((object[])sm.ActiveSketch.GetSketchSegments()).Cast<ISketchSegment>()
+                            .Single(e=>e.ConstructionGeometry && e is ISketchLine);
+                        part.ClearSelection2(true);
+                        Check(axis.Select4(false,null),"selectSlotAxis");
+                        part.SketchAddConstraints("sgFIXED");
+                        part.ClearSelection2(true);
+                    }
                     sm.AddToDB=true;
                     if(dual){
                         Check(sm.CreateLine(-.025,-.005,0,-.013,-.005,0)!=null &&
@@ -183,6 +193,14 @@ namespace SWOffline {
                 Check(Math.Abs(slot.Width-.012)<1e-8,"slotResize");
             }finally{sm.InsertSketch(true);}
             model.ForceRebuild3(false);
+            if(offsetSlot){
+                var body=(IBody2)((object[])((IPartDoc)model).GetBodies2(0,false)).Single();
+                var arcs=((object[])body.GetEdges()).Cast<IEdge>().Select(e=>(ICurve)e.GetCurve())
+                    .Where(c=>c.IsCircle()).Select(c=>(double[])c.CircleParams).Where(c=>Math.Abs(c[6]-.006)<1e-8).ToArray();
+                facts["offsetModel"]=string.Join("|",arcs.Select(c=>string.Format(System.Globalization.CultureInfo.InvariantCulture,"{0:F3},{1:F3}",1000*c[0],1000*c[1])));
+                foreach(double y in new[]{-.010,.010})
+                    Check(arcs.Count(c=>Math.Abs(c[0]-.015)<1e-8 && Math.Abs(c[1]-y)<1e-8)==2,"offsetModelCenters");
+            }
             if(!fromPart)Check(model.Save3(1,ref err,ref warn) && err==0 && warn==0,"slotModelSave");
             doc=app.OpenDoc6(file,3,1,"",ref err,ref warn);
             Check(doc!=null && err==0 && doc.GetPathName()==file,"slotChangedOpen");
@@ -195,7 +213,7 @@ namespace SWOffline {
             }),"slotChangedEnds");
             if(dual){
                 var centers=updated.Ends.Select(e=>(double[])((ICurve)e.GetCurve()).CircleParams).ToArray();
-                foreach(var xy in new[]{new[]{-25,-10},new[]{-13,-10},new[]{0,-10},new[]{0,10}})
+                foreach(var xy in new[]{new[]{-25,-10},new[]{-13,-10},new[]{offsetSlot?15:0,-10},new[]{offsetSlot?15:0,10}})
                     Check(centers.Count(c=>Math.Abs(c[0]*1000-xy[0])<1e-6 &&
                         Math.Abs(c[1]*1000-xy[1])<1e-6)==1,"fixedCenters");
                 facts["fixedHorizontal"]="10";
@@ -248,7 +266,7 @@ namespace SWOffline {
                     Check(Math.Abs(radius.GetDimension2(0).SystemValue-.004)<1e-8 && facts["axis0"]=="0,15,26,54,65" &&
                         facts["axis1"]==(after.Stepped?"0,9,15,25,35,41,50":"0,9,35,41,50") && report.Count==(after.Stepped?18:14) && report.Findings.Count==0,"windowSheet");
                 }else if(after.Count==2){
-                    Check(facts["axis0"]=="0,15,27,40" && facts["axis1"]=="0,15,35,50" &&
+                    Check(facts["axis0"]==(offsetSlot?"0,15,27,55":"0,15,27,40") && facts["axis1"]=="0,15,35,50" &&
                         report.Count==13 && report.Findings.Count==0,"dualSlotSheet");
                     facts["slotCount"]="2";
                 }else Check(facts["axis0"]=="0,15,40,65" && facts["axis1"]=="0,15,35,50" &&
