@@ -3,6 +3,7 @@ from pathlib import Path
 import json
 import re
 import subprocess
+from offline_host import host_alias
 import tempfile
 from xml.etree import ElementTree as ET
 
@@ -95,7 +96,7 @@ if __name__=='__main__':
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         for name,file,width in variants:
             pdf=Path(tmp)/file
-            source=f'win11:AppData/Local/SWOffline/fixtures/{fixture}/{name}'
+            source=f'{host_alias()}:AppData/Local/SWOffline/fixtures/{fixture}/{name}'
             subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(pdf)],check=True)
             items=words(pdf)
             check_gb_frame(items)

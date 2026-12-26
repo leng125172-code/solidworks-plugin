@@ -65,7 +65,7 @@ namespace SWOffline.Layout {
 
             return note;
         }
-        internal static int Fill(IModelDoc2 doc,IView view,double[] bounds,double w,double h,double gap){
+        internal static int Fill(IModelDoc2 doc,IView view,double[] bounds,double w,double h,double gap,SheetZones zones=null){
             var groups=BoreReader.Read(view).GroupBy(b=>b.Size).ToArray();
             var existing=PlateCoordinates.All(view);
             var matched=Inspect(view,groups,existing,false);
@@ -101,7 +101,7 @@ namespace SWOffline.Layout {
                 var cy=y+(above?1:-1)*(ry+.016);
                 if(b.Size.Face==Side.Rear){cx=px+(left?-.016:.016);cy=y+ry+(scale>1.5 ? .026 : .038);}
                 var note=Add(doc,view,b,group.Count(),cx,cy);
-                if(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,w*1000,h*1000,gap,out var tries)==CalloutPlacement.Result.NeedsReview)
+                if(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,w*1000,h*1000,gap,out var tries,zones)==CalloutPlacement.Result.NeedsReview)
                     throw new InvalidDataException("B18 孔注空间不足，请核对孔中心 X="+Num(b.X)+" Y="+Num(b.Y)+" mm。");
                 fixedItems.Add(note);
                 added++;

@@ -7,11 +7,15 @@ using SolidWorks.Interop.swconst;
 
 namespace SWOffline {
     public sealed partial class DrawingTrial {
-        void Advanced(ref IModelDoc2 doc,IModelDoc2 part,string partPath,string drawing,string folder,string orientation,double x,double y) {
+        void Advanced(ref IModelDoc2 doc,IModelDoc2 part,string partPath,string drawing,string folder,string orientation,double x,double y,string format) {
             var path=Path.Combine(folder,"half.SLDDRW");
             doc=(IModelDoc2)app.NewDocument(drawing,0,0,0);
             Check(doc!=null,"halfDrawing");
             var dr=(IDrawingDoc)doc;
+            var sheet=(ISheet)dr.GetCurrentSheet();
+            sheet.SetTemplateName(format);
+            Check(sheet.ReloadTemplate(false)==0,"halfFormat");
+            facts["fixtureId"]=Path.GetFileName(folder);
             var view=dr.CreateDrawViewFromModelView3(partPath,orientation,x,y,0);
             Check(view!=null,"halfView");
             view.ScaleDecimal=.5;
@@ -125,9 +129,38 @@ namespace SWOffline {
             var after=(double[])ann.GetPosition();
             Check(Math.Abs(before[1]-after[1])<1e-6 && Math.Abs(before[0]-after[0])<1e-6,"rollback");
             facts["noRoom"]="rolled-back";
+            Check(SheetReview.Read((IDrawingDoc)doc).OutsideSheet==0,"initialSheetBounds");
+            var drawing=(IDrawingDoc)doc;
+            var seed=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline","templates.json");
+            var profiles=new Profiles.ProfileStore(Probe.ProfilePath()).Load(seed);
+            var profile=profiles.profiles.Single(p=>p.name==profiles.Default);
+            var zones=Probe.MatchZones(drawing,profile);
+            if(profile.name=="GB-A3"){
+                Check(zones!=null,"matchFrame");
+                Check(Probe.MatchZones(drawing,profiles.profiles.Single(p=>p.name=="GB-A4"))==null,"rejectWrongFrame");
+                Check(ann.SetPosition2(.300,.063,start[2]),"moveIntoTitle");
+                doc.ForceRebuild3(false);
+                var hit=SheetReview.Read(drawing,zones,profile.clearanceMm);
+                Check(hit.ZoneHits==1 && hit.Findings.Any(s=>s.Contains("标题栏")),"detectTitle");
+                Save(doc,Path.Combine(folder,"title-hit.pdf"));
+                var result=CalloutPlacement.TryPlace(doc,callout,others,keepOut,w*1000,h*1000,profile.clearanceMm,out steps,zones);
+                Check(result==CalloutPlacement.Result.Placed && SheetReview.Read(drawing,zones,profile.clearanceMm).ZoneHits==0,"avoidTitle");
+                Save(doc,Path.Combine(folder,"title-clear.pdf"));
+                facts["titleAvoidance"]="detected-and-placed";
+            }
+            Check(ann.SetPosition2(start[0],h+.015,start[2]),"moveOutsideSheet");
+            doc.ForceRebuild3(false);
+            var outside=SheetReview.Read((IDrawingDoc)doc);
+            var index=outside.Findings.FindIndex(s=>s.StartsWith("尺寸文字超出纸边",StringComparison.Ordinal));
+            Check(outside.OutsideSheet==1 && index>=0 && outside.Targets[index].Length==1 &&
+                ((IDisplayDimension)outside.Targets[index][0].GetSpecificAnnotation()).GetNameForSelection()
+                ==callout.GetNameForSelection(),"locateOutsideSheet");
+            facts["outsideSheet"]="one-callout";
             Check(ann.SetPosition2(start[0],start[1],start[2]),"restorePosition");
             doc.ForceRebuild3(false);
             Check(Hits("restored")==0,"checkRestore");
+            Check(SheetReview.Read((IDrawingDoc)doc).OutsideSheet==0,"restoreSheetBounds");
+            facts["sheetBoundsRestored"]="yes";
         }
 
         void InspectHalf(IView view,int diameter){

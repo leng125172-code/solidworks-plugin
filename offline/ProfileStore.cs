@@ -1,4 +1,5 @@
 using System;
+using SWOffline.Layout;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -11,10 +12,14 @@ namespace SWOffline.Profiles {
         [DataMember] public string name,drawing,format;
         [DataMember] public double widthMm,heightMm,scaleNumerator,scaleDenominator,textHeightMm,clearanceMm;
         [DataMember] public int decimals;
+        [DataMember] public double frameMm;
+        [DataMember] public List<ReservedArea> reserved;
+        internal SheetZones Zones()=>new SheetZones(widthMm,heightMm,frameMm,reserved);
         [DataMember] public bool isoHiddenLines,applyIsoToExisting;
         [DataMember] public string font;
         [DataMember] public List<Mapping> fields;
         [OnDeserializing] void Defaults(StreamingContext context){
+            reserved=new List<ReservedArea>();
             isoHiddenLines=true;applyIsoToExisting=false;
             scaleNumerator=1;scaleDenominator=2;textHeightMm=3.5;clearanceMm=.75;
             font="";decimals=2;fields=new List<Mapping>();
@@ -22,6 +27,7 @@ namespace SWOffline.Profiles {
         public DrawingProfile Copy(string newName){
             var copy=(DrawingProfile)MemberwiseClone();
             copy.name=newName;
+            copy.reserved=reserved.Select(r=>r.Copy()).ToList();
             copy.fields=fields.Select(f=>new Mapping{target=f.target,property=f.property}).ToList();
             return copy;
         }
@@ -50,6 +56,7 @@ namespace SWOffline.Profiles {
                !(textHeightMm>=.1 && textHeightMm<=100) ||
                !(clearanceMm>=0 && clearanceMm<=100) || decimals<0 || decimals>8)
                 throw new InvalidDataException("请检查纸幅、比例、字高、净距和精度");
+            Zones();
             var targets=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if(fields==null||fields.Any(f=>f==null||String.IsNullOrWhiteSpace(f.target)||String.IsNullOrWhiteSpace(f.property)||
                 !targets.Add(f.target.Trim())))throw new InvalidDataException("标题栏字段和属性不能为空，字段名不能重复");

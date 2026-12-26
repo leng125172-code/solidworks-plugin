@@ -32,14 +32,20 @@ namespace SWOffline {
                 }
                 Thread.Sleep(500);
             }
+            var statePath=Path.Combine(root,"draft-state.txt");
             void Run(string caption){
+                // Never accept a previous command's completion in the same CAD process.
+                File.Delete(statePath);
                 Check(FindReview(pid,title)==IntPtr.Zero && PostMessage(frame,0x111,new IntPtr(command),IntPtr.Zero),"draftPost");
                 Click(caption);
             }
             void WaitDone(){
                 string state="";
                 for(int i=0;i<400;i++){
-                    try{state=File.ReadAllText(Path.Combine(root,"draft-state.txt"));}catch(IOException){}
+                    try{
+                        using(var file=new FileStream(statePath,FileMode.Open,FileAccess.Read,FileShare.ReadWrite))
+                        using(var reader=new StreamReader(file))state=reader.ReadToEnd();
+                    }catch(IOException){state="";}
                     if(state==pid+" done")return;
                     if(state.StartsWith(pid+" issue ")){facts["reason"]=state;Thread.Sleep(400);break;}
                     Thread.Sleep(100);
@@ -56,6 +62,7 @@ namespace SWOffline {
                     Thread.Sleep(400);
                     Check(false,"unexpectedDraftMessage");
                 }
+                facts["lastCommandState"]=state==pid+" busy"?"busy":"missingOrInvalid";
                 Check(false,"commandTimeout");
             }
             byte[] ReadDrawing(){

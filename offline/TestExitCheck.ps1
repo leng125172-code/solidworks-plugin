@@ -25,7 +25,9 @@ function Get-WinEvent {
         @{event=1000;app='SLDWORKS.exe';proc=42},
         @{event=1000;app='another.exe';proc=53},
         @{event=1000;app='SLDWORKS.exe';proc=53},
-        @{event=1002;app='SLDWORKS.exe';proc='0x35'}
+        @{event=1002;app='SLDWORKS.exe';proc='0x35'},
+        @{event=1000;app='SLDWORKS.exe';proc='17b8'},
+        @{event=1000;app='SLDWORKS.exe';proc='1200'}
     )){
         $values=@($item.app,0,$item.proc,'sample.dll',0,0,'c0000374',0,$item.proc)
         [pscustomobject]@{Id=$item.event;TimeCreated=Get-Date;Properties=@($values|ForEach-Object {[pscustomobject]@{Value=$_}})}
@@ -35,6 +37,9 @@ $since=[datetimeoffset]::Now
 $events=@(Get-CadFaultEvidence 53 $since)
 if($events.Count -ne 2 -or $events[0].code -ne 'c0000374' -or $events[1].event -ne 1002){throw 'Fault matching failed'}
 if(@(Get-CadFaultEvidence 99 $since).Count){throw 'PID mismatch'}
+foreach($proc in 6072,4608,1200){
+    if(@(Get-CadFaultEvidence $proc $since).Count -ne 1){throw 'Legacy event PID missed'}
+}
 $script:denyRead=$true
 $rejected=$false
 try {Get-CadFaultEvidence 53 $since} catch {$rejected=$true}

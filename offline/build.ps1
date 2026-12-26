@@ -4,6 +4,11 @@ $env:DOTNET_CLI_TELEMETRY_OPTOUT='1'
 $env:DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE='1'
 $env:DOTNET_NOLOGO='1'
 $env:NUGET_CERT_REVOCATION_MODE='offline'
+$portableSdk=Join-Path $env:LOCALAPPDATA 'SWOfflineSdk'
+if(Test-Path -LiteralPath "$portableSdk\dotnet.exe" -PathType Leaf){
+  $env:DOTNET_ROOT=$portableSdk
+  $env:PATH="$portableSdk;$env:PATH"
+}
 if((Get-FileHash feed\microsoft.netframework.referenceassemblies.net48.1.0.3.nupkg).Hash -ne '8a7e348538e7eb91351696911689f49e3d4f63f8bab517432bbe159b8b1104a2'){throw 'Reference package mismatch'}
 foreach($n in 'swconst','swpublished','sldworks'){
   $file="C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\api\redist\SolidWorks.Interop.$n.dll"

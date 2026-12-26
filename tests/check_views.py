@@ -5,6 +5,7 @@ import json
 import math
 import re
 import subprocess
+from offline_host import host_alias
 import sys
 import tempfile
 from xml.etree import ElementTree as ET
@@ -214,7 +215,7 @@ def fetch(mode):
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         for name,file,thickness in variants:
             dest=Path(tmp)/file
-            source=f'win11:AppData/Local/SWOffline/fixtures/{fixture}/{name}'
+            source=f'{host_alias()}:AppData/Local/SWOffline/fixtures/{fixture}/{name}'
             subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(dest)],check=True)
             check_sheet(dest,'stepped' if mode in ('stepreopen','stepexit') else mode,thickness)
             if mode in STEP_MODES:

@@ -89,7 +89,7 @@ namespace SWOffline.Layout {
             Require(notes.Count==0,"H11 存在无法匹配的孔注。");
         }
 
-        internal int Fill(IModelDoc2 doc,double[] bounds,double width,double height,double gap){
+        internal int Fill(IModelDoc2 doc,double[] bounds,double width,double height,double gap,SheetZones zones=null){
             Verify(false);
             var fixedItems=PlateCoordinates.All(view);
             Require(!fixedItems.Any(d=>!d.IsHoleCallout() && d.Type2==(int)swDimensionType_e.swDiameterDimension),
@@ -115,7 +115,7 @@ namespace SWOffline.Layout {
                     note.SetText(prefix,group.Count()+" x "+note.GetText(prefix));
                     doc.ForceRebuild3(false);
                 }
-                Require(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,width*1000,height*1000,gap,out var tries)
+                Require(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,width*1000,height*1000,gap,out var tries,zones)
                     !=CalloutPlacement.Result.NeedsReview,"H15 无法避让孔注，请先调整视图空白。");
                 fixedItems.Add(note);
                 added++;

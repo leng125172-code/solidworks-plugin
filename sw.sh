@@ -1,8 +1,10 @@
 #!/bin/bash
 set -euo pipefail
+host=${SW_TEST_HOST:-win10}
+[[ "$host" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || { echo 'Invalid SSH alias' >&2; exit 2; }
 cd "$(dirname "$0")"
 target=AppData/Local/SWOffline
-sshcmd() { ssh -o BatchMode=yes -o ConnectTimeout=8 win11 "$@"; }
+sshcmd() { ssh -o BatchMode=yes -o ConnectTimeout=8 "$host" "$@"; }
 mkdir -p reports/runs
 if [[ "$1" != status ]]; then
    exec 9>reports/runs/controller.lock
@@ -27,6 +29,8 @@ if (result.get('runId')!=sys.argv[3] or result.get('mode')!=sys.argv[2]
         or result.get('probeCleanup') is not True
         or type(result.get('monitorsBefore')) is not int or result['monitorsBefore']!=0
         or result.get('monitorPids')!=[]
+        or type(result.get('monitorCorePercent')) not in (float,int)
+        or not 0<=result['monitorCorePercent']<50
         or result.get('phase')!='done' or result.get('status')!='passed'
         or result.get('exitOk') is not True or result.get('closed') is not True
         or result.get('exitRequested') is not True or result.get('errorReport') is not False
@@ -41,10 +45,10 @@ PYTHON
 case "$1" in
  build)
    sshcmd 'powershell -NoProfile -NonInteractive -Command "if ((Get-Process SLDWORKS -ea 0) -or ([int](Get-ScheduledTask -TaskName SWOffline-2021-Probe -ea 0).State -in 2,4)) {exit 1}"' || { echo 'Build stopped: check CAD and task state' >&2; exit 1; }
-   scp -q -o BatchMode=yes offline/*.{cs,csproj,ps1,Config} win11:$target/
+   scp -q -o BatchMode=yes offline/*.{cs,csproj,ps1,Config} "$host":$target/
    config=offline/templates.json
    if [[ -f offline/templates.local.json ]]; then config=offline/templates.local.json; fi
-   scp -q -o BatchMode=yes "$config" win11:$target/templates.json
+   scp -q -o BatchMode=yes "$config" "$host":$target/templates.json
    sshcmd 'powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\Local\SWOffline\build.ps1' | tee reports/build.log ;;
  review|views|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|holes|draftonly|mixed|dense|drawing|baseline|com|test)
    capture_trial "$1" ;;

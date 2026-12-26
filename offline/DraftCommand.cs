@@ -14,6 +14,7 @@ namespace SWOffline {
         sealed class Draft {
             internal string Work,Output;
             internal IModelDoc2 Document;
+            internal DrawingProfile Profile;
             internal bool Ready;
             internal string[] Protected,Positions;
             internal int Count,AddedNotes,AddedThickness,AddedSlot,IsoMode;
@@ -116,6 +117,8 @@ namespace SWOffline {
             var set=new ProfileStore(ProfilePath()).Load(seed);
             var profile=set.profiles.Single(p=>p.name==set.Default);
             var gap=profile.clearanceMm;
+            var zones=MatchZones((IDrawingDoc)doc,profile);
+            sideInfo+=zones==null?"未匹配禁放区，请人工核对图框与标题栏。":$"已启用 {profile.name} 图框及禁放区检查。";
             if(views.Iso!=null && profile.applyIsoToExisting)
                 sideInfo+=profile.isoHiddenLines?"副本轴测图将显示隐藏线。":"副本轴测图将移除隐藏线。";
             var answer=pattern.Slot!=null?
@@ -124,7 +127,7 @@ namespace SWOffline {
             if(answer!=DialogResult.OK && answer!=DialogResult.Yes)return;
             Require(ReferenceEquals(doc,application.IActiveDoc2) && !doc.GetSaveFlag(),"原图状态已变更。");
             var dir=Path.GetDirectoryName(source);
-            var draft=new Draft{HasSlot=pattern.Slot!=null,IncludeNotes=answer==DialogResult.Yes,Positions=views.Positions(),Protected=AllSignatures(views,source),
+            var draft=new Draft{Profile=profile,HasSlot=pattern.Slot!=null,IncludeNotes=answer==DialogResult.Yes,Positions=views.Positions(),Protected=AllSignatures(views,source),
                 Work=Path.Combine(dir,"SWDraft-"+Guid.NewGuid().ToString("N")+".SLDDRW"),
                 Output=Path.Combine(dir,Path.GetFileNameWithoutExtension(source)+"-复核")};
             var part=(IModelDoc2)view.ReferencedDocument;
@@ -191,8 +194,8 @@ namespace SWOffline {
             Require(draft.HasSlot==(plan.Slot!=null),"槽特征发生变化，请重新开始。");
             if(plan.Slot!=null)draft.AddedSlot=plan.Slot.Width(application,copy,true)?1:0;
             if(draft.IncludeNotes)
-                draft.AddedNotes=plan.Stepped?BoreNotes.Fill(copy,v,bounds,w,h,gap):
-                    new ThroughHoles(v,plan.Holes,plan.Slot).Fill(copy,bounds,w,h,gap);
+                draft.AddedNotes=plan.Stepped?BoreNotes.Fill(copy,v,bounds,w,h,gap,zones):
+                    new ThroughHoles(v,plan.Holes,plan.Slot).Fill(copy,bounds,w,h,gap,zones);
             draft.AddedThickness=layout.Thickness(copy,true)?1:0;
             var final=AllSignatures(layout,draft.Work);
             Require(!draft.Protected.Except(final).Any(),"已有标注发生变化。");
@@ -223,9 +226,10 @@ namespace SWOffline {
         void FinishDraft(Draft d){
             Require(IsCurrent(d),"请先切换到待处理的临时副本。");
             var drawing=(IDrawingDoc)d.Document;
-            var review=SheetReview.Read(drawing);
+            var zones=MatchZones(drawing,d.Profile);
+            var review=SheetReview.Read(drawing,zones,d.Profile.clearanceMm);
             var ok=d.Ready && review.Count>=d.Count && review.Findings.Count==0;
-            var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length-d.AddedNotes-d.AddedThickness-d.AddedSlot} 项，孔注 {d.AddedNotes} 项，槽宽 {d.AddedSlot} 项，板厚 {d.AddedThickness} 项。请人工确认孔位、遗漏、加工要求和遮挡。图框及标题栏文字未自动检查，请核对重复、错位与空值。\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
+            var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length-d.AddedNotes-d.AddedThickness-d.AddedSlot} 项，孔注 {d.AddedNotes} 项，槽宽 {d.AddedSlot} 项，板厚 {d.AddedThickness} 项。请人工确认孔位、遗漏、加工要求和遮挡。{(zones==null?"未匹配禁放区，请人工核对图框和标题栏。":"已检查所配禁放区，请核对实际图框及标题栏内容。")}\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
                 "无法交付。请使用“复核当前图纸”定位问题或放弃副本。\r\n"+String.Join("\r\n",review.Findings.Take(3));
             if(ok){
                 double width=0,height=0;
@@ -283,7 +287,13 @@ namespace SWOffline {
         }
         static void TestState(string state){
             if(!Guid.TryParseExact(Environment.GetEnvironmentVariable("SWPLATE_TEST_PROFILE"),"N",out var id))return;
-            try{Mark("draft-state",state);}catch(IOException){}
+            // A brief sharing violation must not lose the final test notification.
+            // Keep file errors inside the probe, never throw into the CAD callback.
+            for(int attempt=0;attempt<6;attempt++){
+                try{Mark("draft-state",state);return;}
+                catch(IOException){if(attempt<5)System.Threading.Thread.Sleep(20);}
+                catch(UnauthorizedAccessException){return;}
+            }
         }
         public void DraftCommand(){
             if(CanReview()!=1)return;

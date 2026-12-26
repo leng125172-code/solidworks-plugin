@@ -16,6 +16,11 @@ def check(report):
     for field in ("loadCode", "unloadCode", "exitCode", "remaining"):
         require(type(report.get(field)) is int and report[field] == 0, field)
     require(report.get("errorReport") is False, "errorReport")
+    require(report.get("eventCheck")=="clear" and not report.get("faults")
+            and report.get("probeCleanup") is True and report.get("monitorPids")==[]
+            and report.get("remainingPids")==[], "clean exit")
+    cpu=report.get("monitorCorePercent")
+    require(type(cpu) in (float,int) and 0<=cpu<50, "monitor CPU")
     require(report.get("observationSeconds", 0) >= 10, "observation")
     for field, expected in {"revision": "29.5.1", "mode": "drawing",
                             "status": "passed", "phase": "done"}.items():
@@ -29,6 +34,7 @@ def check(report):
         "clearText": "0", "clearLines": "0", "overlapText": "1", "overlapLines": "1",
         "resolvedText": "0", "resolvedLines": "0", "restoredText": "0", "restoredLines": "0",
         "placement": "Placed", "noRoom": "rolled-back",
+        "outsideSheet": "one-callout", "sheetBoundsRestored": "yes",
     }.items():
         require(trial.get(field) == expected, field)
     require(1 <= int(trial["attempts"]) <= 10, "bounded placement")

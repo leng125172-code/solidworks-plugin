@@ -38,8 +38,14 @@ function Get-CadFaultEvidence([int]$ProcessId,[datetimeoffset]$Since) {
         $index=if($entry.Id -eq 1000){8}else{2}
         if($p.Count -le $index){throw 'Incomplete CAD event'}
         $raw=[string]$p[$index].Value
-        if($raw -notmatch '^(0x[0-9a-f]+|[0-9]+)$'){throw 'Unknown CAD event PID'}
-        if([int]$raw -ne $ProcessId){continue}
+        if($raw -notmatch '^(?:0x)?[0-9a-f]{1,8}$' -and $raw -notmatch '^[0-9]{9,10}$'){throw 'Unknown CAD event PID'}
+        # Legacy Win10 application events can store a bare hexadecimal string.
+        # If all digits are ambiguous, fail closed on either matching PID.
+        $match=($raw -match '^[0-9]+$' -and [uint32]$raw -eq $ProcessId)
+        if(!$match -and $p[$index].Value -is [string] -and $raw -match '^(?:0x)?[0-9a-f]{1,8}$'){
+            $match=[Convert]::ToUInt32(($raw -replace '^0x',''),16) -eq $ProcessId
+        }
+        if(!$match){continue}
         $fault=[ordered]@{event=$entry.Id;time=$entry.TimeCreated.ToString('s');process=$ProcessId}
         if($entry.Id -eq 1000){
             $fault.module=[IO.Path]::GetFileName([string]$p[3].Value)

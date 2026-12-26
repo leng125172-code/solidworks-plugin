@@ -1,0 +1,43 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.Serialization;
+
+namespace SWOffline.Layout {
+    [DataContract]
+    internal sealed class ReservedArea {
+        [DataMember] public string name;
+        [DataMember] public double x,y,width,height;
+        internal ReservedArea Copy()=>(ReservedArea)MemberwiseClone();
+    }
+
+    // Coordinates are in millimetres from the bottom left of the physical sheet.
+    internal sealed class SheetZones {
+        readonly double w,h,margin;
+        readonly List<KeyValuePair<string,Footprint>> areas=new List<KeyValuePair<string,Footprint>>();
+        internal SheetZones(double width,double height,double frame,IEnumerable<ReservedArea> regions){
+            if(!Point.Finite(width)||!Point.Finite(height)||!Point.Finite(frame)||
+                frame<0 || 2*frame>=Math.Min(width,height) || regions==null)
+                throw new InvalidDataException("请检查纸幅、图框边距和禁放区列表");
+            w=width; h=height; margin=frame;
+            var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var r in regions){
+                if(r==null || string.IsNullOrWhiteSpace(r.name) || !names.Add(r.name.Trim()) ||
+                   !(r.x>=0 && r.y>=0 && r.width>0 && r.height>0 &&
+                     r.x+r.width<=w && r.y+r.height<=h))
+                    throw new InvalidDataException("禁放区名称须唯一，宽高须为正且矩形不能超出纸幅");
+                areas.Add(new KeyValuePair<string,Footprint>(r.name.Trim(),
+                    new Footprint(new Point(r.x+r.width/2,r.y+r.height/2),r.width,r.height,0)));
+            }
+        }
+        internal bool Fits(double width,double height)=>Math.Abs(w-width)<.1 && Math.Abs(h-height)<.1;
+        internal string Conflict(IEnumerable<Footprint> text,double gap){
+            foreach(var t in text){
+                if(margin>0 && !t.Inside(w,h,margin+gap))return "图框边距";
+                foreach(var a in areas)if(t.Conflicts(a.Value,gap))return a.Key;
+            }
+            return null;
+        }
+    }
+}

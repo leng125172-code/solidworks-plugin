@@ -42,6 +42,27 @@ var label=new Footprint(new Point(15,6),10,2,Math.PI/2);
 Assert(label.Inside(20,12,1),"inside sheet");
 Assert(!label.Inside(20,12,1.01),"outside margin");
 Assert(!label.Inside(14,12,0),"outside sheet");
+foreach(var center in new[]{new Point(4,20),new Point(96,20),new Point(30,4),new Point(30,96)})
+    Assert(!new Footprint(center,12,2,Math.PI/4).Inside(100,100,0),"rotated corner outside physical sheet");
+Assert(new Footprint(new Point(95,5),10,10,0).Inside(100,100,0),"touching sheet boundary");
+var titleArea=new ReservedArea{name="Title",x=230,y=10,width=180,height=56};
+var titleZones=new SheetZones(420,297,10,new[]{titleArea});
+string Hit(double x,double y,double angle=0,double gap=0)=>titleZones.Conflict(new[]{new Footprint(new Point(x,y),12,2,angle)},gap);
+Assert(Hit(300,62)=="Title","inside title");
+Assert(Hit(300,71,Math.PI/2)=="Title","rotated corner in title");
+Assert(Hit(300,67.5,0,.5)=="Title","minimum title clearance");
+Assert(Hit(300,67.6,0,.5)==null,"clear title");
+Assert(Hit(15,180)!=null && Hit(16.1,180)==null,"left frame");
+Assert(Hit(405,180)!=null && Hit(200,287)!=null && Hit(200,10)!=null,"other frame sides");
+Assert(titleZones.Fits(420.001,297) && !titleZones.Fits(210,297),"sheet size match");
+Assert(titleZones.Conflict(new[]{box,new Footprint(new Point(300,50),12,2,0)},0)!=null,"multiple fragments");
+titleArea.width=2;
+Assert(Hit(300,62)=="Title","immutable region during preview");
+foreach(double bad in new[]{double.NaN,double.PositiveInfinity,-1,0,191}){
+    titleArea.width=bad;
+    try{new SheetZones(420,297,10,new[]{titleArea});throw new Exception("invalid zone accepted");}
+    catch(InvalidDataException){checks++;}
+}
 var crowded=new double[]{0,10,12.5,15,17.5,20,22.5};
 var spaced=OrdinateSpacing.Solve(crowded,4.5,45);
 Assert(spaced[0]==0 && spaced[1]==5 && spaced[6]==27.5,"minimal row displacement");

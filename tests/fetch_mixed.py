@@ -5,6 +5,7 @@ import argparse
 import json
 import re
 import subprocess
+from offline_host import host_alias
 
 from check_mixed import check_report, check_pdf
 
@@ -16,7 +17,7 @@ def fetch(mode='mixed'):
     fixture = data['trial']['fixtureId']
     if not re.fullmatch('[0-9a-f]{32}', fixture):
         raise ValueError('invalid fixture')
-    root = f'win11:AppData/Local/SWOffline/fixtures/{fixture}'
+    root = f'{host_alias()}:AppData/Local/SWOffline/fixtures/{fixture}'
     with TemporaryDirectory(dir=reports) as tmp:
         files=[('demo-复核/demo-复核.pdf','draft.pdf' if mode=='mixed' else 'draftonly.pdf',False)]
         if mode=='mixed':

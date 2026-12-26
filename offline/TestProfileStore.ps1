@@ -26,6 +26,9 @@ try {
     if(!$profile.isoHiddenLines -or $profile.applyIsoToExisting){throw 'Incorrect default for view style'}
     $profile.isoHiddenLines=$false
     $profile.applyIsoToExisting=$true
+    $profile.frameMm=7
+    $profile.reserved[0].width=175
+    if($data.profiles[0].reserved[0].width -ne 180){throw 'Zone copy shared'}
     $profile.font='Arial'
     $profile.scaleNumerator=3
     $profile.scaleDenominator=4
@@ -44,7 +47,7 @@ try {
     $snapshot=$stale.Load($seed)
     $p=$snapshot.profiles[$snapshot.profiles.Count-1]
     if($p.isoHiddenLines -or !$p.applyIsoToExisting -or $snapshot.Default -ne 'custom-test' -or $p.fields[0].property -ne 'Description' -or
-       $p.font -ne 'Arial' -or $p.textHeightMm -ne 4.5 -or $p.decimals -ne 3 -or
+       $p.frameMm -ne 7 -or $p.reserved[0].width -ne 175 -or $p.font -ne 'Arial' -or $p.textHeightMm -ne 4.5 -or $p.decimals -ne 3 -or
        $p.clearanceMm -ne 1.25 -or $p.scaleNumerator -ne 3 -or $p.scaleDenominator -ne 4){ throw 'Round trip failed' }
     $profile.decimals=4
     $writer.Save($data)
@@ -63,7 +66,10 @@ try {
     Assert-Rejected {param($d) $d.profiles[$d.profiles.Count-1].fields.Add($mapping)}
     Assert-Rejected {param($d) $d.profiles[0].widthMm=10001}
     Assert-Rejected {param($d) $d.profiles[0].textHeightMm=0.01}
-    'PASS: profile round trip, backup, concurrent edit, eight invalid inputs'
+    Assert-Rejected {param($d) $d.profiles[0].frameMm=150}
+    Assert-Rejected {param($d) $d.profiles[0].reserved[0].width=200}
+    Assert-Rejected {param($d) $d.profiles[0].reserved[0].x=[double]::NaN}
+    'PASS: profile round trip, backup, concurrent edit, eleven invalid inputs'
 } finally {
     if(Test-Path -LiteralPath $folder){Remove-Item -LiteralPath $folder -Force -Recurse}
 }

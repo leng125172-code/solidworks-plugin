@@ -212,7 +212,7 @@ namespace SWOffline {
                 Check(views==2 && dims==3 && facts["valuesMm"]=="10,50,80","readback");
                 Check(texts>=3 && lines>0 && issues==0,"display");
                 app.CloseDoc(doc.GetTitle());doc=null;
-                Advanced(ref doc,part,partPath,drawing,folder,names[1],x,y);
+                Advanced(ref doc,part,partPath,drawing,folder,names[1],x,y,format);
                 facts["stage"]="passed";
             } catch(Exception ex){if((mode=="bores" || stepMenu || mode=="views" || mode=="slots" || mode=="slotmix") && ex is InvalidDataException)facts["detail"]=ex.Message.Split(' ')[0];facts["error"]=ex.GetType().Name;facts["hr"]=ex.HResult.ToString();}
             finally {

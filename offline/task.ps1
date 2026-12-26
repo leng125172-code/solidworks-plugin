@@ -31,21 +31,42 @@ $s=New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 15) -
 Register-ScheduledTask -TaskName $name -Action $a -Principal $p -Settings $s -Force|Out-Null
 Save-PreviousTrial
 $submitted=$false
+$attempted=$false
+$request=$null
+$ack=$null
 $clean=$false
 $r=$null
 try {
-    if($Action -in 'review','views','slotmix','slots','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing','test'){
-    $regasm="$env:windir\Microsoft.NET\Framework64\v4.0.30319\RegAsm.exe"
-    & $regasm $dll /codebase /silent
-    if($LASTEXITCODE -or !(Test-Path $cls)){throw 'RegAsm failed'}
-    $key=New-Item $addin -Force
-    $key.SetValue('',0,[Microsoft.Win32.RegistryValueKind]::DWord)
-    $key.SetValue('Title','SWOffline Probe')
-    $key.SetValue('Description','Local integration test only')
-    $key.Close()
-    }
     $submitted=$true
     Start-ScheduledTask -TaskName $name
+    if($Action -in 'review','views','slotmix','slots','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing','test'){
+        # Do not expose the probe to the SOLIDWORKS startup scanner.
+        $request=Join-Path $PSScriptRoot "$runId.request"
+        $ack=Join-Path $PSScriptRoot "$runId.ready"
+        $deadline=[datetime]::UtcNow.AddMinutes(5)
+        do {
+            if(Test-Path -LiteralPath $request){
+                $state=Get-Content -LiteralPath result.json -Raw | ConvertFrom-Json
+                if($state.runId -ne $runId -or $state.mode -ne $Action -or $state.phase -ne 'register' -or
+                   !$state.frameReady -or $state.beforeRegister -ne 0 -or $state.revision -ne '29.5.1' -or
+                   (Get-Process -Id $state.process).Name -ne 'SLDWORKS'){throw 'Registration request mismatch'}
+                if((Get-FileHash $dll).Hash -ne $state.probeHash -or (Test-Path $cls) -or (Test-Path $addin) -or (Test-Path $startup)){throw 'Registration preflight changed'}
+                $attempted=$true
+                $regasm="$env:windir\Microsoft.NET\Framework64\v4.0.30319\RegAsm.exe"
+                & $regasm $dll /codebase /silent
+                if($LASTEXITCODE -or !(Test-Path $cls)){throw 'RegAsm failed'}
+                $key=New-Item $addin -Force
+                $key.SetValue('',0,[Microsoft.Win32.RegistryValueKind]::DWord)
+                $key.SetValue('Title','SWOffline Probe')
+                $key.SetValue('Description','Local integration test only')
+                $key.Close()
+                [IO.File]::WriteAllText($ack,$runId)
+                break
+            }
+            if((Get-ScheduledTask -TaskName $name -ErrorAction Stop).State -eq 'Ready'){break}
+            Start-Sleep 1
+        } while([datetime]::UtcNow -lt $deadline)
+    }
     $r=Wait-TrialReady $name $runId
     if((Get-ScheduledTaskInfo -TaskName $name).LastTaskResult -ne 0){throw 'Desktop task failed'}
     if($r.eventCheck -ne 'clear' -or $r.mode -ne $Action -or $r.errorReport -ne $false -or $r.remaining -ne 0 -or $r.status -ne 'passed' -or $r.phase -ne 'done' -or !$r.exitOk -or $null -eq $r.exitCode -or $r.exitCode -ne 0){throw 'Desktop probe incomplete'}
@@ -54,7 +75,10 @@ try {
     if($submitted -and (Get-ScheduledTask -TaskName $name -ErrorAction Stop).State -ne 'Ready'){
         throw 'Desktop task not confirmed stopped. Registration retained for inspection.'
     }
-    if($Action -in 'review','views','slotmix','slots','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing','test'){
+    foreach($marker in @($request,$ack)){
+        if($marker -and (Test-Path -LiteralPath $marker)){Remove-Item -LiteralPath $marker}
+    }
+    if($attempted){
     if(Test-Path $cls){& $regasm $dll /unregister /silent}
     if(Test-Path $addin){Remove-Item $addin -Recurse -Force}
     if($submitted -and (Test-Path -LiteralPath $startup)){

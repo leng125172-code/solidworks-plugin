@@ -20,7 +20,8 @@ try {
     Save-State 'preflight'
     $r.monitorsBefore=@(Get-SwMonitorIds).Count
     if($r.monitorsBefore){throw 'Existing CAD performance monitor'}
-    if([ExitMonitor]::Seen -or !$session -or (Get-Process SLDWORKS -ea 0)){throw 'Session busy'}
+    if([ExitMonitor]::Seen -or !$session -or (Get-Process SLDWORKS,LogonUI -ea 0)){throw 'Session busy'}
+    if($env:__COMPAT_LAYER){throw 'Expected native desktop'}
     Remove-Item entry.txt,connected.txt,disconnected.txt,draft-detached.txt -ea 0
     if($Mode -in 'review','views','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing'){
         . "$PSScriptRoot\Templates.ps1"
@@ -37,8 +38,15 @@ try {
     Save-State 'idle'
         # Do not use COM or register the probe in the control group.
         $ready=0
+        $r.monitorSamples=@()
         for($i=0;$i -lt 100;$i++){
             if($started.HasExited -or [ExitMonitor]::Seen){throw 'Startup failed'}
+            if($i%5 -eq 0){
+                $monitors=@(Get-Process sldProcMon -ea 0)
+                if($monitors.Count -eq 1 -and $monitors[0].SessionId -eq $session){
+                    $r.monitorSamples+=@{pid=$monitors[0].Id;started=$monitors[0].StartTime.ToString('o');at=[DateTimeOffset]::Now.ToString('o');cpu=$monitors[0].CPU}
+                }
+            }
             $started.Refresh()
             if([ExitMonitor]::Frame($started.Id) -ne [IntPtr]::Zero){
                 $ready++
@@ -74,7 +82,29 @@ try {
     $r.revision=$sw.RevisionNumber()
     if($r.revision -notmatch '^29\.5\.1(\.|$)' -or $sw.GetDocumentCount() -ne 0){throw 'Wrong revision or busy'}
     }
+    if($r.monitorSamples.Count -lt 3){throw 'Missing CPU samples'}
+    $first=$r.monitorSamples[0]
+    $last=$r.monitorSamples[-1]
+    $span=([DateTimeOffset]$last.at-[DateTimeOffset]$first.at).TotalSeconds
+    if($span -lt 9 -or @($r.monitorSamples|Where-Object {$_.pid -ne $first.pid -or $_.started -ne $first.started -or $null -eq $_.cpu}).Count){throw 'Invalid monitor interval'}
+    $r.monitorCorePercent=[math]::Round(100*($last.cpu-$first.cpu)/$span,3)
+    if($r.monitorCorePercent -lt 0 -or $r.monitorCorePercent -ge 50){throw 'Sustained monitor CPU usage'}
     if($Mode -notin 'baseline','com','stepcontrol'){
+    $r.beforeRegister=$sw.GetDocumentCount()
+    if($r.beforeRegister -ne 0){throw 'Document opened before registration'}
+    $request=Join-Path $PSScriptRoot "$RunId.request"
+    $ack=Join-Path $PSScriptRoot "$RunId.ready"
+    if((Test-Path $request) -or (Test-Path $ack)){throw 'Stale registration state'}
+    $r.registerRequestedAt=[DateTimeOffset]::Now.ToString('o')
+    Save-State 'register'
+    [IO.File]::WriteAllText($request,$RunId)
+    for($attempt=0;$attempt -lt 180;$attempt++){
+        if($started.HasExited -or [ExitMonitor]::Seen){throw 'CAD exited during registration'}
+        if((Test-Path $ack) -and (Get-Content $ack -Raw) -eq $RunId){break}
+        Start-Sleep -Milliseconds 500
+    }
+    if($attempt -eq 180 -or $sw.GetDocumentCount() -ne 0 -or $sw.GetProcessID() -ne $started.Id){throw 'Registration not confirmed'}
+    $r.registeredAt=[DateTimeOffset]::Now.ToString('o')
     function Wait-Marker($file,$value) {
         for($i=0;$i -lt 20;$i++){
             if((Test-Path $file) -and ((Get-Content $file -Raw) -eq $value)){return $true}

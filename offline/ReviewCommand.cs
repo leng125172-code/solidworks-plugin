@@ -2,6 +2,7 @@ using Environment=System.Environment;
 using System;
 using System.Windows.Forms;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using SWOffline.Profiles;
 using SolidWorks.Interop.sldworks;
@@ -67,6 +68,18 @@ namespace SWOffline {
                 return Path.Combine(local,"SWOffline","fixtures",run.ToString("N"),"profiles.json");
             return Path.Combine(local,"SWPlateAssistant","profiles.json");
         }
+        internal static SheetZones MatchZones(IDrawingDoc drawing,DrawingProfile profile){
+            if(profile.frameMm==0 && profile.reserved.Count==0)return null;
+            var sheet=(ISheet)drawing.GetCurrentSheet();
+            double w=0,h=0;
+            sheet.GetSize(ref w,ref h);
+            var zones=profile.Zones();
+            if(!zones.Fits(w*1000,h*1000))return null;
+            var actual=sheet.GetTemplateName();
+            try{
+                return string.Equals(actual,DrawingProfile.Resolve(profile.format,true),StringComparison.OrdinalIgnoreCase)?zones:null;
+            }catch(InvalidDataException){return null;}
+        }
         public int CanConfigure()=>!reviewing && application!=null?1:0;
         public void ConfigureProfiles(){
             if(CanConfigure()!=1)return;
@@ -92,11 +105,16 @@ namespace SWOffline {
             reviewing=true;
             try {
                 var doc=application.IActiveDoc2;
-                var data=SheetReview.Read((IDrawingDoc)doc);
+                var drawing=(IDrawingDoc)doc;
+                var seed=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SWOffline","templates.json");
+                var set=new ProfileStore(ProfilePath()).Load(seed);
+                var profile=pending!=null && ReferenceEquals(pending.Document,doc)?pending.Profile:set.profiles.Single(p=>p.name==set.Default);
+                var zones=MatchZones(drawing,profile);
+                var data=SheetReview.Read(drawing,zones,profile.clearanceMm);
                 using(var dialog=new Form{Text="安装板助手 · 当前图纸复核",Width=750,Height=450,
                     StartPosition=FormStartPosition.CenterParent,MinimizeBox=false}){
                     var title=new Label{Dock=DockStyle.Top,Height=62,Padding=new Padding(10),
-                        Text=$"视图 {data.ViewCount}    尺寸 {data.Count}    需核对 {data.Findings.Count} 项\r\n仅检查当前页的尺寸文字间距、压线和悬空关联。请人工核对漏标、图框和加工要求。"};
+                        Text=$"视图 {data.ViewCount}    尺寸 {data.Count}    需核对 {data.Findings.Count} 项\r\n{(zones==null?"未匹配禁放区，请人工核对图框与标题栏。":"禁放区模板 "+profile.name+"。")}请核对漏标与加工要求。"};
                     var list=new ListBox{Dock=DockStyle.Fill,HorizontalScrollbar=true};
                     list.Items.AddRange(data.Findings.ToArray());
                     if(list.Items.Count==0)list.Items.Add(data.Count==0?"本页没有可检查的尺寸。":"本次检查未发现冲突，请继续人工复核。");

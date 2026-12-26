@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+from offline_host import host_alias
 import tempfile
 
 from check_drawing import require
@@ -32,7 +33,7 @@ if __name__=='__main__':
     fixture=check(json.loads((folder/'holes.log').read_text(encoding='utf-8-sig')))
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         dest=Path(tmp)/'holes.pdf'
-        source=f'win11:AppData/Local/SWOffline/fixtures/{fixture}/demo-复核/demo-复核.pdf'
+        source=f'{host_alias()}:AppData/Local/SWOffline/fixtures/{fixture}/demo-复核/demo-复核.pdf'
         subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(dest)],check=True)
         check_pdf(dest)
         dest.replace(folder/'holes.pdf')
