@@ -10,7 +10,11 @@ using SWOffline.Layout;
 
 namespace SWOffline {
     public sealed partial class Probe {
+#if ENGINEER_BUILD
+        const int ReviewGroupId=17330866;
+#else
         const int ReviewGroupId=17330865;
+#endif
         ISldWorks application;
         ICommandManager manager;
         bool ownsGroup,reviewing;
@@ -61,11 +65,20 @@ namespace SWOffline {
             return ok;
         }
 
+        static string TemplateSeed(){
+#if ENGINEER_BUILD
+            return Path.Combine(Path.GetDirectoryName(typeof(Probe).Assembly.Location),"templates.json");
+#else
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SWOffline","templates.json");
+#endif
+        }
         internal static string ProfilePath(){
             var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+#if !ENGINEER_BUILD
             Guid run;
             if(Guid.TryParseExact(Environment.GetEnvironmentVariable("SWPLATE_TEST_PROFILE"),"N",out run))
                 return Path.Combine(local,"SWOffline","fixtures",run.ToString("N"),"profiles.json");
+#endif
             return Path.Combine(local,"SWPlateAssistant","profiles.json");
         }
         internal static SheetZones MatchZones(IDrawingDoc drawing,DrawingProfile profile){
@@ -85,7 +98,7 @@ namespace SWOffline {
             if(CanConfigure()!=1)return;
             reviewing=true;
             try{
-                var seed=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SWOffline","templates.json");
+                var seed=TemplateSeed();
                 var store=new ProfileStore(ProfilePath());
                 using(var editor=new ProfileEditor(store,store.Load(seed)))
                     editor.ShowDialog(new Owner(((IFrame)application.Frame()).GetHWndx64()));
@@ -106,7 +119,7 @@ namespace SWOffline {
             try {
                 var doc=application.IActiveDoc2;
                 var drawing=(IDrawingDoc)doc;
-                var seed=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SWOffline","templates.json");
+                var seed=TemplateSeed();
                 var set=new ProfileStore(ProfilePath()).Load(seed);
                 var profile=pending!=null && ReferenceEquals(pending.Document,doc)?pending.Profile:set.profiles.Single(p=>p.name==set.Default);
                 var zones=MatchZones(drawing,profile);

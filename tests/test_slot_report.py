@@ -150,3 +150,26 @@ class DualSlotTests(unittest.TestCase):
                           ('offsetModel',centers.split('|',1)[1]),('axis0','0,15,27,56')]:
             with self.subTest(key=key,value=value),self.assertRaises(ValueError):
                 verify({**data,'trial':{**data['trial'],key:value}},'offsetslot')
+
+    def test_parallel_separate_widths(self):
+        from check_slots import check_geometry
+        def verify(xs,tip=(110,125)):
+            edges=[[(x,85),(x,125)] for x in xs]
+            check_geometry(edges+[[(61,120),tip]],12,dual=True,offset=True,parallel=True)
+        verify([130,150,184,208])
+        for xs in ([128,152,186,206],[130,150,186,206],[130,150,184],[130,150,184,208,208]):
+            with self.subTest(xs=xs),self.assertRaises(ValueError):
+                verify(xs)
+        for tip in ((110,85),(116,125),(128,125)):
+            with self.subTest(tip=tip),self.assertRaises(ValueError):
+                verify([130,150,184,208],tip)
+
+    def test_parallel_side_silhouettes(self):
+        from check_slots import check_parallel_side
+        edges=[[(332,y),(348,y)] for y in (75,79,85,91,119,125,131,135)]
+        extra=[[(332,y),(348,y)] for y in (73,137)]
+        check_parallel_side(edges,10)
+        check_parallel_side(edges+extra,12)
+        for bad,w in [([],10),(edges,12),(edges+extra,10),(edges[1:]+extra,12)]:
+            with self.subTest(edges=bad,width=w),self.assertRaises(ValueError):
+                check_parallel_side(bad,w)

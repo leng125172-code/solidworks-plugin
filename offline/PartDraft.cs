@@ -20,7 +20,7 @@ namespace SWOffline {
                 string.Equals(Path.GetExtension(source),".SLDPRT",StringComparison.OrdinalIgnoreCase),
                 "请先保存零件，确认当前配置后再出图。");
             var config=part.ConfigurationManager.ActiveConfiguration.Name;
-            var seed=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SWOffline","templates.json");
+            var seed=TemplateSeed();
             var set=new ProfileStore(ProfilePath()).Load(seed);
             var p=set.profiles.Single(a=>a.name==set.Default);
             p.Validate();

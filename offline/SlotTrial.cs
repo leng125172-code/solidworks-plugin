@@ -22,7 +22,7 @@ namespace SWOffline {
                 if(panel)Check(sm.CreateCircleByRadius(-.025,0,0,.003)!=null,"panelThrough");
             }finally{sm.AddToDB=old;}
         }
-        bool offsetSlot;
+        bool offsetSlot,parallelSlot;
         void SeedSlot(IModelDoc2 part,ISketchManager sm,bool mixed,bool dual){
             var old=sm.AddToDB;
             try{
@@ -41,6 +41,15 @@ namespace SWOffline {
                         part.ClearSelection2(true);
                     }
                     sm.AddToDB=true;
+                    if(parallelSlot){
+                        Check(sm.CreateLine(-.018,-.010,0,-.018,.010,0)!=null &&
+                            sm.Create3PointArc(-.018,.010,0,-.008,.010,0,-.013,.015,0)!=null &&
+                            sm.CreateLine(-.008,.010,0,-.008,-.010,0)!=null &&
+                            sm.Create3PointArc(-.008,-.010,0,-.018,-.010,0,-.013,-.015,0)!=null,"verticalPair");
+                        foreach(double y in new[]{-.010,.010})
+                            Check(sm.CreateCircleByRadius(-.025,y,0,.003)!=null,"pairedHoles");
+                        return;
+                    }
                     if(dual){
                         Check(sm.CreateLine(-.025,-.005,0,-.013,-.005,0)!=null &&
                             sm.Create3PointArc(-.013,-.005,0,-.013,-.015,0,-.008,-.010,0)!=null &&
@@ -66,6 +75,7 @@ namespace SWOffline {
             var iso=drawing.CreateDrawViewFromModelView3(model.GetPathName(),names[7],.34,.104,0);
             Check(side!=null && iso!=null,"slotViews");
             side.ScaleDecimal=2;iso.ScaleDecimal=.8;
+            if(parallelSlot)PlateViews.ShowSideEdges(side);
             ConfigureNewIso(iso);
             doc.ForceRebuild3(false);
             Check(true,"slotRead");
@@ -213,10 +223,10 @@ namespace SWOffline {
             }),"slotChangedEnds");
             if(dual){
                 var centers=updated.Ends.Select(e=>(double[])((ICurve)e.GetCurve()).CircleParams).ToArray();
-                foreach(var xy in new[]{new[]{-25,-10},new[]{-13,-10},new[]{offsetSlot?15:0,-10},new[]{offsetSlot?15:0,10}})
+                foreach(var xy in new[]{new[]{parallelSlot?-13:-25,parallelSlot?10:-10},new[]{-13,-10},new[]{offsetSlot?15:0,-10},new[]{offsetSlot?15:0,10}})
                     Check(centers.Count(c=>Math.Abs(c[0]*1000-xy[0])<1e-6 &&
                         Math.Abs(c[1]*1000-xy[1])<1e-6)==1,"fixedCenters");
-                facts["fixedHorizontal"]="10";
+                facts[parallelSlot?"fixedLeft":"fixedHorizontal"]="10";
             }
             Check(!updated.Width(app,doc,false),"slotLinkedWidth");
             VerifySlot(doc,layout.Main,true);

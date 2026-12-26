@@ -44,7 +44,8 @@ namespace SWOffline {
             }
             Directory.CreateDirectory(folder);
             bool partWindow=mode=="partpanel" || mode=="partwindow",partSlots=mode=="partslots";
-            offsetSlot=mode=="offsetslot";
+            parallelSlot=mode=="parallelslot";
+            offsetSlot=parallelSlot || mode=="offsetslot";
             bool dual=offsetSlot || partSlots || mode=="dualslot",panel=mode=="panel" || mode=="partpanel",window=partWindow || panel || mode=="window";
             bool stepMenu=mode=="stepcontrol" || mode=="stepload" || mode=="stepcancel" || mode=="stepcopy" || mode=="stepcoords" || mode=="stepdrain" || mode=="steppending" || mode=="stepnotes" || mode=="steppreview" || mode=="stepreopen" || mode=="stepped";
             bool precise=mode=="precision" || mode=="profileload";

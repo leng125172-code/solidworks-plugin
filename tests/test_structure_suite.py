@@ -9,7 +9,7 @@ from structure_suite import select, run, GROUPS
 class SuiteTests(unittest.TestCase):
     def test_plan(self):
         cases=select(list(GROUPS))
-        self.assertEqual(len(cases),15)
+        self.assertEqual(len(cases),16)
         self.assertEqual(len({mode for group,mode in cases}),len(cases))
         for names in [[],['bogus'],['holes','holes']]:
             with self.assertRaises(ValueError):
@@ -41,8 +41,8 @@ class SuiteTests(unittest.TestCase):
                 if fault=='none':
                     with patch('structure_suite.shutil.which',return_value=None):
                         batch=run(['slots'],root,fake)
-                    self.assertEqual(len(list(batch.rglob('*.pdf'))),9)
-                    self.assertEqual(len(list(batch.rglob('result.json'))),5)
+                    self.assertEqual(len(list(batch.rglob('*.pdf'))),11)
+                    self.assertEqual(len(list(batch.rglob('result.json'))),6)
                 else:
                     with self.assertRaises(ValueError):
                         run(['slots'],root,fake)

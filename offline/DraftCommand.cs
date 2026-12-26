@@ -101,7 +101,7 @@ namespace SWOffline {
             string sideInfo=views.Side==null?"没有侧视图，请人工核对板厚。":"在侧视图检查并补标板厚。";
             var pattern=new Pattern(view);
             if(pattern.Rear)sideInfo+="副本主视图将显示背面孔口虚线。";
-            var seed=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SWOffline","templates.json");
+            var seed=TemplateSeed();
             var set=new ProfileStore(ProfilePath()).Load(seed);
             var profile=set.profiles.Single(p=>p.name==set.Default);
             var gap=profile.clearanceMm;
@@ -289,7 +289,9 @@ namespace SWOffline {
             }
             CloseDraft(d);
         }
-        static void TestState(string state){
+        static partial void TestState(string state);
+#if !ENGINEER_BUILD
+        static partial void TestState(string state){
             if(!Guid.TryParseExact(Environment.GetEnvironmentVariable("SWPLATE_TEST_PROFILE"),"N",out var id))return;
             // A brief sharing violation must not lose the final test notification.
             // Keep file errors inside the probe, never throw into the CAD callback.
@@ -299,6 +301,7 @@ namespace SWOffline {
                 catch(UnauthorizedAccessException){return;}
             }
         }
+#endif
         public void DraftCommand(){
             if(CanDraft()!=1)return;
             reviewing=true;

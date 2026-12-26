@@ -72,7 +72,7 @@ namespace SWOffline.Layout {
             Check(pts.Length==(eightInner?24:16) && (eightInner || edges.Length==8) && (composite || (faces.Length==(eightInner?14:10)+Holes.Length &&
                 faces.Count(f=>((ISurface)f.GetSurface()).IsCylinder())==(eightInner?4:2)+Holes.Length &&
                 faces.Count(f=>((ISurface)f.GetSurface()).IsPlane())==(eightInner?10:8))),
-                "S06 请复核盲槽、复合槽或其他特征。支持单槽、横竖双通槽配普通孔或单个四圆角通窗配圆孔。");
+                "S06 请复核盲槽、复合槽或其他特征。支持单槽、轴向双通槽配普通孔或单个四圆角通窗配圆孔。");
             var lo=Enumerable.Range(0,3).Select(k=>pts.Min(p=>p[k])).ToArray();
             var hi=Enumerable.Range(0,3).Select(k=>pts.Max(p=>p[k])).ToArray();
             Check(pts.All(p=>Near(p[2],lo[2]) || Near(p[2],hi[2])) && edges.All(e=>e.GetStartVertex()!=null &&
@@ -94,7 +94,7 @@ namespace SWOffline.Layout {
             contours=profiles.Select(t=>new WindowContour(t)).ToArray();
             outline=contours[0];
             Check((IsWindow && Count==1) || (!composite && contours.All(c=>c.ArcCount==2)),
-                "S09 请确认开窗或横竖腰形通槽，双槽暂不支持沉孔。");
+                "S09 请确认开窗或轴向腰形通槽，双槽暂不支持沉孔。");
             rails=loops.Select(ids=>ids.Where(i=>trims[i].Sweep==0).Select(i=>inner[i]).ToArray()).ToArray();
             Ends=inner.Where(e=>((ICurve)e.GetCurve()).IsCircle()).ToArray();
             sides=inner.Except(Ends).ToArray();

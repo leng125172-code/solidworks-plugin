@@ -43,16 +43,36 @@ PYTHON
    mv "$run/latest.tmp" "reports/$mode.log"
 }
 case "$1" in
- build)
+ build|engineer)
    sshcmd 'powershell -NoProfile -NonInteractive -Command "if ((Get-Process SLDWORKS -ea 0) -or ([int](Get-ScheduledTask -TaskName SWOffline-2021-Probe -ea 0).State -in 2,4)) {exit 1}"' || { echo 'Build stopped: check CAD and task state' >&2; exit 1; }
    scp -q -o BatchMode=yes offline/*.{cs,csproj,ps1,Config} "$host":$target/
    config=offline/templates.json
    if [[ -f offline/templates.local.json ]]; then config=offline/templates.local.json; fi
    scp -q -o BatchMode=yes "$config" "$host":$target/templates.json
-   sshcmd 'powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\Local\SWOffline\build.ps1' | tee reports/build.log ;;
- review|titleblock|titlesave|titleload|fontprobe|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|holes|draftonly|mixed|dense|drawing|baseline|com|test)
+   script=build.ps1
+   if [[ "$1" == engineer ]]; then
+       script=BuildEngineer.ps1
+       # Never use the workstation's private template overrides as distribution defaults.
+       scp -q -o BatchMode=yes offline/templates.json "$host":$target/engineer-defaults.json
+   fi
+   sshcmd "powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\\Local\\SWOffline\\$script" | tee "reports/$1.log"
+   if [[ "$1" == engineer ]]; then
+       digest=$(tr -d '\r' <reports/engineer.log | sed -n 's/^PASS engineer //p')
+       [[ "$digest" =~ ^[A-F0-9]{64}$ ]] || exit 1
+       folder=$(mktemp -d reports/engineer-XXXXXXXX)
+       for file in SWPlateAssistant.dll templates.json; do
+           scp -q -o BatchMode=yes "$host":$target/bin/Engineer/net48/"$file" "$folder/"
+       done
+       cmp offline/templates.json "$folder/templates.json"
+       (cd "$folder"; printf '%s  SWPlateAssistant.dll\n' "$digest" | sha256sum -c -
+        sha256sum SWPlateAssistant.dll templates.json > SHA256SUMS)
+       echo "Checked staging files: $folder"
+   fi ;;
+
+
+ review|titleblock|titlesave|titleload|fontprobe|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|holes|draftonly|mixed|dense|drawing|baseline|com|test)
    capture_trial "$1" ;;
  status|remove)
    sshcmd "powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\\Local\\SWOffline\\task.ps1 $1" | tee "reports/$1.log" ;;
- *) echo "usage: ./sw.sh build|review|titleblock|titlesave|titleload|fontprobe|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|holes|draftonly|mixed|dense|drawing|baseline|com|test|status|remove"; exit 2;;
+ *) echo "usage: ./sw.sh build|engineer|review|titleblock|titlesave|titleload|fontprobe|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|holes|draftonly|mixed|dense|drawing|baseline|com|test|status|remove"; exit 2;;
 esac

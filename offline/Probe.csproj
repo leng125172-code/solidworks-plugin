@@ -10,6 +10,15 @@
     <RestorePackagesPath>$(MSBuildProjectDirectory)\packages</RestorePackagesPath>
     <DefaultItemExcludes>$(DefaultItemExcludes);packages/**;feed/**</DefaultItemExcludes>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(EngineerBuild)'=='true'">
+    <AssemblyName>SWPlateAssistant</AssemblyName>
+    <DefineConstants>$(DefineConstants);ENGINEER_BUILD</DefineConstants>
+    <OutputPath>bin/Engineer/</OutputPath>
+    <IntermediateOutputPath>obj/Engineer/</IntermediateOutputPath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(EngineerBuild)'=='true'">
+    <Compile Remove="*Trial.cs;CadSession.cs" />
+  </ItemGroup>
   <ItemGroup>
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Runtime.Serialization" />

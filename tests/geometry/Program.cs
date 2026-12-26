@@ -154,14 +154,29 @@ Assert(track.Left==-5 && track.Right==25 && track.Radius==5,"slot tips");
 Point Swap(Point p)=>new Point(p.Y,p.X);
 var vertical=new WindowContour(slot.Select(e=>new Segment(Swap(e.B),Swap(e.A),Swap(e.Center),e.Sweep,Swap(e.Mid))).ToArray());
 Assert(vertical.Bottom==-5 && vertical.Top==25,"vertical slot tips");
-Segment[] MoveSlot(double dx,bool swap){
-    Point Move(Point p)=>(swap?Swap(p):p)+new Point(dx,0);
+Segment[] MoveSlot(double dx,bool swap,double dy=0){
+    Point Move(Point p)=>(swap?Swap(p):p)+new Point(dx,dy);
     return slot.Select(e=>new Segment(Move(e.B),Move(e.A),Move(e.Center),e.Sweep,Move(e.Mid))).ToArray();
 }
 var duo=slot.Zip(MoveSlot(40,true),(a,b)=>new[]{a,b}).SelectMany(p=>p).ToArray();
 var loops=WindowContour.Split(duo);
 Assert(loops.Length==2 && loops.All(ids=>ids.Length==4 && ids.All(i=>i%2==ids[0]%2)),"separate equal-width contours");
 Assert(WindowContour.Split(rounded).Single().Length==8,"keep window together");
+foreach(bool alongY in new[]{true,false}){
+    var primary=MoveSlot(0,alongY);
+    var second=MoveSlot(alongY?28:0,alongY,alongY?0:28);
+    var pair=primary.Zip(second,(a,b)=>new[]{a,b}).SelectMany(p=>p).ToArray();
+    for(int shift=0;shift<8;shift++){
+        var shuffled=pair.Skip(shift).Concat(pair.Take(shift)).ToArray();
+        var ids=WindowContour.Split(shuffled);
+        Assert(ids.Length==2 && ids.All(g=>g.Length==4 && g.All(i=>i%2==g[0]%2)),"parallel rails stay paired");
+    }
+    foreach(var distance in new[]{9,10}){
+        var close=MoveSlot(alongY?distance:40,alongY,alongY?40:distance);
+        try{WindowContour.Split(primary.Concat(close).ToArray());Assert(false,"parallel width lane overlaps");}
+        catch(InvalidDataException){checks++;}
+    }
+}
 foreach(var bad in new[]{MoveSlot(40,false),MoveSlot(15,true),MoveSlot(25,true),slot,rect}){
     try{WindowContour.Split(slot.Concat(bad).ToArray());Assert(false,"unsafe pair accepted");}
     catch(InvalidDataException){checks++;}

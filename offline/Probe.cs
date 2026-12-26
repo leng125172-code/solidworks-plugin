@@ -7,13 +7,21 @@ using SolidWorks.Interop.swpublished;
 
 [assembly: ComVisible(false)]
 namespace SWOffline {
+#if ENGINEER_BUILD
+    [ComVisible(true), Guid("25C8141D-AD69-41CC-B29D-480806C6CB36"),
+     ProgId("SWPlateAssistant.AddIn"), ClassInterface(ClassInterfaceType.AutoDispatch)]
+#else
     [ComVisible(true), Guid("AE316C42-861B-409F-9284-C16D6321A673"),
      ProgId("SWOffline.Probe"), ClassInterface(ClassInterfaceType.AutoDispatch)]
+#endif
     public sealed partial class Probe : ISwAddin {
-        private static void Mark(string name, string value) {
+        static partial void Mark(string name, string value);
+#if !ENGINEER_BUILD
+        static partial void Mark(string name, string value){
             var folder = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline");
             File.WriteAllText(Path.Combine(folder,name+".txt"),Process.GetCurrentProcess().Id+" "+value);
         }
+#endif
         public bool ConnectToSW(object app, int cookie) {
             string stage="cast";
             try {
@@ -32,9 +40,13 @@ namespace SWOffline {
         }
         public bool DisconnectFromSW() {
             try {
+#if !ENGINEER_BUILD
                 bool hadDraft=pending!=null;
+#endif
                 if(!RemoveReview() || pending!=null || manager!=null || application!=null)return false;
+#if !ENGINEER_BUILD
                 if(hadDraft && Guid.TryParseExact(System.Environment.GetEnvironmentVariable("SWPLATE_TEST_PROFILE"),"N",out _))Mark("draft-detached","OK");
+#endif
                 Mark("disconnected","OK");
                 return true;
             }

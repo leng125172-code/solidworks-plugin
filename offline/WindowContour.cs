@@ -46,7 +46,12 @@ namespace SWOffline.Layout {
             if(shapes.Length>1){
                 Require(shapes.Length==2 && shapes.All(c=>c.ArcCount==2));
                 var a=shapes[0];var b=shapes[1];
-                Require((a.Right-a.Left>a.Top-a.Bottom)!=(b.Right-b.Left>b.Top-b.Bottom));
+                // A parallel pair shares the same dimension lane. Reject stacked
+                // projections on that lane even when the cuts themselves are apart.
+                bool horizontal=a.Right-a.Left>a.Top-a.Bottom;
+                if(horizontal==(b.Right-b.Left>b.Top-b.Bottom))
+                    Require(horizontal ? a.Top+Tol<b.Bottom || b.Top+Tol<a.Bottom :
+                        a.Right+Tol<b.Left || b.Right+Tol<a.Left);
                 Require(a.Right+Tol<b.Left || b.Right+Tol<a.Left || a.Top+Tol<b.Bottom || b.Top+Tol<a.Bottom);
             }
             return loops.ToArray();
