@@ -105,6 +105,10 @@ namespace SWOffline.Layout {
                         report.TextPairs++;
                         report.Add("文字过近　"+a.Key+" ↔ "+b.Key,anchors[i],anchors[j]);
                     }
+                    if(a.Value.ThroughWidthsOverlap(b.Value,gap)){
+                        report.LinePairs++;
+                        report.Add("S16 贯穿尺寸线重叠或净距不足　"+a.Key+" ↔ "+b.Key,anchors[i],anchors[j]);
+                    }
                     if(a.Value.LeaderHitsDimension(b.Value,gap)){
                         report.LinePairs++;
                         report.Add("孔注引线与线性尺寸线交叉或净距不足　"+a.Key+" ↔ "+b.Key,anchors[i],anchors[j]);

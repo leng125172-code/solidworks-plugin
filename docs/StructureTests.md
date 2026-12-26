@@ -14,9 +14,9 @@ python3 tests/structure_suite.py --run windows
 python3 tests/structure_suite.py --run combined
 ```
 
-`--run slots holes` 按顺序运行两组，`--run` 不指定组名时执行下表全部十七个样件。复用 `tests/run_plate.sh` 和各样件的原生、PDF 检查。单次运行只允许同一插件构建。首个失败立即停测，保留日志和未运行行。输出目录为本地 `reports/structures-*/`，从 `index.md` 进入各组的样图和结果。测试图、原始日志及个人模板不发布。
+`--run slots holes` 按顺序运行两组，`--run` 不指定组名时执行下表全部十九个样件。复用 `tests/run_plate.sh` 和各样件的原生、PDF 检查。单次运行只允许同一插件构建。首个失败立即停测，保留日志和未运行行。输出目录为本地 `reports/structures-*/`，从 `index.md` 进入各组的样图和结果。测试图、原始日志及个人模板不发布。
 
-在装有 Ghostscript 和 pdfunite 的主机上，holes、frompart、largepart、precision、a4part、tripleslot、parallelslot、offsetslot、partslots、partwindow 及 partpanel 另附放大复核 PDF。第一页为整图，第 2 至 4 页分别放大主视、侧视、轴测，保持和第一页相同的纸幅，便于连续滚动查看。普通孔板 holes 和 a4part 的第 5 至 7 页分别放大孔注、X 坐标和 Y 坐标。分视图只供屏幕检查，打印交付仍使用单页原图。前四种孔板样件均校验主视 160 × 100 mm、侧视 16 × 100 mm（precision 为 16.25 × 100 mm）、侧视七孔的 14 条隐藏边及轴测虚线。
+在装有 Ghostscript 和 pdfunite 的主机上，holes、frompart、largepart、precision、a4part、closeslot、tripleslot、parallelslot、offsetslot、partslots、partwindow 及 partpanel 另附放大复核 PDF。第一页为整图，第 2 至 4 页分别放大主视、侧视、轴测，保持和第一页相同的纸幅，便于连续滚动查看。普通孔板 holes 和 a4part 的第 5 至 7 页分别放大孔注、X 坐标和 Y 坐标。分视图只供屏幕检查，打印交付仍使用单页原图。前四种孔板样件均校验主视 160 × 100 mm、侧视 16 × 100 mm（precision 为 16.25 × 100 mm）、侧视七孔的 14 条隐藏边及轴测虚线。
 
 |组别|样件|初始检查|变更或反例|
 |---|---|---|---|
@@ -31,6 +31,8 @@ python3 tests/structure_suite.py --run combined
 |槽类|partslots|仅打开自建 SLDPRT，在 GB A3 上新建横竖双槽配孔图，主视 12 项、侧视 1 项、轴测显示隐藏线|在内存中仅改竖槽宽，重开后查共用坐标、横槽、孔注及引线间距，源零件字节不变|
 |槽类|dualslot|一横一竖同宽通槽配两孔，核对共用坐标|竖槽宽改为 12，横槽宽保持 10，四端圆心不变|
 |槽类|offsetslot|竖槽偏离板中心 15 mm，与横槽和两孔共用坐标|改宽后先查零件实体圆心，再查工程图关联和两版 PDF|
+|槽类|slotguard|在未保存的测试图上封锁全部槽宽候选位置，检查 S17|再人为制造同排重叠，S16 定位两条尺寸，保留位置且无交付文件|
+|槽类|closeslot|第三槽移到 X=70，检查中槽和右槽尺寸线自动错层|中槽宽 10 改 12，复查槽边、隐藏线和上方总宽文字净距|
 |槽类|tripleslot|三条平行竖槽与两孔共用两行坐标|左 10、中 10 改 12、右 8，检查两侧尺寸、投影及标注间隙|
 |槽类|parallelslot|并排双竖槽与左侧两孔共用两行坐标|左槽宽 10，右槽 10 改 12，孔注指向左下孔|
 |开窗|partwindow|从零件新建单窗配两孔，主视 13 项加板厚|内存改窗后核对两轴、四角、原件和交付图字节|
@@ -54,7 +56,7 @@ python3 tests/structure_suite.py --run combined
 |开窗与型腔|多窗、盲腔、内外圆角、倒角、台阶、凸台|逐轮廓核对位置、尺寸、底厚、半径和方向|内外轮廓混用、把盲腔当通窗|
 |组合板 · 扩展|同板孔、槽、窗和密集标注|人工逐项对照单结构预期，检查板厚、基准、共线去重和打印可读性|未提示的遗漏、遮挡、跨结构错误引用|
 
-每例分别记录已有工程图补标和零件新建的状态。当前 frompart、largepart、precision、a4part、tripleslot、parallelslot、offsetslot、partslots、partwindow 和 partpanel 从零件开始，另七项聚焦已有工程图流程，测试程序生成初始样件不计作工程师从零件新建的验收。复核时检查原件保护、取消、重名、重开、几何关联、退出及残留。人工确认后才可交付。
+每例分别记录已有工程图补标和零件新建的状态。当前 frompart、largepart、precision、a4part、closeslot、tripleslot、parallelslot、offsetslot、partslots、partwindow 和 partpanel 从零件开始，另七项聚焦已有工程图流程，测试程序生成初始样件不计作工程师从零件新建的验收。复核时检查原件保护、取消、重名、重开、几何关联、退出及残留。人工确认后才可交付。
 
 ## 孔注引线与槽宽尺寸线
 
@@ -91,3 +93,11 @@ python3 tests/structure_suite.py --run combined
 ### 三条并排竖槽
 
 运行 `tests/run_plate.sh tripleslot`。在 80 × 50 × 8 mm 板上，两孔和三条腰形通槽共用 Y 15、35。X 坐标依次为 0、15、27、55、73，Y 坐标为 0、15、35、50。主视图保留总宽，三条槽宽分别关联各自的边。只修改中槽宽 10 → 12，左右保持 10 和 8。复核两版 PDF 的六条槽边、宽度标注、相邻尺寸线间隙、孔注落点和侧视隐藏线。仅限该样件的检查要求相邻尺寸线空隙大于 0.75 mm。此阈值不作为通用制图标准。
+
+### 密集槽宽及无解处理
+
+执行 `tests/run_plate.sh slotguard closeslot`。两项均使用隔离的测试模型。
+
+* `slotguard` 直接调用原生槽宽标注逻辑，在未保存图的上方设置禁放区。候选位置耗尽时必须抛出 S17。移除禁放区后补齐三条槽宽，再强制把错层的尺寸拉回同一排。复核必须给出 S16 和两个不同标注的定位对象，重复补标必须拒绝且不改变签名。此反例验证底层拦截与复核数据，未操作错误弹窗。
+* `closeslot` 走已有图补标入口。将右槽从 X=73 移到 70，左、中、右槽初始宽度为 10、10、8。按纸面从上往下量，左槽尺寸线在 45 mm，中、右两条线应分别位于 39.5 和 45 mm，顺序不限。改中槽宽为 12 后重开，检查槽边对应、侧视投影、文字至总宽线间距和相邻尺寸线净距。两项净距均要求超过本样件配置的 0.75 mm。
+* PDF 对照检查使用矢量线段和文字边界。原生文字高度、PDF 文字边界和实际印刷墨迹可能不同，打印验收仍需单独进行。

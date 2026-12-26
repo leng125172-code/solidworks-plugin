@@ -22,7 +22,8 @@ namespace SWOffline {
                 if(panel)Check(sm.CreateCircleByRadius(-.025,0,0,.003)!=null,"panelThrough");
             }finally{sm.AddToDB=old;}
         }
-        bool offsetSlot,parallelSlot,tripleSlot;
+        bool offsetSlot,parallelSlot,tripleSlot,closeSlot;
+        double RightSlotX=>closeSlot?.030:.033;
         void SeedSlot(IModelDoc2 part,ISketchManager sm,bool mixed,bool dual){
             var old=sm.AddToDB;
             try{
@@ -47,10 +48,11 @@ namespace SWOffline {
                             sm.CreateLine(-.008,.010,0,-.008,-.010,0)!=null &&
                             sm.Create3PointArc(-.008,-.010,0,-.018,-.010,0,-.013,-.015,0)!=null,"verticalPair");
                         if(tripleSlot){
-                            Check(sm.CreateLine(.029,-.010,0,.029,.010,0)!=null &&
-                                sm.Create3PointArc(.029,.010,0,.037,.010,0,.033,.014,0)!=null &&
-                                sm.CreateLine(.037,.010,0,.037,-.010,0)!=null &&
-                                sm.Create3PointArc(.037,-.010,0,.029,-.010,0,.033,-.014,0)!=null,"thirdSlot");
+                            double cx=RightSlotX;
+                            Check(sm.CreateLine(cx-.004,-.010,0,cx-.004,.010,0)!=null &&
+                                sm.Create3PointArc(cx-.004,.010,0,cx+.004,.010,0,cx,.014,0)!=null &&
+                                sm.CreateLine(cx+.004,.010,0,cx+.004,-.010,0)!=null &&
+                                sm.Create3PointArc(cx+.004,-.010,0,cx-.004,-.010,0,cx,-.014,0)!=null,"thirdSlot");
                         }
                         foreach(double y in new[]{-.010,.010})
                             Check(sm.CreateCircleByRadius(-.025,y,0,.003)!=null,"pairedHoles");
@@ -71,6 +73,46 @@ namespace SWOffline {
                     sm.CreateLine(.012,-.005,0,-.012,-.005,0)!=null &&
                     sm.Create3PointArc(-.012,-.005,0,-.012,.005,0,-.017,0,0)!=null,"slotSeed");
             }finally{sm.AddToDB=old;}
+        }
+        // Disposable unsaved drawing only. Exercise a blocked search, then
+        // deliberately align two widths to test review and immutable references.
+        void SlotGuard(IModelDoc2 doc,IView front,string folder){
+            var slots=new SlotDimensions(front,Visible(front));
+            Check(slots.Count==3 && !PlateCoordinates.All(front).Any(),"guardBlank");
+            var blocked=new SheetZones(420,297,5,new[]{
+                new ReservedArea{name="guard",x=80,y=242,width=180,height=47}});
+            bool rejected=false;
+            try{slots.ApplyWidths(app,doc,true,.75,blocked);}
+            catch(InvalidDataException ex) when(ex.Message.StartsWith("S17 ")){rejected=true;}
+            var partial=PlateCoordinates.All(front).Single();
+            Check(rejected && !Directory.EnumerateFiles(folder,"*.pdf").Any(),"guardBlocked");
+            facts["blocked"]="S17";
+            void Align(IDisplayDimension width){
+                var ann=(IAnnotation)width.GetAnnotation();
+                var pos=(double[])ann.GetPosition();
+                Check(ann.SetPosition2(pos[0],.252,pos[2]),"alignGuard");
+                doc.ForceRebuild3(false);
+            }
+            Align(partial);
+            Check(slots.ApplyWidths(app,doc,true,.75)==2,"guardFill");
+            var all=PlateCoordinates.All(front).ToArray();
+            Check(all.Length==3 && SheetReview.Read((IDrawingDoc)doc,null,.75).Findings.Count==0,"staggeredClean");
+            var shifted=all.Single(d=>Math.Abs(((double[])((IAnnotation)d.GetAnnotation()).GetPosition())[1]-.252)>.001);
+            Align(shifted);
+            var before=Signature(front);
+            var review=SheetReview.Read((IDrawingDoc)doc,null,.75);
+            int index=review.Findings.FindIndex(f=>f.StartsWith("S16 "));
+            Check(index>=0 && review.Targets[index].Length==2 &&
+                !ReferenceEquals(review.Targets[index][0],review.Targets[index][1]),"guardTargets");
+            facts["reviewTargets"]="2";
+            rejected=false;
+            try{slots.ApplyWidths(app,doc,true,.75);}
+            catch(InvalidDataException ex) when(ex.Message.StartsWith("S16 ")){rejected=true;}
+            Check(rejected && before==Signature(front),"guardPreserve");
+            facts["existing"]="S16-unchanged";
+            Check(!Directory.EnumerateFiles(folder,"*.pdf",SearchOption.AllDirectories).Any() &&
+                  !Directory.EnumerateFiles(folder,"*.SLDDRW",SearchOption.AllDirectories).Any(),"guardOutput");
+            facts["noExport"]="true";
         }
         void SlotTrial(ref IModelDoc2 doc,IView v,string folder,double x,double y,bool mixed,bool window=false,bool panel=false,bool dual=false){
             facts["fixtureId"]=Path.GetFileName(folder);
@@ -225,7 +267,7 @@ namespace SWOffline {
             var updated=new SlotDimensions(layout.Main,Visible(layout.Main));
             Check(updated.Count==(tripleSlot?3:dual?2:1) && updated.Ends.All(e=>{
                 var c=(double[])((ICurve)e.GetCurve()).CircleParams;
-                return Math.Abs(c[6]-(tripleSlot && c[0]>.030?.004:dual && c[0]<-.010?.005:.006))<1e-8;
+                return Math.Abs(c[6]-(tripleSlot && c[0]>.025?.004:dual && c[0]<-.010?.005:.006))<1e-8;
             }),"slotChangedEnds");
             if(dual){
                 var centers=updated.Ends.Select(e=>(double[])((ICurve)e.GetCurve()).CircleParams).ToArray();
@@ -234,7 +276,7 @@ namespace SWOffline {
                         Math.Abs(c[1]*1000-xy[1])<1e-6)==1,"fixedCenters");
                 if(tripleSlot){
                     foreach(int y in new[]{-10,10})
-                        Check(centers.Count(c=>Math.Abs(c[0]-.033)<1e-8 && Math.Abs(c[1]*1000-y)<1e-6)==1,"rightCenters");
+                        Check(centers.Count(c=>Math.Abs(c[0]-RightSlotX)<1e-8 && Math.Abs(c[1]*1000-y)<1e-6)==1,"rightCenters");
                     facts["fixedRight"]="8";
                 }
                 facts[parallelSlot?"fixedLeft":"fixedHorizontal"]="10";
@@ -287,7 +329,7 @@ namespace SWOffline {
                     Check(Math.Abs(radius.GetDimension2(0).SystemValue-.004)<1e-8 && facts["axis0"]=="0,15,26,54,65" &&
                         facts["axis1"]==(after.Stepped?"0,9,15,25,35,41,50":"0,9,35,41,50") && report.Count==(after.Stepped?18:14) && report.Findings.Count==0,"windowSheet");
                 }else if(tripleSlot){
-                    Check(after.Count==3 && facts["axis0"]=="0,15,27,55,73" && facts["axis1"]=="0,15,35,50" &&
+                    Check(after.Count==3 && facts["axis0"]==(closeSlot?"0,15,27,55,70":"0,15,27,55,73") && facts["axis1"]=="0,15,35,50" &&
                         report.Count==15 && report.Findings.Count==0,"tripleSlotSheet");
                     facts["slotCount"]="3";
                 }else if(after.Count==2){

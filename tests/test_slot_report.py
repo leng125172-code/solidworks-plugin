@@ -197,3 +197,38 @@ class DualSlotTests(unittest.TestCase):
         lines[5][1]=(219,45)
         with self.assertRaises(ValueError):
             check_width_spacing(lines,12)
+
+    def test_staggered_width_lines(self):
+        from check_slots import check_width_spacing
+        def edges(mid,right):
+            for x,u,y in [(130,150,45),(184,208,mid),(218,234,right)]:
+                yield [(x-6.35,y),(x,y)]
+                yield [(x,y),(u,y)]
+                yield [(u,y),(u+6.35,y)]
+        for rows in [(39.5,45),(45,39.5)]:
+            self.assertEqual(check_width_spacing(edges(*rows),12,True),5.5)
+        for rows in [(45,45),(39,39),(45,44.5)]:
+            with self.assertRaises(ValueError):
+                check_width_spacing(edges(*rows),12,True)
+
+    def test_slotguard_requires_both_failures_and_no_export(self):
+        from check_slots import verify
+        data=dict(mode='slotguard',revision='29.5.1',phase='done',status='passed',
+                  exitOk=True,exitRequested=True,closed=True,loaded=True,unloaded=True,
+                  exitCode=0,remaining=0,loadCode=0,unloadCode=0,errorReport=False,
+                  observationSeconds=10,probeCleanup=True,eventCheck='clear',monitorPids=[],remainingPids=[])
+        trial=dict(stage='passed',blocked='S17',existing='S16-unchanged',reviewTargets='2',noExport='true')
+        verify(dict(data,trial=trial),'slotguard')
+        for field in trial:
+            with self.subTest(field=field),self.assertRaises(ValueError):
+                verify(dict(data,trial={**trial,field:'invalid'}),'slotguard')
+
+    def test_overall_clearance(self):
+        from check_slots import check_overall_clearance
+        def verify(top):
+            return check_overall_clearance([((86,34),(246,34))],
+                [('12',(191,top,194,39)),('贯穿',(195,35,202,39))])
+        self.assertEqual(verify(35),1)
+        for top in (34.6,34.75,33,41):
+            with self.assertRaises(ValueError):
+                verify(top)

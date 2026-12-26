@@ -10,13 +10,21 @@ namespace SWOffline.Layout {
         public readonly List<Footprint> Text=new List<Footprint>();
         public readonly List<Footprint> Lines=new List<Footprint>();
         public readonly List<string> Review=new List<string>();
-        readonly bool hole,linear;
+        readonly bool hole,linear,throughWidth,verticalText;
         public Mark(IDisplayDimension d,DisplayReader.Snapshot data):this(data){
             hole=d.IsHoleCallout();
             var type=(swDimensionType_e)d.Type2;
             linear=!hole && (type==swDimensionType_e.swLinearDimension ||
                 type==swDimensionType_e.swHorLinearDimension || type==swDimensionType_e.swVertLinearDimension);
+            throughWidth=linear && data.Text.Count>0 &&
+                string.Concat(data.Text.Select(t=>t.Text)).TrimEnd().EndsWith("贯穿",StringComparison.Ordinal);
+            verticalText=throughWidth && Math.Abs(Math.Sin(data.Text[0].RawAngle))>.999;
         }
+        public bool WidthLineHits(Mark other,bool vertical,double gap)=>
+            Lines.Any(l=>l.AlongWidth(vertical) && other.Lines.Any(r=>r.AlongWidth(vertical) && l.Conflicts(r,gap)));
+        public bool ThroughWidthsOverlap(Mark other,double gap)=>
+            throughWidth && other.throughWidth && verticalText==other.verticalText &&
+            WidthLineHits(other,verticalText,gap);
         public bool LeaderHitsDimension(Mark other,double gap)=>
             ((hole && other.linear) || (linear && other.hole)) &&
             Lines.Any(a=>other.Lines.Any(b=>a.Conflicts(b,gap)));

@@ -281,4 +281,13 @@ var a4=SheetPlan.Choose(80,50,8,210,297,a4Zones,true,.5);
 Assert(a4.Scale==1 && a4.IsoScale==.8 && a4.SideX>a4.IsoX,"portrait layout");
 Assert(a4.IsoY-31>71 && a4.Y-72>a4.IsoY+36,"portrait title and rail clearance");
 try{SheetPlan.Choose(80,50,8,210,297,a4Zones,false,2);Assert(false,"A4 excessive scale");}catch(InvalidDataException){checks++;}
+foreach(bool verticalDim in new[]{false,true}){
+    Footprint Stub(double a,double b,double row)=>verticalDim?
+        Footprint.Segment(new(row,a),new(row,b)):Footprint.Segment(new(a,row),new(b,row));
+    var tip=Stub(208,214.35,45);
+    Assert(tip.AlongWidth(verticalDim) && !tip.AlongWidth(!verticalDim),"ignore witnesses");
+    Assert(tip.Conflicts(Stub(218,211.65,45),.75),"outside arrows overlap");
+    Assert(!tip.Conflicts(Stub(218,211.65,39),.75),"staggered outside arrows");
+    Assert(!tip.Conflicts(Stub(224,217.65,45),.75),"wide gap unchanged");
+}
 Console.WriteLine($"PASS {checks} geometry checks");

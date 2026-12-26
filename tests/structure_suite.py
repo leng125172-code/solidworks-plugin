@@ -21,10 +21,12 @@ GROUPS = {
         'frompart': ('从 SLDPRT 新建普通孔板、取消再交付', ('frompart.pdf',)),
         'holes': ('普通通孔、主侧视 2:1、轴测隐藏线、共享坐标和数量变化拦截', ('holes.pdf',)),
         'stepped': ('七孔板、平底盲孔、正反沉孔、改板厚', ('stepped.pdf','stepped-12mm.pdf'))}),
-    'slots': ('槽类', '三槽及以上、盲槽、斜槽、T 形槽、燕尾槽及功能槽', {
+    'slots': ('槽类', '混向三槽、四槽及以上、盲槽、斜槽、T 形槽、燕尾槽及功能槽', {
         'slots': ('单个横向腰形通槽', ('slots.pdf',)),
         'slotmix': ('单个竖向腰形通槽配孔、改槽宽', ('slotmix.pdf','slotmix-12.pdf')),
         'partslots': ('从零件新建横竖双槽板、仅改竖槽宽、验证原件保护', ('partslots.pdf','partslots-12.pdf')),
+        'slotguard': ('禁放区阻止槽宽生成、已有重叠定位与无交付', ()),
+        'closeslot': ('密集三槽、槽宽尺寸线错层、改宽重开', ('closeslot.pdf','closeslot-12.pdf')),
         'tripleslot': ('平行三槽共用两排孔位，左 10 右 8，仅改中槽宽', ('tripleslot.pdf','tripleslot-12.pdf')),
         'parallelslot': ('左右平行双槽、共用两排孔位、仅改右槽宽', ('parallelslot.pdf','parallelslot-12.pdf')),
         'offsetslot': ('偏置竖槽与横槽配孔、改宽后核对实体与图纸圆心', ('offsetslot.pdf','offsetslot-12.pdf')),
@@ -101,7 +103,7 @@ def run(names,root=ROOT,execute=run_one):
                         require(previous.get(pdf)!=(source/pdf).stat().st_ino,'stale PDF')
                     require((source/pdf).read_bytes().startswith(b'%PDF-'),'invalid PDF')
                     shutil.copyfile(source/pdf,folder/pdf)
-                    if mode in ('holes','a4part','frompart','largepart','precision','tripleslot','parallelslot','offsetslot','partslots','partwindow','partpanel') and shutil.which('gs') and shutil.which('pdfunite'):
+                    if mode in ('holes','a4part','frompart','largepart','precision','closeslot','tripleslot','parallelslot','offsetslot','partslots','partwindow','partpanel') and shutil.which('gs') and shutil.which('pdfunite'):
                         review=preview(folder/pdf)
                         caption='主侧视、轴测、孔注和坐标放大' if mode=='holes' else '分视图放大复核'
                         links.append(f'[{caption}]({group}/{mode}/{review.name})')

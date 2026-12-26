@@ -31,6 +31,9 @@ namespace SWOffline.Layout {
             Point d=b-a;
             return new Footprint((a+b)*.5,Math.Sqrt(d.Dot(d)),0,Math.Atan2(d.Y,d.X));
         }
+        // Exclude witness lines perpendicular to the measured width.
+        internal bool AlongWidth(bool verticalDimension)=>
+            halfHeight==0 && halfWidth>1e-6 && Math.Abs(verticalDimension?u.X:u.Y)<1e-6;
         double Radius(Point axis)=>halfWidth*Math.Abs(u.Dot(axis))+halfHeight*Math.Abs(v.Dot(axis));
         bool Separated(Footprint b,Point axis)=>
             Math.Abs((center-b.center).Dot(axis))>Radius(axis)+b.Radius(axis)+1e-9;

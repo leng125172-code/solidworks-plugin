@@ -54,7 +54,8 @@ namespace SWOffline {
             }
             Directory.CreateDirectory(folder);
             bool partWindow=mode=="partpanel" || mode=="partwindow",partSlots=mode=="partslots";
-            tripleSlot=mode=="tripleslot";
+            closeSlot=mode=="closeslot" || mode=="slotguard";
+            tripleSlot=closeSlot || mode=="tripleslot";
             parallelSlot=tripleSlot || mode=="parallelslot";
             offsetSlot=parallelSlot || mode=="offsetslot";
             bool dual=offsetSlot || partSlots || mode=="dualslot",panel=mode=="panel" || mode=="partpanel",window=partWindow || panel || mode=="window";
@@ -203,6 +204,10 @@ namespace SWOffline {
                 }
                 if(dual || mode=="slots" || mode=="slotmix" || window){
                     front.ScaleDecimal=2;doc.ForceRebuild3(false);
+                    if(mode=="slotguard"){
+                        SlotGuard(doc,front,folder);
+                        facts["stage"]="passed";return facts;
+                    }
                     SlotTrial(ref doc,front,folder,x,y,dual || mode=="slotmix" || window,window,panel,dual);
                     facts["stage"]="passed";return facts;
                 }
