@@ -7,6 +7,18 @@ from structure_suite import select, run, GROUPS
 
 
 class SuiteTests(unittest.TestCase):
+    def test_documented_entry_points(self):
+        doc=(Path(__file__).resolve().parents[1]/'docs'/'StructureTests.md').read_text()
+        modes={mode for _,mode in select(list(GROUPS))}
+        parts=set('frompart largepart precision a4part partslots partwindow partpanel'.split())
+        guard={'slotguard'}
+        for label,expected in [('SLDPRT 新建',parts),('SLDDRW 补标',modes-parts-guard),
+                               ('未保存拦截',guard)]:
+            prefix=f'- {label}（{len(expected)} 项） '
+            rows=[line[len(prefix):] for line in doc.splitlines() if line.startswith(prefix)]
+            self.assertEqual(len(rows),1)
+            self.assertCountEqual(rows[0].split('、'),expected)
+
     def test_plan(self):
         cases=select(list(GROUPS))
         self.assertEqual(len(cases),19)

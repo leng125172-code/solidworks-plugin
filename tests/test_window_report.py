@@ -3,10 +3,28 @@ import math
 from pathlib import Path
 import unittest
 
-from check_window import verify,check_labels,check_geometry,check_rear_leader
+from check_window import check_side,verify,check_labels,check_geometry,check_rear_leader
 
 
 class WindowProof(unittest.TestCase):
+    def test_counterbore_projection(self):
+        solid=[((345,55),(361,55)),((345,155),(361,155)),
+               ((345,55),(345,155)),((361,55),(361,155))]
+        hidden=[((345,y),(361,y)) for y in (73,81,129,137,79,91,99,111,119,131)]
+        for y in (75,95,115,135):
+            hidden.extend([((345,y),(351,y)),((355,y),(361,y))])
+        for y in (75,115):
+            hidden.extend([((351,y),(351,y+10)),((351,y+10),(351,y+20)),
+                           ((355,y),(355,y+20))])
+        check_side(solid,hidden+hidden[:1],'partpanel',4)
+        for visible,dashes,r in [
+                (solid,hidden,5),(solid,hidden[:-1],4),
+                (solid,hidden[:-1]+[((354,115),(354,135))],4),
+                (solid,hidden+[((351,75),(355,75))],4),
+                (solid+hidden[:1],hidden[1:],4),(solid[:-1],hidden,4)]:
+            with self.subTest(lines=dashes[-1],r=r),self.assertRaises(ValueError):
+                check_side(visible,dashes,'partpanel',r)
+
     def test_new_drawing_evidence(self):
         folder=Path(__file__).resolve().parents[1]/'reports'
         for mode in ('partwindow','partpanel'):

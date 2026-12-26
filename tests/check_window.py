@@ -1,7 +1,9 @@
 """Check the disposable GB A3 through window, including the linked resize."""
 import json
 import math
-import sys
+import argparse
+from io import BytesIO
+import xml.etree.ElementTree as ET
 import re
 import subprocess
 import tempfile
@@ -120,31 +122,94 @@ def check_geometry(lines,r):
             require(.94*math.pi*r<length<1.06*math.pi*r,f'corner {center} arc length {length}')
 
 
-def fetch(mode='window'):
+def side_edges(lines):
+    # These A3 fixtures project onto integer mm. Collapse coincident edges
+    # and splits at model seams without bridging gaps between the shoulders.
+    result=set()
+    for a,b in lines:
+        if not all(320<x<374 and 54<y<156 for x,y in (a,b)):
+            continue
+        raw=(*a,*b)
+        require(all(abs(t-round(t))<.25 for t in raw),'side projection off grid')
+        x,y,u,v=map(round,raw)
+        require((x==u) != (y==v),'invalid side segment')
+        if x==u:
+            result.update(('v',x,i) for i in range(min(y,v),max(y,v)))
+        else:
+            result.update(('h',y,i) for i in range(min(x,u),max(x,u)))
+    return result
+
+
+def check_side(solid,hidden,mode,r):
+    new=mode in ('partpanel','partwindow')
+    x=345 if new else 332
+    outline=[((x,y),(x+16,y)) for y in (55,155)]
+    outline.extend(((u,55),(u,155)) for u in (x,x+16))
+    require(side_edges(solid)==side_edges(outline),'side outline')
+    expected=[]
+    if new:
+        rows=[81-2*r,81,129,129+2*r]
+        rows.extend([79,91] if mode=='partwindow' else [99,111])
+        if mode=='partpanel':
+            for y in (85,125):
+                rows.extend([y-6,y+6])
+                for u in (351,355):
+                    expected.append(((u,y-10),(u,y+10)))
+                for v in (y-10,y+10):
+                    expected.extend([((345,v),(351,v)),((355,v),(361,v))])
+        expected.extend(((345,y),(361,y)) for y in rows)
+    require(side_edges(hidden)==side_edges(expected),'side hidden edges')
+
+
+def check_variant(pdf,mode,r,svg):
+    items=words(pdf)
+    check_gb_frame(items)
+    if mode in ('partwindow','partpanel'):
+        check_hidden(pdf,'holes')
+    check_labels(items,r,mode in ('panel','partpanel'))
+    subprocess.run(['pdftocairo','-svg',str(pdf),str(svg)],check=True)
+    check_geometry(segments(svg),r)
+    if mode in ('panel','partpanel'):
+        check_panel_rims(svg)
+        check_rear_leader(segments(svg))
+    tree=ET.parse(svg)
+    for path in tree.iterfind('.//{*}path'):
+        if path.get('stroke-dasharray')!='3.6 1.8':
+            path.attrib.pop('stroke-dasharray',None)
+    hidden=segments(BytesIO(ET.tostring(tree.getroot())),dashed=True)
+    check_side(segments(svg),hidden,mode,r)
+
+
+def fetch(mode='window',archive=False):
     folder=Path(__file__).resolve().parents[1]/'reports'
-    fixture=verify(json.loads((folder/f'{mode}.log').read_text(encoding='utf-8-sig')),mode)
+    log=folder/f'{mode}.log'
+    data=json.loads(log.read_text(encoding='utf-8-sig'))
+    fixture=verify(data,mode)
     out=folder/mode/fixture
+    if archive:
+        run=data['runId']
+        require(re.fullmatch('[0-9a-f]{32}',run),'run id')
+        require(log.read_bytes()==(folder/'runs'/f'{mode}-{run}'/'output.log').read_bytes(),
+                'archived run mismatch')
+        with tempfile.TemporaryDirectory() as tmp:
+            for r in (4,5):
+                check_variant(out/f'window-R{r}.pdf',mode,r,Path(tmp)/'check.svg')
+        print('PASS archive',mode,'R4/R5',out)
+        return
     out.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         for r,name in [(4,'demo-复核/demo-复核.pdf'),(5,'window-R5.pdf')]:
             pdf=Path(tmp)/f'window-R{r}.pdf'
             source=f'{host_alias()}:AppData/Local/SWOffline/fixtures/{fixture}/{name}'
             subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(pdf)],check=True)
-            items=words(pdf)
-            check_gb_frame(items)
-            if mode in ('partwindow','partpanel'):
-                check_hidden(pdf,'holes')
-            check_labels(items,r,mode in ('panel','partpanel'))
-            svg=pdf.with_suffix('.svg')
-            subprocess.run(['pdftocairo','-svg',str(pdf),str(svg)],check=True)
-            check_geometry(segments(svg),r)
-            if mode in ('panel','partpanel'):
-                check_panel_rims(svg)
-                check_rear_leader(segments(svg))
+            check_variant(pdf,mode,r,pdf.with_suffix('.svg'))
         for pdf in Path(tmp).glob('*.pdf'):
             pdf.replace(out/pdf.name)
     print('PASS',mode,'labels, geometry and linkage',out)
 
 
 if __name__=='__main__':
-    fetch(*sys.argv[1:])
+    parser=argparse.ArgumentParser()
+    parser.add_argument('mode',nargs='?',default='window',choices=('window','partwindow','panel','partpanel'))
+    parser.add_argument('--archive',action='store_true',help='Check local logs and PDFs without SSH')
+    fetch(**vars(parser.parse_args()))
