@@ -61,7 +61,11 @@ namespace SWOffline.Profiles {
             if(fields==null||fields.Any(f=>f==null||String.IsNullOrWhiteSpace(f.target)||String.IsNullOrWhiteSpace(f.property)||
                 f.target.Any(char.IsControl)||f.property.Any(char.IsControl)||f.property.Contains("\"")||
                 !targets.Add(f.target.Trim())))throw new InvalidDataException("标题栏字段和属性不能为空或包含控制符，属性名不能含英文双引号，字段名不能重复");
-            foreach(var m in fields)m.cell?.Validate(widthMm,heightMm,m.target);
+            for(int i=0;i<fields.Count;i++){
+                var m=fields[i];
+                try{m.cell?.Validate(widthMm,heightMm,m.target);}
+                catch(InvalidDataException ex){ex.Data["titleRow"]=i;throw;}
+            }
         }
         public void Validate(){
             CheckEditable();
@@ -81,7 +85,10 @@ namespace SWOffline.Profiles {
             var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if(profiles==null||profiles.Any(p=>p==null||String.IsNullOrWhiteSpace(p.name)||p.name!=p.name.Trim()||!names.Add(p.name))
                 ||!profiles.Any(p=>p.name==Default))throw new InvalidDataException("配置名称须唯一且必须选定默认模板");
-            foreach(var p in profiles)p.Validate();
+            foreach(var p in profiles){
+                try{p.Validate();}
+                catch(InvalidDataException ex){ex.Data["profile"]=p.name;throw;}
+            }
         }
     }
     internal sealed class ProfileStore {

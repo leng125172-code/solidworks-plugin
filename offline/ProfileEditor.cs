@@ -104,11 +104,25 @@ namespace SWOffline.Profiles {
             if(preferred==current)preferred=data.profiles[0];
             ShowProfile(preferred);
         }
+        void LocateRow(DataGridView grid,int index){
+            var page=(TabPage)grid.Parent;
+            ((TabControl)page.Parent).SelectedTab=page;
+            grid.CurrentCell=grid.Rows[index].Cells[0];
+            grid.Focus();
+        }
         void Persist(){
             try{
                 CaptureFields();data.Default=preferred.name;store.Save(data);
                 DialogResult=DialogResult.OK;
-            }catch(InvalidDataException ex){status.Text=ex.Message;}
+            }catch(InvalidDataException ex){
+                status.Text=ex.Message;
+                if(ex.Data["profile"] is string invalid){
+                    var profile=data.profiles.First(p=>p.name==invalid);
+                    if(profile!=current)ShowProfile(profile);
+                    if(ex.Data["titleRow"] is int title)LocateRow(map,title);
+                    if(ex.Data["zoneRow"] is int zone)LocateRow(zones,zone);
+                }
+            }
             catch{status.Text="配置未保存，请检查文件路径、权限和占用情况。";}
         }
         public ProfileEditor(ProfileStore store,ProfileSet data){

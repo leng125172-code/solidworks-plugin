@@ -128,7 +128,7 @@ python3 tests/check_holes.py
 
 默认写入本机用户目录 `%LOCALAPPDATA%\SWPlateAssistant\profiles.json`，替换前保留上一版 .bak。配置变更冲突需要关闭并重新打开。模板文件本身不会被编辑。构建时传送的 templates.json 仅作初始数据和探针样件配置。
 
-使用标准两套 GB 示例，在独立的测试会话中运行下列命令。review 通过注册的命令 ID 触发窗口，向本次测试进程内的指定窗口发送按钮点击。它只使用本轮临时配置目录，不覆盖个人偏好。另可在虚拟机测试目录运行 TestProfileStore.ps1 验证本地存储。
+使用标准两套 GB 示例，在独立的测试会话中运行下列命令。review 通过注册的命令 ID 触发窗口，向本次测试进程内的指定窗口发送按钮点击。它只使用本轮临时配置目录，不覆盖个人偏好。另可在虚拟机测试目录运行 TestProfileStore.ps1 验证本地存储，运行 TestProfileEditor.ps1 验证[模板切换、错误定位与跨进程保存](docs/V1.md#模板切换与错误定位)。
 
 ```bash
 ./sw.sh build

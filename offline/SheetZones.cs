@@ -25,8 +25,11 @@ namespace SWOffline.Layout {
             foreach(var r in regions){
                 if(r==null || string.IsNullOrWhiteSpace(r.name) || !names.Add(r.name.Trim()) ||
                    !(r.x>=0 && r.y>=0 && r.width>0 && r.height>0 &&
-                     r.x+r.width<=w && r.y+r.height<=h))
-                    throw new InvalidDataException("禁放区名称须唯一，宽高须为正且矩形不能超出纸幅");
+                     r.x+r.width<=w && r.y+r.height<=h)){
+                    var error=new InvalidDataException("禁放区名称须唯一，宽高须为正且矩形不能超出纸幅");
+                    error.Data["zoneRow"]=areas.Count;
+                    throw error;
+                }
                 areas.Add(new KeyValuePair<string,Footprint>(r.name.Trim(),
                     new Footprint(new Point(r.x+r.width/2,r.y+r.height/2),r.width,r.height,0)));
             }
