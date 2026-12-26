@@ -145,7 +145,7 @@ namespace SWOffline {
             Check(input.SequenceEqual(File.ReadAllBytes(source)) && delivery.SequenceEqual(File.ReadAllBytes(file)),"windowDrawingsUnchanged");
             facts["linkedWindow"]="R4->R5";
         }
-        void ChangeSlot(ref IModelDoc2 doc,IModelDoc2 model,string folder,bool dual){
+        void ChangeSlot(ref IModelDoc2 doc,IModelDoc2 model,string folder,bool dual,bool fromPart=false){
             var part=Path.Combine(folder,"demo.SLDPRT");
             var source=Path.Combine(folder,"demo.SLDDRW");
             var file=Path.Combine(folder,"demo-复核","demo-复核.SLDDRW");
@@ -153,7 +153,8 @@ namespace SWOffline {
             app.ActivateDoc3(model.GetTitle(),false,2,ref err);
             Check(err==0 && model.GetPathName()==part && app.IActiveDoc2.GetPathName()==part &&
                 app.GetDocumentCount()==1,"ownedSlotFixture");
-            var input=File.ReadAllBytes(source);
+            Check(!fromPart || !File.Exists(source),"slotPartOnly");
+            var input=fromPart?null:File.ReadAllBytes(source);
             var delivery=File.ReadAllBytes(file);
             using(var stream=new FileStream(part,FileMode.Open,FileAccess.Read,FileShare.ReadWrite))
             using(var dest=new FileStream(Path.Combine(folder,"initial.SLDPRT"),FileMode.CreateNew,FileAccess.Write))
@@ -171,7 +172,7 @@ namespace SWOffline {
                 Check(Math.Abs(slot.Width-.012)<1e-8,"slotResize");
             }finally{sm.InsertSketch(true);}
             model.ForceRebuild3(false);
-            Check(model.Save3(1,ref err,ref warn) && err==0 && warn==0,"slotModelSave");
+            if(!fromPart)Check(model.Save3(1,ref err,ref warn) && err==0 && warn==0,"slotModelSave");
             doc=app.OpenDoc6(file,3,1,"",ref err,ref warn);
             Check(doc!=null && err==0 && doc.GetPathName()==file,"slotChangedOpen");
             doc.ForceRebuild3(false);
@@ -193,7 +194,15 @@ namespace SWOffline {
             Check(!layout.Thickness(doc,false) && layout.Iso.GetDisplayMode2()==1,"slotSidePreserved");
             Save(doc,Path.Combine(folder,"wider.pdf"));
             app.CloseDoc(doc.GetTitle());doc=null;
-            Check(input.SequenceEqual(File.ReadAllBytes(source)) && delivery.SequenceEqual(File.ReadAllBytes(file)),"slotDrawingsUnchanged");
+            if(fromPart){
+                using(var stream=new FileStream(part,FileMode.Open,FileAccess.Read,FileShare.ReadWrite))
+                using(var buf=new MemoryStream()){
+                    stream.CopyTo(buf);
+                    Check(!File.Exists(source) && buf.ToArray().SequenceEqual(File.ReadAllBytes(Path.Combine(folder,"initial.SLDPRT"))),"slotPartIntact");
+                }
+                facts["slotSource"]="unchanged";
+            }else Check(input.SequenceEqual(File.ReadAllBytes(source)),"slotInputUnchanged");
+            Check(delivery.SequenceEqual(File.ReadAllBytes(file)),"slotDrawingsUnchanged");
             facts["linkedSlot"]="10->12";
         }
         void VerifySlot(IModelDoc2 doc,IView read,bool mixed){

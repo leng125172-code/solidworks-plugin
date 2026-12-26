@@ -37,10 +37,11 @@ namespace SWOffline {
         public Dictionary<string,string> Run(string drawing,string format,double widthMm,double heightMm,string mode) {
             var folder=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline","fixtures",Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
-            bool dual=mode=="dualslot",panel=mode=="panel",window=panel || mode=="window";
+            bool partSlots=mode=="partslots";
+            bool dual=partSlots || mode=="dualslot",panel=mode=="panel",window=panel || mode=="window";
             bool stepMenu=mode=="stepcontrol" || mode=="stepload" || mode=="stepcancel" || mode=="stepcopy" || mode=="stepcoords" || mode=="stepdrain" || mode=="steppending" || mode=="stepnotes" || mode=="steppreview" || mode=="stepreopen" || mode=="stepped";
             bool precise=mode=="precision";
-            bool fromPart=precise || mode=="frompart" || mode=="largepart";
+            bool fromPart=partSlots || precise || mode=="frompart" || mode=="largepart";
             double factor=mode=="largepart"?4:1;
             bool dense=fromPart || mode=="review" || mode=="dense" || mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views";
             var partPath=Path.Combine(folder,"demo.SLDPRT");
@@ -95,8 +96,9 @@ namespace SWOffline {
                 Save(part,partPath);
                 if(fromPart){
                     Check(!File.Exists(drawingPath) && app.GetDocumentCount()==1,"onlyPart");
-                    DraftTrial(part,null,partPath,folder,true,true,control:mode);
+                    DraftTrial(part,null,partPath,folder,true,true,slot:partSlots,control:mode);
                     Check(!File.Exists(drawingPath) && app.GetDocumentCount()==1,"partOnlyAfter");
+                    if(partSlots)ChangeSlot(ref doc,part,folder,true,fromPart:true);
                     if(mode=="frompart")TitleTrial(part,folder);
                     facts["entryPoint"]="SLDPRT";
                     facts["stage"]="passed";return facts;

@@ -11,7 +11,7 @@ from check_drawing import require
 from check_mixed import words, check_gb_frame
 
 def verify(data,mode='slots'):
-    require(mode in ('slots','slotmix','dualslot') and data['mode']==mode and data['revision']=='29.5.1' and
+    require(mode in ('slots','slotmix','dualslot','partslots') and data['mode']==mode and data['revision']=='29.5.1' and
             data['phase']=='done' and data['status']=='passed','session')
     for field in ('exitOk','exitRequested','closed','loaded','unloaded'):
         require(data[field] is True,field)
@@ -29,10 +29,15 @@ def verify(data,mode='slots'):
         del expected['draftDiscard']
         expected.update(draftDimensions='11',draftReopen='11',sheetCount='12',axis0='0,15,40,65',
                         axis1='0,15,35,50',slotHoles='2X<MOD-DIAM>6THRU',leaderX='15',linkedSlot='10->12')
-    if mode=='dualslot':
+    if mode in ('dualslot','partslots'):
         expected.update(draftDimensions='12',draftReopen='12',sheetCount='13',axis0='0,15,27,40',
                         axis1='0,15,35,50',slotHoles='2X<MOD-DIAM>6THRU',leaderX='15',
                         linkedSlot='10->12',fixedHorizontal='10',slotCount='2')
+    if mode=='partslots':
+        expected.update(entryPoint='SLDPRT',slotSource='unchanged',sheetMm='420x297',
+                        holeScales='2/2/0.8',styleHeights='4',styleDimensions='13')
+        require(data.get('probeCleanup') is True and data.get('eventCheck')=='clear' and
+                data.get('remainingPids')==[] and data.get('monitorPids')==[],'cleanup')
     for key,value in expected.items():
         require(trial[key]==value,key)
     return trial['fixtureId']
@@ -76,6 +81,19 @@ def segments(svg, *, dashed=False):
             prev=point
 
 
+def check_slot_clearance(lines):
+    # Dedicated horizontal width rail at X=62, with the outward arrow above
+    # Y=115. The callout approaches from the left, then slopes up to its hole.
+    lines=list(lines)
+    rail=[min(a[1],b[1]) for a,b in lines if abs(a[0]-62)<.25 and abs(b[0]-62)<.25
+          and abs(max(a[1],b[1])-115)<.2 and min(a[1],b[1])<112]
+    shelf=[a[1] for a,b in lines if 20<a[0]<55 and 55<b[0]<74 and
+           abs(a[1]-b[1])<.1 and 60<a[1]<114 and b[0]-a[0]>15]
+    require(len(rail)==len(shelf)==1 and rail[0]-shelf[0]>.75,
+            'hole shelf or elbow too close to slot dimension')
+    return rail[0]-shelf[0]
+
+
 def check_geometry(lines,width,dual=False):
     # A3 front centre (166,105), 2:1. Both straight sides extend from Y=85 to 125.
     # Check the geometry independently of the displayed number and witness lines.
@@ -102,7 +120,7 @@ if __name__=='__main__':
     folder=Path(__file__).resolve().parents[1]/'reports'
     import argparse
     parser=argparse.ArgumentParser()
-    parser.add_argument('mode',choices=('slots','slotmix','dualslot'),nargs='?',default='slots')
+    parser.add_argument('mode',choices=('slots','slotmix','dualslot','partslots'),nargs='?',default='slots')
     mode=parser.parse_args().mode
     fixture=verify(json.loads((folder/(mode+'.log')).read_text(encoding='utf-8-sig')),mode)
     variants=[('demo-复核/demo-复核.pdf',mode+'.pdf',10)]
@@ -115,11 +133,16 @@ if __name__=='__main__':
             subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(pdf)],check=True)
             items=words(pdf)
             check_gb_frame(items)
-            check_labels(items,mode!='slots',width,mode=='dualslot')
+            check_labels(items,mode!='slots',width,mode in ('dualslot','partslots'))
+            if mode=='partslots':
+                from check_views import check_hidden
+                check_hidden(pdf,'holes')
             if mode!='slots':
                 svg=Path(tmp)/'sheet.svg'
                 subprocess.run(['pdftocairo','-svg',str(pdf),str(svg)],check=True)
-                check_geometry(segments(svg),width,mode=="dualslot")
+                check_geometry(segments(svg),width,mode in ('dualslot','partslots'))
+                if mode in ('dualslot','partslots'):
+                    print('Slot arrow to hole shelf vertical clearance mm',round(check_slot_clearance(segments(svg)),2))
         for _,file,_ in variants:
             (Path(tmp)/file).replace(folder/file)
     print('PASS',mode,'native slot width, coordinates, protected original, repeat, reopen and exit')

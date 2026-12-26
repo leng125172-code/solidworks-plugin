@@ -71,7 +71,7 @@ namespace SWOffline {
             }
             facts["fixtureId"]=Path.GetFileName(folder);
             var before=ReadDrawing();
-            bool precise=control=="precision",large=control=="largepart",fromPart=precise || large || control=="frompart";
+            bool precise=control=="precision",large=control=="largepart",fromPart=control=="partslots" || precise || large || control=="frompart";
             double factor=large?4:1;
             var signature=fromPart?"":Signature(view);
             var originalViews=fromPart?null:new PlateViews((IDrawingDoc)original).Positions();
@@ -107,7 +107,7 @@ namespace SWOffline {
                 Check(!Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),"noCancelPdf");
                 return;
             }
-            int expected=control=="dualslot"?12:control=="panel"?17:control=="window"?13:slot?(withNotes?11:8):stepped?(withNotes?16:11):withNotes?18:16;
+            int expected=control=="dualslot" || control=="partslots"?12:control=="panel"?17:control=="window"?13:slot?(withNotes?11:8):stepped?(withNotes?16:11):withNotes?18:16;
             for(int step=fromPart || control=="dualslot" || control=="panel" || control=="window"?1:withNotes || previewOnly?2:slot?1:0;step<3;step++){
                 Run(withNotes?"确认基准并补孔注":"确认基准并预览");
                 WaitDone();
@@ -311,7 +311,7 @@ namespace SWOffline {
                     var fragments=PlateCoordinates.All(read).Concat(new[]{thickness}).Select(d=>DisplayReader.Read(d)).ToList();
                     var heights=fragments.SelectMany(s=>s.Text).Select(f=>f.RawHeight*1000).ToList();
                     facts["styleHeights"]=string.Join(",",heights.Select(x=>Math.Round(x,4)).Distinct());
-                    Check(fragments.Count==19 && fragments.All(s=>s.Text.Count>0 && s.Issues.Count==0) &&
+                    Check(fragments.Count==(slot?13:19) && fragments.All(s=>s.Text.Count>0 && s.Issues.Count==0) &&
                         heights.All(x=>Math.Abs(x-4)<.001),"styleDisplay");
                     facts["styleDimensions"]=fragments.Count.ToString();
                 }

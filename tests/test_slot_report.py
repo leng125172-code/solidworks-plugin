@@ -49,6 +49,16 @@ class SlotDisplay(unittest.TestCase):
                     check_gb_frame(broken)
 
 class DualSlotTests(unittest.TestCase):
+    def test_slot_elbow(self):
+        from check_slots import check_slot_clearance
+        rail=[(62.03,108.65),(62.03,115)]
+        def shelf(y):
+            return [(38.93,y),(62.7,y)]
+        self.assertAlmostEqual(check_slot_clearance([rail,shelf(104.38)]),4.27)
+        for bad in [[rail,shelf(110.38)],[rail,shelf(108.4)],[rail],[shelf(104.38)]]:
+            with self.assertRaises(ValueError):
+                check_slot_clearance(bad)
+
     def test_independent_rails(self):
         from check_slots import check_geometry
         left=[(61,110),(110,87)]
@@ -74,6 +84,32 @@ class DualSlotTests(unittest.TestCase):
             for changed in [[],[labels[i]]*2]:
                 with self.assertRaises(ValueError):
                     check(labels[:i]+changed+labels[i+1:])
+
+    def test_slot_previews(self):
+        from pathlib import Path
+        import tempfile, shutil, subprocess
+        from hole_preview import preview
+        if not all(shutil.which(name) for name in ('gs','pdfunite','pdfinfo')):
+            self.skipTest('optional PDF preview tools')
+        with tempfile.TemporaryDirectory() as temp:
+            for name in ('partslots.pdf','partslots-12.pdf'):
+                source=Path(temp)/name
+                shutil.copyfile(Path(__file__).resolve().parents[1]/'reports'/name,source)
+                self.assertRegex(subprocess.check_output(['pdfinfo',preview(source)],text=True),r'Pages:\s+4\b')
+
+    def test_slot_part_entry(self):
+        import json
+        from pathlib import Path
+        from check_slots import verify
+        path=Path(__file__).resolve().parents[1]/'reports'/'partslots.log'
+        report=json.loads(path.read_text(encoding='utf-8-sig'))
+        verify(report,'partslots')
+        for key in ('entryPoint','slotSource','draftDiscard','linkedSlot','fixedHorizontal',
+                    'holeScales','slotRepeat','styleHeights','axis0','axis1','draftReopen'):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                verify({**report,'trial':{**report['trial'],key:'bad'}},'partslots')
+        with self.assertRaises(ValueError):
+            verify({**report,'probeCleanup':False},'partslots')
 
     def test_independent_reopen(self):
         import json

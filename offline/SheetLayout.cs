@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SolidWorks.Interop.swconst;
+using SolidWorks.Interop.sldworks;
 
 namespace SWOffline.Layout {
     // A snapshot holds no COM objects. Unknown display conventions need review.
@@ -8,6 +10,16 @@ namespace SWOffline.Layout {
         public readonly List<Footprint> Text=new List<Footprint>();
         public readonly List<Footprint> Lines=new List<Footprint>();
         public readonly List<string> Review=new List<string>();
+        readonly bool hole,linear;
+        public Mark(IDisplayDimension d,DisplayReader.Snapshot data):this(data){
+            hole=d.IsHoleCallout();
+            var type=(swDimensionType_e)d.Type2;
+            linear=!hole && (type==swDimensionType_e.swLinearDimension ||
+                type==swDimensionType_e.swHorLinearDimension || type==swDimensionType_e.swVertLinearDimension);
+        }
+        public bool LeaderHitsDimension(Mark other,double gap)=>
+            ((hole && other.linear) || (linear && other.hole)) &&
+            Lines.Any(a=>other.Lines.Any(b=>a.Conflicts(b,gap)));
         public Mark(DisplayReader.Snapshot data){
             Review.AddRange(data.Issues);
             foreach(var f in data.Text){

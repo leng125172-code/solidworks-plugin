@@ -70,7 +70,7 @@ namespace SWOffline.Layout {
                             report.Add("P03 线性或坐标尺寸显示与关联值不符或无法核对，请检查精度、单位和覆盖值　"+label,ann);
                     }
                     foreach(var f in snapshot.Text)report.MinTextMm=Math.Min(report.MinTextMm,f.RawHeight*1000);
-                    var mark=new Mark(snapshot);
+                    var mark=new Mark(d,snapshot);
                     if(mark.Review.Count!=0)report.Add("显示数据不完整　"+label,ann);
                     if(valid && mark.Text.Any(t=>!t.Inside(width,height,0))){
                         report.OutsideSheet++;
@@ -99,6 +99,10 @@ namespace SWOffline.Layout {
                     if(a.Value.TextHits(b.Value,.25)){
                         report.TextPairs++;
                         report.Add("文字过近　"+a.Key+" ↔ "+b.Key,anchors[i],anchors[j]);
+                    }
+                    if(a.Value.LeaderHitsDimension(b.Value,gap)){
+                        report.LinePairs++;
+                        report.Add("孔注引线与线性尺寸线交叉或净距不足　"+a.Key+" ↔ "+b.Key,anchors[i],anchors[j]);
                     }
                     if(a.Value.Crosses(b.Value,0)||b.Value.Crosses(a.Value,0)){
                         report.LinePairs++;

@@ -10,14 +10,14 @@ namespace SWOffline.Layout {
         public enum Result { Unchanged, Placed, NeedsReview }
         static bool Clear(IDisplayDimension item,IList<IDisplayDimension> others,
                           Footprint view,double w,double h,double gap,SheetZones zones,ViewEnvelope[] neighbors){
-            var mark=new Mark(DisplayReader.Read(item));
+            var mark=new Mark(item,DisplayReader.Read(item));
             if(mark.Review.Count!=0 || ((IAnnotation)item.GetAnnotation()).IsDangling())return false;
             if(neighbors!=null && neighbors.Any(n=>n.TextHit(mark,gap)||n.LineHit(mark,gap)))return false;
             if(zones!=null && (!zones.Fits(w,h) || zones.Conflict(mark.Text,gap)!=null))return false;
             if(mark.Text.Any(t=>!t.Inside(w,h,gap)||t.Conflicts(view,gap)))return false;
             foreach(var other in others){
-                var fixedMark=new Mark(DisplayReader.Read(other));
-                if(fixedMark.Review.Count!=0 || mark.TextHits(fixedMark,gap) ||
+                var fixedMark=new Mark(other,DisplayReader.Read(other));
+                if(fixedMark.Review.Count!=0 || mark.TextHits(fixedMark,gap) || mark.LeaderHitsDimension(fixedMark,gap) ||
                    mark.Crosses(fixedMark,gap) || fixedMark.Crosses(mark,gap))return false;
             }
             return true;
