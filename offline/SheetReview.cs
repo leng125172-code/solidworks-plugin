@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using SolidWorks.Interop.sldworks;
+using SolidWorks.Interop.swconst;
 
 namespace SWOffline.Layout {
     internal sealed class SheetReview {
@@ -58,6 +59,16 @@ namespace SWOffline.Layout {
                     if(ann.IsDangling())
                         report.Add("关联悬空　"+label,ann);
                     var snapshot=DisplayReader.Read(d);
+                    var type=(swDimensionType_e)d.Type2;
+                    if(!ann.IsDangling() && !d.IsHoleCallout() &&
+                       (type==swDimensionType_e.swOrdinateDimension || type==swDimensionType_e.swHorOrdinateDimension ||
+                        type==swDimensionType_e.swVertOrdinateDimension || type==swDimensionType_e.swLinearDimension ||
+                        type==swDimensionType_e.swHorLinearDimension || type==swDimensionType_e.swVertLinearDimension)){
+                        var dim=d.GetDimension2(0);
+                        if(dim==null || d.GetOverride() ||
+                            !NominalText.Matches(snapshot.Text.Select(f=>f.Text).ToArray(),dim.SystemValue))
+                            report.Add("P03 线性或坐标尺寸显示与关联值不符或无法核对，请检查精度、单位和覆盖值　"+label,ann);
+                    }
                     foreach(var f in snapshot.Text)report.MinTextMm=Math.Min(report.MinTextMm,f.RawHeight*1000);
                     var mark=new Mark(snapshot);
                     if(mark.Review.Count!=0)report.Add("显示数据不完整　"+label,ann);

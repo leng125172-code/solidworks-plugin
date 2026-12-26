@@ -16,6 +16,15 @@ void Assert(bool ok,string name){
     if(!ok)throw new Exception(name);
     checks++;
 }
+Assert(NominalText.Matches("30.125",.030125),"fraction");
+Assert(NominalText.Matches(" 30,375 ",.030375),"localized decimal");
+Assert(NominalText.Matches("8.1250",.008125),"trailing zero");
+foreach(var invalid in new[]{"8.12","8.13","-8.125","8,12.5","8.125 mm","8125E-3","8.125±0.2","NaN",null})
+    Assert(!NominalText.Matches(invalid,.008125),"unsafe nominal "+invalid);
+Assert(NominalText.Matches(new[]{"10 贯穿"},.01),"slot combined");
+Assert(NominalText.Matches(new[]{"10"," 贯穿"},.01),"slot split");
+Assert(!NominalText.Matches(new[]{"10"," 贯穿"},.010125),"rounded slot");
+Assert(!NominalText.Matches(new[]{"1","0"},.01),"multiple numbers");
 var titleCell=new TitleCell{x=361,y=29,width=48,height=18};
 titleCell.Validate(420,297,"title");
 Assert(titleCell.Contains(361,29,409,47),"cell exact fit");

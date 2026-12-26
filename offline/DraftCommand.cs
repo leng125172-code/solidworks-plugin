@@ -278,8 +278,9 @@ namespace SWOffline {
                 int err=0,warn=0;
                 Require(d.Document.Save3(1,ref err,ref warn) && err==0 && warn==0,"副本保存失败或存在警告。");
                 CopyOpenFile(d.Work,name+".SLDDRW");
-                Require(d.Document.Extension.SaveAs(name+".pdf",0,1,null,ref err,ref warn) && err==0 && warn==0 &&
-                    new FileInfo(name+".pdf").Length>0,"PDF 生成失败或存在警告。");
+                bool exported=d.Document.Extension.SaveAs(name+".pdf",0,1,null,ref err,ref warn);
+                Require(exported && err==0 && warn==0 && File.Exists(name+".pdf") &&
+                    new FileInfo(name+".pdf").Length>0,$"PDF result={exported} error={err} warning={warn}，未交付，请检查导出设置和字体。");
                 Directory.Move(stage,d.Output);
             } finally {
                 if(Directory.Exists(stage)){

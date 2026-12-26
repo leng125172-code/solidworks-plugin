@@ -59,11 +59,14 @@ def words(path):
             for w in page.findall('.//{*}word')]
 
 
-def check_pdf(path, with_holes=True, *, menu=True, factor=1):
+def check_pdf(path, with_holes=True, *, menu=True, factor=1, precise=False):
     labels=[str(n*factor) for n in (0,20,25,30,35,40,45)]
+    xlabels,ylabels=labels.copy(),labels.copy()
+    if precise:
+        xlabels[3],ylabels[3]='30.125','30.375'
     width,height=str(80*factor),str(50*factor)
     items=words(path)
-    selected=[(s,b) for s,b in items if s in labels+[width,height]]
+    selected=[(s,b) for s,b in items if s in labels+xlabels+ylabels+[width,height]]
     hole_notes=[]
     for text,bounds in items:
         if text!='贯穿':
@@ -72,7 +75,7 @@ def check_pdf(path, with_holes=True, *, menu=True, factor=1):
                    and bounds[0]-30 < b[0] <= bounds[0])
         hole_notes.append(''.join(s for _,s in row))
     require(sorted(hole_notes)==(sorted([f'{5*factor}贯穿',f'6x{3*factor}贯穿']) if with_holes else []),'hole quantity and diameter')
-    require(Counter(s for s,_ in selected)==Counter(labels*2+[width]+([height] if menu else [])),'PDF labels')
+    require(Counter(s for s,_ in selected)==Counter(xlabels+ylabels+[width]+([height] if menu else [])),'PDF labels')
     for (_,a),(_,b) in combinations(selected,2):
         require(min(overlap(a,b))<=0,'word overlap')
     # Use the two spatial clusters, not identical coordinate values, to
@@ -80,8 +83,8 @@ def check_pdf(path, with_holes=True, *, menu=True, factor=1):
     coords=[(s,b) for s,b in selected if s!=width]
     bottom=sorted(coords,key=lambda entry:entry[1][1],reverse=True)[:7]
     right=[entry for entry in coords if entry not in bottom]
-    require([s for s,b in sorted(bottom,key=lambda e:e[1][0])]==labels,'X order')
-    require([s for s,b in sorted(right,key=lambda e:-e[1][1])]==labels+([height] if menu else []),'Y order')
+    require([s for s,b in sorted(bottom,key=lambda e:e[1][0])]==xlabels,'X order')
+    require([s for s,b in sorted(right,key=lambda e:-e[1][1])]==ylabels+([height] if menu else []),'Y order')
     require(max(b[0] for _,b in bottom)<min(b[0] for _,b in right),'axes')
     print('PASS: X and Y have independent ordered labels and the width is preserved')
 

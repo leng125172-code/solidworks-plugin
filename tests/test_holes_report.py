@@ -35,6 +35,17 @@ class HoleEvidence(unittest.TestCase):
             with self.subTest(wrong=wrong),self.assertRaises(ValueError):
                 check_gb_frame(other+wrong,mapped=True)
 
+    def test_precision(self):
+        report=json.loads((self.folder/'precision.log').read_text(encoding='utf-8-sig'))
+        check(report,'precision')
+        check_sheet(self.folder/'precision.pdf',precise=True)
+        for key,value in [('roundedCount','2'),('fractionalText','8.13/30.13/30.38'),
+                          ('reducedText','8.125/30.125/30.375')]:
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                check({**report,'trial':{**report['trial'],key:value}},'precision')
+        with self.assertRaises(ValueError):
+            check_sheet(self.folder/'frompart.pdf',precise=True)
+
     def test_large_part(self):
         report=json.loads((self.folder/'largepart.log').read_text(encoding='utf-8-sig'))
         check(report,'largepart')

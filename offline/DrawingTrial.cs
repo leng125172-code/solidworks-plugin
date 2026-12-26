@@ -39,7 +39,8 @@ namespace SWOffline {
             Directory.CreateDirectory(folder);
             bool dual=mode=="dualslot",panel=mode=="panel",window=panel || mode=="window";
             bool stepMenu=mode=="stepcontrol" || mode=="stepload" || mode=="stepcancel" || mode=="stepcopy" || mode=="stepcoords" || mode=="stepdrain" || mode=="steppending" || mode=="stepnotes" || mode=="steppreview" || mode=="stepreopen" || mode=="stepped";
-            bool fromPart=mode=="frompart" || mode=="largepart";
+            bool precise=mode=="precision";
+            bool fromPart=precise || mode=="frompart" || mode=="largepart";
             double factor=mode=="largepart"?4:1;
             bool dense=fromPart || mode=="review" || mode=="dense" || mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views";
             var partPath=Path.Combine(folder,"demo.SLDPRT");
@@ -60,23 +61,29 @@ namespace SWOffline {
                     try {
                         sm.AddToDB=true;
                         for(int i=0;i<6;i++)
-                            Check(sm.CreateCircleByRadius((-.020+i*.005)*factor,(-.005+i*.005)*factor,0,.0015*factor)!=null,"row"+i);
+                            Check(sm.CreateCircleByRadius((-.020+i*.005)*factor+(precise && i==2?.000125:0),(-.005+i*.005)*factor+(precise && i==2?.000375:0),0,.0015*factor)!=null,"row"+i);
                         if(fromPart || mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views")Check(sm.CreateCircleByRadius(-.020*factor,.020*factor,0,.0025*factor)!=null,"sharedCoordinates");
                     } finally { sm.AddToDB=add; }
                 }else Check(sm.CreateCircleByRadius(.010,.005,0,.005)!=null,"circle");
                 sm.InsertSketch(true);
-                var boss=part.FeatureManager.FeatureExtrusion2(true,false,false,0,0,.008*factor,0,false,false,false,false,0,0,false,false,false,false,true,true,true,0,0,false);
+                var boss=part.FeatureManager.FeatureExtrusion2(true,false,false,0,0,(precise?.008125:.008*factor),0,false,false,false,false,0,0,false,false,false,false,true,true,true,0,0,false);
                 Check(boss!=null,"extrude");
                 if(mode=="bores" || stepMenu || panel)CutBores(part,panel);
                 part.ClearSelection2(true);
-                if(mode=="frompart"){
+                if(mode=="frompart" || precise){
                     Check(Guid.TryParseExact(System.Environment.GetEnvironmentVariable("SWPLATE_TEST_PROFILE"),"N",out var isolated) &&
                         !File.Exists(Probe.ProfilePath()),"titleSandbox");
                     var store=new Profiles.ProfileStore(Probe.ProfilePath());
                     var data=store.Load(Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(folder)),"templates.json"));
                     var profile=data.profiles.Single(a=>a.name==data.Default).Copy("Title-Test");
-                    profile.fields.Add(new Profiles.Mapping{target="图样名称",property="PlateName",cell=new Layout.TitleCell{x=361,y=29,width=48,height=18}});
-                    profile.fields.Add(new Profiles.Mapping{target="图样代号",property="PlateCode",cell=new Layout.TitleCell{x=361,y=19.5,width=48,height=8}});
+                    if(precise){
+                        profile.name="Precision-Test";
+                        profile.font="宋体";
+                        profile.decimals=3;
+                    }else{
+                        profile.fields.Add(new Profiles.Mapping{target="图样名称",property="PlateName",cell=new Layout.TitleCell{x=361,y=29,width=48,height=18}});
+                        profile.fields.Add(new Profiles.Mapping{target="图样代号",property="PlateCode",cell=new Layout.TitleCell{x=361,y=19.5,width=48,height=8}});
+                    }
                     data.profiles.Add(profile);data.Default=profile.name;store.Save(data);
                     void Add(string cfg,string name,string value){
                         Check(part.Extension.get_CustomPropertyManager(cfg).Add3(name,(int)swCustomInfoType_e.swCustomInfoText,value,0)==0,"titleSeed");

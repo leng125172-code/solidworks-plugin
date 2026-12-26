@@ -71,7 +71,7 @@ namespace SWOffline {
             }
             facts["fixtureId"]=Path.GetFileName(folder);
             var before=ReadDrawing();
-            bool large=control=="largepart",fromPart=large || control=="frompart";
+            bool precise=control=="precision",large=control=="largepart",fromPart=precise || large || control=="frompart";
             double factor=large?4:1;
             var signature=fromPart?"":Signature(view);
             var originalViews=fromPart?null:new PlateViews((IDrawingDoc)original).Positions();
@@ -244,7 +244,20 @@ namespace SWOffline {
                 Check(File.ReadAllText(sentinel)=="keep" && Directory.GetFiles(output).Length==1,"noOverwrite");
                 facts["existingOutput"]="protected";
                 File.Delete(sentinel);Directory.Delete(output);
-                Run("已复核，另存两份");WaitDone();
+                try{
+                    Run("已复核，另存两份");WaitDone();
+                }catch{
+                    // Retain the failed test drawing on disk, close only a clean,
+                    // isolated fixture after a known export failure.
+                    if(facts.TryGetValue("reason",out var reason) && reason.Contains("PDF result=") &&
+                       Temps().Length==1 && app.GetDocumentCount()==2 &&
+                       app.IActiveDoc2.GetPathName()==Temps()[0] && !app.IActiveDoc2.GetSaveFlag() &&
+                       original.GetPathName()==source && !original.GetSaveFlag() && ReadDrawing().SequenceEqual(before)){
+                        app.CloseDoc(app.IActiveDoc2.GetTitle());
+                        facts["failedPreview"]="retained";
+                    }
+                    throw;
+                }
                 Original();
                 var delivered=Path.Combine(output,"demo-复核.SLDDRW");
                 Check(Directory.GetFiles(output).Length==2 && File.Exists(delivered) &&
@@ -253,7 +266,8 @@ namespace SWOffline {
                 var reopened=app.OpenDoc6(delivered,3,1,"",ref err,ref warn);
                 Check(reopened!=null && err==0 && warn==0 && reopened.GetPathName()==delivered,"reopenDraft");
                 try {
-                    var proxies=ReadDelivery(reopened,originalViews,originalNames,multiple,slot,stepped,withNotes,factor,fromPart);
+                    var proxies=ReadDelivery(reopened,originalViews,originalNames,multiple,slot,stepped,withNotes,factor,fromPart,precise);
+                    if(precise)PrecisionTrial(reopened);
                     if(control=="frompart"){
                         var data=new Profiles.ProfileStore(Probe.ProfilePath()).Load(null);
                         var p=data.profiles.Single(a=>a.name==data.Default);
@@ -284,7 +298,7 @@ namespace SWOffline {
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         WeakReference[] ReadDelivery(IModelDoc2 reopened,string[] originalViews,string originalNames,
-                                     bool multiple,bool slot,bool stepped,bool withNotes,double factor,bool fromPart){
+                                     bool multiple,bool slot,bool stepped,bool withNotes,double factor,bool fromPart,bool precise){
             IDisplayDimension side=null;
             var layout=new PlateViews((IDrawingDoc)reopened);
             var read=layout.Main;
@@ -293,7 +307,7 @@ namespace SWOffline {
                     originalViews.SequenceEqual(layout.Positions()),"viewPositions");
                 var thickness=side=PlateCoordinates.All(layout.Side).Single();
                 if(fromPart){
-                    Profiles.DimensionStyle.Verify(reopened,4,2,null);
+                    Profiles.DimensionStyle.Verify(reopened,4,precise?3:2,precise?"宋体":null);
                     var fragments=PlateCoordinates.All(read).Concat(new[]{thickness}).Select(d=>DisplayReader.Read(d)).ToList();
                     var heights=fragments.SelectMany(s=>s.Text).Select(f=>f.RawHeight*1000).ToList();
                     facts["styleHeights"]=string.Join(",",heights.Select(x=>Math.Round(x,4)).Distinct());
@@ -301,11 +315,11 @@ namespace SWOffline {
                         heights.All(x=>Math.Abs(x-4)<.001),"styleDisplay");
                     facts["styleDimensions"]=fragments.Count.ToString();
                 }
-                Check(Math.Abs(thickness.GetDimension2(0).SystemValue-.008*factor)<1e-8 &&
+                Check(Math.Abs(thickness.GetDimension2(0).SystemValue-(precise?.008125:.008*factor))<1e-8 &&
                     !((IAnnotation)thickness.GetAnnotation()).IsDangling(),"plateThickness");
                 Check(!layout.Thickness(reopened,true) && PlateCoordinates.All(layout.Side).Count==1,"thicknessRerun");
                 Check(PlateCoordinates.All(layout.Iso).Count==0,"isoClean");
-                facts["sideThicknessMm"]=(8*factor).ToString();
+                facts["sideThicknessMm"]=precise?"8.125":(8*factor).ToString();
                 facts["isoDimensions"]="0";
                 facts["isoReopened"]=layout.Iso.GetDisplayMode2().ToString();
                 Check(facts["isoReopened"]=="1","isoHidden");

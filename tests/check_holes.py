@@ -14,7 +14,7 @@ import math
 
 
 def check(report,mode='holes'):
-    require(mode in ('holes','frompart','largepart') and report['mode']==mode and report['status']=='passed' and report['phase']=='done'
+    require(mode in ('holes','frompart','largepart','precision') and report['mode']==mode and report['status']=='passed' and report['phase']=='done'
             and report['revision']=='29.5.1','session')
     for field in ('loaded','unloaded','exitRequested','closed','exitOk'):
         require(report[field] is True,field)
@@ -39,9 +39,12 @@ def check(report,mode='holes'):
                     and left<right and bottom<top,field)
             inside=361<=left and right<=409 and y<=bottom and top<=y+h
             require(inside!=overflow,field)
+    if mode=='precision':
+        expected.update(sideThicknessMm='8.125',fractionalText='8.125/30.125/30.375',roundedCount='3')
+        require(re.fullmatch(r'8[.]1[23]/30[.]1[23]/30[.]3[78]',t['reducedText']),'reduced precision')
     if mode=='largepart':
         expected.update(sideThicknessMm='32',holeScales='0.5/0.5/0.2')
-    if mode in ('frompart','largepart'):
+    if mode in ('frompart','largepart','precision'):
         expected.update(entryPoint='SLDPRT',draftDiscard='clean',styleHeights='4',styleDimensions='19')
         require(report.get('probeCleanup') is True and report.get('eventCheck')=='clear' and
                 report.get('remainingPids')==[] and report.get('monitorPids')==[],'cleanup')
@@ -53,22 +56,24 @@ def check(report,mode='holes'):
     return t['fixtureId']
 
 
-def check_outlines(lines):
+def check_outlines(lines,precise=False):
     # GB A3, top-left origin, mm. Require actual printed projections on paper.
     edges=list(lines)
-    for left,right in [(86,246),(345,361)]:
+    tolerance=.3
+    for left,right in [(86,246),(344.875,361.125) if precise else (345,361)]:
         for x in (left,right):
-            require(any(math.dist(a,(x,55))<.3 and math.dist(b,(x,155))<.3
+            require(any(math.dist(a,(x,55))<tolerance and math.dist(b,(x,155))<tolerance
                         for a,b in edges),'missing 100 mm vertical contour')
         for y in (55,155):
-            require(any(math.dist(a,(left,y))<.3 and math.dist(b,(right,y))<.3
-                        for a,b in edges),'incorrect projected width')
+            require(any(math.dist(a,(left,y))<tolerance and math.dist(b,(right,y))<tolerance
+                        and (not precise or left<300 or abs(b[0]-a[0]-16.25)<.05)
+                        for a,b in edges),"incorrect projected width")
 
 
-def check_sheet(path, large=False, *, existing=False):
-    check_pdf(path,factor=4 if large else 1)
+def check_sheet(path, large=False, *, existing=False, precise=False):
+    check_pdf(path,factor=4 if large else 1,precise=precise)
     items=words(path)
-    require([s for s,b in items if 323<b[0]<383 and 12<b[1]<55]==['32' if large else '8'],'side thickness')
+    require([s for s,b in items if 323<b[0]<383 and 12<b[1]<55]==['8.125' if precise else '32' if large else '8'],'side thickness')
     require([s for s,b in items if 347<b[0]<360 and 258<b[1]<267]==['1:2' if large else '2:1'],'title scale')
     # GB fixture only. Poppler reports font boxes, not nominal CAD height.
     # Include each hole note once and measure rotated X text across its width.
@@ -76,20 +81,23 @@ def check_sheet(path, large=False, *, existing=False):
     for s,(x,y,u,v) in items:
         if not (25<x<380 and 22<y<210):
             continue
-        if s=='贯穿' or (s.isdecimal() and x>75):
+        if s=='贯穿' or (s.replace('.','',1).isdecimal() and x>75):
             spans.append(u-x if y>165 else v-y)
-    expected=4.46 if existing else 5.10
+    expected=4.65 if precise else 4.46 if existing else 5.10
+    if precise:
+        fonts=subprocess.check_output(['pdffonts',str(path)],text=True)
+        require(any(re.search(r'\bSimSun\s+CID TrueType\s+Identity-H\s+yes\b',line) for line in fonts.splitlines()),'SimSun font')
     require(len(spans)==19 and all(abs(span-expected)<.08 for span in spans),'PDF dimension text size')
-    check_gb_frame(items,mapped=not large and not existing)
+    check_gb_frame(items,mapped=not precise and not large and not existing)
     check_hidden(path,'holes')
     with tempfile.TemporaryDirectory() as folder:
         svg=Path(folder)/'sheet.svg'
         subprocess.run(['pdftocairo','-svg',str(path),str(svg)],check=True)
-        check_outlines(segments(svg))
+        check_outlines(segments(svg),precise)
         # Six diameter-3 bores plus the diameter-5 bore sharing the top row.
         # Both plates project to the same paper dimensions.
         edges=list(segments(svg,dashed=True))
-        for y in [60,70]+[c+d for c in range(65,116,10) for d in (-3,3)]:
+        for y in [60,70]+[(94.25 if precise and c==95 else c)+d for c in range(65,116,10) for d in (-3,3)]:
             require(any(math.dist(a,(345,y))<.3 and math.dist(b,(361,y))<.3
                         for a,b in edges),f'missing side hidden edge at {y} mm')
 
@@ -97,7 +105,7 @@ def check_sheet(path, large=False, *, existing=False):
 if __name__=='__main__':
     import argparse
     parser=argparse.ArgumentParser()
-    parser.add_argument('mode',choices=('holes','frompart','largepart'),nargs='?',default='holes')
+    parser.add_argument('mode',choices=('holes','frompart','largepart','precision'),nargs='?',default='holes')
     mode=parser.parse_args().mode
     folder=Path(__file__).resolve().parents[1]/'reports'
     fixture=check(json.loads((folder/f'{mode}.log').read_text(encoding='utf-8-sig')),mode)
@@ -105,6 +113,6 @@ if __name__=='__main__':
         dest=Path(tmp)/'holes.pdf'
         source=f'{host_alias()}:AppData/Local/SWOffline/fixtures/{fixture}/demo-复核/demo-复核.pdf'
         subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(dest)],check=True)
-        check_sheet(dest,mode=='largepart',existing=mode=='holes')
+        check_sheet(dest,mode=='largepart',existing=mode=='holes',precise=mode=='precision')
         dest.replace(folder/f'{mode}.pdf')
     print('PASS',mode,'menu delivery, projections, hole groups and reopen')
