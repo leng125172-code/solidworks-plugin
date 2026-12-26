@@ -27,7 +27,7 @@ namespace SWOffline.Layout {
         }
         // Return indices so each dimension keeps the original native edges.
         internal static int[][] Split(Edge[] edges){
-            Require(edges.Length==4 || edges.Length==8);
+            Require(edges.Length>=4 && edges.Length%4==0);
             bool Shares(Edge a,Edge b)=>Near(a.A,b.A)||Near(a.A,b.B)||Near(a.B,b.A)||Near(a.B,b.B);
             var remaining=Enumerable.Range(0,edges.Length).ToList();
             var loops=new List<int[]>();
@@ -43,9 +43,10 @@ namespace SWOffline.Layout {
                 loops.Add(group.ToArray());
             }
             var shapes=loops.Select(ids=>new WindowContour(ids.Select(i=>edges[i]).ToArray())).ToArray();
-            if(shapes.Length>1){
-                Require(shapes.Length==2 && shapes.All(c=>c.ArcCount==2));
-                var a=shapes[0];var b=shapes[1];
+            if(shapes.Length>1)Require(shapes.All(c=>c.ArcCount==2));
+            for(int i=0;i<shapes.Length;i++)
+            for(int j=i+1;j<shapes.Length;j++){
+                var a=shapes[i];var b=shapes[j];
                 // A parallel pair shares the same dimension lane. Reject stacked
                 // projections on that lane even when the cuts themselves are apart.
                 bool horizontal=a.Right-a.Left>a.Top-a.Bottom;

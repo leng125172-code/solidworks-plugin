@@ -22,7 +22,7 @@ namespace SWOffline {
                 if(panel)Check(sm.CreateCircleByRadius(-.025,0,0,.003)!=null,"panelThrough");
             }finally{sm.AddToDB=old;}
         }
-        bool offsetSlot,parallelSlot;
+        bool offsetSlot,parallelSlot,tripleSlot;
         void SeedSlot(IModelDoc2 part,ISketchManager sm,bool mixed,bool dual){
             var old=sm.AddToDB;
             try{
@@ -46,6 +46,12 @@ namespace SWOffline {
                             sm.Create3PointArc(-.018,.010,0,-.008,.010,0,-.013,.015,0)!=null &&
                             sm.CreateLine(-.008,.010,0,-.008,-.010,0)!=null &&
                             sm.Create3PointArc(-.008,-.010,0,-.018,-.010,0,-.013,-.015,0)!=null,"verticalPair");
+                        if(tripleSlot){
+                            Check(sm.CreateLine(.029,-.010,0,.029,.010,0)!=null &&
+                                sm.Create3PointArc(.029,.010,0,.037,.010,0,.033,.014,0)!=null &&
+                                sm.CreateLine(.037,.010,0,.037,-.010,0)!=null &&
+                                sm.Create3PointArc(.037,-.010,0,.029,-.010,0,.033,-.014,0)!=null,"thirdSlot");
+                        }
                         foreach(double y in new[]{-.010,.010})
                             Check(sm.CreateCircleByRadius(-.025,y,0,.003)!=null,"pairedHoles");
                         return;
@@ -88,7 +94,7 @@ namespace SWOffline {
                 facts["arc"+Math.Sign(c[mixed?1:0])]=string.Join(",",new[]{ax[0],ax[1],bx[0],bx[1],c[0],c[1],mid[0],mid[1],cp.UMinValue,cp.UMaxValue});
             }
             var seed=new SlotDimensions(v,Visible(v));
-            Check(seed.Count==(dual?2:1) && seed.IsWindow==window && seed.Stepped==panel && seed.Rear==panel,"openingType");
+            Check(seed.Count==(tripleSlot?3:dual?2:1) && seed.IsWindow==window && seed.Stepped==panel && seed.Rear==panel,"openingType");
             doc.ClearSelection2(true);
             if(mixed)
                 Check(v.SelectEntity(seed.Far[1],false) && doc.AddHorizontalDimension2(x,y+.071,0)!=null,"slotSeedWidth");
@@ -217,15 +223,20 @@ namespace SWOffline {
             doc.ForceRebuild3(false);
             var layout=new PlateViews((IDrawingDoc)doc);
             var updated=new SlotDimensions(layout.Main,Visible(layout.Main));
-            Check(updated.Count==(dual?2:1) && updated.Ends.All(e=>{
+            Check(updated.Count==(tripleSlot?3:dual?2:1) && updated.Ends.All(e=>{
                 var c=(double[])((ICurve)e.GetCurve()).CircleParams;
-                return Math.Abs(c[6]-(dual && c[0]<-.010?.005:.006))<1e-8;
+                return Math.Abs(c[6]-(tripleSlot && c[0]>.030?.004:dual && c[0]<-.010?.005:.006))<1e-8;
             }),"slotChangedEnds");
             if(dual){
                 var centers=updated.Ends.Select(e=>(double[])((ICurve)e.GetCurve()).CircleParams).ToArray();
                 foreach(var xy in new[]{new[]{parallelSlot?-13:-25,parallelSlot?10:-10},new[]{-13,-10},new[]{offsetSlot?15:0,-10},new[]{offsetSlot?15:0,10}})
                     Check(centers.Count(c=>Math.Abs(c[0]*1000-xy[0])<1e-6 &&
                         Math.Abs(c[1]*1000-xy[1])<1e-6)==1,"fixedCenters");
+                if(tripleSlot){
+                    foreach(int y in new[]{-10,10})
+                        Check(centers.Count(c=>Math.Abs(c[0]-.033)<1e-8 && Math.Abs(c[1]*1000-y)<1e-6)==1,"rightCenters");
+                    facts["fixedRight"]="8";
+                }
                 facts[parallelSlot?"fixedLeft":"fixedHorizontal"]="10";
             }
             Check(!updated.Width(app,doc,false),"slotLinkedWidth");
@@ -275,6 +286,10 @@ namespace SWOffline {
                     facts["windowLabel"]=string.Concat(DisplayReader.Read(radius).Text.Select(t=>t.Text)).Replace(" ","").Replace("贯穿","THRU");
                     Check(Math.Abs(radius.GetDimension2(0).SystemValue-.004)<1e-8 && facts["axis0"]=="0,15,26,54,65" &&
                         facts["axis1"]==(after.Stepped?"0,9,15,25,35,41,50":"0,9,35,41,50") && report.Count==(after.Stepped?18:14) && report.Findings.Count==0,"windowSheet");
+                }else if(tripleSlot){
+                    Check(after.Count==3 && facts["axis0"]=="0,15,27,55,73" && facts["axis1"]=="0,15,35,50" &&
+                        report.Count==15 && report.Findings.Count==0,"tripleSlotSheet");
+                    facts["slotCount"]="3";
                 }else if(after.Count==2){
                     Check(facts["axis0"]==(offsetSlot?"0,15,27,55":"0,15,27,40") && facts["axis1"]=="0,15,35,50" &&
                         report.Count==13 && report.Findings.Count==0,"dualSlotSheet");

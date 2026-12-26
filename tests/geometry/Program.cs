@@ -171,6 +171,17 @@ foreach(bool alongY in new[]{true,false}){
         var ids=WindowContour.Split(shuffled);
         Assert(ids.Length==2 && ids.All(g=>g.Length==4 && g.All(i=>i%2==g[0]%2)),"parallel rails stay paired");
     }
+    var third=MoveSlot(alongY?56:0,alongY,alongY?0:56);
+    var trio=Enumerable.Range(0,4).SelectMany(i=>new[]{third[i],primary[i],second[i]}).ToArray();
+    for(int shift=0;shift<trio.Length;shift++){
+        var ids=WindowContour.Split(trio.Skip(shift).Concat(trio.Take(shift)).ToArray());
+        Assert(ids.Length==3 && ids.All(g=>g.Length==4 && g.All(i=>i%3==g[0]%3)),"three independent slots");
+    }
+    foreach(int lane in new[]{5,33}){
+        var conflict=MoveSlot(alongY?lane:40,alongY,alongY?40:lane);
+        try{WindowContour.Split(pair.Concat(conflict).ToArray());Assert(false,"third lane overlaps");}
+        catch(InvalidDataException){checks++;}
+    }
     foreach(var distance in new[]{9,10}){
         var close=MoveSlot(alongY?distance:40,alongY,alongY?40:distance);
         try{WindowContour.Split(primary.Concat(close).ToArray());Assert(false,"parallel width lane overlaps");}

@@ -13,12 +13,16 @@ class HoleEvidence(unittest.TestCase):
     def test_hole_detail_pages(self):
         import shutil, subprocess, tempfile
         from hole_preview import preview
-        if not all(shutil.which(tool) for tool in ('gs','pdfunite','pdftotext')):
+        if not all(shutil.which(tool) for tool in ('gs','pdfunite','pdftotext','pdfinfo')):
             self.skipTest('optional review tools')
         with tempfile.TemporaryDirectory() as tmp:
             source=Path(tmp)/'holes.pdf'
             shutil.copyfile(self.folder/source.name,source)
             review=preview(source)
+            info=subprocess.check_output(['pdfinfo','-f','1','-l','7',review],text=True)
+            sizes=[line.split('size:')[1].strip() for line in info.splitlines() if ' size:' in line and line.startswith('Page')]
+            self.assertEqual(len(sizes),7)
+            self.assertEqual(len(set(sizes)),1)
             pages=subprocess.check_output(['pdftotext',review,'-'],text=True).split('\f')
             self.assertEqual(len(pages[:-1]),7)
             self.assertEqual(''.join(pages[4].split()),'5贯穿6x3贯穿')

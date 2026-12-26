@@ -67,12 +67,16 @@ namespace SWOffline.Layout {
             var faces=((object[])body.GetFaces()).Cast<IFace2>().ToArray();
             Holes=edges.Where(e=>e.GetStartVertex()==null && ((ICurve)e.GetCurve()).IsCircle()).ToArray();
             edges=edges.Except(Holes).ToArray();
-            bool eightInner=edges.Length==12;
-            bool composite=eightInner && faces.Count(f=>((ISurface)f.GetSurface()).IsPlane())>10;
-            Check(pts.Length==(eightInner?24:16) && (eightInner || edges.Length==8) && (composite || (faces.Length==(eightInner?14:10)+Holes.Length &&
-                faces.Count(f=>((ISurface)f.GetSurface()).IsCylinder())==(eightInner?4:2)+Holes.Length &&
-                faces.Count(f=>((ISurface)f.GetSurface()).IsPlane())==(eightInner?10:8))),
-                "S06 请复核盲槽、复合槽或其他特征。支持单槽、轴向双通槽配普通孔或单个四圆角通窗配圆孔。");
+            // Each closed slot adds four edges per rim, two planar and two round walls.
+            // One rounded window has the same counts as two slots, but one connected rim.
+            int innerEdges=edges.Length-4;
+            int planes=faces.Count(f=>((ISurface)f.GetSurface()).IsPlane());
+            bool composite=innerEdges==8 && planes>10;
+            Check(innerEdges>=4 && innerEdges%4==0 && pts.Length==2*edges.Length &&
+                (composite || (faces.Length==6+innerEdges+Holes.Length &&
+                faces.Count(f=>((ISurface)f.GetSurface()).IsCylinder())==innerEdges/2+Holes.Length &&
+                planes==6+innerEdges/2)),
+                "S06 请复核盲槽、复合槽或其他特征。支持轴向通槽配普通孔或单个四圆角通窗配圆孔。");
             var lo=Enumerable.Range(0,3).Select(k=>pts.Min(p=>p[k])).ToArray();
             var hi=Enumerable.Range(0,3).Select(k=>pts.Max(p=>p[k])).ToArray();
             Check(pts.All(p=>Near(p[2],lo[2]) || Near(p[2],hi[2])) && edges.All(e=>e.GetStartVertex()!=null &&
@@ -94,16 +98,16 @@ namespace SWOffline.Layout {
             contours=profiles.Select(t=>new WindowContour(t)).ToArray();
             outline=contours[0];
             Check((IsWindow && Count==1) || (!composite && contours.All(c=>c.ArcCount==2)),
-                "S09 请确认开窗或轴向腰形通槽，双槽暂不支持沉孔。");
+                "S09 请确认开窗或轴向腰形通槽，多槽暂不支持沉孔。");
             rails=loops.Select(ids=>ids.Where(i=>trims[i].Sweep==0).Select(i=>inner[i]).ToArray()).ToArray();
             Ends=inner.Where(e=>((ICurve)e.GetCurve()).IsCircle()).ToArray();
             sides=inner.Except(Ends).ToArray();
-            if(eightInner){
+            if(innerEdges>=8){
                 // Require matching lower rim, vertical walls and a full-depth cut.
                 var bottom=((object[])body.GetEdges()).Cast<IEdge>().Where(e=>e.GetStartVertex()!=null &&
                     e.GetEndVertex()!=null && Near(P(e.GetStartVertex())[2],lo[2]) && Near(P(e.GetEndVertex())[2],lo[2]))
                     .Select(Trim).ToArray();
-                Check(bottom.Length==12 && trims.All(t=>bottom.Count(t.Same)==1),"W04 上下槽或窗边不一致。");
+                Check(bottom.Length==edges.Length && trims.All(t=>bottom.Count(t.Same)==1),"W04 上下槽或窗边不一致。");
                 Check(faces.All(f=>{
                     var surface=(ISurface)f.GetSurface();
                     if(surface.IsCylinder())return Near(Math.Abs(((double[])surface.CylinderParams)[5]),1);
@@ -127,7 +131,7 @@ namespace SWOffline.Layout {
                     removed-=Math.PI*c[6]*c[6]*(hi[2]-lo[2])*1e9;
                 }
             }
-            if(Count==2)removed-=layers[1].Area*layer.High;
+            removed-=layers.Skip(1).Sum(other=>other.Area)*layer.High;
             Check(new SlotProfile(layer.High,removed,layer).Type==SlotProfile.Kind.Through,"S10 槽未贯穿。");
         }
         bool Radius(ISldWorks app,IModelDoc2 doc,bool create,double gap){

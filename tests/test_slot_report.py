@@ -173,3 +173,27 @@ class DualSlotTests(unittest.TestCase):
         for bad,w in [([],10),(edges,12),(edges+extra,10),(edges[1:]+extra,12)]:
             with self.subTest(edges=bad,width=w),self.assertRaises(ValueError):
                 check_parallel_side(bad,w)
+
+    def test_three_slots(self):
+        from check_slots import check_geometry, check_parallel_side
+        def verify(xs):
+            lines=[[(x,85),(x,125)] for x in xs]+[[(61,120),(110,125)]]
+            check_geometry(lines,12,dual=True,offset=True,parallel=True,triple=True)
+        verify([130,150,184,208,224,240])
+        for xs in ([130,150,184,208],[130,150,186,206,224,240],[130,150,184,208,222,242]):
+            with self.assertRaises(ValueError):
+                verify(xs)
+        edges=[[(332,y),(348,y)] for y in (73,75,79,85,91,119,125,131,135,137,77,133)]
+        check_parallel_side(edges,12,True)
+        with self.assertRaises(ValueError):
+            check_parallel_side(edges[:-1],12,True)
+
+    def test_width_line_gap(self):
+        from check_slots import check_width_spacing
+        lines=[]
+        for x,u in [(130,150),(184,208),(224,240)]:
+            lines.extend([[(x-6,45),(x,45)],[(x,45),(u,45)],[(u,45),(u+6,45)]])
+        self.assertEqual(check_width_spacing(lines,12),4)
+        lines[5][1]=(219,45)
+        with self.assertRaises(ValueError):
+            check_width_spacing(lines,12)

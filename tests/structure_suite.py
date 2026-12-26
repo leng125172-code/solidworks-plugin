@@ -25,6 +25,7 @@ GROUPS = {
         'slots': ('单个横向腰形通槽', ('slots.pdf',)),
         'slotmix': ('单个竖向腰形通槽配孔、改槽宽', ('slotmix.pdf','slotmix-12.pdf')),
         'partslots': ('从零件新建横竖双槽板、仅改竖槽宽、验证原件保护', ('partslots.pdf','partslots-12.pdf')),
+        'tripleslot': ('平行三槽共用两排孔位，左 10 右 8，仅改中槽宽', ('tripleslot.pdf','tripleslot-12.pdf')),
         'parallelslot': ('左右平行双槽、共用两排孔位、仅改右槽宽', ('parallelslot.pdf','parallelslot-12.pdf')),
         'offsetslot': ('偏置竖槽与横槽配孔、改宽后核对实体与图纸圆心', ('offsetslot.pdf','offsetslot-12.pdf')),
         'dualslot': ('横竖双槽配孔、共用坐标、仅改竖槽宽', ('dualslot.pdf','dualslot-12.pdf'))}),
@@ -100,11 +101,11 @@ def run(names,root=ROOT,execute=run_one):
                         require(previous.get(pdf)!=(source/pdf).stat().st_ino,'stale PDF')
                     require((source/pdf).read_bytes().startswith(b'%PDF-'),'invalid PDF')
                     shutil.copyfile(source/pdf,folder/pdf)
-                    links.append(f'[{pdf}]({group}/{mode}/{pdf})')
-                    if mode in ('holes','a4part','frompart','largepart','precision','parallelslot','offsetslot','partslots','partwindow','partpanel') and shutil.which('gs') and shutil.which('pdfunite'):
+                    if mode in ('holes','a4part','frompart','largepart','precision','tripleslot','parallelslot','offsetslot','partslots','partwindow','partpanel') and shutil.which('gs') and shutil.which('pdfunite'):
                         review=preview(folder/pdf)
                         caption='主侧视、轴测、孔注和坐标放大' if mode=='holes' else '分视图放大复核'
                         links.append(f'[{caption}]({group}/{mode}/{review.name})')
+                    links.append(f'[{pdf}]({group}/{mode}/{pdf})')
                 update('通过 '+' '.join(links))
             except BaseException:
                 update(f'未通过，已停止 [日志]({group}/{mode}/controller.log)')

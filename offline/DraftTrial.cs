@@ -154,7 +154,7 @@ namespace SWOffline {
                 Check(!Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),"noCancelPdf");
                 return;
             }
-            int expected=control=="dualslot" || control=="partslots"?12:(control=="panel" || control=="partpanel")?17:(control=="window" || control=="partwindow")?13:slot?(withNotes?11:8):stepped?(withNotes?16:11):withNotes?18:16;
+            int expected=tripleSlot?14:control=="dualslot" || control=="partslots"?12:(control=="panel" || control=="partpanel")?17:(control=="window" || control=="partwindow")?13:slot?(withNotes?11:8):stepped?(withNotes?16:11):withNotes?18:16;
             for(int step=fromPart || control=="dualslot" || control=="panel" || control=="window"?1:withNotes || previewOnly?2:slot?1:0;step<3;step++){
                 Run(withNotes?"确认基准并补孔注":"确认基准并预览");
                 WaitDone();
