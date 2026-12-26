@@ -29,8 +29,8 @@ namespace SWOffline {
                 "尺寸复核",-1,nameof(ReviewSheet),nameof(CanReview),1,1);
             var profiles=group.AddCommandItem2("模板配置",-1,"管理图框、比例、标注样式和标题栏映射",
                 "模板配置",-1,nameof(ConfigureProfiles),nameof(CanConfigure),2,1);
-            var draft=group.AddCommandItem2("坐标补标与交付",-1,"确认基准，在副本补标或复核交付",
-                "坐标补标",-1,nameof(DraftCommand),nameof(CanReview),3,1);
+            var draft=group.AddCommandItem2("零件出图、坐标补标与交付",-1,"从零件新建，或在工程图副本补标并复核交付",
+                "坐标补标",-1,nameof(DraftCommand),nameof(CanDraft),3,1);
             group.HasToolbar=false;
             group.HasMenu=true;
             if(draft<0 || item<0 || profiles<0 || !group.Activate() || group.get_CommandID(draft)<=0 || group.get_CommandID(item)<=0 || group.get_CommandID(profiles)<=0)

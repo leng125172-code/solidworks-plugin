@@ -39,7 +39,7 @@ namespace SWOffline {
             Directory.CreateDirectory(folder);
             bool dual=mode=="dualslot",panel=mode=="panel",window=panel || mode=="window";
             bool stepMenu=mode=="stepcontrol" || mode=="stepload" || mode=="stepcancel" || mode=="stepcopy" || mode=="stepcoords" || mode=="stepdrain" || mode=="steppending" || mode=="stepnotes" || mode=="steppreview" || mode=="stepreopen" || mode=="stepped";
-            bool dense=mode=="review" || mode=="dense" || mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views";
+            bool dense=mode=="frompart" || mode=="review" || mode=="dense" || mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views";
             var partPath=Path.Combine(folder,"demo.SLDPRT");
             var drawingPath=Path.Combine(folder,"demo.SLDDRW");
             IModelDoc2 part=null,doc=null;
@@ -59,7 +59,7 @@ namespace SWOffline {
                         sm.AddToDB=true;
                         for(int i=0;i<6;i++)
                             Check(sm.CreateCircleByRadius(-.020+i*.005,-.005+i*.005,0,.0015)!=null,"row"+i);
-                        if(mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views")Check(sm.CreateCircleByRadius(-.020,.020,0,.0025)!=null,"sharedCoordinates");
+                        if(mode=="frompart" || mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views")Check(sm.CreateCircleByRadius(-.020,.020,0,.0025)!=null,"sharedCoordinates");
                     } finally { sm.AddToDB=add; }
                 }else Check(sm.CreateCircleByRadius(.010,.005,0,.005)!=null,"circle");
                 sm.InsertSketch(true);
@@ -68,6 +68,13 @@ namespace SWOffline {
                 if(mode=="bores" || stepMenu || panel)CutBores(part,panel);
                 part.ClearSelection2(true);
                 Save(part,partPath);
+                if(mode=="frompart"){
+                    Check(!File.Exists(drawingPath) && app.GetDocumentCount()==1,"onlyPart");
+                    DraftTrial(part,null,partPath,folder,true,true,control:"frompart");
+                    Check(!File.Exists(drawingPath) && app.GetDocumentCount()==1,"partOnlyAfter");
+                    facts["entryPoint"]="SLDPRT";
+                    facts["stage"]="passed";return facts;
+                }
                 var names=(string[])part.GetModelViewNames();
                 doc=(IModelDoc2)app.NewDocument(drawing,0,0,0);
                 Check(doc!=null,"drawing");

@@ -1,4 +1,4 @@
-param([ValidateSet('review','views','panel','window','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing','baseline','com','test','status','remove')]$Action,[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')))
+param([ValidateSet('review','frompart','views','panel','window','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing','baseline','com','test','status','remove')]$Action,[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')))
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 . "$PSScriptRoot\TrialState.ps1"
@@ -39,7 +39,7 @@ $r=$null
 try {
     $submitted=$true
     Start-ScheduledTask -TaskName $name
-    if($Action -in 'review','views','panel','window','dualslot','slotmix','slots','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing','test'){
+    if($Action -in 'review','frompart','views','panel','window','dualslot','slotmix','slots','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing','test'){
         # Do not expose the probe to the SOLIDWORKS startup scanner.
         $request=Join-Path $PSScriptRoot "$runId.request"
         $ack=Join-Path $PSScriptRoot "$runId.ready"

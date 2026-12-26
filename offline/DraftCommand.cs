@@ -12,7 +12,7 @@ namespace SWOffline {
     public sealed partial class Probe {
         const string DraftTitle="安装板助手 · 坐标补标与交付";
         sealed class Draft {
-            internal string Work,Output;
+            internal string Work,Output,PartSource,PartConfiguration;
             internal IModelDoc2 Document;
             internal DrawingProfile Profile;
             internal bool Ready;
@@ -140,7 +140,14 @@ namespace SWOffline {
                 draft.IsoMode=layout.Iso.GetDisplayMode2();
                 if(!profile.applyIsoToExisting)Require(draft.IsoMode==views.Iso.GetDisplayMode2(),"轴测图显示模式变化。");
             }
-            if(pattern.Rear){
+            Populate(draft,layout,pattern.Rear,zones);
+        }
+        void Populate(Draft draft,PlateViews layout,bool rear,SheetZones zones){
+            var copy=draft.Document;
+            var drawing=(IDrawingDoc)copy;
+            var v=layout.Main;
+            var gap=draft.Profile.clearanceMm;
+            if(rear){
                 PlateViews.ShowRearEdges(v);
                 copy.ForceRebuild3(false);
             }
@@ -246,6 +253,11 @@ namespace SWOffline {
             Require(layout.Iso==null || layout.Iso.GetDisplayMode2()==d.IsoMode,"请复核轴测图显示模式。");
             layout.Thickness(d.Document,false);
             var view=layout.Main;
+            if(d.PartSource!=null){
+                var model=(IModelDoc2)view.ReferencedDocument;
+                Require(!model.GetSaveFlag() && model.GetPathName()==d.PartSource &&
+                    view.ReferencedConfiguration==d.PartConfiguration,"零件或配置已变化，请重新出图。");
+            }
             var plan=new Pattern(view);
             if(plan.Rear)PlateViews.CheckRearEdges(view);
             Require(!d.Protected.Except(AllSignatures(layout,d.Work)).Any(),"已有尺寸被改动，请核对。");
@@ -286,11 +298,12 @@ namespace SWOffline {
             }
         }
         public void DraftCommand(){
-            if(CanReview()!=1)return;
+            if(CanDraft()!=1)return;
             reviewing=true;
             TestState("busy");
             try{
-                if(pending==null)BeginDraft(application.IActiveDoc2);
+                if(pending==null && application.IActiveDoc2 is IPartDoc)BeginPart(application.IActiveDoc2);
+                else if(pending==null)BeginDraft(application.IActiveDoc2);
                 else ResumeDraft(pending);
             }catch(Exception ex){
                 var msg=ex is InvalidDataException?ex.Message:"操作未完成，请检查文件、权限及引用。";

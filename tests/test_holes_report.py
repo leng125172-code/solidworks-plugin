@@ -10,6 +10,18 @@ from check_mixed import check_pdf
 class HoleEvidence(unittest.TestCase):
     folder=Path(__file__).resolve().parents[1]/'reports'
 
+    def test_part_entry(self):
+        report=json.loads((self.folder/'frompart.log').read_text(encoding='utf-8-sig'))
+        check(report,'frompart')
+        check_sheet(self.folder/'frompart.pdf')
+        for key in ('entryPoint','draftDiscard','draftSource','draftReopen','holeScales','isoReopened','positions'):
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                check({**report,'trial':{**report['trial'],key:'missing'}},'frompart')
+        with self.assertRaises(ValueError):
+            check(report,'holes')
+        with self.assertRaises(ValueError):
+            check({**report,'probeCleanup':False},'frompart')
+
     def test_guards(self):
         report=json.loads((self.folder/'holes.log').read_text(encoding='utf-8-sig'))
         check(report)

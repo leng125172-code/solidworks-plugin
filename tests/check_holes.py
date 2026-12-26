@@ -13,8 +13,8 @@ from check_slots import segments
 import math
 
 
-def check(report):
-    require(report['mode']=='holes' and report['status']=='passed' and report['phase']=='done'
+def check(report,mode='holes'):
+    require(mode in ('holes','frompart') and report['mode']==mode and report['status']=='passed' and report['phase']=='done'
             and report['revision']=='29.5.1','session')
     for field in ('loaded','unloaded','exitRequested','closed','exitOk'):
         require(report[field] is True,field)
@@ -22,12 +22,19 @@ def check(report):
         require(type(report[key]) is int and report[key]==0,key)
     require(report['errorReport'] is False and report['observationSeconds']>=10,'monitor')
     t=report['trial']
-    for key,value in {'stage':'passed','beforeDatum':'unchanged','draftDimensions':'18',
+    expected={'stage':'passed','beforeDatum':'unchanged','draftDimensions':'18',
                       'existingOutput':'protected','draftPair':'saved','draftSource':'unchanged',
-                      'draftReopen':'18','notesRerun':'unchanged','countChange':'6->7 rejected',
-                      'changedDrawing':'unchanged','positions':'preserved','sheetCount':'19',
+                      'draftReopen':'18','notesRerun':'unchanged',
+                      'positions':'preserved','sheetCount':'19',
                       'sideThicknessMm':'8','isoInitial':'1','isoReopened':'1','isoDimensions':'0',
-                      'holeScales':'2/2/0.8','sheetMm':'420x297','reload':'0'}.items():
+                      'holeScales':'2/2/0.8','sheetMm':'420x297'}
+    if mode=='frompart':
+        expected.update(entryPoint='SLDPRT',draftDiscard='clean')
+        require(report.get('probeCleanup') is True and report.get('eventCheck')=='clear' and
+                report.get('remainingPids')==[] and report.get('monitorPids')==[],'cleanup')
+    else:
+        expected.update(reload='0',countChange='6->7 rejected',changedDrawing='unchanged')
+    for key,value in expected.items():
         require(t[key]==value,key)
     require(re.fullmatch('[0-9a-f]{32}',t['fixtureId']),'fixture id')
     return t['fixtureId']
@@ -58,12 +65,16 @@ def check_sheet(path):
 
 
 if __name__=='__main__':
+    import argparse
+    parser=argparse.ArgumentParser()
+    parser.add_argument('mode',choices=('holes','frompart'),nargs='?',default='holes')
+    mode=parser.parse_args().mode
     folder=Path(__file__).resolve().parents[1]/'reports'
-    fixture=check(json.loads((folder/'holes.log').read_text(encoding='utf-8-sig')))
+    fixture=check(json.loads((folder/f'{mode}.log').read_text(encoding='utf-8-sig')),mode)
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         dest=Path(tmp)/'holes.pdf'
         source=f'{host_alias()}:AppData/Local/SWOffline/fixtures/{fixture}/demo-复核/demo-复核.pdf'
         subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(dest)],check=True)
         check_sheet(dest)
-        dest.replace(folder/'holes.pdf')
-    print('PASS: menu export with two through callouts, repeat, changed quantity rejection')
+        dest.replace(folder/f'{mode}.pdf')
+    print('PASS',mode,'menu delivery, projections, hole groups and reopen')

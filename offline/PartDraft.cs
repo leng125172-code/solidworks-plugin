@@ -1,0 +1,97 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+using SolidWorks.Interop.sldworks;
+using SWOffline.Layout;
+using SWOffline.Profiles;
+using Environment=System.Environment;
+
+namespace SWOffline {
+    public sealed partial class Probe {
+        public int CanDraft(){
+            try{return !reviewing && (application?.IActiveDoc2 is IPartDoc || application?.IActiveDoc2 is IDrawingDoc)?1:0;}
+            catch{return 0;}
+        }
+
+        void BeginPart(IModelDoc2 part){
+            var source=part.GetPathName();
+            Require(!part.GetSaveFlag() && File.Exists(source) &&
+                string.Equals(Path.GetExtension(source),".SLDPRT",StringComparison.OrdinalIgnoreCase),
+                "请先保存零件，确认当前配置后再出图。");
+            var config=part.ConfigurationManager.ActiveConfiguration.Name;
+            var seed=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SWOffline","templates.json");
+            var set=new ProfileStore(ProfilePath()).Load(seed);
+            var p=set.profiles.Single(a=>a.name==set.Default);
+            p.Validate();
+            var template=DrawingProfile.Resolve(p.drawing,false);
+            var format=DrawingProfile.Resolve(p.format,true);
+            var names=(string[])part.GetModelViewNames();
+            Require(names.Length>7,"缺少标准模型视图。");
+            var scale=p.scaleNumerator/p.scaleDenominator;
+            var answer=Ask($"从当前零件新建 {p.name} 工程图，主视和侧视比例 {p.scaleNumerator}:{p.scaleDenominator}。请确认标准正视图为加工正面，左边为 X 零点、下边为 Y 零点。\r\n核对孔加工方向、螺纹、配合和特殊公差。如有歧义，请只预览坐标。标注样式沿用图纸模板，标题栏需人工核对。\r\n生成后再次运行本命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
+            if(answer!=DialogResult.OK && answer!=DialogResult.Yes)return;
+            Require(ReferenceEquals(part,application.IActiveDoc2) && !part.GetSaveFlag() &&
+                part.GetPathName()==source && part.ConfigurationManager.ActiveConfiguration.Name==config,"零件已变化。");
+            var dir=Path.GetDirectoryName(source);
+            var work=Path.Combine(dir,"SWDraft-"+Guid.NewGuid().ToString("N")+".SLDDRW");
+            Require(!File.Exists(work),"临时文件名冲突。");
+            var doc=(IModelDoc2)application.NewDocument(template,0,0,0);
+            Require(doc is IDrawingDoc && ReferenceEquals(application.IActiveDoc2,doc),"无法创建工程图。");
+            try{
+                var drawing=(IDrawingDoc)doc;
+                Require(drawing.GetSheetCount()==1 && ((IView)drawing.GetFirstView()).GetNextView()==null,
+                    "请选择单页且不含预定义视图的模板。");
+                var sheet=(ISheet)drawing.GetCurrentSheet();
+                sheet.SetTemplateName(format);
+                Require(sheet.ReloadTemplate(false)==0 &&
+                    string.Equals(sheet.GetTemplateName(),format,StringComparison.OrdinalIgnoreCase),"图框加载失败。");
+                double w=0,h=0;
+                sheet.GetSize(ref w,ref h);
+                var zones=p.Zones();
+                Require(zones.Fits(w*1000,h*1000),"模板纸幅与配置不符。");
+                IView Add(int index,double x,double y,double ratio){
+                    var view=drawing.CreateDrawViewFromModelView3(source,names[index],x*w,y*h,0);
+                    Require(view!=null && view.ReferencedConfiguration==config &&
+                        ReferenceEquals(view.ReferencedDocument,part),"无法创建匹配当前配置的视图。");
+                    view.ScaleDecimal=ratio;
+                    Require(Math.Abs(view.ScaleDecimal-ratio)<1e-7,"视图比例设置失败。");
+                    return view;
+                }
+                var main=Add(1,166d/420,192d/297,scale);
+                Add(4,353d/420,192d/297,scale);
+                var iso=Add(7,353d/420,104d/297,Math.Min(scale,.8));
+                PlateViews.SetIsoLines(iso,p.isoHiddenLines);
+                doc.ForceRebuild3(false);
+                var views=new PlateViews(drawing);
+                Require(views.All.Count==3 && ReferenceEquals(main,views.Main),"三视图布局不完整。");
+                var boxes=views.All.Select(v=>new ViewEnvelope(v).Box).ToArray();
+                for(int i=0;i<boxes.Length;i++)
+                    Require(boxes[i].Inside(w*1000,h*1000,5) && zones.Conflict(new[]{boxes[i]},5)==null &&
+                        !boxes.Skip(i+1).Any(b=>boxes[i].Conflicts(b,5)),"视图空间不足，请减小模板比例或更换纸幅。");
+                var pattern=new Pattern(main);
+                var bounds=new ViewEnvelope(main);
+                doc.ClearSelection2(true);
+                Require(main.SelectEntity(pattern.Far[1],false) &&
+                    doc.AddHorizontalDimension2((bounds.Left+bounds.Right)*.0005,(bounds.Top+23)*.001,0)!=null,
+                    "无法关联板宽。");
+                doc.ClearSelection2(true);
+                int err=0,warn=0;
+                Require(ReferenceEquals(application.IActiveDoc2,doc) && !File.Exists(work) &&
+                    doc.Extension.SaveAs(work,0,1,null,ref err,ref warn) && err==0 && warn==0 && doc.GetPathName()==work,
+                    "临时工程图保存失败或存在警告。");
+                var draft=new Draft{Document=doc,Work=work,Profile=p,PartSource=source,PartConfiguration=config,
+                    Output=Path.Combine(dir,Path.GetFileNameWithoutExtension(source)+"-复核"),
+                    Positions=views.Positions(),Protected=AllSignatures(views,work),IsoMode=iso.GetDisplayMode2(),
+                    OpeningCount=pattern.Slot?.Count??0,HasWindow=pattern.Slot?.IsWindow==true,
+                    IncludeNotes=answer==DialogResult.Yes};
+                pending=draft;
+                Populate(draft,views,pattern.Rear,zones);
+            }catch{
+                if(pending==null && ReferenceEquals(application.IActiveDoc2,doc) && doc.GetPathName()=="")
+                    application.CloseDoc(doc.GetTitle());
+                throw;
+            }
+        }
+    }
+}

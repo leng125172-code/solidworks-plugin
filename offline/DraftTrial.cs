@@ -71,12 +71,13 @@ namespace SWOffline {
             }
             facts["fixtureId"]=Path.GetFileName(folder);
             var before=ReadDrawing();
-            var signature=Signature(view);
-            var originalViews=new PlateViews((IDrawingDoc)original).Positions();
+            bool fromPart=control=="frompart";
+            var signature=fromPart?"":Signature(view);
+            var originalViews=fromPart?null:new PlateViews((IDrawingDoc)original).Positions();
             string output=Path.Combine(folder,"demo-复核");
             string[] Temps()=>Directory.GetFiles(folder,"SWDraft-*.SLDDRW");
             void Original(){
-                Check(original.GetPathName()==source && !original.GetSaveFlag() && Signature(view)==signature &&
+                Check(original.GetPathName()==source && !original.GetSaveFlag() && (fromPart || Signature(view)==signature) &&
                     ReadDrawing().SequenceEqual(before) && Temps().Length==0,"originalIntact");
             }
             Run("返回");WaitDone();Original();
@@ -106,7 +107,7 @@ namespace SWOffline {
                 return;
             }
             int expected=control=="dualslot"?12:control=="panel"?17:control=="window"?13:slot?(withNotes?11:8):stepped?(withNotes?16:11):withNotes?18:16;
-            for(int step=control=="dualslot" || control=="panel" || control=="window"?1:withNotes || previewOnly?2:slot?1:0;step<3;step++){
+            for(int step=fromPart || control=="dualslot" || control=="panel" || control=="window"?1:withNotes || previewOnly?2:slot?1:0;step<3;step++){
                 Run(withNotes?"确认基准并补孔注":"确认基准并预览");
                 WaitDone();
                 string originalNames;
@@ -133,10 +134,24 @@ namespace SWOffline {
                 }else{
                     var copy=app.IActiveDoc2;
                     Check(Temps().Length==1 && copy.GetPathName()==Temps()[0] && !Directory.Exists(output),"isolatedPreview");
-                    var v=new PlateViews((IDrawingDoc)copy).Main;
+                    var copyViews=new PlateViews((IDrawingDoc)copy);
+                    if(fromPart){
+                        originalViews=copyViews.Positions();
+                        double w=0,h=0;
+                        var sheet=(ISheet)((IDrawingDoc)copy).GetCurrentSheet();
+                        sheet.GetSize(ref w,ref h);
+                        facts["sheetMm"]=Math.Round(w*1000)+"x"+Math.Round(h*1000);
+                        facts["isoInitial"]=copyViews.Iso.GetDisplayMode2().ToString();
+                        Check(ReferenceEquals(original,copyViews.Main.ReferencedDocument) &&
+                            Math.Abs(copyViews.Main.ScaleDecimal-2)<1e-8 && Math.Abs(copyViews.Side.ScaleDecimal-2)<1e-8 &&
+                            Math.Abs(copyViews.Iso.ScaleDecimal-.8)<1e-8 &&
+                            string.Equals(Path.GetFileName(sheet.GetTemplateName()),"a3 - gb.slddrt",StringComparison.OrdinalIgnoreCase),"partTemplate");
+                        facts["holeScales"]="2/2/0.8";
+                    }
+                    var v=copyViews.Main;
                     var final=Signature(v);
                     originalNames=final.Replace("@"+Path.GetFileName(copy.GetPathName())+" ","@demo.SLDDRW ");
-                    Check(PlateCoordinates.All(v).Count==expected && signature.Split('|').All(s=>originalNames.Split('|').Contains(s)),"draftProtection");
+                    Check(PlateCoordinates.All(v).Count==expected && (fromPart || signature.Split('|').All(s=>originalNames.Split('|').Contains(s))),"draftProtection");
                     facts["draftDimensions"]=expected.ToString();
                     var preview=SheetReview.Read((IDrawingDoc)copy);
                     if(preview.Findings.Count>0){
@@ -177,7 +192,7 @@ namespace SWOffline {
                             Check(app.GetOpenDocumentByName(retained)==null && File.Exists(retained) &&
                                 !Directory.Exists(output) && !Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),
                                 "pendingClosed");
-                            Check(!original.GetSaveFlag() && Signature(view)==signature &&
+                            Check(!original.GetSaveFlag() && (fromPart || Signature(view)==signature) &&
                                 ReadDrawing().SequenceEqual(before),"pendingOriginal");
                             facts["closedDraft"]="retained";
                             facts["draftSource"]="unchanged";
