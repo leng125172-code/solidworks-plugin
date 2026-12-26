@@ -36,12 +36,18 @@ namespace SWOffline {
         }
         public Dictionary<string,string> Run(string drawing,string format,double widthMm,double heightMm,string mode) {
             var folder=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline","fixtures",Guid.NewGuid().ToString("N"));
+            if(mode=="titlesave" || mode=="titleload"){
+                if(!Guid.TryParseExact(System.Environment.GetEnvironmentVariable("SWPLATE_TEST_PROFILE"),"N",out var isolatedId))
+                    throw new InvalidDataException("Missing isolated title fixture");
+                folder=Path.Combine(Path.GetDirectoryName(folder),isolatedId.ToString("N"));
+                if(Directory.Exists(folder)!=(mode=="titleload"))throw new InvalidDataException("Wrong title fixture state");
+            }
             Directory.CreateDirectory(folder);
             bool partWindow=mode=="partpanel" || mode=="partwindow",partSlots=mode=="partslots";
             bool dual=partSlots || mode=="dualslot",panel=mode=="panel" || mode=="partpanel",window=partWindow || panel || mode=="window";
             bool stepMenu=mode=="stepcontrol" || mode=="stepload" || mode=="stepcancel" || mode=="stepcopy" || mode=="stepcoords" || mode=="stepdrain" || mode=="steppending" || mode=="stepnotes" || mode=="steppreview" || mode=="stepreopen" || mode=="stepped";
             bool precise=mode=="precision" || mode=="profileload";
-            bool fromPart=mode=="a4part" || partWindow || partSlots || precise || mode=="frompart" || mode=="largepart";
+            bool fromPart=mode=="titleblock" || mode=="titlesave" || mode=="a4part" || partWindow || partSlots || precise || mode=="frompart" || mode=="largepart";
             double factor=mode=="largepart"?4:1;
             bool dense=fromPart || mode=="review" || mode=="dense" || mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views";
             var partPath=Path.Combine(folder,"demo.SLDPRT");
@@ -49,6 +55,10 @@ namespace SWOffline {
             IModelDoc2 part=null,doc=null;
             try {
                 Check(app.GetDocumentCount()==0,"empty");
+                if(mode=="titleload"){
+                    ReopenTitles(folder,ref part,ref doc);
+                    facts["stage"]="passed";return facts;
+                }
                 if(mode=="a4part"){
                     Check(!File.Exists(Probe.ProfilePath()),"freshA4");
                     DispatchReview("保存配置",true,true);
@@ -98,7 +108,7 @@ namespace SWOffline {
                 Check(boss!=null,"extrude");
                 if(mode=="bores" || stepMenu || panel)CutBores(part,panel);
                 part.ClearSelection2(true);
-                if(mode=="frompart" || mode=="precision"){
+                if(mode=="frompart" || mode=="titleblock" || mode=="titlesave" || mode=="precision"){
                     Check(Guid.TryParseExact(System.Environment.GetEnvironmentVariable("SWPLATE_TEST_PROFILE"),"N",out var isolated) &&
                         !File.Exists(Probe.ProfilePath()),"titleSandbox");
                     var store=new Profiles.ProfileStore(Probe.ProfilePath());
@@ -118,16 +128,16 @@ namespace SWOffline {
                     }
                     Add("","PlateName","BASE");
                     Add("","PlateCode","PL-008");
-                    Add(part.ConfigurationManager.ActiveConfiguration.Name,"PlateName","孔板");
+                    Add(part.ConfigurationManager.ActiveConfiguration.Name,"PlateName",mode=="titleblock"?new string('板',30):"孔板");
                 }
                 Save(part,partPath);
                 if(fromPart){
                     Check(!File.Exists(drawingPath) && app.GetDocumentCount()==1,"onlyPart");
-                    DraftTrial(part,null,partPath,folder,true,true,slot:partSlots || partWindow,control:mode);
+                    DraftTrial(part,null,partPath,folder,true,true,slot:partSlots || partWindow,control:mode=="titlesave"?"frompart":mode);
                     Check(!File.Exists(drawingPath) && app.GetDocumentCount()==1,"partOnlyAfter");
                     if(partSlots)ChangeSlot(ref doc,part,folder,true,fromPart:true);
                     if(partWindow)ChangeWindow(ref doc,part,folder,panel,fromPart:true);
-                    if(mode=="frompart")TitleTrial(part,folder);
+                    if(mode=="frompart" || mode=="titlesave")TitleTrial(part,folder,mode=="titlesave");
                     facts["entryPoint"]="SLDPRT";
                     facts["stage"]="passed";return facts;
                 }

@@ -13,12 +13,16 @@ from check_slots import segments
 import math
 
 
-def check_restart(saved,loaded):
+def check_restart(saved,loaded,*,titles=False):
     from datetime import datetime
-    for row,mode in ((saved,'profilesave'),(loaded,'profileload')):
+    prefix='title' if titles else 'profile'
+    for row,mode in ((saved,prefix+'save'),(loaded,prefix+'load')):
         require(row['mode']==mode and row['phase']=='done' and row['status']=='passed'
-                and row['revision']=='29.5.1' and row['trial']['stage']=='passed'
-                and row['trial']['savedDefault']=='Restart-Test','profile session')
+                and row['revision']=='29.5.1' and row['trial']['stage']=='passed','restart session')
+        if titles:
+            require(row['trial']['fixtureId']==row['profileId'],'title fixture')
+        else:
+            require(row['trial']['savedDefault']=='Restart-Test','profile session')
         for key in ('loaded','unloaded','closed','exitRequested','exitOk','probeCleanup'):
             require(row[key] is True,key)
         for key in ('exitCode','loadCode','unloadCode','remaining','beforeClose','monitorsBefore'):
@@ -33,7 +37,7 @@ def check_restart(saved,loaded):
 
 
 def check(report,mode='holes'):
-    require(mode in ('holes','frompart','largepart','precision','profileload','a4part') and report['mode']==mode and report['status']=='passed' and report['phase']=='done'
+    require(mode in ('holes','titlesave','frompart','largepart','precision','profileload','a4part') and report['mode']==mode and report['status']=='passed' and report['phase']=='done'
             and report['revision']=='29.5.1','session')
     for field in ('loaded','unloaded','exitRequested','closed','exitOk'):
         require(report[field] is True,field)
@@ -47,7 +51,7 @@ def check(report,mode='holes'):
                       'positions':'preserved','sheetCount':'19',
                       'sideThicknessMm':'8','isoInitial':'1','isoReopened':'1','isoDimensions':'0',
                       'holeScales':'2/2/0.8','sheetMm':'420x297'}
-    if mode=='frompart':
+    if mode in ('titlesave','frompart'):
         expected.update(titleReopened='linked',titleMissing='rejected',titleRefresh='both',
                         titleOverflow='both rejected',titleFiles='unchanged')
         for field,y,h,overflow in [('oldName',29,18,False),('oldCode',19.5,8,False),
@@ -65,7 +69,7 @@ def check(report,mode='holes'):
         expected.update(savedDefault='GB-A4',sheetMm='210x297',holeScales='1/1/0.8')
     if mode=='largepart':
         expected.update(sideThicknessMm='32',holeScales='0.5/0.5/0.2')
-    if mode in ('frompart','largepart','precision','profileload','a4part'):
+    if mode in ('titlesave','frompart','largepart','precision','profileload','a4part'):
         expected.update(entryPoint='SLDPRT',draftDiscard='clean',styleHeights='4',styleDimensions='19')
         require(report.get('probeCleanup') is True and report.get('eventCheck')=='clear' and
                 report.get('remainingPids')==[] and report.get('monitorPids')==[],'cleanup')
@@ -91,7 +95,7 @@ def check_outlines(lines,precise=False):
                         for a,b in edges),"incorrect projected width")
 
 
-def check_sheet(path, large=False, *, existing=False, precise=False):
+def check_sheet(path, large=False, *, existing=False, precise=False, updated=False):
     check_pdf(path,factor=4 if large else 1,precise=precise)
     items=words(path)
     require([s for s,b in items if 323<b[0]<383 and 12<b[1]<55]==['8.125' if precise else '32' if large else '8'],'side thickness')
@@ -109,7 +113,7 @@ def check_sheet(path, large=False, *, existing=False, precise=False):
         fonts=subprocess.check_output(['pdffonts',str(path)],text=True)
         require(any(re.search(r'\bSimSun\s+CID TrueType\s+Identity-H\s+yes\b',line) for line in fonts.splitlines()),'SimSun font')
     require(len(spans)==19 and all(abs(span-expected)<.08 for span in spans),'PDF dimension text size')
-    check_gb_frame(items,mapped=not precise and not large and not existing)
+    check_gb_frame(items,mapped=not precise and not large and not existing,updated=updated)
     check_hidden(path,'holes')
     with tempfile.TemporaryDirectory() as folder:
         svg=Path(folder)/'sheet.svg'

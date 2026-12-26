@@ -71,7 +71,7 @@ namespace SWOffline {
             }
             facts["fixtureId"]=Path.GetFileName(folder);
             var before=ReadDrawing();
-            bool precise=control=="precision" || control=="profileload",large=control=="largepart",a4=control=="a4part",fromPart=a4 || control=="partwindow" || control=="partpanel" || control=="partslots" || precise || large || control=="frompart";
+            bool precise=control=="precision" || control=="profileload",large=control=="largepart",a4=control=="a4part",fromPart=control=="titleblock" || a4 || control=="partwindow" || control=="partpanel" || control=="partslots" || precise || large || control=="frompart";
             double factor=large?4:1;
             var signature=fromPart?"":Signature(view);
             var originalViews=fromPart?null:new PlateViews((IDrawingDoc)original).Positions();
@@ -84,6 +84,44 @@ namespace SWOffline {
             Run("返回");WaitDone();Original();
             Check(!Directory.Exists(output),"noEarlyExport");
             facts["beforeDatum"]="unchanged";
+            if(control=="titleblock"){
+                void ExpectBlock(string target,string key){
+                    Run("确认基准并补孔注");
+                    IntPtr dialog=IntPtr.Zero;
+                    for(int i=0;i<600;i++){
+                        Thread.Sleep(100);
+                        dialog=FindReview(pid,title);
+                        if(dialog!=IntPtr.Zero && FindButton(dialog,"返回")!=IntPtr.Zero)break;
+                    }
+                    Check(dialog!=IntPtr.Zero,"overflowDialog");
+                    bool found=false;
+                    EnumChildWindows(dialog,(child,s)=>{
+                        var b=new System.Text.StringBuilder(256);
+                        if(IsWindowVisible(child) &&
+                            SendMessageTimeout(child,13,new IntPtr(256),b,2,500,out var r)!=IntPtr.Zero &&
+                            b.ToString().StartsWith("T01 ") && b.ToString().Contains(target))found=true;
+                        return true;
+                    },IntPtr.Zero);
+                    bool noSave=FindButton(dialog,"已复核，另存两份")==IntPtr.Zero;
+                    Click("返回");WaitDone();
+                    Original();
+                    Check(found && noSave && app.GetDocumentCount()==1 && ReferenceEquals(original,app.IActiveDoc2) &&
+                        !Directory.Exists(output) && !Directory.GetFiles(folder,"*.SLDDRW",SearchOption.AllDirectories).Any() &&
+                        !Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),"overflowBlocked"+key);
+                    facts[key]="T01";
+                }
+                ExpectBlock("图样名称","nameDialog");
+                int errors=0,warnings=0;
+                Check(source==Path.Combine(folder,"demo.SLDPRT") &&
+                    original.Extension.get_CustomPropertyManager(original.ConfigurationManager.ActiveConfiguration.Name)
+                        .Set2("PlateName","孔板")==0 &&
+                    original.Extension.get_CustomPropertyManager("").Set2("PlateCode",new string('8',48))==0 &&
+                    original.Save3(1,ref errors,ref warnings) && errors==0 && warnings==0,"seedWideCode");
+                before=ReadDrawing();
+                ExpectBlock("图样代号","codeDialog");
+                facts["overflowFiles"]="no drawing or pdf";
+                return;
+            }
             if(control=="stepcancel" || control=="stepcopy"){
                 if(control=="stepcopy"){
                     // External controller only. No annotation writes or delivery.

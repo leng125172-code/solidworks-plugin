@@ -5,12 +5,20 @@ cd "$(dirname "$0")/.."
 if (( $# == 0 )); then set -- panel window dualslot slotmix slots views holes mixed stepped; fi
 for mode in "$@"; do
     case "$mode" in
-        restart|partpanel|partwindow|panel|window|partslots|dualslot|slotmix|slots|views|a4part|precision|largepart|frompart|holes|draftonly|mixed|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped) ;;
+        titlerestart|restart|partpanel|partwindow|panel|window|partslots|dualslot|slotmix|slots|views|a4part|precision|largepart|frompart|holes|draftonly|mixed|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped) ;;
         *) echo "Unknown test: $mode" >&2; exit 2 ;;
     esac
 done
 for mode in "$@"; do
     echo "Running $mode"
+    if [[ "$mode" == titlerestart ]]; then
+        ./sw.sh titlesave
+        ./sw.sh remove
+        ./sw.sh titleload
+        ./sw.sh remove
+        python3 tests/check_title_restart.py
+        continue
+    fi
     if [[ "$mode" == restart ]]; then
         ./sw.sh profilesave
         ./sw.sh remove
