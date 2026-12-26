@@ -36,12 +36,13 @@ namespace SWOffline {
         }
         int[] product;
         public Dictionary<string,string> Run(string drawing,string format,double widthMm,double heightMm,string mode) {
-            bool installed=mode=="engsave" || mode=="engload" || mode=="engmenu" || mode=="engholes" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
+            bool installed=mode=="engsave" || mode=="engload" || mode=="engmenu" || mode=="engholes" || mode=="engreview" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
             if(installed){
                 product=((string)CadSession.ReadCommandInfo(app,"CommandIds")).Split(',').Select(int.Parse).ToArray();
                 Check(product.Length==3 && product.Distinct().Count()==3 && product.All(n=>n>0 && n<=65535),"installedIds");
                 facts["commandIds"]=string.Join(",",product);
                 if(mode=="engclose"){mode="closeslot";facts["entryPoint"]="SLDDRW";}
+                if(mode=="engreview"){mode="review";facts["entryPoint"]="SLDDRW";}
                 if(mode=="engpanel"){mode="panel";facts["entryPoint"]="SLDDRW";}
                 if(mode=="engpartpanel")mode="partpanel";
                 if(mode=="engholes")mode="holes";

@@ -9,7 +9,7 @@ from check_drawing import require
 
 def verify_product(data,mode,digest):
     direct=mode in ('engsave','engload')
-    require((direct or mode in ('engmenu','engholes','engclose','engslots','engpanel','engpartpanel')) and data['mode']==mode and
+    require((direct or mode in ('engmenu','engholes','engclose','engslots','engreview','engpanel','engpartpanel')) and data['mode']==mode and
             data['status']=='passed' and data['phase']=='done' and data['revision']=='29.5.1','product session')
     require(re.fullmatch('[A-F0-9]{64}',digest) and data['engineerHash']==digest and
             digest!=data['probeHash'],'installed assembly')
@@ -43,6 +43,12 @@ def verify_product(data,mode,digest):
     require(data['unloaded'] is True and type(data['unloadCode']) is int and data['unloadCode']==0,'explicit unload')
     if mode=='engmenu':
         require(trial['settings']=='opened-cancelled','settings')
+    elif mode=='engreview':
+        for key,value in dict(entryPoint='SLDDRW',collisions='5',dismiss='unchanged',
+                              selected='2',pair='matched',distinctPairs='5',pairsMm='20-25,25-30,30-35,35-40,40-45',readonly='yes',
+                              drawingBytes='unchanged',noExport='true').items():
+            require(trial.get(key)==value,key)
+        require(re.fullmatch('[0-9a-f]{32}',trial.get('fixtureId','')),'review fixture')
     elif mode=='engholes':
         require(trial['reviewMenu']=='opened-closed','review')
     elif mode in ('engclose','engpanel'):

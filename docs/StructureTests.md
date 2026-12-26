@@ -135,3 +135,7 @@ for mode in engpanel engpartpanel; do
     python3 tests/check_installed_panel.py "$mode" "$stage" "$out/$mode" || exit 1
 done
 ```
+
+### 安装版重叠定位
+
+使用同样的空闲桌面条件，执行 `tests/run_installed.sh "$stage" engmenu engreview`。此项独立于六会话长测。测试探针建立七个坐标标注，关闭错位显示以构造五组文字重叠，保存自建测试图。从安装版复核菜单先关闭，再逐项定位。每次清空旧选择并验证两个尺寸的原生标识，五组实测数值须分别为 20–25、25–30、30–35、35–40、40–45 mm。检查原图文件字节、保存标志和标注签名，确认没有新增工程图或 PDF。此项只验复核定位，不代替预览交付拦截和人工试印。

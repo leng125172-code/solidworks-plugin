@@ -21,6 +21,20 @@ class InstalledCommandChecks(unittest.TestCase):
             with self.subTest(field=name),self.assertRaises(ValueError):
                 verify_product({**self.session,name:value},'engmenu','A'*64)
 
+    def test_installed_collision_lookup(self):
+        expected=dict(entryPoint='SLDDRW',collisions='5',dismiss='unchanged',selected='2',
+                      pair='matched',distinctPairs='5',pairsMm='20-25,25-30,30-35,35-40,40-45',
+                      readonly='yes',drawingBytes='unchanged',noExport='true',fixtureId='a'*32)
+        trial=dict(self.session['trial'],**expected)
+        row=dict(self.session,mode='engreview',trial=trial)
+        verify_product(row,'engreview','A'*64)
+        for field in expected:
+            with self.subTest(field=field),self.assertRaises(ValueError):
+                verify_product(dict(row,trial={**trial,field:'wrong'}),'engreview','A'*64)
+        for values in ('20-25,25-30,30-35,35-40,35-40','20-30,25-30,30-35,35-40,40-45'):
+            with self.assertRaises(ValueError):
+                verify_product(dict(row,trial=dict(trial,pairsMm=values)),'engreview','A'*64)
+
     def test_menu_after_host_exit(self):
         row=dict(self.session,preloaded=True,loadCode=2)
         verify_product(row,'engmenu','A'*64)
