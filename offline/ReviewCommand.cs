@@ -19,6 +19,11 @@ namespace SWOffline {
         ICommandManager manager;
         bool ownsGroup,reviewing;
 
+#if ENGINEER_BUILD
+        // Read-only automation discovery. IDs are allocated by this CAD session.
+        string commands;
+        public string CommandIds()=>application==null?"":commands;
+#endif
         void RegisterReview(ISldWorks sw,int cookie){
             application=sw;
             manager=sw.GetCommandManager(cookie);
@@ -39,6 +44,9 @@ namespace SWOffline {
             group.HasMenu=true;
             if(draft<0 || item<0 || profiles<0 || !group.Activate() || group.get_CommandID(draft)<=0 || group.get_CommandID(item)<=0 || group.get_CommandID(profiles)<=0)
                 throw new InvalidOperationException("Review command");
+#if ENGINEER_BUILD
+            commands=string.Join(",",group.get_CommandID(profiles),group.get_CommandID(item),group.get_CommandID(draft));
+#endif
             Mark("profiles-command",group.get_CommandID(profiles)+" "+Environment.GetEnvironmentVariable("SWPLATE_TEST_PROFILE"));
             Mark("review-command",group.get_CommandID(item).ToString());
             Mark("draft-command",group.get_CommandID(draft).ToString());

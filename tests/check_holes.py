@@ -37,7 +37,7 @@ def check_restart(saved,loaded,*,titles=False):
 
 
 def check(report,mode='holes'):
-    require(mode in ('holes','titlesave','frompart','largepart','precision','profileload','a4part') and report['mode']==mode and report['status']=='passed' and report['phase']=='done'
+    require(mode in ('holes','engholes','titlesave','frompart','largepart','precision','profileload','a4part') and report['mode']==mode and report['status']=='passed' and report['phase']=='done'
             and report['revision']=='29.5.1','session')
     for field in ('loaded','unloaded','exitRequested','closed','exitOk'):
         require(report[field] is True,field)
@@ -165,7 +165,7 @@ def check_a4(path):
 if __name__=='__main__':
     import argparse
     parser=argparse.ArgumentParser()
-    parser.add_argument('mode',choices=('holes','frompart','largepart','precision','profileload','a4part'),nargs='?',default='holes')
+    parser.add_argument('mode',choices=('holes','engholes','frompart','largepart','precision','profileload','a4part'),nargs='?',default='holes')
     mode=parser.parse_args().mode
     folder=Path(__file__).resolve().parents[1]/'reports'
     report=json.loads((folder/f'{mode}.log').read_text(encoding='utf-8-sig'))
@@ -177,6 +177,6 @@ if __name__=='__main__':
         source=f'{host_alias()}:AppData/Local/SWOffline/fixtures/{fixture}/demo-复核/demo-复核.pdf'
         subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(dest)],check=True)
         if mode=='a4part':check_a4(dest)
-        else:check_sheet(dest,mode=='largepart',existing=mode=='holes',precise=mode in ('precision','profileload'))
+        else:check_sheet(dest,mode=='largepart',existing=mode in ('holes','engholes'),precise=mode in ('precision','profileload'))
         dest.replace(folder/f'{mode}.pdf')
     print('PASS',mode,'menu delivery, projections, hole groups and reopen')

@@ -34,7 +34,15 @@ namespace SWOffline {
             Layout.PlateViews.SetIsoLines(iso,profile.isoHiddenLines);
             facts["isoInitial"]=iso.GetDisplayMode2().ToString();
         }
+        int[] product;
         public Dictionary<string,string> Run(string drawing,string format,double widthMm,double heightMm,string mode) {
+            bool installed=mode=="engmenu" || mode=="engholes" || mode=="engslots";
+            if(installed){
+                product=((string)CadSession.ReadCommandInfo(app,"CommandIds")).Split(',').Select(int.Parse).ToArray();
+                Check(product.Length==3 && product.Distinct().Count()==3 && product.All(n=>n>0 && n<=65535),"installedIds");
+                facts["commandIds"]=string.Join(",",product);
+                if(mode!="engmenu")mode=mode=="engholes"?"holes":"partslots";
+            }
             var folder=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline","fixtures",Guid.NewGuid().ToString("N"));
             if(mode=="titlesave" || mode=="titleload"){
                 if(!Guid.TryParseExact(System.Environment.GetEnvironmentVariable("SWPLATE_TEST_PROFILE"),"N",out var isolatedId))
@@ -57,6 +65,13 @@ namespace SWOffline {
             IModelDoc2 part=null,doc=null;
             try {
                 Check(app.GetDocumentCount()==0,"empty");
+                if(mode=="engmenu"){
+                    DispatchReview("取消",true);
+                    Check(app.GetDocumentCount()==0,"settingsEmpty");
+                    facts["settings"]="opened-cancelled";
+                    facts["stage"]="passed";
+                    return facts;
+                }
                 if(mode=="titleload"){
                     ReopenTitles(folder,ref part,ref doc);
                     facts["stage"]="passed";return facts;
@@ -199,6 +214,10 @@ namespace SWOffline {
                             ConfigureNewIso(iso);
                             doc.ForceRebuild3(false);
                             facts["matrices"]=String.Join(";",new[]{elevation,iso}.Select(z=>String.Join(",",((double[])z.ModelToViewTransform.ArrayData).Take(9).Select(n=>Math.Round(n,3)))));
+                        }
+                        if(installed){
+                            DispatchReview("关闭");
+                            facts["reviewMenu"]="opened-closed";
                         }
                         Mixed(ref doc,front,drawingPath,folder,x,y,w,h,mode!="mixed" && mode!="draftonly",mode=="views" || holeSheet,mode=="draftonly");
                         if(mode=="holes"){

@@ -1,4 +1,4 @@
-param([ValidateSet('review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing','baseline','com','test','status','remove')]$Action,[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')))
+param([ValidateSet('engmenu','engholes','engslots','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing','baseline','com','test','status','remove')]$Action,[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')))
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 . "$PSScriptRoot\TrialState.ps1"
@@ -24,6 +24,14 @@ if(@(Get-SwMonitorIds).Count){throw 'Performance monitor already present. Preser
 if((Get-NetRoute -PolicyStore ActiveStore | Where-Object DestinationPrefix -in '0.0.0.0/0','::/0')){throw 'Default route present'}
 if(!(Get-Process explorer -ea 0)){throw 'No interactive session'}
 if((Test-Path $startup) -or (Test-Path 'Registry::HKEY_CLASSES_ROOT\SWOffline.Probe') -or (Test-Path "Registry::HKEY_CLASSES_ROOT\CLSID\$id") -or (Test-Path $cls) -or (Test-Path $addin)){throw 'Probe registration collision'}
+$engineer=$Action -in 'engmenu','engholes','engslots'
+if($engineer){
+    $productRoot=Join-Path $env:ProgramW6432 'SWPlateAssistant'
+    $productHash=(Get-FileHash (Join-Path $productRoot 'SWPlateAssistant.dll')).Hash
+    if($productHash -ne (Get-FileHash 'bin\Engineer\net48\SWPlateAssistant.dll').Hash -or
+        (Get-FileHash (Join-Path $productRoot 'templates.json')).Hash -ne (Get-FileHash 'engineer-defaults.json').Hash -or
+        (Test-Path "$env:LOCALAPPDATA\SWPlateAssistant\profiles.json")){throw 'Require clean installed candidate and no user profiles'}
+}
 $exe="$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 $extra=''
 if($Action -in 'titleload','profileload'){
@@ -80,6 +88,9 @@ try {
         } while([datetime]::UtcNow -lt $deadline)
     }
     $r=Wait-TrialReady $name $runId
+    if($engineer -and ($r.engineerHash -ne $productHash -or !$r.loaded -or !$r.unloaded -or
+        $r.trial.commandIds -ne $r.commandIds -or $r.trial.stage -ne 'passed' -or
+        (Test-Path "$env:LOCALAPPDATA\SWPlateAssistant\profiles.json"))){throw 'Installed candidate checks failed'}
     if((Get-ScheduledTaskInfo -TaskName $name).LastTaskResult -ne 0){throw 'Desktop task failed'}
     if($r.eventCheck -ne 'clear' -or $r.mode -ne $Action -or $r.errorReport -ne $false -or $r.remaining -ne 0 -or $r.status -ne 'passed' -or $r.phase -ne 'done' -or !$r.exitOk -or $null -eq $r.exitCode -or $r.exitCode -ne 0){throw 'Desktop probe incomplete'}
 } finally {

@@ -15,7 +15,7 @@ def preview(source):
         boxes=[(11,22,155,128),(166,24,33,92),(103,156,67,73),
                (11,48,72,58),(40,126,66,24),(143,46,25,70)]
     # Only the ordinary seven-hole fixture has these note and ordinate bands.
-    if source.name == "holes.pdf":
+    if source.name in ("holes.pdf","engholes.pdf"):
         boxes.extend([(34,49,114,82),(78,148,109,46),(238,46,52,116)])
     with tempfile.TemporaryDirectory(dir=source.parent) as folder:
         pages=[]

@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Run on an already installed candidate. Do not install, replace or uninstall it here.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[[ ${SW_TEST_HOST:-win10} == win10 ]] || { echo 'Only the isolated Win10 desktop is supported' >&2; exit 2; }
+stage=${1:?Provide the engineer staging directory}
+shift
+(cd "$stage" && sha256sum --check SHA256SUMS)
+if (( $# == 0 )); then set -- engmenu engholes engslots; fi
+for mode in "$@"; do
+    case "$mode" in engmenu|engholes|engslots) ;; *) exit 2;; esac
+done
+out=$(mktemp -d "$stage/acceptance-XXXXXXXX")
+echo "Installed results: $out"
+for mode in "$@"; do
+    mkdir "$out/$mode"
+    ./sw.sh "$mode" 2>&1 | tee "$out/$mode/controller.log"
+    ./sw.sh remove
+    cmp "reports/$mode.log" "$(sed -n 's/^Trial evidence: //p' "$out/$mode/controller.log")/output.log"
+    cp "reports/$mode.log" "$out/$mode/result.json"
+    python3 tests/check_engineer.py "$mode" "$stage"
+    case "$mode" in
+        engholes) python3 tests/check_holes.py "$mode"; files=(engholes.pdf) ;;
+        engslots) python3 tests/check_slots.py "$mode"; files=(engslots.pdf engslots-12.pdf) ;;
+        engmenu) continue ;;
+    esac
+    for file in "${files[@]}"; do
+        cp "reports/$file" "$out/$mode/$file"
+        PYTHONPATH=tests python3 -c 'from pathlib import Path; from hole_preview import preview; import sys; print(preview(Path(sys.argv[1])))' "$out/$mode/$file"
+    done
+done

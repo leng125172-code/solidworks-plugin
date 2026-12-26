@@ -11,7 +11,7 @@ from check_drawing import require
 from check_mixed import words, check_gb_frame
 
 def verify(data,mode='slots'):
-    require(mode in ('slots','slotmix','dualslot','partslots','offsetslot','parallelslot') and data['mode']==mode and data['revision']=='29.5.1' and
+    require(mode in ('slots','slotmix','dualslot','engslots','partslots','offsetslot','parallelslot') and data['mode']==mode and data['revision']=='29.5.1' and
             data['phase']=='done' and data['status']=='passed','session')
     for field in ('exitOk','exitRequested','closed','loaded','unloaded'):
         require(data[field] is True,field)
@@ -29,7 +29,7 @@ def verify(data,mode='slots'):
         del expected['draftDiscard']
         expected.update(draftDimensions='11',draftReopen='11',sheetCount='12',axis0='0,15,40,65',
                         axis1='0,15,35,50',slotHoles='2X<MOD-DIAM>6THRU',leaderX='15',linkedSlot='10->12')
-    if mode in ('dualslot','partslots','offsetslot','parallelslot'):
+    if mode in ('dualslot','engslots','partslots','offsetslot','parallelslot'):
         expected.update(draftDimensions='12',draftReopen='12',sheetCount='13',axis0='0,15,27,40',
                         axis1='0,15,35,50',slotHoles='2X<MOD-DIAM>6THRU',leaderX='15',
                         linkedSlot='10->12',fixedHorizontal='10',slotCount='2')
@@ -39,7 +39,7 @@ def verify(data,mode='slots'):
         expected.update(axis0='0,15,27,55')
         require(sorted(trial.get('offsetModel','').split('|'))==
                 ['15.000,-10.000']*2+['15.000,10.000']*2,'offset model centers')
-    if mode=='partslots':
+    if mode in ('partslots','engslots'):
         expected.update(entryPoint='SLDPRT',slotSource='unchanged',sheetMm='420x297',
                         holeScales='2/2/0.8',styleHeights='4',styleDimensions='13')
         require(data.get('probeCleanup') is True and data.get('eventCheck')=='clear' and
@@ -161,11 +161,11 @@ if __name__=='__main__':
     folder=Path(__file__).resolve().parents[1]/'reports'
     import argparse
     parser=argparse.ArgumentParser()
-    parser.add_argument('mode',choices=('slots','slotmix','dualslot','partslots','offsetslot','parallelslot'),nargs='?',default='slots')
+    parser.add_argument('mode',choices=('slots','slotmix','dualslot','engslots','partslots','offsetslot','parallelslot'),nargs='?',default='slots')
     mode=parser.parse_args().mode
     fixture=verify(json.loads((folder/(mode+'.log')).read_text(encoding='utf-8-sig')),mode)
     parallel=mode=='parallelslot'
-    dual=mode in ('dualslot','partslots','offsetslot','parallelslot')
+    dual=mode in ('dualslot','engslots','partslots','offsetslot','parallelslot')
     offset=parallel or mode=='offsetslot'
     variants=[('demo-复核/demo-复核.pdf',mode+'.pdf',10)]
     if mode!='slots':
@@ -178,7 +178,7 @@ if __name__=='__main__':
             items=words(pdf)
             check_gb_frame(items)
             check_labels(items,mode!='slots',width,dual,offset,parallel)
-            if mode=='partslots':
+            if mode in ('partslots','engslots'):
                 from check_views import check_hidden
                 check_hidden(pdf,'holes')
             if mode!='slots':

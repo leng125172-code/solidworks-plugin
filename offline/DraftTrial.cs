@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System;
 using System.IO;
 using System.Linq;
@@ -10,8 +11,8 @@ namespace SWOffline {
         void DraftTrial(IModelDoc2 original,IView view,string source,string folder,bool withNotes,bool multiple,bool stepped=false,bool slot=false,bool previewOnly=false,string control=null){
             const string title="安装板助手 · 坐标补标与交付";
             var root=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline");
-            var marker=File.ReadAllText(Path.Combine(root,"draft-command.txt")).Split(' ');
             var pid=app.GetProcessID();
+            var marker=product!=null?new[]{pid.ToString(),product[2].ToString()}:File.ReadAllText(Path.Combine(root,"draft-command.txt")).Split(' ');
             var frame=new IntPtr(((IFrame)app.Frame()).GetHWndx64());
             GetWindowThreadProcessId(frame,out int owner);
             int command=int.Parse(marker[1]);
@@ -35,13 +36,21 @@ namespace SWOffline {
             var statePath=Path.Combine(root,"draft-state.txt");
             void Run(string caption){
                 // Never accept a previous command's completion in the same CAD process.
-                File.Delete(statePath);
+                if(product==null)File.Delete(statePath);
                 Check(FindReview(pid,title)==IntPtr.Zero && PostMessage(frame,0x111,new IntPtr(command),IntPtr.Zero),"draftPost");
                 Click(caption);
             }
             void WaitDone(){
                 string state="";
                 for(int i=0;i<400;i++){
+                    if(product!=null){
+                        if(FindReview(pid,title)!=IntPtr.Zero)break;
+                        try{
+                            if((int)CadSession.ReadCommandInfo(app,"CanConfigure")==1)return;
+                        }catch(COMException ex) when(ex.HResult==unchecked((int)0x80010001) || ex.HResult==unchecked((int)0x8001010A)){}
+                        Thread.Sleep(100);
+                        continue;
+                    }
                     try{
                         using(var file=new FileStream(statePath,FileMode.Open,FileAccess.Read,FileShare.ReadWrite))
                         using(var reader=new StreamReader(file))state=reader.ReadToEnd();

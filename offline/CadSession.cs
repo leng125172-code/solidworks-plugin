@@ -13,6 +13,13 @@ namespace SWOffline {
                 throw new InvalidOperationException("Unexpected CAD instance");
         }
         public System.Collections.Generic.Dictionary<string,string> Trial(string drawing,string format,double width,double height,string mode) => new DrawingTrial(app).Run(drawing,format,width,height,mode);
+        internal const string ProductId="{25C8141D-AD69-41CC-B29D-480806C6CB36}";
+        internal static object ReadCommandInfo(ISldWorks sw,string name){
+            var instance=sw.GetAddInObject(ProductId);
+            if(instance==null)throw new InvalidOperationException("Missing installed product");
+            return instance.GetType().InvokeMember(name,System.Reflection.BindingFlags.InvokeMethod,null,instance,null);
+        }
+        public string ProductCommands()=>(string)ReadCommandInfo(app,"CommandIds");
         public int GetProcessID() => app.GetProcessID();
         public string RevisionNumber() => app.RevisionNumber();
         public int GetDocumentCount() => app.GetDocumentCount();

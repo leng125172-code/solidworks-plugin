@@ -1,4 +1,4 @@
-param([ValidateSet('review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing','baseline','com','test')]$Mode='test',[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')),[ValidatePattern('^[a-f0-9]{32}$')][string]$SavedId,[ValidatePattern('^[a-f0-9]{64}$')][string]$SavedHash)
+param([ValidateSet('engmenu','engholes','engslots','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing','baseline','com','test')]$Mode='test',[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')),[ValidatePattern('^[a-f0-9]{32}$')][string]$SavedId,[ValidatePattern('^[a-f0-9]{64}$')][string]$SavedHash)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 . "$PSScriptRoot\ExitCheck.ps1"
@@ -12,6 +12,7 @@ function Save-State($phase){
 }
 $owned=$false
 $r.mode=$Mode
+$engineer=$Mode -in 'engmenu','engholes','engslots'
 $r.probeHash=(Get-FileHash -Algorithm SHA256 -LiteralPath $dll).Hash
 $r.startedAt=[DateTimeOffset]::Now.ToString('o')
 . "$PSScriptRoot\ExitMonitor.ps1"
@@ -23,7 +24,7 @@ try {
     if([ExitMonitor]::Seen -or !$session -or (Get-Process SLDWORKS,LogonUI -ea 0)){throw 'Session busy'}
     if($env:__COMPAT_LAYER){throw 'Expected native desktop'}
     Remove-Item entry.txt,connected.txt,disconnected.txt,draft-detached.txt -ea 0
-    if($Mode -in 'review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing'){
+    if($Mode -in 'engmenu','engholes','engslots','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing'){
         . "$PSScriptRoot\Templates.ps1"
         $profile=Resolve-DrawingProfile "$PSScriptRoot\templates.json" ''
     }
@@ -31,7 +32,7 @@ try {
     $exe='C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\SLDWORKS.exe'
     if((Get-Item $exe).VersionInfo.ProductVersion -ne '29.5.1.0001'){throw 'Wrong executable'}
     if($Mode -ne "baseline"){[void][Reflection.Assembly]::LoadFrom($dll)}
-    if($Mode -in 'review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed'){$env:SWPLATE_TEST_PROFILE=[guid]::NewGuid().ToString('N')}
+    if($Mode -in 'engmenu','engholes','engslots','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed'){$env:SWPLATE_TEST_PROFILE=[guid]::NewGuid().ToString('N')}
     if($Mode -in 'titlesave','titleload','profilesave','profileload'){
         if($Mode -in 'titleload','profileload'){
             if(!$SavedId -or !$SavedHash){throw 'Missing profile identity'}
@@ -98,7 +99,14 @@ try {
     if($span -lt 9 -or @($r.monitorSamples|Where-Object {$_.pid -ne $first.pid -or $_.started -ne $first.started -or $null -eq $_.cpu}).Count){throw 'Invalid monitor interval'}
     $r.monitorCorePercent=[math]::Round(100*($last.cpu-$first.cpu)/$span,3)
     if($r.monitorCorePercent -lt 0 -or $r.monitorCorePercent -ge 50){throw 'Sustained monitor CPU usage'}
-    if($Mode -notin 'baseline','com','stepcontrol'){
+    if($engineer){
+        $installed=Join-Path $env:ProgramW6432 'SWPlateAssistant\SWPlateAssistant.dll'
+        $r.engineerHash=(Get-FileHash $installed).Hash
+        Save-State 'productLoad'
+        $r.loadCode=$sw.LoadAddIn($installed)
+        if($r.loadCode -notin 0,2){throw 'Failed to load installed product'}
+        $r.loaded=$true
+    }elseif($Mode -notin 'baseline','com','stepcontrol'){
     $r.beforeRegister=$sw.GetDocumentCount()
     if($r.beforeRegister -ne 0){throw 'Document opened before registration'}
     $request=Join-Path $PSScriptRoot "$RunId.request"
@@ -139,10 +147,15 @@ try {
     if(!$r.loaded -or (Test-Path disconnected.txt)){throw 'Load callback check failed'}
     }
     if($Mode -notin 'baseline','com'){
-    if($Mode -in 'review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing'){
+    if($Mode -in 'engmenu','engholes','engslots','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing'){
         Save-State 'drawing'
         $trialMode=if($Mode -eq 'stepexit'){'stepped'}else{$Mode}
-        $r.trial=$sw.Trial($profile.drawing,$profile.format,$profile.widthMm,$profile.heightMm,$trialMode)
+        if($engineer){
+            try{$r.commandIds=$sw.ProductCommands()}
+            catch{$r.discoveryError=$_.Exception.GetBaseException().HResult}
+        }
+        if($engineer -and !$r.commandIds){$r.trial=@{stage='noProductCommands'}}
+        else{$r.trial=$sw.Trial($profile.drawing,$profile.format,$profile.widthMm,$profile.heightMm,$trialMode)}
     }
     if($Mode -in 'titlesave','titleload','profilesave','profileload' -and $r.trial.stage -eq 'passed'){
         $r.profileHash=(Get-FileHash -LiteralPath $settings).Hash
@@ -152,7 +165,14 @@ try {
     Save-State 'drain'
     $sw.DrainClient()
     $r.beforeUnload=$sw.GetDocumentCount()
-    if($Mode -eq 'stepcontrol'){
+    if($engineer){
+        if($r.beforeUnload -ne 0){throw 'Document still open'}
+        Save-State 'productUnload'
+        $r.unloadCode=$sw.UnloadAddIn($installed)
+        $r.unloadedAt=[DateTimeOffset]::Now.ToString('o')
+        $r.unloaded=$r.unloadCode -eq 0
+        if(!$r.unloaded){throw 'Product unload failed'}
+    }elseif($Mode -eq 'stepcontrol'){
         if((Test-Path entry.txt) -or (Test-Path connected.txt) -or (Test-Path disconnected.txt)){
             throw 'Unexpected probe callback in unregistered control'
         }
@@ -182,7 +202,7 @@ try {
     }
     }
     }
-    if($Mode -in 'review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing' -and $r.trial['stage'] -ne 'passed'){$r.phase=$Mode;throw 'Drawing trial failed'}
+    if($Mode -in 'engmenu','engholes','engslots','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing' -and $r.trial['stage'] -ne 'passed'){$r.phase=$Mode;throw 'Drawing trial failed'}
     $r.status='checksComplete'
 } catch {
     $r.status='failed';$r.failedAt=$r.phase;$r.line=$_.InvocationInfo.ScriptLineNumber;$r.hresult=$_.Exception.HResult

@@ -60,8 +60,8 @@ namespace SWOffline {
             string title=profiles?"安装板助手 · 模板配置":"安装板助手 · 当前图纸复核";
             int pid=app.GetProcessID();
             string path=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline",profiles?"profiles-command.txt":"review-command.txt");
-            var marker=File.ReadAllText(path).Split(new[]{' '},3);
-            if(profiles)Check(marker.Length==3 && marker[2]==Environment.GetEnvironmentVariable("SWPLATE_TEST_PROFILE") &&
+            var marker=product!=null?new[]{pid.ToString(),product[profiles?0:1].ToString()}:File.ReadAllText(path).Split(new[]{' '},3);
+            if(profiles && product==null)Check(marker.Length==3 && marker[2]==Environment.GetEnvironmentVariable("SWPLATE_TEST_PROFILE") &&
                 Guid.TryParseExact(Environment.GetEnvironmentVariable("SWPLATE_TEST_PROFILE"),"N",out var testRun),"isolatedSettings");
             var frame=new IntPtr(((IFrame)app.Frame()).GetHWndx64());
             GetWindowThreadProcessId(frame,out int owner);
@@ -73,7 +73,9 @@ namespace SWOffline {
                 for(int i=0;i<200 && dialog==IntPtr.Zero;i++){Thread.Sleep(100);dialog=FindReview(pid,title);}
                 Check(dialog!=IntPtr.Zero,"reviewVisible");
                 Thread.Sleep(250);
-                if(profiles){
+                if(profiles && product!=null){
+                    Check(caption=="取消" && FindButton(dialog,"保存配置")!=IntPtr.Zero,"installedSettings");
+                }else if(profiles){
                     if(selectLast)SelectLastProfile(dialog);
                     foreach(string action in selectLast?new[]{"设为默认"}:new[]{"复制","设为默认"}){
                         var h=FindButton(dialog,action);
