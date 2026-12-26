@@ -9,17 +9,19 @@ from check_drawing import require
 
 def verify_product(data,mode,digest):
     direct=mode in ('engsave','engload')
-    require((direct or mode in ('engmenu','engholes','engslots')) and data['mode']==mode and
+    require((direct or mode in ('engmenu','engholes','engclose','engslots')) and data['mode']==mode and
             data['status']=='passed' and data['phase']=='done' and data['revision']=='29.5.1','product session')
     require(re.fullmatch('[A-F0-9]{64}',digest) and data['engineerHash']==digest and
             digest!=data['probeHash'],'installed assembly')
     for key in ('loaded','exitRequested','closed','exitOk','probeCleanup'):
         require(data[key] is True,key)
-    if direct:
-        require(data.get('installModule') is True and type(data.get('preloaded')) is bool and
-                type(data['loadCode']) is int and data['loadCode']==(2 if data['preloaded'] else 0),'installed module origin')
-    else:
-        require(type(data['loadCode']) is int and data['loadCode']==0,'explicit load')
+    # The menu-only session can immediately follow an exit with the product
+    # still loaded. Drawing sessions after explicit unload must load afresh.
+    require(data.get('installModule') is True and type(data.get('preloaded')) is bool and
+            type(data['loadCode']) is int and data['loadCode']==(2 if data['preloaded'] else 0),
+            'installed module origin')
+    if not direct and mode!='engmenu':
+        require(not data['preloaded'],'explicit drawing load')
     for key in ('beforeUnload','beforeClose','remaining','exitCode'):
         require(type(data[key]) is int and data[key]==0,key)
     require(type(data['monitorCorePercent']) in (int,float) and 0<=data['monitorCorePercent']<50 and
@@ -43,6 +45,8 @@ def verify_product(data,mode,digest):
         require(trial['settings']=='opened-cancelled','settings')
     elif mode=='engholes':
         require(trial['reviewMenu']=='opened-closed','review')
+    elif mode=='engclose':
+        require(trial.get('entryPoint')=='SLDDRW','existing drawing')
     else:
         require(trial['entryPoint']=='SLDPRT','part')
 

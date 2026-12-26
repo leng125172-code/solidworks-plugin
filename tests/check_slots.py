@@ -12,8 +12,11 @@ from check_drawing import require
 from check_mixed import words, check_gb_frame
 
 def verify(data,mode='slots'):
-    require(mode in ('slots','slotmix','dualslot','engslots','partslots','offsetslot','parallelslot','tripleslot','closeslot','slotguard') and data['mode']==mode and data['revision']=='29.5.1' and
+    require(mode in ('slots','slotmix','dualslot','engslots','partslots','offsetslot','parallelslot','tripleslot','closeslot','engclose','slotguard') and data['mode']==mode and data['revision']=='29.5.1' and
             data['phase']=='done' and data['status']=='passed','session')
+    if mode=='engclose':
+        require(data['trial'].get('entryPoint')=='SLDDRW','installed drawing')
+        mode='closeslot'
     for field in ('exitOk','exitRequested','closed','loaded','unloaded'):
         require(data[field] is True,field)
     for key in ('exitCode','remaining','loadCode','unloadCode'):
@@ -209,21 +212,43 @@ def check_geometry(lines,width,dual=False,offset=False,parallel=False,triple=Fal
             'leader crosses slot or misses left hole')
 
 
+def check_variant(pdf,mode,width):
+    close=mode in ('closeslot','engclose')
+    triple=close or mode=='tripleslot'
+    parallel=triple or mode=='parallelslot'
+    dual=close or mode in ('dualslot','engslots','partslots','offsetslot','parallelslot','tripleslot','closeslot')
+    offset=parallel or mode=='offsetslot'
+    with tempfile.TemporaryDirectory() as tmp:
+        items=words(pdf)
+        check_gb_frame(items)
+        check_labels(items,mode!='slots',width,dual,offset,parallel,triple,close)
+        if mode in ("partslots","engslots"):
+            from check_views import check_hidden
+            check_hidden(pdf,'holes')
+        if mode!='slots':
+            svg=Path(tmp)/'sheet.svg'
+            subprocess.run(['pdftocairo','-svg',str(pdf),str(svg)],check=True)
+            check_geometry(segments(svg),width,dual,offset,parallel,triple,close)
+            if triple:
+                print("Width line gap mm",round(check_width_spacing(segments(svg),width,close),2))
+            if close:
+                print("Overall clearance mm",round(check_overall_clearance(segments(svg),items),2))
+            if parallel:
+                check_parallel_side(segments(svg,dashed=True),width,triple)
+            if dual and not parallel:
+                print('Slot arrow to hole shelf vertical clearance mm',round(check_slot_clearance(segments(svg)),2))
+
+
 if __name__=='__main__':
     folder=Path(__file__).resolve().parents[1]/'reports'
     import argparse
     parser=argparse.ArgumentParser()
-    parser.add_argument('mode',choices=('slots','slotmix','dualslot','engslots','partslots','offsetslot','parallelslot','tripleslot','closeslot','slotguard'),nargs='?',default='slots')
+    parser.add_argument('mode',choices=('slots','slotmix','dualslot','engslots','partslots','offsetslot','parallelslot','tripleslot','closeslot','engclose','slotguard'),nargs='?',default='slots')
     mode=parser.parse_args().mode
     fixture=verify(json.loads((folder/(mode+'.log')).read_text(encoding='utf-8-sig')),mode)
     if mode=='slotguard':
         print('PASS slotguard blocked placement, localized conflict, unchanged dimensions and no export')
         raise SystemExit(0)
-    close=mode=='closeslot'
-    triple=close or mode=='tripleslot'
-    parallel=triple or mode=='parallelslot'
-    dual=mode in ('dualslot','engslots','partslots','offsetslot','parallelslot','tripleslot','closeslot')
-    offset=parallel or mode=='offsetslot'
     variants=[('demo-复核/demo-复核.pdf',mode+'.pdf',10)]
     if mode!='slots':
         variants.append(('wider.pdf',mode+'-12.pdf',12))
@@ -232,24 +257,7 @@ if __name__=='__main__':
             pdf=Path(tmp)/file
             source=f'{host_alias()}:AppData/Local/SWOffline/fixtures/{fixture}/{name}'
             subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(pdf)],check=True)
-            items=words(pdf)
-            check_gb_frame(items)
-            check_labels(items,mode!='slots',width,dual,offset,parallel,triple,close)
-            if mode in ("partslots","engslots"):
-                from check_views import check_hidden
-                check_hidden(pdf,'holes')
-            if mode!='slots':
-                svg=Path(tmp)/'sheet.svg'
-                subprocess.run(['pdftocairo','-svg',str(pdf),str(svg)],check=True)
-                check_geometry(segments(svg),width,dual,offset,parallel,triple,close)
-                if triple:
-                    print("Width line gap mm",round(check_width_spacing(segments(svg),width,close),2))
-                if close:
-                    print("Overall clearance mm",round(check_overall_clearance(segments(svg),items),2))
-                if parallel:
-                    check_parallel_side(segments(svg,dashed=True),width,triple)
-                if dual and not parallel:
-                    print('Slot arrow to hole shelf vertical clearance mm',round(check_slot_clearance(segments(svg)),2))
+            check_variant(pdf,mode,width)
         for _,file,_ in variants:
             (Path(tmp)/file).replace(folder/file)
     print('PASS',mode,'native slot width, coordinates, protected original, repeat, reopen and exit')

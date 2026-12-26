@@ -6,14 +6,14 @@ cd "$(dirname "$0")/.."
 stage=${1:?Provide the engineer staging directory}
 shift
 (cd "$stage" && sha256sum --check SHA256SUMS)
-if (( $# == 0 )); then set -- engmenu engholes engslots; fi
+if (( $# == 0 )); then set -- engmenu engclose engholes engslots; fi
 restart=false
 if (( $# == 1 )) && [[ $1 == restart ]]; then
     restart=true
     set -- engsave engload
 else
     for mode in "$@"; do
-        case "$mode" in engmenu|engholes|engslots) ;; *) exit 2;; esac
+        case "$mode" in engmenu|engholes|engclose|engslots) ;; *) exit 2;; esac
     done
 fi
 out=$(mktemp -d "$stage/acceptance-XXXXXXXX")
@@ -27,7 +27,7 @@ for mode in "$@"; do
     python3 tests/check_engineer.py "$mode" "$stage"
     case "$mode" in
         engholes) python3 tests/check_holes.py "$mode"; files=(engholes.pdf) ;;
-        engslots) python3 tests/check_slots.py "$mode"; files=(engslots.pdf engslots-12.pdf) ;;
+        engslots|engclose) python3 tests/check_slots.py "$mode"; files=("$mode.pdf" "$mode-12.pdf") ;;
         engmenu|engsave) continue ;;
         engload) python3 tests/check_holes.py "$mode"; files=(engload.pdf) ;;
     esac
