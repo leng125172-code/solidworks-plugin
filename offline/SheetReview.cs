@@ -1,4 +1,5 @@
 using System;
+using SWOffline.Profiles;
 using System.Collections.Generic;
 using System.Linq;
 using SolidWorks.Interop.sldworks;
@@ -21,6 +22,8 @@ namespace SWOffline.Layout {
 
         internal static SheetReview Read(IDrawingDoc drawing,SheetZones zones=null,double gap=0) {
             var report=new SheetReview();
+            bool unsafeFont=DimensionStyle.UnsafePdfDocument((IModelDoc2)drawing);
+            if(unsafeFont)report.Add(DimensionStyle.PdfWarning);
             var items=new List<KeyValuePair<string,Mark>>();
             var anchors=new List<IAnnotation>();
             var sheet=(IView)drawing.GetFirstView();
@@ -56,6 +59,8 @@ namespace SWOffline.Layout {
                     }
                     var ann=(IAnnotation)d.GetAnnotation();
                     anchors.Add(ann);
+                    if(!unsafeFont && !ann.IsDangling() && DimensionStyle.UnsafePdfAnnotation(ann))
+                        report.Add(DimensionStyle.PdfWarning+"　"+label,ann);
                     if(ann.IsDangling())
                         report.Add("关联悬空　"+label,ann);
                     var snapshot=DisplayReader.Read(d);

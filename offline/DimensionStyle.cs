@@ -16,6 +16,30 @@ namespace SWOffline.Profiles {
             swUserPreferenceOption_e.swDetailingRadiusDimension
         };
 
+        internal const string PdfWarning="P04 微软雅黑可能导致 PDF 孔注缺字。请明确选择已验证字体（如宋体）并重新复核。";
+        internal static bool UnsafePdfFace(string face){
+            if(string.IsNullOrWhiteSpace(face))return false;
+            var name=face.Trim().TrimStart('@').Replace(" ","");
+            return name.Equals("微软雅黑",StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("MicrosoftYaHei",StringComparison.OrdinalIgnoreCase);
+        }
+        internal static bool UnsafePdfDocument(IModelDoc2 doc){
+            foreach(var kind in Types){
+                var f=doc.Extension.GetUserPreferenceTextFormat(FontId,(int)kind);
+                if(f==null)throw new InvalidDataException("P05 无法核对图纸尺寸字体。");
+                if(UnsafePdfFace(f.TypeFaceName))return true;
+            }
+            return false;
+        }
+        internal static bool UnsafePdfAnnotation(IAnnotation ann){
+            int count=ann.GetTextFormatCount();
+            for(int i=0;i<count;i++){
+                var f=ann.GetTextFormat(i) as ITextFormat;
+                if(f==null)throw new InvalidDataException("P05 无法核对标注字体。");
+                if(UnsafePdfFace(f.TypeFaceName))return true;
+            }
+            return false;
+        }
         // Only the document extension of a freshly created drawing is writable here.
         internal static void Apply(IModelDoc2 doc,DrawingProfile p){
             if(!(doc is IDrawingDoc) || doc.GetPathName()!="")

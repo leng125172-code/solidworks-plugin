@@ -149,6 +149,10 @@ namespace SWOffline {
                 if(stepMenu || mode=="holes" || dual || mode=="slots" || mode=="slotmix" || window){x=.166;y=.192;}
                 var front=dr.CreateDrawViewFromModelView3(partPath,names[1],x,y,0);
                 Check(front!=null,"front");
+                if(mode=="fontprobe"){
+                    FontTrial(doc,front,folder,x,y);
+                    facts["stage"]="passed";return facts;
+                }
                 if(dual || mode=="slots" || mode=="slotmix" || window){
                     front.ScaleDecimal=2;doc.ForceRebuild3(false);
                     SlotTrial(ref doc,front,folder,x,y,dual || mode=="slotmix" || window,window,panel,dual);

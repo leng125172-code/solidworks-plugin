@@ -24,6 +24,7 @@ namespace SWOffline {
             var set=new ProfileStore(ProfilePath()).Load(seed);
             var p=set.profiles.Single(a=>a.name==set.Default);
             p.Validate();
+            Require(!DimensionStyle.UnsafePdfFace(p.font),DimensionStyle.PdfWarning);
             var template=DrawingProfile.Resolve(p.drawing,false);
             var format=DrawingProfile.Resolve(p.format,true);
             var names=(string[])part.GetModelViewNames();
