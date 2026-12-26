@@ -1,0 +1,77 @@
+"""Build a self-contained, initially blank worksheet from an audited candidate."""
+import argparse
+import base64
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+from audit_installed import audit, digest
+from check_drawing import require
+from hole_preview import preview
+
+CASES = [
+    ('engholes', '普通孔板', '已有工程图 · A3 · 2∶1', [
+        '核对总宽 80、总高 50、板厚 8。X、Y 两组共用 0、20、25、30、35、40、45，Y 另有 50。',
+        '核对 Ø5 贯穿孔在 (20, 45)。6 × Ø3 贯穿孔从 (20, 20) 至 (45, 45)，两轴步距均为 5。',
+        '孔注分别指向对应轮廓，侧视可见七孔隐藏线。轴测图无尺寸、未压标题栏。']),
+    ('engclose', '密集三槽', '已有工程图 · A3 · 2∶1', [
+        '槽中心 X 为 27、55、70，端圆心 Y 为 15、35。左侧 2 × Ø6 孔共用 X=15 和上述两行。',
+        '切换改宽前后，两侧槽宽保持 10 和 8，中槽由 10 改为 12，三处均有贯穿说明。',
+        '放大主视，核对中槽与右槽的外侧箭头已错层，槽宽文字没有压住总宽 80 的尺寸线。']),
+    ('engslots', '横竖双槽', '从零件新建 · A3 · 2∶1', [
+        '横槽端圆心为 (15, 15)、(27, 15)。竖槽端圆心为 (40, 15)、(40, 35)。',
+        '核对 2 × Ø6 贯穿孔在 (15, 35)、(27, 35)，共用坐标没有重复标注。',
+        '切换改宽前后，横槽保持 10，竖槽由 10 改为 12，左侧孔注引线与横槽尺寸箭头分开。']),
+    ('engload', 'A4 模板重启', '从零件新建 · A4 · 1∶1', [
+        '整图为 A4 竖版，标题栏比例 1∶1，板厚 8。与 A3 孔板对照尺寸数值及孔数。',
+        '检查右侧坐标、底部坐标和孔注均可读，轴测图不侵入标题栏。',
+        '按实际大小打印原始单页，检查数字、直径符号、中文和隐藏线。未试印时保留待核。'])
+]
+OPERATIONS = [
+    '长测结束且桌面空闲后，启用 SWPlateAssistant，核对模板配置、复核当前图纸、零件出图菜单。只用测试副本。',
+    '在模板配置中复制一套模板，核对图框、纸幅、比例、字高及标题栏映射。保存并重启后核对默认项。',
+    '在已保存的安装板工程图上记录已有标注和视图，确认左下基准后预览，再次运行命令，放弃并删除副本。原件保持不变。',
+    '从已保存的安装板零件新建，确认标准正面、基准和孔型。选择“确认基准并补孔注”，核对图框、视图、孔注及厚度。',
+    '检查独立的正反沉孔与圆角开窗样件。核对背面外圆虚线、方向、孔深、窗口轮廓、圆角数量和半径。此项不能凭本页孔板替代。',
+    '在预览副本中制造文字遮挡。用“复核当前图纸 → 定位标注”找到冲突，继续调整后复查。未消除时不能直接交付。',
+    '再次运行出图命令，人工核对后选“已复核，另存两份”。检查独立 SLDDRW 和 PDF，重开并重做时不重复标注、不覆盖同名输出。',
+    '仅在测试副本修改模型，核对尺寸关联和过期孔注。关闭文档并退出，确认没有错误报告或残留进程。'
+]
+
+
+def encode(file):
+    return base64.b64encode(file.read_bytes()).decode('ascii')
+
+
+def build(draw,restart,target):
+    _,record=audit(draw,restart)
+    data=dict(archive=record['package'],runs=record['runs'],cases=[],operations=OPERATIONS)
+    with tempfile.TemporaryDirectory() as tmp:
+        for mode,title,entry,checks in CASES:
+            info=dict(id=mode,title=title,entry=entry,checks=checks,variants=[])
+            for suffix in (['','-12'] if mode in ('engclose','engslots') else ['']):
+                name=mode+suffix+'.pdf'
+                src=(restart if mode=='engload' else draw)/mode/name
+                local=Path(tmp)/name
+                shutil.copyfile(src,local)
+                require(digest(local)==record['pdfs'][name],'source changed after audit')
+                pdf=preview(local)
+                subprocess.run(['pdftoppm','-png','-scale-to','2400',str(pdf),str(local)],check=True)
+                pages=sorted(Path(tmp).glob(name+'-*.png'))
+                require(len(pages)==(7 if mode in ('engload','engholes') else 4),'unexpected view set')
+                info['variants'].append(dict(name=name,pdf=encode(local),pages=[encode(p) for p in pages]))
+            data['cases'].append(info)
+    html=Path(__file__).with_name('review.html').read_text()
+    require(html.count('/*DATA*/')==1,'template placeholder')
+    with target.open('x',encoding='utf-8') as out:
+        out.write(html.replace('/*DATA*/',json.dumps(data,ensure_ascii=False).replace('<',r'\u003c')))
+    print(target)
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    for name in ('draw','restart','target'):
+        parser.add_argument(name,type=Path)
+    args=parser.parse_args()
+    build(args.draw,args.restart,args.target)

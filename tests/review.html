@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>安装板助手 · 工程师复核</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf1f3;color:#183549;font:15px/1.6 system-ui,sans-serif}header,nav,.bar,.actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}header{background:#162f42;color:white;padding:16px 3%}strong{font-size:19px}small{font-size:13px;color:#536b7c}header small{color:#cee3ee}#progress{margin-left:auto}button,a,.file,select{font:inherit;color:#15384c;background:white;border:1px solid #bfced5;padding:6px 12px;border-radius:5px;cursor:pointer;text-decoration:none}button:hover,a:hover,.file:hover{border-color:#127677;color:#127677}button[aria-pressed=true],.primary{background:#006a69;color:white;border-color:#006a69}nav{padding:14px 3%;background:#fff;border-bottom:1px solid #cbd7de}main{display:grid;grid-template-columns:minmax(0,1fr) minmax(350px,29%);gap:18px;margin:20px 3%}section,aside{background:white;border:1px solid #d2dce0;border-radius:8px;min-width:0;padding:16px}h1,h2,p{margin:0 0 9px}h1{font-size:22px}h2{font-size:17px}.bar{margin:8px 0 14px}.bar button{font-size:14px;padding:4px 9px}#screen{overflow:auto;background:#e8edf0;border:1px solid #dae2e6;height:clamp(350px,calc(100vh - 395px),980px)}img{width:100%;height:100%;object-fit:contain;display:block;cursor:zoom-in}#screen.zoom img{width:max(200%,1400px);height:auto;cursor:zoom-out}.item{border-top:1px solid #dce4e8;padding:13px 0;display:grid;gap:8px}.item select{justify-self:start}.item select[data-v="通过"]{background:#e3f3ed;color:#146250}.item select[data-v="有问题"]{background:#fff1e4;color:#a54208}textarea{font:inherit;resize:vertical;width:100%;min-height:62px;padding:8px;border:1px solid #c7d5dc;border-radius:5px}footer{margin:0 3% 20px;overflow-wrap:anywhere}.warn{color:#864007;background:#fff6e9;border-left:3px solid #d17c31;padding:9px 12px;font-size:14px}#summary{display:none}#msg{font-size:14px}main.ops{display:block;max-width:950px;margin:auto;padding:20px 0}main.ops section{display:none}button:focus-visible,select:focus-visible,textarea:focus-visible,.file:focus-within{outline:3px solid #ce8123}input{width:1px;position:absolute;opacity:0}@media(max-width:960px){main{display:block;margin:10px}aside{margin-top:12px}#screen{height:50vh}#progress{margin-left:0}main.ops{margin:10px}}@media print{header,nav,main,main.ops,footer{display:none}body{background:white}#summary{display:block;margin:15px;white-space:pre-wrap;overflow-wrap:anywhere}}
+</style>
+<header><strong>安装板助手 · 工程师复核</strong><small>V1 候选版　/　离线</small><span id="progress"></span>
+<button id="save" class="primary">导出记录</button><label class="file">载入记录<input id="file" type="file" accept=".json"></label><button id="print">打印记录</button></header>
+<nav id="tabs" aria-label="复核项目"></nav>
+<main><section><h1 id="title"></h1><small id="entry"></small>
+<div class="bar"><span id="versions"></span><a id="pdf">下载原始单页 PDF</a><button id="zoom">放大查看</button></div>
+<div class="bar" id="views"></div><div id="screen"><img id="image" alt="图纸"></div>
+<small>点击图纸切换放大与适应窗口。局部图仅供阅读，试印请下载原始 PDF。</small></section>
+<aside><h2 id="listTitle"></h2><p class="warn" id="tip"></p><div id="items"></div></aside></main>
+<footer><p id="msg" role="status">填写后请导出记录。关闭页面不会自动保存。问题备注仅写样件编号与现象。</p>
+<small id="hash"></small></footer><div id="summary"></div>
+<script>
+'use strict';
+const data=/*DATA*/;
+const $=id=>document.getElementById(id);
+const cases=[...data.cases,{id:'manual',title:'插件实操',checks:data.operations}];
+const choices=['待核','通过','有问题'];
+const labels=['整图','主视','侧视','轴测','孔注','X 坐标','Y 坐标'];
+let tab=0,variant=0,page=0,dirty=false;
+let state=cases.map(c=>c.checks.map(()=>({status:'待核',note:''})));
+function el(tag,txt){const e=document.createElement(tag);e.textContent=txt;return e}
+function buttons(id,names,current,fn){
+ const box=$(id);box.replaceChildren();
+ names.forEach((n,i)=>{const b=el('button',n);b.setAttribute('aria-pressed',String(i===current));b.onclick=()=>fn(i);box.append(b,' ')});
+}
+function update(){
+ const rows=state.flat(),ok=rows.filter(x=>x.status==='通过').length,bad=rows.filter(x=>x.status==='有问题').length;
+ $('progress').textContent='待核 '+(rows.length-ok-bad)+'　通过 '+ok+'　问题 '+bad;
+ $('summary').textContent='安装板助手　人工复核记录\n'+$('hash').textContent+'\n'+$('progress').textContent+'\n'+cases.map((c,i)=>'\n'+c.title+'\n'+c.checks.map((t,j)=>'['+state[i][j].status+'] '+t+'\n'+state[i][j].note).join('\n')).join('\n');
+}
+function zoom(on,event){
+ const box=$('screen'),img=$('image'),b=img.getBoundingClientRect();
+ const scale=Math.min(b.width/img.naturalWidth,b.height/img.naturalHeight);
+ const fromClick=event?.target===img&&img.naturalWidth>0;
+ const x=fromClick ? .5+(event.clientX-b.left-b.width/2)/(img.naturalWidth*scale):.5;
+ const y=fromClick ? .5+(event.clientY-b.top-b.height/2)/(img.naturalHeight*scale):.5;
+ box.classList.toggle('zoom',on);$('zoom').textContent=on?'适应窗口':'放大查看';
+ if(on)box.scrollTo(x*img.clientWidth-box.clientWidth/2,y*img.clientHeight-box.clientHeight/2);
+ else box.scrollTo(0,0)
+}
+function picture(keep=false){
+ const c=cases[tab],v=c.variants[variant];
+ buttons('versions',c.variants.length>1?['改宽前 · 10 mm','改宽后 · 12 mm']:[],variant,i=>{variant=i;picture(true)});
+ buttons('views',labels.slice(0,v.pages.length),page,i=>{page=i;picture()});
+ $('image').src='data:image/png;base64,'+v.pages[page];
+ $('image').alt=c.title+' '+labels[page]+' '+v.name;
+ $('pdf').href='data:application/pdf;base64,'+v.pdf;$('pdf').download=v.name;if(!keep)zoom(false);
+}
+function render(){
+ const c=cases[tab],ops=c.id==='manual';
+ buttons('tabs',cases.map(x=>x.title),tab,i=>{tab=i;variant=0;page=0;render()});
+ document.querySelector('main').className=ops?'ops':'';
+ if(!ops){$('title').textContent=c.title;$('entry').textContent=c.entry+'　/　80 × 50 × 8 mm';picture()}
+ $('listTitle').textContent=ops?'插件实操 · 单独记录':'图纸核对 · '+c.checks.length+' 项';
+ $('tip').textContent=ops?'长测期间请勿操作测试桌面。出现崩溃或原件异常时立即停止，保留现场。':'逐项对照后再选择结果。未核实的项目请保留待核，不能据此直接投产。';
+ $('items').replaceChildren();
+ c.checks.forEach((txt,j)=>{
+ const r=state[tab][j],box=el('div','');box.className='item';
+ const label=el('label',(j+1)+'　'+txt),s=el('select',''),n=el('textarea','');
+ s.id='row'+j;label.htmlFor=s.id;choices.forEach(t=>s.add(new Option(t,t)));s.value=s.dataset.v=r.status;
+ n.placeholder='问题位置、现象或核对依据';n.setAttribute('aria-label','第 '+(j+1)+' 项备注');n.maxLength=800;n.value=r.note;
+ s.onchange=()=>{dirty=true;r.status=s.dataset.v=s.value;update()};
+ n.oninput=()=>{dirty=true;r.note=n.value;update()};
+ box.append(label,s,n);$('items').append(box);
+ });update()
+}
+function record(){return {version:1,archive:data.archive,runs:data.runs,items:cases.map((c,i)=>({id:c.id,checks:c.checks,results:state[i]}))}}
+function restore(r){
+ const blank=record();
+ if(r.version!==1||r.archive!==data.archive||JSON.stringify(r.runs)!==JSON.stringify(data.runs)||!Array.isArray(r.items)||r.items.length!==cases.length)throw Error();
+ const next=cases.map((c,i)=>{
+ const x=r.items[i];
+ if(x.id!==c.id||JSON.stringify(x.checks)!==JSON.stringify(blank.items[i].checks)||!Array.isArray(x.results)||x.results.length!==c.checks.length)throw Error();
+ return x.results.map(v=>{
+ if(!choices.includes(v.status)||typeof v.note!=='string'||v.note.length>800)throw Error();
+ return {status:v.status,note:v.note};
+ });
+ });
+ if(dirty&&!confirm('载入记录会替换当前未导出的填写内容，继续吗？'))return;
+ state=next;dirty=false;render();$('msg').textContent='已载入同一候选包、同一批次的记录。';
+}
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>150000)throw Error();restore(JSON.parse(await f.text()))}catch{$('msg').textContent='记录格式、批次或构建不匹配，未替换当前内容。'}finally{e.target.value=''}};
+$('save').onclick=()=>{
+ const a=el('a','');a.href=URL.createObjectURL(new Blob([JSON.stringify(record(),null,2)],{type:'application/json'}));a.download='工程师复核-'+data.archive.slice(0,8)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);dirty=false;
+ $('msg').textContent='已请求导出，请确认下载完成后再关闭。';
+};
+$('zoom').onclick=$('image').onclick=event=>zoom(!$('screen').classList.contains('zoom'),event);
+$('print').onclick=()=>window.print();
+window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=''}};
+$('hash').textContent='安装包 SHA-256　'+data.archive;render();
+</script></html>
