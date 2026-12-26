@@ -10,7 +10,8 @@ namespace SWOffline.Layout {
         readonly IView view;
         readonly IEdge[] sides;
         internal readonly IEdge[] Holes;
-        internal IEdge[] Locations=>Ends.Concat(Holes).ToArray();
+        internal bool IsWindow=>outline.ArcCount==4;
+        internal IEdge[] Locations(int axis)=>IsWindow?sides.Where(e=>Near(P(e.GetStartVertex())[axis],P(e.GetEndVertex())[axis])).Concat(Holes).ToArray():Ends.Concat(Holes).ToArray();
         internal bool Matches(IView source,IEdge[] rims)=>ReferenceEquals(source,view) && Holes.SequenceEqual(rims);
         readonly WindowContour outline;
         readonly bool horizontal;
@@ -29,7 +30,15 @@ namespace SWOffline.Layout {
             var circle=(double[])crv.CircleParams;
             var center=XY(circle);
             var offset=a-center;
-            Check(Near(Math.Abs(circle[5]),1) && Near((a.X+b.X)/2,center.X) && Near((a.Y+b.Y)/2,center.Y),
+            var other=b-center;
+            Check(Near(Math.Abs(circle[5]),1) && Near(offset.Dot(offset),other.Dot(other)),"W02 圆角不是正投影。");
+            if(Math.Abs(offset.Dot(other))<1e-7 && offset.Dot(offset)>1e-6){
+                var mid=center+(offset+other)*(1/Math.Sqrt(2));
+                var hit=(double[])edge.GetClosestPointOn(mid.X*.001,mid.Y*.001,circle[2]);
+                Check(hit!=null && Near(hit[0],mid.X*.001) && Near(hit[1],mid.Y*.001),"W03 圆角不是内窗四分之一圆。");
+                return new WindowContour.Edge(a,b,center,Math.PI/2,mid);
+            }
+            Check(Near((a.X+b.X)/2,center.X) && Near((a.Y+b.Y)/2,center.Y),
                 "S03 槽端并非正投影半圆。");
             // Test both possible midpoints against the bounded edge, not the
             // underlying periodic curve, whose parameter interval may wrap.
@@ -53,10 +62,11 @@ namespace SWOffline.Layout {
             var faces=((object[])body.GetFaces()).Cast<IFace2>().ToArray();
             Holes=edges.Where(e=>e.GetStartVertex()==null && ((ICurve)e.GetCurve()).IsCircle()).ToArray();
             edges=edges.Except(Holes).ToArray();
-            Check(pts.Length==16 && edges.Length==8 && faces.Length==10+Holes.Length &&
-                faces.Count(f=>((ISurface)f.GetSurface()).IsCylinder())==2+Holes.Length &&
-                faces.Count(f=>((ISurface)f.GetSurface()).IsPlane())==8,
-                "S06 请复核盲槽、复合槽或其他特征。只支持一个腰形通槽与普通通孔。");
+            bool window=edges.Length==12;
+            Check(pts.Length==(window?24:16) && (window || edges.Length==8) && faces.Length==(window?14:10)+Holes.Length &&
+                faces.Count(f=>((ISurface)f.GetSurface()).IsCylinder())==(window?4:2)+Holes.Length &&
+                faces.Count(f=>((ISurface)f.GetSurface()).IsPlane())==(window?10:8),
+                "S06 请复核盲槽、复合槽或其他特征。支持一个腰形通槽或等圆角矩形通窗与普通通孔。");
             var lo=Enumerable.Range(0,3).Select(k=>pts.Min(p=>p[k])).ToArray();
             var hi=Enumerable.Range(0,3).Select(k=>pts.Max(p=>p[k])).ToArray();
             Check(pts.All(p=>Near(p[2],lo[2]) || Near(p[2],hi[2])) && edges.All(e=>e.GetStartVertex()!=null &&
@@ -74,10 +84,23 @@ namespace SWOffline.Layout {
             var inner=edges.Except(Datum).Except(Far).ToArray();
             var trims=inner.Select(Trim).ToArray();
             outline=new WindowContour(trims);
-            Check(outline.ArcCount==2,"S09 槽端应为两段半圆。");
+            Check(outline.ArcCount==(window?4:2),"S09 内轮廓圆弧数量不符。");
             horizontal=outline.Right-outline.Left>outline.Top-outline.Bottom;
             Ends=inner.Where(e=>((ICurve)e.GetCurve()).IsCircle()).ToArray();
             sides=inner.Except(Ends).ToArray();
+            if(window){
+                // Require matching lower rim, vertical walls and a full-depth cut.
+                var bottom=((object[])body.GetEdges()).Cast<IEdge>().Where(e=>e.GetStartVertex()!=null &&
+                    e.GetEndVertex()!=null && Near(P(e.GetStartVertex())[2],lo[2]) && Near(P(e.GetEndVertex())[2],lo[2]))
+                    .Select(Trim).ToArray();
+                Check(bottom.Length==12 && trims.All(t=>bottom.Count(t.Same)==1),"W04 上下窗边不一致。");
+                Check(faces.All(f=>{
+                    var surface=(ISurface)f.GetSurface();
+                    if(surface.IsCylinder())return Near(Math.Abs(((double[])surface.CylinderParams)[5]),1);
+                    double z=Math.Abs(((double[])f.Normal)[2]);
+                    return Near(z,0)||Near(z,1);
+                }),"W05 非直壁轮廓需人工确认。");
+            }
             var layer=new SlotProfile.Layer(0,(hi[2]-lo[2])*1000,trims,hi[0]*1000);
             var mass=(double[])body.GetMassProperties(1);
             double removed=((hi[0]-lo[0])*(hi[1]-lo[1])*(hi[2]-lo[2])-mass[3])*1e9;
@@ -91,7 +114,50 @@ namespace SWOffline.Layout {
             }
             Check(new SlotProfile(layer.High,removed,layer).Type==SlotProfile.Kind.Through,"S10 槽未贯穿。");
         }
+        bool Radius(ISldWorks app,IModelDoc2 doc,bool create){
+            bool found=false;
+            foreach(var d in PlateCoordinates.All(view)){
+                var ann=(IAnnotation)d.GetAnnotation();
+                var refs=(ann.GetAttachedEntities3() as object[])?.OfType<IEdge>().ToArray()??Array.Empty<IEdge>();
+                bool arc=Ends.Any(a=>refs.Any(e=>app.IsSame(e,a)==1));
+                if(!arc){
+                    Check(d.Type2!=(int)swDimensionType_e.swRadialDimension,"W06 已有半径关联不明确。");
+                    Check(!sides.Any(s=>refs.Any(e=>app.IsSame(e,s)==1)) || d.Type2==1 || d.Type2==7 || d.Type2==8,
+                        "W07 开窗已有独立尺寸，请人工复核。");
+                    continue;
+                }
+                Check(!found && d.Type2==(int)swDimensionType_e.swRadialDimension && !ann.IsDangling() &&
+                    !d.GetOverride() && Near(d.GetDimension2(0).SystemValue,outline.Radius*.001),"W08 圆角尺寸重复、失效或被覆盖。");
+                var shot=DisplayReader.Read(d);
+                var label=string.Concat(shot.Text.Select(t=>t.Text)).Replace(" ","");
+                Check(shot.Issues.Count==0 && label=="4-R"+(outline.Radius).ToString("0.########",System.Globalization.CultureInfo.InvariantCulture)+"贯穿",
+                    "W09 需核对四处等半径及贯穿说明。");
+                found=true;
+            }
+            if(found)return false;
+            Check(create,"W10 缺少关联圆角半径。");
+            var corner=Ends.OrderBy(e=>((double[])((ICurve)e.GetCurve()).CircleParams)[0])
+                .ThenByDescending(e=>((double[])((ICurve)e.GetCurve()).CircleParams)[1]).First();
+            var math=(IMathUtility)app.GetMathUtility();
+            var point=(IMathPoint)math.CreatePoint(new[]{(outline.Left+outline.Right)*.0005,(outline.Bottom+outline.Top)*.0005,0.0});
+            var pos=(double[])((IMathPoint)point.MultiplyTransform(view.ModelToViewTransform)).ArrayData;
+            doc.ClearSelection2(true);
+            try{
+                Check(view.SelectEntity(corner,false),"W11 圆角选择失败。");
+                var dim=(IDisplayDimension)doc.AddRadialDimension2(pos[0],pos[1],0);
+                Check(dim!=null,"W12 原生半径创建失败。");
+                dim.ArcExtensionLineOrOppositeSide=false;
+                int prefix=(int)swDimensionTextParts_e.swDimensionTextPrefix;
+                dim.SetText(prefix,"4-"+dim.GetText(prefix));
+                dim.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix," 贯穿");
+                dim.SetBrokenLeader2(false,(int)swDisplayDimensionLeaderText_e.swBrokenLeaderHorizontalText);
+            }finally{doc.ClearSelection2(true);}
+            doc.ForceRebuild3(false);
+            Radius(app,doc,false);
+            return true;
+        }
         internal bool Width(ISldWorks app,IModelDoc2 doc,bool create){
+            if(IsWindow)return Radius(app,doc,create);
             var width=outline.Radius*.002;
             bool found=false;
             foreach(var d in PlateCoordinates.All(view)){

@@ -32,7 +32,11 @@ namespace SWOffline.Layout {
         public static string Fill(ISldWorks app,IModelDoc2 doc,IView view,int axis,IEdge datum,
             IEnumerable<IEdge> holes,double x,double y,double limit,double gap=.75,bool checkOnly=false,IEdge[] datumEdges=null,IEdge[] farEdges=null){
             var origin=((double[])((IVertex)datum.GetStartVertex()).GetPoint())[axis];
-            var ordered=holes.Select(e=>new {Edge=e,Offset=((double[])((ICurve)e.GetCurve()).CircleParams)[axis]-origin})
+            var ordered=holes.Select(e=>{
+                var curve=(ICurve)e.GetCurve();
+                double at=curve.IsLine()?((double[])((IVertex)e.GetStartVertex()).GetPoint())[axis]:((double[])curve.CircleParams)[axis];
+                return new {Edge=e,Offset=at-origin};
+            })
                 .OrderBy(p=>p.Offset).ToList();
             if(ordered.Count==0 || ordered.Any(p=>p.Offset<=0))return "review";
             // A full linear dimension can reference either one spanning edge

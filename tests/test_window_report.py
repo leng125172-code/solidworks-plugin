@@ -1,0 +1,50 @@
+import json
+import math
+from pathlib import Path
+import unittest
+
+from check_window import verify,check_labels,check_geometry
+
+
+class WindowProof(unittest.TestCase):
+    def test_regression(self):
+        report=json.loads((Path(__file__).resolve().parents[1]/'reports/window.log').read_text(encoding='utf-8-sig'))
+        verify(report)
+        for key,bad in [('changedAxis0','0,15,26,54,65'),('changedAxis1','0,8,42,50'),
+                        ('radiusAngle','1'),('linkedWindow','R4->R4'),('windowLabel','4-R4'),('draftSource','modified'),
+                        ('axis0','0,15,30,50,65'),('slotRepeat','changed'),('sheetCount','15')]:
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                verify({**report,'trial':{**report['trial'],key:bad}})
+        for key,bad in [('eventCheck','unknown'),('exitCode',1),('probeCleanup',False),
+                        ('monitorPids',[1]),('remainingPids',[1]),('errorReport',True)]:
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                verify({**report,key:bad})
+
+    def test_window_labels(self):
+        rows=[('80',165,28),('8',340,28),('2x6贯穿',45,118),('4-R4',160,100),('贯穿',168,100)]
+        rows.extend((v,84+i*30,190) for i,v in enumerate(['0','15','26','54','65']))
+        rows.extend((v,278,153-i*24) for i,v in enumerate(['0','9','35','41','50']))
+        def check(items):
+            check_labels([(s,(x,y,x+3,y+4)) for s,x,y in items],4)
+        check(rows)
+        for i,(s,x,y) in enumerate(rows):
+            for changed in [[],[rows[i]]*2,[('R5',x,y)]]:
+                with self.subTest(label=s),self.assertRaises(ValueError):
+                    check(rows[:i]+changed+rows[i+1:])
+
+    def test_window_geometry(self):
+        lines=[]
+        for sign in (-1,1):
+            x=166+sign*28
+            y=105+sign*32
+            lines.extend([[(x,81),(x,129)],[(146,y),(186,y)]])
+            for direction in (-1,1):
+                arc=[(166+sign*(20+8*math.cos(i*math.pi/32)),
+                      105+direction*(24+8*math.sin(i*math.pi/32))) for i in range(17)]
+                lines.extend(zip(arc,arc[1:]))
+        check_geometry(lines,4)
+        for invalid in (lines[1:],lines[:-10],lines+lines[:1]):
+            with self.assertRaises(ValueError):
+                check_geometry(invalid,4)
+        with self.assertRaises(ValueError):
+            check_geometry(lines,5)

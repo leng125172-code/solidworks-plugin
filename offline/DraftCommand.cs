@@ -18,7 +18,7 @@ namespace SWOffline {
             internal bool Ready;
             internal string[] Protected,Positions;
             internal int Count,AddedNotes,AddedThickness,AddedSlot,IsoMode;
-            internal bool IncludeNotes,HasSlot;
+            internal bool IncludeNotes,HasSlot,HasWindow;
         }
         Draft pending;
         static void Require(bool condition,string reason){
@@ -47,7 +47,7 @@ namespace SWOffline {
             internal IEdge[] Holes,Datum,Far=new IEdge[2];
             internal bool Stepped,Rear;
             internal SlotDimensions Slot;
-            internal IEdge[] Locations=>Slot==null?Holes:Slot.Locations;
+            internal IEdge[] Locations(int axis)=>Slot==null?Holes:Slot.Locations(axis);
             internal Pattern(IView v){
                 var edges=((object[])v.GetVisibleEntities2(v.RootDrawingComponent.Component,
                     (int)swViewEntityType_e.swViewEntityType_Edge)).Cast<IEdge>().ToArray();
@@ -121,13 +121,15 @@ namespace SWOffline {
             sideInfo+=zones==null?"未匹配禁放区，请人工核对图框与标题栏。":$"已启用 {profile.name} 图框及禁放区检查。";
             if(views.Iso!=null && profile.applyIsoToExisting)
                 sideInfo+=profile.isoHiddenLines?"副本轴测图将显示隐藏线。":"副本轴测图将移除隐藏线。";
-            var answer=pattern.Slot!=null?
+            var answer=pattern.Slot?.IsWindow==true?
+                Ask($"视图 {view.Name}，一处四圆角矩形通窗、{pattern.Holes.Length} 个圆孔。请确认板左边为 X 零点、下边为 Y 零点。\r\n将标注窗边坐标、四处相同圆角及贯穿。{sideInfo}补孔注前请核对孔的工艺要求。仅在副本中补标。","确认基准并预览",offerNotes:pattern.Holes.Length>0):
+                pattern.Slot!=null?
                 Ask($"视图 {view.Name}，一处腰形通槽、{pattern.Holes.Length} 个圆孔。将补齐缺失的外形坐标。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n将定位两端圆心并标注槽宽及贯穿。{sideInfo}补孔注前请确认无螺纹、销孔配合或特殊要求。\r\n\r\n仅在副本中补标。调整后再次运行本命令，复核交付或放弃。","确认基准并预览",offerNotes:pattern.Holes.Length>0):
                 Ask($"视图 {view.Name}，共 {pattern.Holes.Length} 个圆孔。将补齐缺失的外形坐标。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n按 {profile.name} 的净距 {gap} mm 排列新增坐标，保留原图格式。{sideInfo}孔注按几何合并。请确认无螺纹、销孔配合及特殊公差，并核对加工方向。有特殊要求时仅预览坐标。\r\n\r\n将在原目录建立临时副本。调整后再次运行此命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
             if(answer!=DialogResult.OK && answer!=DialogResult.Yes)return;
             Require(ReferenceEquals(doc,application.IActiveDoc2) && !doc.GetSaveFlag(),"原图状态已变更。");
             var dir=Path.GetDirectoryName(source);
-            var draft=new Draft{Profile=profile,HasSlot=pattern.Slot!=null,IncludeNotes=answer==DialogResult.Yes,Positions=views.Positions(),Protected=AllSignatures(views,source),
+            var draft=new Draft{Profile=profile,HasSlot=pattern.Slot!=null,HasWindow=pattern.Slot?.IsWindow==true,IncludeNotes=answer==DialogResult.Yes,Positions=views.Positions(),Protected=AllSignatures(views,source),
                 Work=Path.Combine(dir,"SWDraft-"+Guid.NewGuid().ToString("N")+".SLDDRW"),
                 Output=Path.Combine(dir,Path.GetFileNameWithoutExtension(source)+"-复核")};
             var part=(IModelDoc2)view.ReferencedDocument;
@@ -188,7 +190,7 @@ namespace SWOffline {
                     Require(px>.02,"左侧坐标空间不足，请人工调整。");
                 }
                 Require(px<w-.01 && py>.01,"视图外侧空间不足。");
-                var result=PlateCoordinates.Fill(application,copy,v,axis,plan.Datum[axis],plan.Locations,px,py,(axis==0?w:h)*1000-10,gap,datumEdges:plan.Datum,farEdges:plan.Far);
+                var result=PlateCoordinates.Fill(application,copy,v,axis,plan.Datum[axis],plan.Locations(axis),px,py,(axis==0?w:h)*1000-10,gap,datumEdges:plan.Datum,farEdges:plan.Far);
                 Require(result=="created" || result=="present",(axis==0?"X":"Y")+" 组已有标注不匹配或排版无解。");
             }
             Require(draft.HasSlot==(plan.Slot!=null),"槽特征发生变化，请重新开始。");
@@ -229,7 +231,7 @@ namespace SWOffline {
             var zones=MatchZones(drawing,d.Profile);
             var review=SheetReview.Read(drawing,zones,d.Profile.clearanceMm);
             var ok=d.Ready && review.Count>=d.Count && review.Findings.Count==0;
-            var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length-d.AddedNotes-d.AddedThickness-d.AddedSlot} 项，孔注 {d.AddedNotes} 项，槽宽 {d.AddedSlot} 项，板厚 {d.AddedThickness} 项。请人工确认孔位、遗漏、加工要求和遮挡。{(zones==null?"未匹配禁放区，请人工核对图框和标题栏。":"已检查所配禁放区，请核对实际图框及标题栏内容。")}\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
+            var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length-d.AddedNotes-d.AddedThickness-d.AddedSlot} 项，孔注 {d.AddedNotes} 项，{(d.HasWindow?"开窗圆角":"槽宽")} {d.AddedSlot} 项，板厚 {d.AddedThickness} 项。请人工确认孔位、遗漏、加工要求和遮挡。{(zones==null?"未匹配禁放区，请人工核对图框和标题栏。":"已检查所配禁放区，请核对实际图框及标题栏内容。")}\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
                 "无法交付。请使用“复核当前图纸”定位问题或放弃副本。\r\n"+String.Join("\r\n",review.Findings.Take(3));
             if(ok){
                 double width=0,height=0;
@@ -259,8 +261,8 @@ namespace SWOffline {
             var plan=new Pattern(view);
             if(plan.Rear)PlateViews.CheckRearEdges(view);
             Require(!d.Protected.Except(AllSignatures(layout,d.Work)).Any(),"已有尺寸被改动，请核对。");
-            for(int k=0;k<2;k++)Require(PlateCoordinates.MatchesAxis(application,view,k,plan.Datum[k],plan.Locations,plan.Datum,plan.Far),"坐标与模型不一致。");
-            Require(d.HasSlot==(plan.Slot!=null),"槽特征发生变化，请重新开始。");
+            for(int k=0;k<2;k++)Require(PlateCoordinates.MatchesAxis(application,view,k,plan.Datum[k],plan.Locations(k),plan.Datum,plan.Far),"坐标与模型不一致。");
+            Require(d.HasSlot==(plan.Slot!=null) && d.HasWindow==(plan.Slot?.IsWindow==true),"槽特征发生变化，请重新开始。");
             if(plan.Slot!=null)plan.Slot.Width(application,d.Document,false);
             if(d.IncludeNotes || PlateCoordinates.All(view).Any(dim=>dim.IsHoleCallout()))
             {

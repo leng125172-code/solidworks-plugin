@@ -6,6 +6,20 @@ using SWOffline.Layout;
 
 namespace SWOffline {
     public sealed partial class DrawingTrial {
+        void SeedWindow(ISketchManager sm){
+            bool old=sm.AddToDB;
+            try{
+                sm.AddToDB=true;
+                double u=.004/Math.Sqrt(2);
+                foreach(int i in new[]{-1,1}){
+                    Check(sm.CreateLine(-.010,i*.016,0,.010,i*.016,0)!=null &&
+                        sm.CreateLine(i*.014,-.012,0,i*.014,.012,0)!=null,"windowSides");
+                    foreach(int j in new[]{-1,1})
+                        Check(sm.Create3PointArc(i*.010,j*.016,0,i*.014,j*.012,0,i*(.010+u),j*(.012+u),0)!=null,"windowCorner");
+                    Check(sm.CreateCircleByRadius(i*.025,.010,0,.003)!=null,"windowHoles");
+                }
+            }finally{sm.AddToDB=old;}
+        }
         void SeedSlot(ISketchManager sm,bool mixed){
             var old=sm.AddToDB;
             try{
@@ -26,7 +40,7 @@ namespace SWOffline {
                     sm.Create3PointArc(-.012,-.005,0,-.012,.005,0,-.017,0,0)!=null,"slotSeed");
             }finally{sm.AddToDB=old;}
         }
-        void SlotTrial(ref IModelDoc2 doc,IView v,string folder,double x,double y,bool mixed){
+        void SlotTrial(ref IModelDoc2 doc,IView v,string folder,double x,double y,bool mixed,bool window=false){
             facts["fixtureId"]=Path.GetFileName(folder);
             var drawing=(IDrawingDoc)doc;
             var model=(IModelDoc2)v.ReferencedDocument;
@@ -47,6 +61,7 @@ namespace SWOffline {
                 facts["arc"+Math.Sign(c[mixed?1:0])]=string.Join(",",new[]{ax[0],ax[1],bx[0],bx[1],c[0],c[1],mid[0],mid[1],cp.UMinValue,cp.UMaxValue});
             }
             var seed=new SlotDimensions(v,Visible(v));
+            Check(seed.IsWindow==window,"openingType");
             doc.ClearSelection2(true);
             if(mixed)
                 Check(v.SelectEntity(seed.Far[1],false) && doc.AddHorizontalDimension2(x,y+.071,0)!=null,"slotSeedWidth");
@@ -55,11 +70,69 @@ namespace SWOffline {
             doc.ClearSelection2(true);
             var file=Path.Combine(folder,"demo.SLDDRW");
             Save(doc,file);
-            DraftTrial(doc,v,file,folder,mixed,true,slot:true);
+            DraftTrial(doc,v,file,folder,mixed,true,slot:true,control:window?"window":null);
+            if(window){
+                app.CloseDoc(doc.GetTitle());doc=null;
+                ChangeWindow(ref doc,model,folder);
+                return;
+            }
             if(mixed){
                 app.CloseDoc(doc.GetTitle());doc=null;
                 ChangeSlot(ref doc,model,folder);
             }
+        }
+        void ChangeWindow(ref IModelDoc2 doc,IModelDoc2 model,string folder){
+            var source=Path.Combine(folder,"demo.SLDDRW");
+            var file=Path.Combine(folder,"demo-复核","demo-复核.SLDDRW");
+            int err=0,warn=0;
+            app.ActivateDoc3(model.GetTitle(),false,2,ref err);
+            Check(err==0 && model.GetPathName()==Path.Combine(folder,"demo.SLDPRT") &&
+                app.IActiveDoc2.GetPathName()==model.GetPathName() && app.GetDocumentCount()==1,"ownedWindowFixture");
+            var input=File.ReadAllBytes(source);
+            var delivery=File.ReadAllBytes(file);
+            var profile=(IFeature)model.FirstFeature();
+            while(profile!=null && profile.GetTypeName2()!="ProfileFeature")profile=(IFeature)profile.GetNextFeature();
+            Check(profile!=null && profile.Select2(false,0),"windowSketch");
+            model.EditSketch();
+            var sm=model.SketchManager;
+            try{
+                var elements=(object[])sm.ActiveSketch.GetSketchSegments();
+                var arcs=elements.OfType<ISketchArc>().Where(a=>Math.Abs(a.GetRadius()-.004)<1e-8).ToArray();
+                Check(arcs.Length==4,"windowSketchCorners");
+                foreach(var arc in arcs)Check(arc.SetRadius(.005),"setWindowRadius");
+                int moved=0;
+                foreach(var line in elements.OfType<ISketchLine>()){
+                    foreach(var pt in new[]{(ISketchPoint)line.GetStartPoint2(),(ISketchPoint)line.GetEndPoint2()}){
+                        if(Math.Abs(pt.X)>.02 || Math.Abs(pt.Y)>.02)continue;
+                        var x=Math.Abs(pt.X)>.012?.015:.010;
+                        var y=Math.Abs(pt.Y)>.014?.017:.012;
+                        Check(pt.SetCoords(Math.Sign(pt.X)*x,Math.Sign(pt.Y)*y,0),"resizeWindowSides");
+                        moved++;
+                    }
+                }
+                Check(moved==8,"windowSketchSides");
+            }finally{sm.InsertSketch(true);}
+            model.ForceRebuild3(false);
+            Check(model.Save3(1,ref err,ref warn) && err==0 && warn==0,"windowModelSave");
+            doc=app.OpenDoc6(file,3,1,"",ref err,ref warn);
+            Check(doc!=null && err==0 && doc.GetPathName()==file,"windowChangedOpen");
+            doc.ForceRebuild3(false);
+            var layout=new PlateViews((IDrawingDoc)doc);
+            var updated=new SlotDimensions(layout.Main,Visible(layout.Main));
+            Check(updated.IsWindow && updated.Ends.All(e=>Math.Abs(((double[])((ICurve)e.GetCurve()).CircleParams)[6]-.005)<1e-8),"changedRounds");
+            Check(!updated.Width(app,doc,false),"windowLinkedRadius");
+            for(int k=0;k<2;k++){
+                var axis=string.Join(",",PlateCoordinates.Axis(layout.Main,k).Select(d=>Math.Round(d.GetDimension2(0).SystemValue*1000,3)));
+                facts["changedAxis"+k]=axis;
+                Check(axis==(k==0?"0,15,25,55,65":"0,8,35,42,50") &&
+                    PlateCoordinates.MatchesAxis(app,layout.Main,k,updated.Datum[k],updated.Locations(k),updated.Datum,updated.Far),"windowLinkedAxis"+k);
+            }
+            var review=SheetReview.Read((IDrawingDoc)doc);
+            Check(review.Findings.Count==0 && review.Count==14 && !layout.Thickness(doc,false),"windowChangedSheet");
+            Save(doc,Path.Combine(folder,"window-R5.pdf"));
+            app.CloseDoc(doc.GetTitle());doc=null;
+            Check(input.SequenceEqual(File.ReadAllBytes(source)) && delivery.SequenceEqual(File.ReadAllBytes(file)),"windowDrawingsUnchanged");
+            facts["linkedWindow"]="R4->R5";
         }
         void ChangeSlot(ref IModelDoc2 doc,IModelDoc2 model,string folder){
             var part=Path.Combine(folder,"demo.SLDPRT");
@@ -109,14 +182,21 @@ namespace SWOffline {
             Check(!after.Width(app,doc,true),"repeatWidth");
             for(int k=0;k<2;k++){
                 facts["axis"+k]=String.Join(",",PlateCoordinates.Axis(read,k).Select(d=>Math.Round(d.GetDimension2(0).SystemValue*1000,3)));
-                Check(PlateCoordinates.MatchesAxis(app,read,k,after.Datum[k],after.Locations,after.Datum,after.Far),"slotRecheck"+k);
+                Check(PlateCoordinates.MatchesAxis(app,read,k,after.Datum[k],after.Locations(k),after.Datum,after.Far),"slotRecheck"+k);
             }
             var report=SheetReview.Read((IDrawingDoc)doc);
             if(mixed){
                 var group=new ThroughHoles(read,after.Holes,after);
                 group.Verify(true);
                 Check(group.Fill(doc,(double[])read.GetOutline(),.42,.297,.75)==0,"repeatSlotHoles");
-                Check(facts["axis0"]=="0,15,40,65" && facts["axis1"]=="0,15,35,50" &&
+                if(after.IsWindow){
+                    var radius=PlateCoordinates.All(read).Single(d=>d.Type2==(int)SolidWorks.Interop.swconst.swDimensionType_e.swRadialDimension);
+                    facts["radiusStyle"]=radius.GetBrokenLeader2().ToString();
+                    facts["radiusAngle"]=DisplayReader.Read(radius).Text.First().RawAngle.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    facts["windowLabel"]=string.Concat(DisplayReader.Read(radius).Text.Select(t=>t.Text)).Replace(" ","").Replace("贯穿","THRU");
+                    Check(Math.Abs(radius.GetDimension2(0).SystemValue-.004)<1e-8 && facts["axis0"]=="0,15,26,54,65" &&
+                        facts["axis1"]=="0,9,35,41,50" && report.Count==14 && report.Findings.Count==0,"windowSheet");
+                }else Check(facts["axis0"]=="0,15,40,65" && facts["axis1"]=="0,15,35,50" &&
                     report.Count==12 && report.Findings.Count==0,"mixedSlotSheet");
                 var note=PlateCoordinates.All(read).Single(d=>d.IsHoleCallout());
                 facts["slotHoles"]=BoreNotes.Label(note).Replace("贯穿","THRU");
