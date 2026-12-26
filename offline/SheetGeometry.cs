@@ -47,6 +47,11 @@ namespace SWOffline.Layout {
                     min=Math.Min(min,b.PointGapSquared(center+u*(i*halfWidth)+v*(j*halfHeight)));
             return min;
         }
+        public bool Inside(Point origin,double width,double height,double margin){
+            var d=center-origin;
+            return Math.Abs(d.X)+Radius(new Point(1,0))+margin<=width/2 &&
+                   Math.Abs(d.Y)+Radius(new Point(0,1))+margin<=height/2;
+        }
         public bool Inside(double width,double height,double margin){
             double rx=Radius(new Point(1,0)),ry=Radius(new Point(0,1));
             return center.X-rx>=margin && center.Y-ry>=margin &&

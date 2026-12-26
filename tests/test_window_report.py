@@ -20,6 +20,31 @@ class WindowProof(unittest.TestCase):
             with self.subTest(key=key),self.assertRaises(ValueError):
                 verify({**report,key:bad})
 
+    def test_panel(self):
+        report=json.loads((Path(__file__).resolve().parents[1]/'reports/panel.log').read_text(encoding='utf-8-sig'))
+        verify(report,'panel')
+        notes=report['trial']['panelNotes']
+        for key,bad in [('panelNotes',notes.replace('REAR','')),('panelNotes',notes.replace('2X','4X')),
+                        ('panelNotes',notes.replace('DEPTH>3','DEPTH>4')),('sheetCount','17'),
+                        ('draftReopen','16'),('changedAxis1','0,8,15,35,42,50')]:
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                verify({**report,'trial':{**report['trial'],key:bad}},'panel')
+
+    def test_panel_labels(self):
+        rows=[('80',165,28),('8',340,28),('6贯穿',45,118),('4-R4',160,96),('贯穿',168,96),
+              ('2x6贯穿',31,35),('10',42,39),('3',49,39),('2x6贯穿',222,19),
+              ('反面',218,23),('10',237,23),('3',244,23)]
+        rows.extend((v,84+i*30,190) for i,v in enumerate(['0','15','26','54','65']))
+        rows.extend((v,278,153-i*16) for i,v in enumerate(['0','9','15','25','35','41','50']))
+        def check(items):
+            check_labels([(s,(x,y,x+3,y+4)) for s,x,y in items],4,True)
+        check(rows)
+        with self.assertRaises(ValueError):
+            check([(s,x,102 if y==96 else y) for s,x,y in rows])
+        for i in range(len(rows)):
+            with self.subTest(i=i),self.assertRaises(ValueError):
+                check(rows[:i]+rows[i+1:])
+
     def test_window_labels(self):
         rows=[('80',165,28),('8',340,28),('2x6贯穿',45,118),('4-R4',160,100),('贯穿',168,100)]
         rows.extend((v,84+i*30,190) for i,v in enumerate(['0','15','26','54','65']))

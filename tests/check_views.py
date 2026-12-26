@@ -115,11 +115,12 @@ def verify(data,mode):
     return t['fixtureId']
 
 
-def rim_lengths(svg,enlarged=False):
+def rim_lengths(svg,enlarged=False,rings=None):
     ox,oy,scale=(166,192,2) if enlarged else (134.4,166.32,1)
     # Known A3, front view 1:1. Transform each line segment into sheet mm.
     # A dashed path describes the full underlying arc, including its gaps.
-    rings=[(-27,13,4),(-10,13,4),(10,13,4),(27,13,4),(-27,-13,5),
+    if rings is None:
+        rings=[(-27,13,4),(-10,13,4),(10,13,4),(27,13,4),(-27,-13,5),
            (-27,13,2),(-10,13,2),(10,13,2),(27,13,2),(-27,-13,2)]
     length={key:Counter() for key in rings}
     for p in ET.parse(svg).iterfind('.//{*}path'):

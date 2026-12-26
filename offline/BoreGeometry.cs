@@ -18,6 +18,11 @@ namespace SWOffline.Layout {
             internal readonly Kind Type;
             internal readonly Side Face;
             internal readonly double Pilot,Outer,Depth;
+            internal double RemovedVolume(double thickness){
+                var volume=Pilot*Pilot*(Type==Kind.Blind?Depth:thickness);
+                if(Type==Kind.Counterbore)volume+=(Outer*Outer-Pilot*Pilot)*Depth;
+                return Math.PI*volume/4;
+            }
             internal Spec(Kind kind,Side side,double pilot,double outer,double depth){
                 Type=kind;Face=side;Pilot=pilot;Outer=outer;Depth=depth;
             }

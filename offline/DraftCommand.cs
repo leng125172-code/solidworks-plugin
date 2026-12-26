@@ -56,7 +56,7 @@ namespace SWOffline {
                     Math.Abs(Math.Abs(((double[])((ICurve)e.GetCurve()).CircleParams)[5])-1)<1e-8).ToArray();
                 if(edges.Any(e=>((ICurve)e.GetCurve()).IsCircle() && e.GetStartVertex()!=null)){
                     Slot=new SlotDimensions(v,edges);
-                    Holes=Slot.Holes;Datum=Slot.Datum;Far=Slot.Far;
+                    Stepped=Slot.Stepped;Rear=Slot.Rear;Holes=Slot.Holes;Datum=Slot.Datum;Far=Slot.Far;
                     return;
                 }
                 Require(lines.Length==4 && Holes.Length>0 && lines.Length+Holes.Length==edges.Length,
@@ -65,19 +65,7 @@ namespace SWOffline {
                 var bores=BoreReader.Read(v);
                 Rear=bores.Any(b=>b.Size.Face==BoreGeometry.Side.Rear);
                 Stepped=bores.Any(b=>b.Size.Type!=BoreGeometry.Kind.Through);
-                // A counterbore can project two concentric circles. Keep a single
-                // centre for location and use the actual opening for the callout.
-                var visible=Holes;
-                Holes=bores.Select(bore=>{
-                    var candidates=visible.Where(e=>{
-                        var c=(double[])((ICurve)e.GetCurve()).CircleParams;
-                        return BoreGeometry.Mm(c[0])==bore.X && BoreGeometry.Mm(c[1])==bore.Y;
-                    }).OrderByDescending(e=>((double[])((ICurve)e.GetCurve()).CircleParams)[6]).ToArray();
-                    Require(candidates.Length>0,"B19 孔位不可见，请核对背视图。");
-                    return candidates[0];
-                }).ToArray();
-                Require(centers.All(c=>bores.Any(b=>b.X==BoreGeometry.Mm(c[0]) && b.Y==BoreGeometry.Mm(c[1]))),
-                    "B20 可见边与模型孔位不一致。");
+                Holes=BoreReader.Openings(Holes,bores);
                 double[] A(IEdge e)=>(double[])((IVertex)e.GetStartVertex()).GetPoint();
                 double[] B(IEdge e)=>(double[])((IVertex)e.GetEndVertex()).GetPoint();
                 Datum=new IEdge[2];
@@ -122,7 +110,7 @@ namespace SWOffline {
             if(views.Iso!=null && profile.applyIsoToExisting)
                 sideInfo+=profile.isoHiddenLines?"副本轴测图将显示隐藏线。":"副本轴测图将移除隐藏线。";
             var answer=pattern.Slot?.IsWindow==true?
-                Ask($"视图 {view.Name}，一处四圆角矩形通窗、{pattern.Holes.Length} 个圆孔。请确认板左边为 X 零点、下边为 Y 零点。\r\n将标注窗边坐标、四处相同圆角及贯穿。{sideInfo}补孔注前请核对孔的工艺要求。仅在副本中补标。","确认基准并预览",offerNotes:pattern.Holes.Length>0):
+                Ask($"视图 {view.Name}，一处四圆角矩形通窗、{pattern.Holes.Length} 个圆孔。请确认板左边为 X 零点、下边为 Y 零点。\r\n将标注窗边坐标、四处相同圆角及贯穿。{sideInfo}补孔注前请核对加工方向、螺纹、配合和特殊公差。仅在副本中补标。","确认基准并预览",offerNotes:pattern.Holes.Length>0):
                 pattern.Slot!=null?
                 Ask($"视图 {view.Name}，一处腰形通槽、{pattern.Holes.Length} 个圆孔。将补齐缺失的外形坐标。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n将定位两端圆心并标注槽宽及贯穿。{sideInfo}补孔注前请确认无螺纹、销孔配合或特殊要求。\r\n\r\n仅在副本中补标。调整后再次运行本命令，复核交付或放弃。","确认基准并预览",offerNotes:pattern.Holes.Length>0):
                 Ask($"视图 {view.Name}，共 {pattern.Holes.Length} 个圆孔。将补齐缺失的外形坐标。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n按 {profile.name} 的净距 {gap} mm 排列新增坐标，保留原图格式。{sideInfo}孔注按几何合并。请确认无螺纹、销孔配合及特殊公差，并核对加工方向。有特殊要求时仅预览坐标。\r\n\r\n将在原目录建立临时副本。调整后再次运行此命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
@@ -194,9 +182,9 @@ namespace SWOffline {
                 Require(result=="created" || result=="present",(axis==0?"X":"Y")+" 组已有标注不匹配或排版无解。");
             }
             Require(draft.HasSlot==(plan.Slot!=null),"槽特征发生变化，请重新开始。");
-            if(plan.Slot!=null)draft.AddedSlot=plan.Slot.Width(application,copy,true)?1:0;
+            if(plan.Slot!=null)draft.AddedSlot=plan.Slot.Width(application,copy,true,gap)?1:0;
             if(draft.IncludeNotes)
-                draft.AddedNotes=plan.Stepped?BoreNotes.Fill(copy,v,bounds,w,h,gap,zones):
+                draft.AddedNotes=plan.Stepped?BoreNotes.Fill(copy,v,bounds,w,h,gap,zones,plan.Slot):
                     new ThroughHoles(v,plan.Holes,plan.Slot).Fill(copy,bounds,w,h,gap,zones);
             draft.AddedThickness=layout.Thickness(copy,true)?1:0;
             var final=AllSignatures(layout,draft.Work);
@@ -266,7 +254,7 @@ namespace SWOffline {
             if(plan.Slot!=null)plan.Slot.Width(application,d.Document,false);
             if(d.IncludeNotes || PlateCoordinates.All(view).Any(dim=>dim.IsHoleCallout()))
             {
-                if(plan.Stepped)BoreNotes.Verify(view,d.IncludeNotes);
+                if(plan.Stepped)BoreNotes.Verify(view,d.IncludeNotes,plan.Slot);
                 else new ThroughHoles(view,plan.Holes,plan.Slot).Verify(d.IncludeNotes);
             }
             var stage=d.Output+"-"+Guid.NewGuid().ToString("N")+".tmp";

@@ -10,6 +10,9 @@ namespace SWOffline.Layout {
         readonly IView view;
         readonly IEdge[] sides;
         internal readonly IEdge[] Holes;
+        internal readonly BoreGeometry[] Bores=Array.Empty<BoreGeometry>();
+        internal bool Stepped=>Bores.Any(b=>b.Size.Type!=BoreGeometry.Kind.Through);
+        internal bool Rear=>Bores.Any(b=>b.Size.Face==BoreGeometry.Side.Rear);
         internal bool IsWindow=>outline.ArcCount==4;
         internal IEdge[] Locations(int axis)=>IsWindow?sides.Where(e=>Near(P(e.GetStartVertex())[axis],P(e.GetEndVertex())[axis])).Concat(Holes).ToArray():Ends.Concat(Holes).ToArray();
         internal bool Matches(IView source,IEdge[] rims)=>ReferenceEquals(source,view) && Holes.SequenceEqual(rims);
@@ -63,10 +66,11 @@ namespace SWOffline.Layout {
             Holes=edges.Where(e=>e.GetStartVertex()==null && ((ICurve)e.GetCurve()).IsCircle()).ToArray();
             edges=edges.Except(Holes).ToArray();
             bool window=edges.Length==12;
-            Check(pts.Length==(window?24:16) && (window || edges.Length==8) && faces.Length==(window?14:10)+Holes.Length &&
+            bool composite=window && faces.Count(f=>((ISurface)f.GetSurface()).IsPlane())>10;
+            Check(pts.Length==(window?24:16) && (window || edges.Length==8) && (composite || (faces.Length==(window?14:10)+Holes.Length &&
                 faces.Count(f=>((ISurface)f.GetSurface()).IsCylinder())==(window?4:2)+Holes.Length &&
-                faces.Count(f=>((ISurface)f.GetSurface()).IsPlane())==(window?10:8),
-                "S06 请复核盲槽、复合槽或其他特征。支持一个腰形通槽或等圆角矩形通窗与普通通孔。");
+                faces.Count(f=>((ISurface)f.GetSurface()).IsPlane())==(window?10:8))),
+                "S06 请复核盲槽、复合槽或其他特征。支持一个腰形通槽或等圆角矩形通窗与圆孔。");
             var lo=Enumerable.Range(0,3).Select(k=>pts.Min(p=>p[k])).ToArray();
             var hi=Enumerable.Range(0,3).Select(k=>pts.Max(p=>p[k])).ToArray();
             Check(pts.All(p=>Near(p[2],lo[2]) || Near(p[2],hi[2])) && edges.All(e=>e.GetStartVertex()!=null &&
@@ -104,7 +108,11 @@ namespace SWOffline.Layout {
             var layer=new SlotProfile.Layer(0,(hi[2]-lo[2])*1000,trims,hi[0]*1000);
             var mass=(double[])body.GetMassProperties(1);
             double removed=((hi[0]-lo[0])*(hi[1]-lo[1])*(hi[2]-lo[2])-mass[3])*1e9;
-            if(Holes.Length>0){
+            if(composite){
+                Bores=BoreReader.Read(v,true);
+                Holes=BoreReader.Openings(Holes,Bores);
+                removed-=Bores.Sum(b=>b.Size.RemovedVolume(layer.High));
+            }else if(Holes.Length>0){
                 new ThroughHoles(v,Holes,this);
                 foreach(var hole in Holes){
                     var c=(double[])((ICurve)hole.GetCurve()).CircleParams;
@@ -114,7 +122,7 @@ namespace SWOffline.Layout {
             }
             Check(new SlotProfile(layer.High,removed,layer).Type==SlotProfile.Kind.Through,"S10 槽未贯穿。");
         }
-        bool Radius(ISldWorks app,IModelDoc2 doc,bool create){
+        bool Radius(ISldWorks app,IModelDoc2 doc,bool create,double gap){
             bool found=false;
             foreach(var d in PlateCoordinates.All(view)){
                 var ann=(IAnnotation)d.GetAnnotation();
@@ -141,10 +149,12 @@ namespace SWOffline.Layout {
             var math=(IMathUtility)app.GetMathUtility();
             var point=(IMathPoint)math.CreatePoint(new[]{(outline.Left+outline.Right)*.0005,(outline.Bottom+outline.Top)*.0005,0.0});
             var pos=(double[])((IMathPoint)point.MultiplyTransform(view.ModelToViewTransform)).ArrayData;
+            var fixedMarks=PlateCoordinates.All(view).Select(d=>new Mark(DisplayReader.Read(d))).ToArray();
+            IDisplayDimension dim;
             doc.ClearSelection2(true);
             try{
                 Check(view.SelectEntity(corner,false),"W11 圆角选择失败。");
-                var dim=(IDisplayDimension)doc.AddRadialDimension2(pos[0],pos[1],0);
+                dim=(IDisplayDimension)doc.AddRadialDimension2(pos[0],pos[1],0);
                 Check(dim!=null,"W12 原生半径创建失败。");
                 dim.ArcExtensionLineOrOppositeSide=false;
                 int prefix=(int)swDimensionTextParts_e.swDimensionTextPrefix;
@@ -153,11 +163,30 @@ namespace SWOffline.Layout {
                 dim.SetBrokenLeader2(false,(int)swDisplayDimensionLeaderText_e.swBrokenLeaderHorizontalText);
             }finally{doc.ClearSelection2(true);}
             doc.ForceRebuild3(false);
-            Radius(app,doc,false);
-            return true;
+            // Keep the text in the straight-sided band. Re-read native leader
+            // geometry after each move, since the solver can reroute it.
+            var center=new Point(pos[0]*1000,pos[1]*1000);
+            double w=(outline.Right-outline.Left)*view.ScaleDecimal;
+            double h=(outline.Top-outline.Bottom-2*outline.Radius)*view.ScaleDecimal;
+            var annNew=(IAnnotation)dim.GetAnnotation();
+            foreach(int offset in new[]{0,8,-8,4,-4,12,-12,16,-16}){
+                if(Math.Abs(offset)>=h/2)continue;
+                if(offset!=0){
+                    if(!annNew.SetPosition2(pos[0],pos[1]+offset*.001,0))continue;
+                    doc.ForceRebuild3(false);
+                }
+                var mark=new Mark(DisplayReader.Read(dim));
+                if(mark.Review.Count==0 && mark.Text.All(t=>t.Inside(center,w,h,gap)) &&
+                   fixedMarks.All(m=>m.Review.Count==0 && !mark.TextHits(m,gap) &&
+                       !mark.Crosses(m,gap) && !m.Crosses(mark,gap))){
+                    Radius(app,doc,false,gap);
+                    return true;
+                }
+            }
+            throw new InvalidDataException("W13 窗内圆角文字与尺寸线无法避让，请人工调整。");
         }
-        internal bool Width(ISldWorks app,IModelDoc2 doc,bool create){
-            if(IsWindow)return Radius(app,doc,create);
+        internal bool Width(ISldWorks app,IModelDoc2 doc,bool create,double gap=0){
+            if(IsWindow)return Radius(app,doc,create,gap);
             var width=outline.Radius*.002;
             bool found=false;
             foreach(var d in PlateCoordinates.All(view)){

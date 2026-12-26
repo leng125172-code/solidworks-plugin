@@ -1,6 +1,7 @@
 """Check the disposable GB A3 through window, including the linked resize."""
 import json
 import math
+import sys
 import re
 import subprocess
 import tempfile
@@ -9,11 +10,13 @@ from pathlib import Path
 from check_drawing import require
 from check_mixed import check_gb_frame, words
 from check_slots import segments
+from check_views import rim_lengths
 from offline_host import host_alias
 
 
-def verify(data):
-    for key,value in dict(mode='window',phase='done',status='passed',revision='29.5.1',
+def verify(data,mode='window'):
+    require(mode in ('window','panel'),'unsupported fixture')
+    for key,value in dict(mode=mode,phase='done',status='passed',revision='29.5.1',
                           eventCheck='clear',remainingPids=[],monitorPids=[]).items():
         require(data.get(key)==value,key)
     for key in ('loaded','unloaded','closed','exitOk','exitRequested','probeCleanup'):
@@ -33,12 +36,29 @@ def verify(data):
                   axis0='0,15,26,54,65',axis1='0,9,35,41,50',windowLabel='4-R4THRU',radiusStyle='2',radiusAngle='0',
                   slotHoles='2X<MOD-DIAM>6THRU',leaderX='15',slotRepeat='unchanged',
                   changedAxis0='0,15,25,55,65',changedAxis1='0,8,35,42,50',linkedWindow='R4->R5')
+    if mode=='panel':
+        expected.update(draftDimensions='17',draftReopen='17',sheetCount='18',
+                        axis1='0,9,15,25,35,41,50',changedAxis1='0,8,15,25,35,42,50',
+                        slotHoles='<MOD-DIAM>6THRU')
+        notes=['<MOD-DIAM>6THRU']+['2X<MOD-DIAM>6THRU'+face+'<HOLE-SPOT><MOD-DIAM>10<HOLE-DEPTH>3'
+                                   for face in ('','REAR')]
+        require(sorted(t.get('panelNotes','').split('|'))==sorted(notes),'panel notes')
     for key,value in expected.items():
         require(t.get(key)==value,key)
     return t['fixtureId']
 
 
-def check_labels(items,r):
+def check_panel_rims(svg):
+    rings=[(x,y,r) for x in (-25,25) for y in (-10,10) for r in (3,5)]+[(-25,0,3)]
+    for (x,y,r),length in rim_lengths(svg,True,rings).items():
+        style='hidden' if x>0 and r==5 else 'visible'
+        other='visible' if style=='hidden' else 'hidden'
+        total=2*math.pi*r
+        require(.93*total<=length[style]<=1.07*total and length[other]<.04*total,
+                f'panel rim {(x,y,r)} expected {style}, got {length}')
+
+
+def check_labels(items,r,panel=False):
     def region(x0,x1,y0,y1):
         return [(s,x,y) for s,(x,y,_,_) in items if x0<x<x1 and y0<y<y1]
     def row(*bounds):
@@ -46,9 +66,15 @@ def check_labels(items,r):
     xs=sorted(region(78,260,174,205),key=lambda v:v[1])
     ys=sorted(region(266,293,48,165),key=lambda v:-v[2])
     require([s for s,x,y in xs]==['0','15',str(30-r),str(50+r),'65'],'X window sides')
-    require([s for s,x,y in ys]==['0',str(13-r),'35',str(37+r),'50'],'Y window sides')
+    require([s for s,x,y in ys]==['0',str(13-r),*(['15','25'] if panel else []),'35',str(37+r),'50'],'Y window sides')
     require(row(150,182,15,38)=='80' and row(322,356,14,55)=='8','outer dimensions')
-    require(row(20,79,70,155)=='2x6贯穿','paired holes')
+    require(row(20,79,70,155)==('6贯穿' if panel else '2x6贯穿'),'through holes')
+    if panel:
+        for left,right,split,lower in [(20,65,37,'103'),(210,255,21,'反面103')]:
+            require(row(left,right,split-5,split)=='2x6贯穿','counterbore count and pilot')
+            require(row(left,right,split,split+5)==lower,'counterbore face, diameter and depth')
+        require(all(y1+.75<105 or y0>105+.75 for _,(x,y0,_,y1) in items
+                    if 138<x<194 and 73<y0<137),'radius overlaps Y25 witness')
     parts=sorted(region(138,194,73,137),key=lambda v:v[1])
     require([s for s,x,y in parts]==[f'4-R{r}','贯穿'] and abs(parts[0][2]-parts[1][2])<.1,
             'horizontal radius and through label')
@@ -77,10 +103,10 @@ def check_geometry(lines,r):
             require(.94*math.pi*r<length<1.06*math.pi*r,f'corner {center} arc length {length}')
 
 
-def fetch():
+def fetch(mode='window'):
     folder=Path(__file__).resolve().parents[1]/'reports'
-    fixture=verify(json.loads((folder/'window.log').read_text(encoding='utf-8-sig')))
-    out=folder/'window'/fixture
+    fixture=verify(json.loads((folder/f'{mode}.log').read_text(encoding='utf-8-sig')),mode)
+    out=folder/mode/fixture
     out.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         for r,name in [(4,'demo-复核/demo-复核.pdf'),(5,'window-R5.pdf')]:
@@ -89,14 +115,16 @@ def fetch():
             subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(pdf)],check=True)
             items=words(pdf)
             check_gb_frame(items)
-            check_labels(items,r)
+            check_labels(items,r,mode=="panel")
             svg=pdf.with_suffix('.svg')
             subprocess.run(['pdftocairo','-svg',str(pdf),str(svg)],check=True)
             check_geometry(segments(svg),r)
+            if mode=="panel":
+                check_panel_rims(svg)
         for pdf in Path(tmp).glob('*.pdf'):
             pdf.replace(out/pdf.name)
-    print('PASS window labels, geometry and linkage',out)
+    print('PASS',mode,'labels, geometry and linkage',out)
 
 
 if __name__=='__main__':
-    fetch()
+    fetch(*sys.argv[1:])

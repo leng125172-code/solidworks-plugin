@@ -1,0 +1,112 @@
+"""Run native drawing cases by structure. A passing case only covers its fixture."""
+import argparse
+import fcntl
+import json
+from pathlib import Path
+import re
+import shutil
+import tempfile
+
+from check_drawing import require
+from offline_host import host_alias
+from repeat_steps import ROOT, case_path, capture_failure, run_one
+
+# Each mode belongs to one primary group, including cases with auxiliary holes.
+GROUPS = {
+    'holes': ('孔板', '锥孔、螺纹、销孔配合和多级阶梯孔', {
+        'holes': ('普通通孔、共享坐标、数量变化拦截', ('holes.pdf',)),
+        'stepped': ('七孔板、平底盲孔、正反沉孔、改板厚', ('stepped.pdf','stepped-12mm.pdf'))}),
+    'slots': ('槽类', '同板多槽、盲槽、斜槽、T 形槽、燕尾槽及功能槽', {
+        'slots': ('单个横向腰形通槽', ('slots.pdf',)),
+        'slotmix': ('单个竖向腰形通槽配孔、改槽宽', ('slotmix.pdf','slotmix-12.pdf'))}),
+    'windows': ('开窗', '多窗、不等圆角和盲腔', {
+        'window': ('四圆角通窗配普通孔、改半径和窗边', ('window-R4.pdf','window-R5.pdf'))}),
+    'combined': ('组合板', '同板孔、槽、窗全部混合', {
+        'panel': ('通窗、普通孔、正反沉孔、文字避让', ('window-R4.pdf','window-R5.pdf'))}),
+}
+
+
+def select(names):
+    require(names and len(set(names))==len(names) and all(n in GROUPS for n in names),'invalid group')
+    return [(name,mode) for name in names for mode in GROUPS[name][2]]
+
+
+def table(names,states):
+    lines=['# 结构出图测试','','仅列本批次自建样件。通过仅适用于对应行。','',
+           '|组别|样件|核对项|本次结果|','|---|---|---|---|']
+    for name,mode in select(names):
+        title,_,cases=GROUPS[name]
+        lines.append(f'|{title}|{mode}|{cases[mode][0]}|{states.get(mode,"未运行")}|')
+    lines.extend(['','## 本批未覆盖',''])
+    for name in names:
+        title,pending,_=GROUPS[name]
+        lines.append(f'- {title}还需单独验证{pending}。')
+    return '\n'.join(lines)+'\n'
+
+
+def run(names,root=ROOT,execute=run_one):
+    cases=select(names)
+    require(host_alias()=='win10','only win10 is enabled')
+    reports=root/'reports'
+    reports.mkdir(exist_ok=True)
+    with (reports/'repeat.lock').open('a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        batch=Path(tempfile.mkdtemp(prefix='structures-',dir=reports))
+        print(batch,flush=True)
+        states={}
+        def update(value):
+            states[mode]=value
+            tmp=batch/'index.tmp'
+            tmp.write_text(table(names,states),encoding='utf-8')
+            tmp.replace(batch/'index.md')
+        binary=None
+        for group,mode in cases:
+            folder=batch/group/mode
+            folder.mkdir(parents=True)
+            update('运行中')
+            print(group,mode,flush=True)
+            try:
+                names_pdf=GROUPS[group][2][mode][1]
+                previous={file:(reports/file).stat().st_ino for file in names_pdf if (reports/file).is_file()}
+                execute(mode,folder)
+                run_id,raw=case_path(folder,reports,mode)
+                data=raw.read_bytes()
+                require(data==(reports/(mode+'.log')).read_bytes(),'stale log')
+                record=json.loads(data.decode('utf-8-sig'))
+                require(record['mode']==mode and record['runId']==run_id and
+                        record['status']=='passed' and record['phase']=='done','wrong trial')
+                binary=binary or record['probeHash']
+                require(re.fullmatch('[a-fA-F0-9]{64}',binary) and binary==record['probeHash'],'binary changed')
+                (folder/'result.json').write_bytes(data)
+                source=reports
+                if mode in ('panel','window'):
+                    fixture=record['trial']['fixtureId']
+                    require(re.fullmatch('[0-9a-f]{32}',fixture),'fixture')
+                    source=reports/mode/fixture
+                links=[f'[记录]({group}/{mode}/result.json)']
+                for pdf in names_pdf:
+                    if source==reports:
+                        require(previous.get(pdf)!=(source/pdf).stat().st_ino,'stale PDF')
+                    require((source/pdf).read_bytes().startswith(b'%PDF-'),'invalid PDF')
+                    shutil.copyfile(source/pdf,folder/pdf)
+                    links.append(f'[{pdf}]({group}/{mode}/{pdf})')
+                update('通过 '+' '.join(links))
+            except BaseException:
+                update(f'未通过，已停止 [日志]({group}/{mode}/controller.log)')
+                capture_failure(folder,reports,mode)
+                raise
+        return batch
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('groups',nargs='*',metavar='GROUP',help=', '.join(GROUPS))
+    parser.add_argument('--run',action='store_true',help='start the native Win10 tests')
+    args=parser.parse_args()
+    names=args.groups or list(GROUPS)
+    if any(n not in GROUPS for n in names) or len(set(names))!=len(names):
+        parser.error('unknown or repeated group')
+    if args.run:
+        run(names)
+    else:
+        print(table(names,{}))

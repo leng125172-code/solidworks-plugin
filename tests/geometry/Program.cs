@@ -17,6 +17,9 @@ void Assert(bool ok,string name){
     checks++;
 }
 var box=new Footprint(new Point(0,0),10,2,0);
+Assert(box.Inside(new Point(0,0),12,4,1),"window exact margin");
+Assert(!box.Inside(new Point(0,.01),12,4,1),"window offset");
+Assert(!new Footprint(new Point(86,144),10,2,Math.PI/2).Inside(new Point(86,144),12,4,1),"rotated text beyond window");
 var edge=Footprint.Segment(new Point(-20,1),new Point(20,1));
 Assert(box.Conflicts(edge,0),"tangent");
 Assert(box.Conflicts(Footprint.Segment(new Point(0,5),new Point(0,-5)),0),"crossing");
@@ -88,6 +91,11 @@ var walls=new[]{
     new Wall(-27,-13,4,0,5),new Wall(-27,-13,10,5,8),
     new Wall(-10,-13,4,8,0),new Wall(10,-13,4,5,8)};
 var bore=BoreGeometry.Classify(0,8,walls.Reverse());
+foreach(var b in bore){
+    var expected=b.Size.Type==Kind.Through?32:b.Size.Type==Kind.Blind?12:
+        b.Size.Outer==10?95:b.Size.Depth==4?80:68;
+    Assert(Math.Abs(b.Size.RemovedVolume(8)-expected*Math.PI)<1e-8,"analytic removed volume");
+}
 Assert(bore.Length==7 && bore.GroupBy(b=>b.Size).Count()==6,"distinct bore groups");
 Assert(bore.Count(b=>b.Size.Equals(new BoreGeometry.Spec(Kind.Counterbore,Side.Front,4,8,3)))==2,"paired");
 Assert(bore.Single(b=>b.Size.Face==Side.Rear).X==10,"rear shoulder");

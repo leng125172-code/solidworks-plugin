@@ -16,7 +16,7 @@ namespace SWOffline {
                     Check(sm.CreateCircleByRadius(x*.001,-.013,0,.002)!=null,"lower");
             }finally{sm.AddToDB=old;}
         }
-        void CutBores(IModelDoc2 part){
+        void CutBores(IModelDoc2 part,bool panel=false){
             void Cut(int sign,double depth,params double[][] circles){
                 part.ClearSelection2(true);
                 var body=(IBody2)((object[])((IPartDoc)part).GetBodies2(0,false))[0];
@@ -42,6 +42,12 @@ namespace SWOffline {
                 var cut=part.FeatureManager.FeatureCut3(true,false,false,0,0,depth*.001,0,
                     false,false,false,false,0,0,false,false,false,false,false,true,true,false,false,false,0,0,false);
                 Check(cut!=null,"cut"+sign+"x"+depth);
+            }
+            if(panel){
+                Cut(1,3,new double[]{-25,10,10},new double[]{-25,-10,10});
+                Cut(-1,3,new double[]{25,10,10},new double[]{25,-10,10});
+                part.ForceRebuild3(false);
+                return;
             }
             Cut(1,3,new double[]{-27,13,8},new double[]{-10,13,8},new double[]{-27,-13,10},new double[]{10,-13,4});
             Cut(1,4,new double[]{27,13,8});

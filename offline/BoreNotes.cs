@@ -65,8 +65,8 @@ namespace SWOffline.Layout {
 
             return note;
         }
-        internal static int Fill(IModelDoc2 doc,IView view,double[] bounds,double w,double h,double gap,SheetZones zones=null){
-            var groups=BoreReader.Read(view).GroupBy(b=>b.Size).ToArray();
+        internal static int Fill(IModelDoc2 doc,IView view,double[] bounds,double w,double h,double gap,SheetZones zones=null,SlotDimensions opening=null){
+            var groups=(opening?.Bores??BoreReader.Read(view)).GroupBy(b=>b.Size).ToArray();
             var existing=PlateCoordinates.All(view);
             var matched=Inspect(view,groups,existing,false);
             if(existing.Any(d=>!d.IsHoleCallout() && d.Type2==(int)swDimensionType_e.swDiameterDimension))
@@ -100,6 +100,7 @@ namespace SWOffline.Layout {
                 var above=py>=y;
                 var cx=x+(left?-1:1)*(rx+.045);
                 var cy=y+(above?1:-1)*(ry+.016);
+                if(opening!=null && b.Size.Type==Kind.Through)cy=py;
                 if(b.Size.Face==Side.Rear){cx=px+(left?-.016:.016);cy=y+ry+(scale>1.5 ? .026 : .038);}
                 var note=Add(doc,view,b,group.Count(),cx,cy);
                 if(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,w*1000,h*1000,gap,out var tries,zones,neighbors)==CalloutPlacement.Result.NeedsReview)
@@ -107,11 +108,11 @@ namespace SWOffline.Layout {
                 fixedItems.Add(note);
                 added++;
             }
-            Verify(view);
+            Verify(view,true,opening);
             return added;
         }
-        internal static void Verify(IView view,bool complete=true){
-            Inspect(view,BoreReader.Read(view).GroupBy(b=>b.Size),PlateCoordinates.All(view),complete);
+        internal static void Verify(IView view,bool complete=true,SlotDimensions opening=null){
+            Inspect(view,(opening?.Bores??BoreReader.Read(view)).GroupBy(b=>b.Size),PlateCoordinates.All(view),complete);
         }
         static HashSet<Spec> Inspect(IView view,IEnumerable<IGrouping<Spec,BoreGeometry>> groups,
                                      IEnumerable<IDisplayDimension> dimensions,bool complete){
