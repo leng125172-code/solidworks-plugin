@@ -62,6 +62,17 @@ try {
         $settings=Join-Path $PSScriptRoot ("fixtures\"+$r.profileId+"\profiles.json")
         if($Mode -in 'engtitleload','titleload','profileload' -and (Get-FileHash -LiteralPath $settings).Hash -ne $SavedHash){throw 'Changed settings'}
     }
+    if($Mode -eq 'engtitlesave'){
+        Save-State 'editor'
+        $r.editorProcesses=@()
+        foreach($stage in 'TitleEdit','TitleReopen'){
+            $result=& "$PSHOME\powershell.exe" -NoProfile -NonInteractive -STA -ExecutionPolicy RemoteSigned -File "$PSScriptRoot\TestProfileEditor.ps1" -Stage $stage -Id $r.profileId
+            if($LASTEXITCODE -or [string]$result -notmatch "^PASS: $stage PID=([0-9]+)$"){throw 'Editor checks failed'}
+            $r.editorProcesses+=[int]$Matches[1]
+        }
+        $r.editorHash=(Get-FileHash -LiteralPath (Join-Path $PSScriptRoot ("fixtures\"+$r.profileId+".editor\profiles.json"))).Hash
+        if((Get-Process SLDWORKS,sldProcMon -ea 0) -or (Test-Path "$env:LOCALAPPDATA\SWPlateAssistant\profiles.json")){throw 'Desktop changed during editor test'}
+    }
     $started=Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
     $null=$started.Handle
     $r.process=$started.Id
@@ -193,6 +204,7 @@ try {
     }
     if($Mode -in 'engtitlesave','engtitleload','titlesave','titleload','profilesave','profileload' -and $r.trial.stage -eq 'passed'){
         $r.profileHash=(Get-FileHash -LiteralPath $settings).Hash
+        if($Mode -eq 'engtitlesave' -and $r.profileHash -ne $r.editorHash){$r.trial['stage']='editorMismatch'}
         if($Mode -in 'engtitleload','titleload','profileload' -and $r.profileHash -ne $SavedHash){$r.trial['stage']='profileChanged'}
     }
     $r.trialEnded=[DateTimeOffset]::Now.ToString('o')

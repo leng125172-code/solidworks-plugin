@@ -1,4 +1,4 @@
-﻿param([ValidateSet('Run','Edit','Reopen','Verify','Updated')][string]$Stage='Run',[string]$Id)
+﻿param([ValidateSet('Run','Edit','Reopen','Verify','Updated','TitleEdit','TitleReopen')][string]$Stage='Run',[string]$Id)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 if($Stage -eq 'Run'){
@@ -15,10 +15,23 @@ if($Stage -eq 'Run'){
 }
 if($Id -notmatch '^[0-9a-f]{32}$'){throw 'Invalid test ID'}
 $dir=Join-Path $env:TEMP "SWEditor-$Id"
+$installed=$Stage -in 'TitleEdit','TitleReopen'
+if($installed){
+    $dir=Join-Path $PSScriptRoot "fixtures\$Id.editor"
+    if($Stage -eq 'TitleEdit'){[void](New-Item -ItemType Directory -Path $dir)}
+    if(!(Test-Path -LiteralPath $dir -PathType Container)){throw 'Missing editor directory'}
+}
 $file=Join-Path $dir 'profiles.json'
 $seed=Join-Path $PSScriptRoot 'templates.json'
 Add-Type -AssemblyName System.Windows.Forms
-$asm=[Reflection.Assembly]::LoadFrom((Resolve-Path 'bin\Release\net48\SWOfflineProbe.dll').Path)
+$assembly='bin\Release\net48\SWOfflineProbe.dll'
+if($installed){
+    $assembly=Join-Path $env:ProgramW6432 'SWPlateAssistant\SWPlateAssistant.dll'
+    $seed=Join-Path $env:ProgramW6432 'SWPlateAssistant\templates.json'
+    if((Get-FileHash $assembly).Hash -ne (Get-FileHash 'bin\Engineer\net48\SWPlateAssistant.dll').Hash -or
+       (Get-FileHash $seed).Hash -ne (Get-FileHash 'engineer-defaults.json').Hash){throw 'Unexpected installation'}
+}
+$asm=[Reflection.Assembly]::LoadFrom((Resolve-Path $assembly).Path)
 $store=[Activator]::CreateInstance($asm.GetType('SWOffline.Profiles.ProfileStore',$true),[object[]]@([string]$file))
 $data=$store.Load($seed)
 $type=$asm.GetType('SWOffline.Profiles.ProfileEditor',$true)
@@ -50,13 +63,54 @@ function Assert-Copy {
         $zones.Rows[0].Cells[3].Value -eq 175 -and $map.Rows[0].Cells[1].Value -eq 'Description' -and
         $map.Rows[0].Cells[4].Value -eq 48) 'custom settings'
 }
+function Edit-MappingCell($row,$column,$value){
+    $map.CurrentCell=$map.Rows[$row].Cells[$column]
+    Assert-Editor ($map.BeginEdit($true)) "start cell $row/$column"
+    $map.EditingControl.Text=$value
+    Assert-Editor ($map.IsCurrentCellInEditMode -and $map.EditingControl.Text -ceq $value) "pending cell $row/$column"
+}
 try {
     $form.ShowInTaskbar=$false
     $form.Show()
     $list=Get-Field names
     $map=Get-Field map
     $zones=Get-Field zones
-    if($Stage -eq 'Edit'){
+    if($installed){
+        $rows=@(@('图样名称','PlateName','361','29','48','18'),@('图样代号','PlateCode','361','19.5','48','8'))
+        if($Stage -eq 'TitleEdit'){
+            Assert-Original
+            Invoke-Button '复制'
+            (Get-Field name).Text='Title-Test'
+            Invoke-Button '设为默认'
+            for($r=0;$r -lt 2;$r++){
+                for($c=0;$c -lt 6;$c++){
+                    Edit-MappingCell $r $c $rows[$r][$c]
+                }
+            }
+            Assert-Editor ($map.IsCurrentCellInEditMode -and $map.CurrentCell.Value -ne '8') 'last cell not yet committed'
+            Invoke-Button '保存配置'
+            Assert-Editor ($form.DialogResult -eq 'OK' -and (Test-Path $file)) 'title save'
+        }else{
+            $before=(Get-FileHash $file).Hash
+            Assert-Editor ($list.SelectedIndex -eq 2 -and $list.Items[2].StartsWith('★') -and
+                (Get-Field name).Text -eq 'Title-Test' -and $map.Rows.Count -eq 3) 'title default'
+            for($r=0;$r -lt 2;$r++){
+                for($c=0;$c -lt 6;$c++){
+                    Assert-Editor ([string]$map.Rows[$r].Cells[$c].Value -ceq $rows[$r][$c]) "reopen $r/$c"
+                }
+            }
+            $list.SelectedIndex=0
+            Assert-Original
+            $list.SelectedIndex=2
+            Edit-MappingCell 1 5 '300'
+            Invoke-Button '保存配置'
+            Assert-Editor ($form.DialogResult -eq 'None' -and $map.CurrentCell.RowIndex -eq 1 -and
+                (Get-Field status).Text.Contains('标题栏') -and (Get-FileHash $file).Hash -eq $before) 'protect valid mapping'
+            Edit-MappingCell 1 5 '6'
+            Invoke-Button '取消'
+            Assert-Editor ($form.DialogResult -eq 'Cancel' -and (Get-FileHash $file).Hash -eq $before) 'cancel cell edit'
+        }
+    } elseif($Stage -eq 'Edit'){
         Assert-Original
         $list.SelectedIndex=1
         Assert-Editor ((Get-Field w).Value -eq 210 -and (Get-Field h).Value -eq 297 -and

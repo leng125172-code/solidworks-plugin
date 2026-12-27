@@ -1,4 +1,5 @@
 """A persisted model change must refresh both fields without rewriting the delivered pair."""
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -25,6 +26,25 @@ def verify_installed(first,second,digest):
     return first['profileId']
 
 
+def verify_editor(first,raw):
+    pids=first.get('editorProcesses')
+    require(isinstance(pids,list) and len(pids)==2 and
+            all(type(pid) is int and pid>0 for pid in pids) and pids[0]!=pids[1],
+            'separate editor processes')
+    require(first['trial'].get('titleOrigin')=='installed-editor' and
+            first.get('editorHash')==first['profileHash']==hashlib.sha256(raw).hexdigest().upper(),
+            'editor provenance')
+    data=json.loads(raw)
+    profiles=data['profiles']
+    require(data['default']=='Title-Test' and [p['name'] for p in profiles]==['GB-A3','GB-A4','Title-Test'],
+            'title copy and default')
+    require(profiles[0]['fields']==profiles[1]['fields']==[] and
+            profiles[2]==dict(profiles[0],name='Title-Test',fields=[
+                dict(target='图样名称',property='PlateName',cell=dict(x=361,y=29,width=48,height=18)),
+                dict(target='图样代号',property='PlateCode',cell=dict(x=361,y=19.5,width=48,height=8))]),
+            'exact title mappings')
+
+
 def compare_views(initial,updated):
     """10 pixels/mm on GB A3. Exclude only the 180 x 56 mm title block."""
     def render(pdf):
@@ -47,11 +67,12 @@ def compare_views(initial,updated):
 
 if __name__=='__main__':
     root=Path(__file__).resolve().parents[1]/'reports'
-    import argparse, hashlib
+    import argparse
     parser=argparse.ArgumentParser()
     parser.add_argument('--installed',type=Path,help='archived acceptance directory inside candidate stage')
-    out=parser.parse_args().installed
-    if out:
+    stage=parser.parse_args().installed
+    if stage:
+        out=stage
         require(host_alias()=='win10','Win10 only')
         digest=hashlib.sha256((out.parent/'SWPlateAssistant.dll').read_bytes()).hexdigest().upper()
         first,second=(json.loads((out/mode/'result.json').read_bytes())
@@ -64,12 +85,19 @@ if __name__=='__main__':
         out=root/'title-restart'/fixture
     out.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as tmp:
+        if stage:
+            for name,source in [('editor', '.editor/profiles.json'),('save','/installed-titlesave.json'),
+                                ('load','/installed-titleload.json')]:
+                path=Path(tmp)/(name+'.json')
+                remote=f'win10:AppData/Local/SWOffline/fixtures/{fixture}{source}'
+                subprocess.run(['scp','-q','-o','BatchMode=yes',remote,path],check=True)
+                verify_editor(first,path.read_bytes())
         for name,source in [('original','demo-复核/demo-复核.pdf'),('updated','updated.pdf')]:
             path=Path(tmp)/(name+'.pdf')
             remote=f'{host_alias()}:AppData/Local/SWOffline/fixtures/{fixture}/{source}'
             subprocess.run(['scp','-q','-o','BatchMode=yes',remote,path],check=True)
             check_sheet(path,updated=name=='updated')
         compare_views(Path(tmp)/'original.pdf',Path(tmp)/'updated.pdf')
-        for path in Path(tmp).glob('*.pdf'):
+        for path in Path(tmp).iterdir():
             path.replace(out/path.name)
     print('PASS: saved part update, linked titles, original PDF and new diagnostic PDF',out)

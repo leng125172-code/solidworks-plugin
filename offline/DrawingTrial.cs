@@ -182,19 +182,25 @@ namespace SWOffline {
                     Check(Guid.TryParseExact(System.Environment.GetEnvironmentVariable("SWPLATE_TEST_PROFILE"),"N",out var isolated) &&
                         !File.Exists(Probe.ProfilePath()),"titleSandbox");
                     var store=new Profiles.ProfileStore(Probe.ProfilePath());
-                    var data=store.Load(installed?
-                        Path.Combine(System.Environment.GetEnvironmentVariable("ProgramW6432"),"SWPlateAssistant","templates.json"):
-                        Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(folder)),"templates.json"));
-                    var profile=data.profiles.Single(a=>a.name==data.Default).Copy("Title-Test");
-                    if(precise){
-                        profile.name="Precision-Test";
-                        profile.font="宋体";
-                        profile.decimals=3;
+                    if(installed){
+                        File.Copy(Path.Combine(folder+".editor","profiles.json"),Probe.ProfilePath());
+                        var edited=store.Load(null);
+                        Check(edited.Default=="Title-Test" && edited.profiles.Count==3 &&
+                            edited.profiles.Single(p=>p.name==edited.Default).fields.Count==2,"editorMappings");
+                        facts["titleOrigin"]="installed-editor";
                     }else{
-                        profile.fields.Add(new Profiles.Mapping{target="图样名称",property="PlateName",cell=new Layout.TitleCell{x=361,y=29,width=48,height=18}});
-                        profile.fields.Add(new Profiles.Mapping{target="图样代号",property="PlateCode",cell=new Layout.TitleCell{x=361,y=19.5,width=48,height=8}});
+                        var data=store.Load(Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(folder)),"templates.json"));
+                        var profile=data.profiles.Single(a=>a.name==data.Default).Copy("Title-Test");
+                        if(precise){
+                            profile.name="Precision-Test";
+                            profile.font="宋体";
+                            profile.decimals=3;
+                        }else{
+                            profile.fields.Add(new Profiles.Mapping{target="图样名称",property="PlateName",cell=new Layout.TitleCell{x=361,y=29,width=48,height=18}});
+                            profile.fields.Add(new Profiles.Mapping{target="图样代号",property="PlateCode",cell=new Layout.TitleCell{x=361,y=19.5,width=48,height=8}});
+                        }
+                        data.profiles.Add(profile);data.Default=profile.name;store.Save(data);
                     }
-                    data.profiles.Add(profile);data.Default=profile.name;store.Save(data);
                     void Add(string cfg,string name,string value){
                         Check(part.Extension.get_CustomPropertyManager(cfg).Add3(name,(int)swCustomInfoType_e.swCustomInfoText,value,0)==0,"titleSeed");
                     }

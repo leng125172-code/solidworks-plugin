@@ -1,8 +1,9 @@
+import hashlib
 import json
 from pathlib import Path
 import unittest
 
-from check_title_restart import verify, compare_views, verify_installed
+from check_title_restart import verify, compare_views, verify_installed, verify_editor
 from check_mixed import words, check_gb_frame
 
 
@@ -35,6 +36,26 @@ class TitleRestart(unittest.TestCase):
             compare_views(original,original)
         with self.assertRaisesRegex(ValueError,'outside title block'):
             compare_views(original,self.root/'holes.pdf')
+
+    def test_editor_provenance(self):
+        base=dict(name='GB-A3',fields=[],widthMm=420)
+        fields=[dict(target='图样名称',property='PlateName',cell=dict(x=361,y=29,width=48,height=18)),
+                dict(target='图样代号',property='PlateCode',cell=dict(x=361,y=19.5,width=48,height=8))]
+        def fixture():
+            raw=json.dumps(dict(default='Title-Test',profiles=[
+                base,dict(name='GB-A4',fields=[]),dict(base,name='Title-Test',fields=fields)])).encode()
+            digest=hashlib.sha256(raw).hexdigest().upper()
+            return dict(editorProcesses=[20,30],trial=dict(titleOrigin='installed-editor'),
+                        editorHash=digest,profileHash=digest), raw
+        first,raw=fixture()
+        verify_editor(first,raw)
+        for key,value in [('editorProcesses',[20,20]),('editorProcesses',[20]),
+                          ('trial',{}),('editorHash','0'*64),('profileHash','0'*64)]:
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                verify_editor({**first,key:value},raw)
+        fields[-1]['cell']['height']=6
+        with self.assertRaisesRegex(ValueError,'exact title mappings'):
+            verify_editor(*fixture())
 
     def test_installed_lineage(self):
         # Synthetic command metadata for exercising rejection paths.
