@@ -110,7 +110,7 @@ python3 tests/structure_suite.py --run combined
 
 ## 开窗和沉孔侧视图复核
 
-本地保留对应批次日志和原始 PDF 时，可离线运行以下命令。它们核对归档日志和同一 fixture 目录的 R4、R5 两张图，不连接虚拟机。历史探针记录单列，安装包仍需独立实测。
+本地保留对应批次日志和原始 PDF 时，可离线运行以下命令。它们核对归档日志和同一 fixture 目录的 R4、R5 两张图，不连接虚拟机。历史探针记录单列，安装版独立实测见 [V1 验收记录](V1.md#安装版组合板与复核页)。
 
 ```bash
 for mode in window partwindow panel partpanel; do
