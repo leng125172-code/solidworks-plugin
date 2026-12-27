@@ -110,6 +110,15 @@ namespace SWOffline {
             Run("返回");WaitDone();Original();
             Check(!Directory.Exists(output),"noEarlyExport");
             facts["beforeDatum"]="unchanged";
+            if(control=="gapX" || control=="gapY" || control=="gapPair" || control=="gapDuplicate"){
+                GapNotice(control,view,folder,Run,Click,WaitDone,Original);
+                Check(ReferenceEquals(app.IActiveDoc2,original) &&
+                    originalViews.SequenceEqual(new PlateViews((IDrawingDoc)original).Positions()),"gapActive");
+                Run("返回");WaitDone();Original();
+                Check(!Directory.Exists(output),"gapRetry");
+                facts[control+"Source"]="unchanged-retry";
+                return;
+            }
             if(control=="engtemplate"){
                 TemplateTrial(original,folder,Run,Click,WaitDone,Original,()=>{
                     Check(FindReview(pid,title)==IntPtr.Zero && PostMessage(frame,0x111,new IntPtr(command),IntPtr.Zero),"templatePost");

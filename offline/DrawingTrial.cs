@@ -37,6 +37,8 @@ namespace SWOffline {
         int[] product;
         bool missingTrial,blockTrial,spaceTrial,xSpace;
         public Dictionary<string,string> Run(string drawing,string format,double widthMm,double heightMm,string mode) {
+            bool gapTrial=mode=="coordgap";
+            if(gapTrial)mode="holes";
             bool repeat=mode=="engrepeat";
             bool installed=repeat || mode=="engtitlesave" || mode=="engtitleload" || mode=="engbundle" || mode=="engsave" || mode=="engload" || mode=="engtemplate" || mode=="engmenu" || mode=="engholes" || mode=="engxspace" || mode=="engspace" || mode=="engmissingdim" || mode=="engblock" || mode=="engreview" || mode=="engstepped" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
             if(installed){
@@ -289,6 +291,10 @@ namespace SWOffline {
                         if(installed){
                             DispatchReview("关闭");
                             facts["reviewMenu"]="opened-closed";
+                        }
+                        if(gapTrial){
+                            CoordinateGapTrial(ref doc,front,folder,x,y);
+                            facts["stage"]="passed";return facts;
                         }
                         Mixed(ref doc,front,drawingPath,folder,x,y,w,h,mode!="mixed" && mode!="draftonly",mode=="views" || holeSheet,mode=="draftonly");
                         if(mode=="holes"){

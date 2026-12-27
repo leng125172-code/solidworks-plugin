@@ -30,7 +30,7 @@ namespace SWOffline.Layout {
         public static bool MatchesAxis(ISldWorks app,IView view,int axis,IEdge datum,IEnumerable<IEdge> holes,IEdge[] datumEdges,IEdge[] farEdges)=>
             Fill(app,null,view,axis,datum,holes,0,0,0,checkOnly:true,datumEdges:datumEdges,farEdges:farEdges)=="present";
         public static string Fill(ISldWorks app,IModelDoc2 doc,IView view,int axis,IEdge datum,
-            IEnumerable<IEdge> holes,double x,double y,double limit,double gap=.75,bool checkOnly=false,IEdge[] datumEdges=null,IEdge[] farEdges=null){
+            IEnumerable<IEdge> holes,double x,double y,double limit,double gap=.75,bool checkOnly=false,IEdge[] datumEdges=null,IEdge[] farEdges=null,bool explainExisting=false){
             var origin=((double[])((IVertex)datum.GetStartVertex()).GetPoint())[axis];
             var ordered=holes.Select(e=>{
                 var curve=(ICurve)e.GetCurve();
@@ -66,16 +66,16 @@ namespace SWOffline.Layout {
             }
             var unique=ordered.Where((p,i)=>i==0 || p.Offset-ordered[i-1].Offset>1e-9).ToList();
             var expected=new[]{0.0}.Concat(unique.Select(p=>p.Offset)).ToArray();
-            bool Matches(List<IDisplayDimension> rows){
-                if(rows.Count!=expected.Length)return false;
+            bool Matches(List<IDisplayDimension> rows,double[] targets){
+                if(rows.Count!=targets.Length)return false;
                 for(int i=0;i<rows.Count;i++){
-                    if(rows[i].GetOverride() || Math.Abs(rows[i].GetDimension2(0).SystemValue-expected[i])>=1e-8)return false;
+                    if(rows[i].GetOverride() || !(Math.Abs(rows[i].GetDimension2(0).SystemValue-targets[i])<1e-8))return false;
                     var entities=((IAnnotation)rows[i].GetAnnotation()).GetAttachedEntities3() as object[];
                     if(entities==null)return false;
                     var attached=entities.OfType<IEdge>().ToArray();
                     if(!attached.Any(e=>app.IsSame(e,datum)==1))return false;
                     if(i==0)continue;
-                    var candidates=ordered.Where(p=>Math.Abs(p.Offset-expected[i])<1e-9).ToArray();
+                    var candidates=ordered.Where(p=>Math.Abs(p.Offset-targets[i])<1e-9).ToArray();
                     if(candidates.Any(p=>attached.Any(e=>app.IsSame(e,p.Edge)==1)))continue;
                     if(candidates.Any(p=>((ICurve)p.Edge.GetCurve()).IsLine()))return false;
                     // With automatic centre marks SW 2021 references an external
@@ -98,7 +98,26 @@ namespace SWOffline.Layout {
                 return true;
             }
             var existing=Axis(view,axis);
-            if(existing.Count>0)return Matches(existing)?"present":"review";
+            if(existing.Count>0){
+                if(Matches(existing,expected))return "present";
+                if(!explainExisting)return "review";
+                var direction=axis==0?"X":"Y";
+                // Report a strict subset only when every remaining item still
+                // references the confirmed datum and its own model feature.
+                if(existing.Count<expected.Length){
+                    var values=existing.Select(d=>d.GetDimension2(0).SystemValue).ToArray();
+                    var present=expected.Where(t=>values.Any(n=>Math.Abs(n-t)<1e-8)).ToArray();
+                    if(present.Length>0 && present[0]==0 && Matches(existing,present)){
+                        var missing=expected.Except(present).ToArray();
+                        var labels=missing.Take(5).Select(n=>(n*1000).ToString("0.######",System.Globalization.CultureInfo.InvariantCulture));
+                        var list=string.Join("、",labels)+(missing.Length>5?"…":"");
+                        throw new System.IO.InvalidDataException(
+                            $"C01 视图 {view.Name} 的 {direction} 组缺少 {missing.Length} 项坐标，距基准 {list} mm。请核对原组并补齐后重试。");
+                    }
+                }
+                throw new System.IO.InvalidDataException(
+                    $"C02 视图 {view.Name} 的 {direction} 组与模型不匹配，请核对基准、重复值、替代值和几何关联。");
+            }
             if(checkOnly)return "review";
             doc.ClearSelection2(true);
             try {
@@ -108,7 +127,7 @@ namespace SWOffline.Layout {
             } finally {doc.SetPickMode();doc.ClearSelection2(true);}
             doc.ForceRebuild3(false);
             var created=Axis(view,axis);
-            if(!Matches(created))return "discard";
+            if(!Matches(created,expected))return "discard";
             string result=OrdinateLayout.Spread(doc,created,axis,limit,gap);
             return result=="adjusted" || result=="unchanged"?"created":"discard";
         }
