@@ -13,9 +13,12 @@ from check_slots import segments
 import math
 
 
-def check_restart(saved,loaded,*,titles=False):
+def check_restart(saved,loaded,*,titles=False,installed=False):
     from datetime import datetime
     prefix='title' if titles else 'profile'
+    if installed:
+        require(titles,'installed restart is for title fixtures')
+        prefix='engtitle'
     for row,mode in ((saved,prefix+'save'),(loaded,prefix+'load')):
         require(row['mode']==mode and row['phase']=='done' and row['status']=='passed'
                 and row['revision']=='29.5.1' and row['trial']['stage']=='passed','restart session')
@@ -37,7 +40,7 @@ def check_restart(saved,loaded,*,titles=False):
 
 
 def check(report,mode='holes',*,installed_hash=None):
-    require(mode in ('holes','engholes','titlesave','frompart','largepart','precision','profileload','a4part','engload') and report['mode']==mode and report['status']=='passed' and report['phase']=='done'
+    require(mode in ('holes','engholes','engtitlesave','titlesave','frompart','largepart','precision','profileload','a4part','engload') and report['mode']==mode and report['status']=='passed' and report['phase']=='done'
             and report['revision']=='29.5.1','session')
     if mode=='engload':
         from check_engineer import verify_product
@@ -59,7 +62,7 @@ def check(report,mode='holes',*,installed_hash=None):
                       'positions':'preserved','sheetCount':'19',
                       'sideThicknessMm':'8','isoInitial':'1','isoReopened':'1','isoDimensions':'0',
                       'holeScales':'2/2/0.8','sheetMm':'420x297'}
-    if mode in ('titlesave','frompart'):
+    if mode in ('engtitlesave','titlesave','frompart'):
         expected.update(titleReopened='linked',titleMissing='rejected',titleRefresh='both',
                         titleOverflow='both rejected',titleFiles='unchanged')
         for field,y,h,overflow in [('oldName',29,18,False),('oldCode',19.5,8,False),
@@ -77,7 +80,7 @@ def check(report,mode='holes',*,installed_hash=None):
         expected.update(savedDefault='GB-A4',sheetMm='210x297',holeScales='1/1/0.8')
     if mode=='largepart':
         expected.update(sideThicknessMm='32',holeScales='0.5/0.5/0.2')
-    if mode in ('titlesave','frompart','largepart','precision','profileload','a4part','engload'):
+    if mode in ('engtitlesave','titlesave','frompart','largepart','precision','profileload','a4part','engload'):
         expected.update(entryPoint='SLDPRT',draftDiscard='clean',styleHeights='4',styleDimensions='19')
         require(report.get('probeCleanup') is True and report.get('eventCheck')=='clear' and
                 report.get('remainingPids')==[] and report.get('monitorPids')==[],'cleanup')

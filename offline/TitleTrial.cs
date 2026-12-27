@@ -118,6 +118,10 @@ namespace SWOffline {
             Check(review.Count==19 && review.Findings.Count==0,"persistReview");
             facts["sheetCount"]=review.Count.ToString();
             facts["titleRestart"]="bothLinked";
+            if(product!=null){
+                DispatchReview("关闭");
+                facts["titleMenu"]="reviewed";
+            }
             Save(doc,pdf);
             app.CloseDoc(doc.GetTitle());doc=null;
             app.CloseDoc(part.GetTitle());part=null;

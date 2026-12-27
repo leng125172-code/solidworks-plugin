@@ -17,11 +17,51 @@ def verify(first,second):
     return fixture
 
 
+def verify_installed(first,second,digest):
+    from check_engineer import verify_product
+    verify_product(first,'engtitlesave',digest)
+    verify_product(second,'engtitleload',digest)
+    check_restart(first,second,titles=True,installed=True)
+    return first['profileId']
+
+
+def compare_views(initial,updated):
+    """10 pixels/mm on GB A3. Exclude only the 180 x 56 mm title block."""
+    def render(pdf):
+        raw=subprocess.check_output(['pdftoppm','-singlefile','-gray','-r','254',str(pdf)])
+        magic,size,depth,image=raw.split(b'\n',3)
+        width,height=map(int,size.split())
+        require(magic==b'P5' and depth==b'255' and width in (4200,4201) and
+                height in (2970,2971) and len(image)==width*height,'A3 raster')
+        return width,height,image
+    width,height,a=render(initial)
+    w,h,b=render(updated)
+    require((width,height)==(w,h),'same page size')
+    def rows(image,x,y,right,bottom):
+        return b''.join(image[i*width+x:i*width+right] for i in range(y,bottom))
+    for box in [(0,0,width,2310),(0,2310,2300,2870),(4100,2310,width,2870),(0,2870,width,height)]:
+        require(rows(a,*box)==rows(b,*box),'drawing changed outside title block')
+    for box in [(3610,2500,4090,2680),(3610,2695,4090,2775)]:
+        require(rows(a,*box)!=rows(b,*box),'unchanged title cell')
+
+
 if __name__=='__main__':
     root=Path(__file__).resolve().parents[1]/'reports'
-    fixture=verify(*(json.loads((root/f'{mode}.log').read_text(encoding='utf-8-sig'))
-                     for mode in ('titlesave','titleload')))
-    out=root/'title-restart'/fixture
+    import argparse, hashlib
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--installed',type=Path,help='archived acceptance directory inside candidate stage')
+    out=parser.parse_args().installed
+    if out:
+        require(host_alias()=='win10','Win10 only')
+        digest=hashlib.sha256((out.parent/'SWPlateAssistant.dll').read_bytes()).hexdigest().upper()
+        first,second=(json.loads((out/mode/'result.json').read_bytes())
+                      for mode in ('engtitlesave','engtitleload'))
+        fixture=verify_installed(first,second,digest)
+        out=out/'title-restart'/fixture
+    else:
+        fixture=verify(*(json.loads((root/f'{mode}.log').read_text(encoding='utf-8-sig'))
+                         for mode in ('titlesave','titleload')))
+        out=root/'title-restart'/fixture
     out.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         for name,source in [('original','demo-复核/demo-复核.pdf'),('updated','updated.pdf')]:
@@ -29,6 +69,7 @@ if __name__=='__main__':
             remote=f'{host_alias()}:AppData/Local/SWOffline/fixtures/{fixture}/{source}'
             subprocess.run(['scp','-q','-o','BatchMode=yes',remote,path],check=True)
             check_sheet(path,updated=name=='updated')
+        compare_views(Path(tmp)/'original.pdf',Path(tmp)/'updated.pdf')
         for path in Path(tmp).glob('*.pdf'):
             path.replace(out/path.name)
     print('PASS: saved part update, linked titles, original PDF and new diagnostic PDF',out)

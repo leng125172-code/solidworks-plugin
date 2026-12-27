@@ -8,7 +8,9 @@ shift
 (cd "$stage" && sha256sum --check SHA256SUMS)
 if (( $# == 0 )); then set -- engmenu engclose engholes engslots; fi
 restart=false
-if (( $# == 1 )) && [[ $1 == restart ]]; then
+if (( $# == 1 )) && [[ $1 == titles ]]; then
+    set -- engtitlesave engtitleload
+elif (( $# == 1 )) && [[ $1 == restart ]]; then
     restart=true
     set -- engsave engload
 else
@@ -26,6 +28,8 @@ for mode in "$@"; do
     cp "reports/$mode.log" "$out/$mode/result.json"
     python3 tests/check_engineer.py "$mode" "$stage"
     case "$mode" in
+        engtitlesave) continue ;;
+        engtitleload) python3 tests/check_title_restart.py --installed "$out"; continue ;;
         engstepped)
             python3 tests/check_views.py "$mode"
             files=(engstepped.pdf engstepped-12mm.pdf) ;;

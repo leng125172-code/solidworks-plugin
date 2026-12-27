@@ -9,7 +9,7 @@ from check_drawing import require
 
 def verify_product(data,mode,digest):
     direct=mode in ('engsave','engload')
-    require((direct or mode in ('engmenu','engbundle','engholes','engclose','engslots','engtemplate','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel')) and data['mode']==mode and
+    require((direct or mode in ('engmenu','engtitlesave','engtitleload','engbundle','engholes','engclose','engslots','engtemplate','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel')) and data['mode']==mode and
             data['status']=='passed' and data['phase']=='done' and data['revision']=='29.5.1','product session')
     require(re.fullmatch('[A-F0-9]{64}',digest) and data['engineerHash']==digest and
             digest!=data['probeHash'],'installed assembly')
@@ -43,6 +43,20 @@ def verify_product(data,mode,digest):
     require(data['unloaded'] is True and type(data['unloadCode']) is int and data['unloadCode']==0,'explicit unload')
     if mode=='engmenu':
         require(trial['settings']=='opened-cancelled','settings')
+    elif mode in ('engtitlesave','engtitleload'):
+        require(re.fullmatch('[a-f0-9]{32}',data.get('profileId','')) and
+                trial.get('fixtureId')==data['profileId'] and
+                re.fullmatch('[A-F0-9]{64}',data.get('profileHash','')),'title profile')
+        require(trial.get('titleProfile')=='opened-cancelled' and
+                trial.get('titleCleanup')=='archived','temporary profile not restored')
+        if mode=='engtitlesave':
+            from check_holes import check
+            check(data,mode)
+            require(trial.get('persisted')=='testPartOnly','model update')
+        else:
+            for key,value in dict(titleRestart='bothLinked',sheetCount='19',titleFiles='unchanged',
+                                  loadWarning='0',titleMenu='reviewed').items():
+                require(trial.get(key)==value,key)
     elif mode=='engbundle':
         require(data.get('bundleHash')=='ED6756D6C2411A2409F324389F8C04E56538A07FA944C9A1C2DB8700715873DE',
                 'D01 review archive')

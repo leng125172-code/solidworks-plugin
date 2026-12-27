@@ -37,11 +37,12 @@ namespace SWOffline {
         int[] product;
         bool missingTrial,blockTrial,spaceTrial,xSpace;
         public Dictionary<string,string> Run(string drawing,string format,double widthMm,double heightMm,string mode) {
-            bool installed=mode=="engbundle" || mode=="engsave" || mode=="engload" || mode=="engtemplate" || mode=="engmenu" || mode=="engholes" || mode=="engxspace" || mode=="engspace" || mode=="engmissingdim" || mode=="engblock" || mode=="engreview" || mode=="engstepped" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
+            bool installed=mode=="engtitlesave" || mode=="engtitleload" || mode=="engbundle" || mode=="engsave" || mode=="engload" || mode=="engtemplate" || mode=="engmenu" || mode=="engholes" || mode=="engxspace" || mode=="engspace" || mode=="engmissingdim" || mode=="engblock" || mode=="engreview" || mode=="engstepped" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
             if(installed){
                 product=((string)CadSession.ReadCommandInfo(app,"CommandIds")).Split(',').Select(int.Parse).ToArray();
                 Check(product.Length==3 && product.Distinct().Count()==3 && product.All(n=>n>0 && n<=65535),"installedIds");
                 facts["commandIds"]=string.Join(",",product);
+                if(mode=="engtitlesave" || mode=="engtitleload")mode=mode.Substring(3);
                 if(mode=="engmissingdim"){mode="missingdim";facts["entryPoint"]="SLDDRW";}
                 blockTrial=mode=="engblock";
                 xSpace=mode=="engxspace";
@@ -78,6 +79,22 @@ namespace SWOffline {
             bool dense=fromPart || mode=="review" || mode=="dense" || mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views";
             var partPath=Path.Combine(folder,"demo.SLDPRT");
             var drawingPath=Path.Combine(folder,"demo.SLDDRW");
+            string titlePath=null;
+            byte[] titleBytes=null;
+            void StageTitleProfile(){
+                var settings=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
+                    "SWPlateAssistant","profiles.json");
+                Check(!File.Exists(settings) && !File.Exists(settings+".bak") && !File.Exists(settings+".lock") &&
+                    Path.GetDirectoryName(Probe.ProfilePath())==folder,"installedTitleClean");
+                Directory.CreateDirectory(Path.GetDirectoryName(settings));
+                var staged=Path.Combine(folder,"installed-"+mode+".json");
+                File.Copy(Probe.ProfilePath(),staged);
+                titleBytes=File.ReadAllBytes(staged);
+                File.Move(staged,settings);
+                titlePath=settings;
+                DispatchReview("取消",true);
+                facts["titleProfile"]="opened-cancelled";
+            }
             IModelDoc2 part=null,doc=null;
             try {
                 Check(app.GetDocumentCount()==0,"empty");
@@ -108,6 +125,7 @@ namespace SWOffline {
                     return facts;
                 }
                 if(mode=="titleload"){
+                    if(installed)StageTitleProfile();
                     ReopenTitles(folder,ref part,ref doc);
                     facts["stage"]="passed";return facts;
                 }
@@ -164,7 +182,9 @@ namespace SWOffline {
                     Check(Guid.TryParseExact(System.Environment.GetEnvironmentVariable("SWPLATE_TEST_PROFILE"),"N",out var isolated) &&
                         !File.Exists(Probe.ProfilePath()),"titleSandbox");
                     var store=new Profiles.ProfileStore(Probe.ProfilePath());
-                    var data=store.Load(Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(folder)),"templates.json"));
+                    var data=store.Load(installed?
+                        Path.Combine(System.Environment.GetEnvironmentVariable("ProgramW6432"),"SWPlateAssistant","templates.json"):
+                        Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(folder)),"templates.json"));
                     var profile=data.profiles.Single(a=>a.name==data.Default).Copy("Title-Test");
                     if(precise){
                         profile.name="Precision-Test";
@@ -187,6 +207,7 @@ namespace SWOffline {
                 Save(part,partPath);
                 if(fromPart){
                     Check(!File.Exists(drawingPath) && app.GetDocumentCount()==1,"onlyPart");
+                    if(installed && mode=="titlesave")StageTitleProfile();
                     DraftTrial(part,null,partPath,folder,true,true,slot:partSlots || partWindow,control:mode=="titlesave"?"frompart":mode);
                     Check(!File.Exists(drawingPath) && app.GetDocumentCount()==1,"partOnlyAfter");
                     if(partSlots)ChangeSlot(ref doc,part,folder,true,fromPart:true);
@@ -362,6 +383,13 @@ namespace SWOffline {
             finally {
                 if(doc!=null) app.CloseDoc(doc.GetTitle());
                 if(part!=null) app.CloseDoc(part.GetTitle());
+                if(titlePath!=null){
+                    if(!File.ReadAllBytes(titlePath).SequenceEqual(titleBytes))facts["stage"]="profileModified";
+                    else{
+                        File.Move(titlePath,Path.Combine(folder,"installed-"+mode+".json"));
+                        facts["titleCleanup"]="archived";
+                    }
+                }
             }
             return facts;
         }
