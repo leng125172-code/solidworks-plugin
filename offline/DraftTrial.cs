@@ -97,7 +97,7 @@ namespace SWOffline {
             }
             facts["fixtureId"]=Path.GetFileName(folder);
             var before=ReadDrawing();
-            bool precise=control=="precision" || control=="profileload",large=control=="largepart",a4=control=="a4part",fromPart=control=="engtemplate" || control=="titleblock" || a4 || control=="partwindow" || control=="partpanel" || control=="partslots" || precise || large || control=="frompart";
+            bool precise=control=="precision" || control=="profileload",large=control=="largepart",a4=control=="a4part",fromPart=control=="bundlepart" || control=="engtemplate" || control=="titleblock" || a4 || control=="partwindow" || control=="partpanel" || control=="partslots" || precise || large || control=="frompart";
             double factor=large?4:1;
             var signature=fromPart?"":Signature(view);
             var originalViews=fromPart?null:new PlateViews((IDrawingDoc)original).Positions();

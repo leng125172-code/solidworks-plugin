@@ -21,6 +21,24 @@ class InstalledCommandChecks(unittest.TestCase):
             with self.subTest(field=name),self.assertRaises(ValueError):
                 verify_product({**self.session,name:value},'engmenu','A'*64)
 
+    def test_relocated_bundle(self):
+        checks=dict(slotRefs='3',savedRefs='3',bundleSources='3-unchanged',
+                    slot_draftDimensions='14',slot_draftDiscard='clean',slot_draftSource='unchanged',
+                    deliveryBlocked='D01-middle',missingReview='D01-no-target',
+                    draftSource='unchanged',draftDimensions='18',draftDiscard='clean',
+                    draftPair='saved',draftReopen='18',styleDimensions='19',sideThicknessMm='8',
+                    isoReopened='1',positions='preserved',holeScales='2/2/0.8',
+                    slotWarnings='0',partWarnings='0',savedWarnings='0',fixtureId='a'*32)
+        row=dict(self.session,mode='engbundle',trial=dict(self.session['trial'],**checks),
+                 runId='a'*32,bundleHash='ED6756D6C2411A2409F324389F8C04E56538A07FA944C9A1C2DB8700715873DE')
+        verify_product(row,'engbundle','A'*64)
+        for key in checks:
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                verify_product(dict(row,trial={**row['trial'],key:'invalid'}),'engbundle','A'*64)
+        for key in ('bundleHash','runId'):
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                verify_product({**row,key:'invalid'},'engbundle','A'*64)
+
     def test_installed_template_guards(self):
         checks=dict(entryPoint='SLDPRT',beforeDatum='unchanged',missingDrawing='blocked',
                     missingFormat='blocked',sheetMismatch='blocked',missingProperty='blocked',

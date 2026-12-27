@@ -1,4 +1,4 @@
-param([ValidateSet('engmenu','engholes','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing','baseline','com','test','status','remove')]$Action,[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')))
+param([ValidateSet('engmenu','engbundle','engholes','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing','baseline','com','test','status','remove')]$Action,[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')))
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 . "$PSScriptRoot\TrialState.ps1"
@@ -24,7 +24,7 @@ if(@(Get-SwMonitorIds).Count){throw 'Performance monitor already present. Preser
 if((Get-NetRoute -PolicyStore ActiveStore | Where-Object DestinationPrefix -in '0.0.0.0/0','::/0')){throw 'Default route present'}
 if(!(Get-Process explorer -ea 0)){throw 'No interactive session'}
 if((Test-Path $startup) -or (Test-Path 'Registry::HKEY_CLASSES_ROOT\SWOffline.Probe') -or (Test-Path "Registry::HKEY_CLASSES_ROOT\CLSID\$id") -or (Test-Path $cls) -or (Test-Path $addin)){throw 'Probe registration collision'}
-$engineer=$Action -in 'engmenu','engholes','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload'
+$engineer=$Action -in 'engmenu','engbundle','engholes','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload'
 $productExit=$Action -in 'engsave','engload'
 $productSettings="$env:LOCALAPPDATA\SWPlateAssistant\profiles.json"
 if($engineer){

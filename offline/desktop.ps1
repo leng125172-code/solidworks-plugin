@@ -1,4 +1,4 @@
-param([ValidateSet('engmenu','engholes','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing','baseline','com','test')]$Mode='test',[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')),[ValidatePattern('^[a-f0-9]{32}$')][string]$SavedId,[ValidatePattern('^[a-f0-9]{64}$')][string]$SavedHash)
+param([ValidateSet('engmenu','engbundle','engholes','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing','baseline','com','test')]$Mode='test',[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')),[ValidatePattern('^[a-f0-9]{32}$')][string]$SavedId,[ValidatePattern('^[a-f0-9]{64}$')][string]$SavedHash)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 . "$PSScriptRoot\ExitCheck.ps1"
@@ -12,7 +12,7 @@ function Save-State($phase){
 }
 $owned=$false
 $r.mode=$Mode
-$engineer=$Mode -in 'engmenu','engholes','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload'
+$engineer=$Mode -in 'engmenu','engbundle','engholes','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload'
 $r.probeHash=(Get-FileHash -Algorithm SHA256 -LiteralPath $dll).Hash
 $r.startedAt=[DateTimeOffset]::Now.ToString('o')
 . "$PSScriptRoot\ExitMonitor.ps1"
@@ -24,7 +24,7 @@ try {
     if([ExitMonitor]::Seen -or !$session -or (Get-Process SLDWORKS,LogonUI -ea 0)){throw 'Session busy'}
     if($env:__COMPAT_LAYER){throw 'Expected native desktop'}
     Remove-Item entry.txt,connected.txt,disconnected.txt,draft-detached.txt -ea 0
-    if($Mode -in 'engmenu','engholes','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing'){
+    if($Mode -in 'engmenu','engbundle','engholes','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing'){
         . "$PSScriptRoot\Templates.ps1"
         $profile=Resolve-DrawingProfile "$PSScriptRoot\templates.json" ''
     }
@@ -38,11 +38,21 @@ try {
             if((Get-FileHash -LiteralPath $productSettings).Hash -ne $SavedHash){throw 'Profile changed before restart'}
         }
     }
+    if($Mode -eq 'engbundle'){
+        $zip=Join-Path $PSScriptRoot 'package-ed6756d6c241.zip'
+        $r.bundleHash=(Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
+        if($r.bundleHash -ne 'ED6756D6C2411A2409F324389F8C04E56538A07FA944C9A1C2DB8700715873DE'){throw 'Unexpected package'}
+        $dest=Join-Path $PSScriptRoot ("fixtures\"+$RunId)
+        if(Test-Path -LiteralPath $dest){throw 'Fixture already exists'}
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::ExtractToDirectory($zip,$dest)
+        $env:SWPLATE_BUNDLE_TEST=$RunId
+    }
     Save-State 'start'
     $exe='C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\SLDWORKS.exe'
     if((Get-Item $exe).VersionInfo.ProductVersion -ne '29.5.1.0001'){throw 'Wrong executable'}
     if($Mode -ne "baseline"){[void][Reflection.Assembly]::LoadFrom($dll)}
-    if($Mode -in 'engmenu','engholes','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed'){$env:SWPLATE_TEST_PROFILE=[guid]::NewGuid().ToString('N')}
+    if($Mode -in 'engmenu','engbundle','engholes','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed'){$env:SWPLATE_TEST_PROFILE=[guid]::NewGuid().ToString('N')}
     if($Mode -in 'titlesave','titleload','profilesave','profileload'){
         if($Mode -in 'titleload','profileload'){
             if(!$SavedId -or !$SavedHash){throw 'Missing profile identity'}
@@ -171,7 +181,7 @@ try {
     if(!$r.loaded -or (Test-Path disconnected.txt)){throw 'Load callback check failed'}
     }
     if($Mode -notin 'baseline','com'){
-    if($Mode -in 'engmenu','engholes','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing'){
+    if($Mode -in 'engmenu','engbundle','engholes','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing'){
         Save-State 'drawing'
         $trialMode=if($Mode -eq 'stepexit'){'stepped'}else{$Mode}
         if($engineer){
@@ -233,7 +243,7 @@ try {
     }
     }
     }
-    if($Mode -in 'engmenu','engholes','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing' -and $r.trial['stage'] -ne 'passed'){$r.phase=$Mode;throw 'Drawing trial failed'}
+    if($Mode -in 'engmenu','engbundle','engholes','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','draftonly','mixed','dense','drawing' -and $r.trial['stage'] -ne 'passed'){$r.phase=$Mode;throw 'Drawing trial failed'}
     $r.status='checksComplete'
 } catch {
     $r.status='failed';$r.failedAt=$r.phase;$r.line=$_.InvocationInfo.ScriptLineNumber;$r.hresult=$_.Exception.HResult

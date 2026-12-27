@@ -103,7 +103,7 @@ def check_outlines(lines,precise=False):
                         for a,b in edges),"incorrect projected width")
 
 
-def check_sheet(path, large=False, *, existing=False, precise=False, updated=False):
+def check_sheet(path, large=False, *, existing=False, precise=False, updated=False, default_part=False):
     check_pdf(path,factor=4 if large else 1,precise=precise)
     items=words(path)
     require([s for s,b in items if 323<b[0]<383 and 12<b[1]<55]==['8.125' if precise else '32' if large else '8'],'side thickness')
@@ -121,7 +121,7 @@ def check_sheet(path, large=False, *, existing=False, precise=False, updated=Fal
         fonts=subprocess.check_output(['pdffonts',str(path)],text=True)
         require(any(re.search(r'\bSimSun\s+CID TrueType\s+Identity-H\s+yes\b',line) for line in fonts.splitlines()),'SimSun font')
     require(len(spans)==19 and all(abs(span-expected)<.08 for span in spans),'PDF dimension text size')
-    check_gb_frame(items,mapped=not precise and not large and not existing,updated=updated)
+    check_gb_frame(items,mapped=not precise and not large and not existing and not default_part,updated=updated)
     check_hidden(path,'holes')
     with tempfile.TemporaryDirectory() as folder:
         svg=Path(folder)/'sheet.svg'

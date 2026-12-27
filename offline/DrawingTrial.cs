@@ -37,7 +37,7 @@ namespace SWOffline {
         int[] product;
         bool missingTrial,blockTrial,spaceTrial,xSpace;
         public Dictionary<string,string> Run(string drawing,string format,double widthMm,double heightMm,string mode) {
-            bool installed=mode=="engsave" || mode=="engload" || mode=="engtemplate" || mode=="engmenu" || mode=="engholes" || mode=="engxspace" || mode=="engspace" || mode=="engmissingdim" || mode=="engblock" || mode=="engreview" || mode=="engstepped" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
+            bool installed=mode=="engbundle" || mode=="engsave" || mode=="engload" || mode=="engtemplate" || mode=="engmenu" || mode=="engholes" || mode=="engxspace" || mode=="engspace" || mode=="engmissingdim" || mode=="engblock" || mode=="engreview" || mode=="engstepped" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
             if(installed){
                 product=((string)CadSession.ReadCommandInfo(app,"CommandIds")).Split(',').Select(int.Parse).ToArray();
                 Check(product.Length==3 && product.Distinct().Count()==3 && product.All(n=>n>0 && n<=65535),"installedIds");
@@ -81,6 +81,7 @@ namespace SWOffline {
             IModelDoc2 part=null,doc=null;
             try {
                 Check(app.GetDocumentCount()==0,"empty");
+                if(mode=="engbundle"){BundleTrial();facts["stage"]="passed";return facts;}
                 if(mode=="engsave" || (installed && mode=="a4part")){
                     var path=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
                         "SWPlateAssistant","profiles.json");

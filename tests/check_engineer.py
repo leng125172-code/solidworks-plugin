@@ -9,7 +9,7 @@ from check_drawing import require
 
 def verify_product(data,mode,digest):
     direct=mode in ('engsave','engload')
-    require((direct or mode in ('engmenu','engholes','engclose','engslots','engtemplate','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel')) and data['mode']==mode and
+    require((direct or mode in ('engmenu','engbundle','engholes','engclose','engslots','engtemplate','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel')) and data['mode']==mode and
             data['status']=='passed' and data['phase']=='done' and data['revision']=='29.5.1','product session')
     require(re.fullmatch('[A-F0-9]{64}',digest) and data['engineerHash']==digest and
             digest!=data['probeHash'],'installed assembly')
@@ -43,6 +43,20 @@ def verify_product(data,mode,digest):
     require(data['unloaded'] is True and type(data['unloadCode']) is int and data['unloadCode']==0,'explicit unload')
     if mode=='engmenu':
         require(trial['settings']=='opened-cancelled','settings')
+    elif mode=='engbundle':
+        require(data.get('bundleHash')=='ED6756D6C2411A2409F324389F8C04E56538A07FA944C9A1C2DB8700715873DE',
+                'D01 review archive')
+        require(re.fullmatch('[a-f0-9]{32}',data.get('runId','')) and trial.get('fixtureId')==data['runId'],
+                'fresh extraction')
+        expected=dict(slotRefs='3',savedRefs='3',bundleSources='3-unchanged',
+                      slot_draftDimensions='14',slot_draftDiscard='clean',slot_draftSource='unchanged',
+                      deliveryBlocked='D01-middle',missingReview='D01-no-target',
+                      draftSource='unchanged',draftDimensions='18',draftDiscard='clean',
+                      draftPair='saved',draftReopen='18',styleDimensions='19',sideThicknessMm='8',
+                      isoReopened='1',positions='preserved',holeScales='2/2/0.8',
+                      slotWarnings='0',partWarnings='0',savedWarnings='0')
+        for key,value in expected.items():
+            require(trial.get(key)==value,key)
     elif mode=='engtemplate':
         require(data.get('templateSourceOnly') is True,'template cleanup')
         require(re.fullmatch('[0-9a-f]{32}',trial.get('fixtureId','')),'template fixture')

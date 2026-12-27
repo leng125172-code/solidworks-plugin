@@ -13,7 +13,7 @@ if (( $# == 1 )) && [[ $1 == restart ]]; then
     set -- engsave engload
 else
     for mode in "$@"; do
-        case "$mode" in engmenu|engholes|engtemplate|engclose|engslots|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel) ;; *) exit 2;; esac
+        case "$mode" in engmenu|engbundle|engholes|engtemplate|engclose|engslots|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel) ;; *) exit 2;; esac
     done
 fi
 out=$(mktemp -d "$stage/acceptance-XXXXXXXX")
@@ -34,6 +34,12 @@ for mode in "$@"; do
             continue ;;
         engholes) python3 tests/check_holes.py "$mode"; files=(engholes.pdf) ;;
         engslots|engclose) python3 tests/check_slots.py "$mode"; files=("$mode.pdf" "$mode-12.pdf") ;;
+        engbundle)
+            id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["runId"])' "$out/$mode/result.json")
+            [[ $id =~ ^[0-9a-f]{32}$ ]]
+            scp -q -o BatchMode=yes "win10:AppData/Local/SWOffline/fixtures/$id/03-*/02-*/demo-*/demo-*.pdf" "$out/$mode/holes.pdf"
+            PYTHONPATH=tests python3 -c 'import sys; from pathlib import Path; from check_holes import check_sheet; check_sheet(Path(sys.argv[1]),default_part=True)' "$out/$mode/holes.pdf"
+            continue ;;
         engmenu|engtemplate|engxspace|engspace|engmissingdim|engblock|engreview|engsave) continue ;;
         engload) python3 tests/check_holes.py "$mode"; files=(engload.pdf) ;;
     esac
