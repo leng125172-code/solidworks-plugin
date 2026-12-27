@@ -20,6 +20,14 @@ class GapEvidence(unittest.TestCase):
         for i,key in enumerate(('startedAt','trialEnded','unloadedAt','detachedAt','closeRequestedAt','observedAt','finishedAt')):
             self.row[key]=(base+timedelta(seconds=i*10)).isoformat()
 
+    def test_distinct_sessions(self):
+        installed=dict(self.row,mode='engcoordgap')
+        verify(installed,'engcoordgap')
+        with self.assertRaises(ValueError):
+            verify(installed)
+        with self.assertRaises(ValueError):
+            verify(self.row,'engcoordgap')
+
     def test_gaps(self):
         verify(self.row)
         for key in self.trial:

@@ -7,8 +7,8 @@ from check_drawing import require
 from check_mixed import check_shutdown
 
 
-def verify(report):
-    require(report.get('mode')=='coordgap' and report.get('revision')=='29.5.1' and
+def verify(report,mode='coordgap'):
+    require(mode in ('coordgap','engcoordgap') and report.get('mode')==mode and report.get('revision')=='29.5.1' and
             report.get('phase')=='done' and report.get('status')=='passed','coordinate session')
     check_shutdown(report)
     require(report.get('gapInputsOnly') is True and report.get('probeCleanup') is True and

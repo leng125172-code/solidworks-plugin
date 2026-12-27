@@ -16,7 +16,7 @@ python3 tests/structure_suite.py --run combined
 
 `--run slots holes` 按顺序运行两组，`--run` 不指定组名时执行下表全部十九个样件。复用 `tests/run_plate.sh` 和各样件的原生、PDF 检查。单次运行只允许同一插件构建。首个失败立即停测，保留日志和未运行行。输出目录为本地 `reports/structures-*/`，从 `index.md` 进入各组的样图和结果。测试图、原始日志及个人模板不发布。
 
-普通孔板可优先打开 `holes-screen.pdf`。首屏并排展示主视、侧视和轴测，各视图独立缩放，后六页逐项放大。生成这一屏幕版还需 Python 包 pypdf、reportlab 和 Linux 字体 DroidSansFallbackFull.ttf。打印仍用原生 `holes.pdf`。
+普通孔板可优先打开 `holes-screen.pdf`。首屏并排展示主视、侧视和轴测，各视图独立缩放。点击任一视图放大，底部三个按钮分别跳到孔注、横向坐标、纵向坐标。阅读器不支持跳转时可直接翻到第 2 至 7 页。安装版测试完成后可运行 `python3 tests/hole_screen.py <验收目录>/engholes/engholes.pdf` 生成同目录的 `engholes-screen.pdf`。生成这一屏幕版还需 Python 包 pypdf、reportlab 和 Linux 字体 DroidSansFallbackFull.ttf。打印仍用原生 `holes.pdf`。
 
 在装有 Ghostscript 和 pdfunite 的主机上，holes、frompart、largepart、precision、a4part、closeslot、tripleslot、parallelslot、offsetslot、partslots、partwindow 及 partpanel 另附放大复核 PDF。第一页为整图，第 2 至 4 页分别放大主视、侧视、轴测，保持和第一页相同的纸幅，便于连续滚动查看。普通孔板 holes 和 a4part 的第 5 至 7 页分别放大孔注、X 坐标和 Y 坐标。分视图只供屏幕检查，打印交付仍使用单页原图。holes、frompart、largepart、precision 四种孔板样件均校验主视 160 × 100 mm、侧视 16 × 100 mm（precision 为 16.25 × 100 mm）、侧视七孔的 14 条隐藏边及轴测虚线。
 
@@ -218,3 +218,6 @@ D01 实测总宽文字框上边距由 27.627 mm 变为 33.627 mm，横坐标保�
 | 保留 X 80 终点并新增同一总宽线性尺寸 | C02，当前视图、X 组与模型不匹配 |
 
 每次核对弹窗文字和交付按钮，回到源图后校验文件字节、标注签名、视图位置与保存状态，再次进入并取消。图纸打开期间按命令前后的文件名集合检查，避免把 SOLIDWORKS 的临时锁文件当成输出。退出后含隐藏文件在内仅允许原零件、完整种子图和四份测试输入。首次试验在 X 组目录计数处失败，保留记录。复试发现打开期间有两个文件，四组均通过退出后的清单核对。
+
+
+已安装候选包用 `tests/run_installed.sh <候选包目录> engmenu engcoordgap engholes` 依次检查菜单、四组反例和正常孔板。engcoordgap 通过已安装 DLL 的菜单命令操作，核对安装文件、命令编号和退出状态。独立探针 coordgap 的记录无法代替安装版结果。

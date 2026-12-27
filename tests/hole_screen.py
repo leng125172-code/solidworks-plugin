@@ -4,7 +4,8 @@ from pathlib import Path
 import tempfile
 
 from pypdf import PdfReader, PdfWriter, Transformation
-from pypdf.generic import RectangleObject
+from pypdf.generic import RectangleObject, Fit
+from pypdf.annotations import Link
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
@@ -41,9 +42,17 @@ def screen(source, review):
         label(left+13, 730, number, 23, '#287068', 'Helvetica-Bold')
         label(left+55, 729, title, 24)
         label(left+11, 680, subtitle, 18)
-    label(30, 23, '后续页依次放大主视图、侧视图、轴测图、孔注、横向坐标和纵向坐标。打印请用原始单页工程图。', 19, '#426075')
+    label(30, 23, '点击上方任一视图放大，或查看局部', 21)
+    details = ('孔注', '横向坐标', '纵向坐标')
+    for i, name in enumerate(details):
+        left = 400 + i*185
+        canvas.setFillColor('#14675f')
+        canvas.roundRect(left, 9, 170, 45, 6, fill=1, stroke=0)
+        label(left+85-len(name)*11, 23, name, 22, '#ffffff')
+    label(1160, 23, '打印请用原始单页工程图', 20, '#426075')
     canvas.save()
-    page = PdfReader(stream).pages[0]
+    writer = PdfWriter()
+    page = writer.add_page(PdfReader(stream).pages[0])
     k = 72 / 25.4
     for _, _, _, left, width, (x, y, w, h) in panels:
         view = PdfReader(source).pages[0]
@@ -54,11 +63,17 @@ def screen(source, review):
         dy = 360-h*scale/2
         transform = Transformation().translate(-x*k, -bottom*k).scale(scale/k).translate(dx, dy)
         page.merge_transformed_page(view, transform)
-    writer = PdfWriter()
-    writer.add_page(page)
+
     for zoom in detail.pages[1:]:
         writer.add_page(zoom)
-    target = source.with_name('holes-screen.pdf')
+    titles = ['三视图总览', *(panel[1] for panel in panels), *details]
+    for index, title in enumerate(titles):
+        writer.add_outline_item(title, index, fit=Fit.fit())
+    areas = [(left, 56, left+width, 765) for _, _, _, left, width, _ in panels]
+    areas.extend((400+i*185, 9, 570+i*185, 54) for i in range(len(details)))
+    for index, area in enumerate(areas, 1):
+        writer.add_annotation(0, Link(rect=area, target_page_index=index, fit=Fit.fit()))
+    target = source.with_name(source.stem+'-screen.pdf')
     with tempfile.TemporaryDirectory(dir=source.parent) as temp:
         out = Path(temp)/target.name
         writer.write(str(out))
@@ -72,6 +87,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path)
     source = parser.parse_args().source
-    if source.name != 'holes.pdf':
-        parser.error('Only the ordinary holes.pdf fixture is supported')
+    if source.name not in ('holes.pdf','engholes.pdf'):
+        parser.error('Only the ordinary holes.pdf or engholes.pdf fixture is supported')
     print(screen(source, preview(source)))

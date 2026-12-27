@@ -9,7 +9,7 @@ from check_drawing import require
 
 def verify_product(data,mode,digest):
     direct=mode in ('engsave','engload')
-    require((direct or mode in ('engmenu','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engclose','engslots','engtemplate','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel')) and data['mode']==mode and
+    require((direct or mode in ('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engclose','engslots','engtemplate','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel')) and data['mode']==mode and
             data['status']=='passed' and data['phase']=='done' and data['revision']=='29.5.1','product session')
     require(re.fullmatch('[A-F0-9]{64}',digest) and data['engineerHash']==digest and
             digest!=data['probeHash'],'installed assembly')
@@ -57,6 +57,9 @@ def verify_product(data,mode,digest):
             for key,value in dict(titleRestart='bothLinked',sheetCount='19',titleFiles='unchanged',
                                   loadWarning='0',titleMenu='reviewed').items():
                 require(trial.get(key)==value,key)
+    elif mode=='engcoordgap':
+        from check_coordgap import verify
+        verify(data,mode)
     elif mode=='engrepeat':
         require(re.fullmatch('[a-f0-9]{32}',trial.get('fixtureId','')),'repeat fixture')
         for key,value in dict(manualShiftMm='-6',fullRepeat='19-preserved-cancelled',

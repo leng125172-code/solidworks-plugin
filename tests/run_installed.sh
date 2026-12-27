@@ -15,7 +15,7 @@ elif (( $# == 1 )) && [[ $1 == restart ]]; then
     set -- engsave engload
 else
     for mode in "$@"; do
-        case "$mode" in engmenu|engrepeat|engbundle|engholes|engtemplate|engclose|engslots|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel) ;; *) exit 2;; esac
+        case "$mode" in engmenu|engcoordgap|engrepeat|engbundle|engholes|engtemplate|engclose|engslots|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel) ;; *) exit 2;; esac
     done
 fi
 out=$(mktemp -d "$stage/acceptance-XXXXXXXX")
@@ -45,7 +45,7 @@ for mode in "$@"; do
             scp -q -o BatchMode=yes "win10:AppData/Local/SWOffline/fixtures/$id/03-*/02-*/demo-*/demo-*.pdf" "$out/$mode/holes.pdf"
             PYTHONPATH=tests python3 -c 'import sys; from pathlib import Path; from check_holes import check_sheet; check_sheet(Path(sys.argv[1]),default_part=True)' "$out/$mode/holes.pdf"
             continue ;;
-        engmenu|engtemplate|engxspace|engspace|engmissingdim|engblock|engreview|engsave) continue ;;
+        engmenu|engcoordgap|engtemplate|engxspace|engspace|engmissingdim|engblock|engreview|engsave) continue ;;
         engload) python3 tests/check_holes.py "$mode"; files=(engload.pdf) ;;
     esac
     for file in "${files[@]}"; do

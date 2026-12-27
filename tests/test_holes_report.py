@@ -59,7 +59,12 @@ class HoleEvidence(unittest.TestCase):
             source = Path(tmp)/'holes.pdf'
             shutil.copyfile(self.folder/source.name, source)
             target = screen(source, preview(source))
-            pages = PdfReader(target).pages
+            reader = PdfReader(target)
+            pages = reader.pages
+            self.assertEqual([reader.get_destination_page_number(item) for item in reader.outline],list(range(7)))
+            links = [ref.get_object() for ref in pages[0]['/Annots']]
+            self.assertEqual([reader.get_page_number(link['/Dest'][0].get_object()) for link in links],list(range(1,7)))
+            self.assertTrue(all(link['/Dest'][1]=='/Fit' for link in links))
             self.assertEqual(len(pages), 7)
             self.assertEqual(sum(op == b'W' for _, op in pages[0].get_contents().operations), 3)
             for label in ('主视图','侧视图','轴测图'):
