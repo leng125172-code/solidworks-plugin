@@ -21,6 +21,20 @@ class InstalledCommandChecks(unittest.TestCase):
             with self.subTest(field=name),self.assertRaises(ValueError):
                 verify_product({**self.session,name:value},'engmenu','A'*64)
 
+    def test_installed_preview_block(self):
+        checks=dict(entryPoint='SLDDRW',beforeDatum='unchanged',draftDimensions='14',
+                    deliveryBlocked='S16',located='middle-right',deliveryRestored='yes',
+                    draftDiscard='clean',draftSource='unchanged',fixtureId='c'*32)
+        trial=dict(self.session['trial'],**checks)
+        row=dict(self.session,mode='engblock',trial=trial,reviewSourceOnly=True)
+        verify_product(row,'engblock','A'*64)
+        for field in checks:
+            with self.subTest(field=field),self.assertRaises(ValueError):
+                verify_product(dict(row,trial={**trial,field:'wrong'}),'engblock','A'*64)
+        for change in [dict(reviewSourceOnly=False),dict(remainingPids=[1]),dict(mode='engclose')]:
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                verify_product({**row,**change},'engblock','A'*64)
+
     def test_installed_collision_lookup(self):
         expected=dict(entryPoint='SLDDRW',collisions='5',dismiss='unchanged',selected='2',
                       pair='matched',distinctPairs='5',pairsMm='20-25,25-30,30-35,35-40,40-45',

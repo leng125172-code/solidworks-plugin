@@ -17,6 +17,7 @@ namespace SWOffline {
             GetWindowThreadProcessId(frame,out int owner);
             int command=int.Parse(marker[1]);
             Check(marker[0]==pid.ToString() && owner==pid && command>0 && command<=65535,"draftOwner");
+            bool? expectDelivery=null;
             void Click(string caption){
                 IntPtr dialog=IntPtr.Zero,button=IntPtr.Zero;
                 for(int i=0;i<150;i++){
@@ -25,6 +26,21 @@ namespace SWOffline {
                     if(dialog!=IntPtr.Zero && (button=FindButton(dialog,caption))!=IntPtr.Zero)break;
                 }
                 try {
+                    if(expectDelivery.HasValue){
+                        Check(dialog!=IntPtr.Zero && FindButton(dialog,"放弃并删除副本")!=IntPtr.Zero &&
+                            (FindButton(dialog,"已复核，另存两份")!=IntPtr.Zero)==expectDelivery.Value,"deliveryAvailability");
+                        if(!expectDelivery.Value){
+                            bool blocked=false;
+                            EnumChildWindows(dialog,(child,state)=>{
+                                var text=new System.Text.StringBuilder(1024);
+                                if(IsWindowVisible(child) && SendMessageTimeout(child,13,new IntPtr(1024),text,2,500,out var length)!=IntPtr.Zero &&
+                                    text.ToString().Contains("无法交付") && text.ToString().Contains("S16 "))blocked=true;
+                                return true;
+                            },IntPtr.Zero);
+                            Check(blocked,"blockedMessage");
+                        }
+                        expectDelivery=null;
+                    }
                     Check(button!=IntPtr.Zero && PostMessage(button,0xf5,IntPtr.Zero,IntPtr.Zero),"draftButton"+caption);
                     for(int i=0;i<100 && FindReview(pid,title)==dialog;i++)Thread.Sleep(100);
                     Check(FindReview(pid,title)!=dialog,"draftDismiss");
@@ -212,8 +228,52 @@ namespace SWOffline {
                         Original();
                         Check(false,"previewConflict");
                     }
+                    if(blockTrial)expectDelivery=true;
                     Run("继续调整");WaitDone();
                     Check(!Directory.Exists(output) && Signature(v)==final,"noEarlyPair");
+                    if(blockTrial){
+                        Check(product!=null && closeSlot && !fromPart,"blockFixture");
+                        var widths=PlateCoordinates.All(v).Where(d=>!d.IsHoleCallout() && d.GetText(
+                            (int)SolidWorks.Interop.swconst.swDimensionTextParts_e.swDimensionTextSuffix)?.Contains("贯穿")==true)
+                            .OrderBy(d=>((double[])((IAnnotation)d.GetAnnotation()).GetPosition())[0]).ToArray();
+                        Check(widths.Length==3,"blockWidths");
+                        var mid=(IAnnotation)widths[1].GetAnnotation();
+                        var right=(IAnnotation)widths[2].GetAnnotation();
+                        var p=(double[])mid.GetPosition();
+                        var q=(double[])right.GetPosition();
+                        Check(Math.Abs(p[1]-q[1])>.001 && mid.SetPosition2(p[0],q[1],p[2]),"blockAlign");
+                        copy.ForceRebuild3(false);
+                        var blockedSig=Signature(v);
+                        var report=SheetReview.Read((IDrawingDoc)copy,null,.75);
+                        int at=report.Findings.FindIndex(f=>f.StartsWith("S16 "));
+                        Check(at>=0 && report.Targets[at].Length==2,"blockDetected");
+                        expectDelivery=false;
+                        Run("继续调整");WaitDone();
+                        Check(!Directory.Exists(output) && Signature(v)==blockedSig,"blockNoExport");
+                        facts["deliveryBlocked"]="S16";
+                        copy.ClearSelection2(true);
+                        DispatchReview("定位标注",finding:at);
+                        var selection=(ISelectionMgr)copy.SelectionManager;
+                        var expectedNames=widths.Skip(1).Select(d=>d.GetNameForSelection()).OrderBy(n=>n);
+                        Check(selection.GetSelectedObjectCount2(-1)==2 &&
+                            Enumerable.Range(1,2).Select(k=>((IDisplayDimension)selection.GetSelectedObject6(k,-1))
+                            .GetNameForSelection()).OrderBy(n=>n).SequenceEqual(expectedNames),"blockPair");
+                        facts["located"]="middle-right";
+                        copy.ClearSelection2(true);
+                        Check(mid.SetPosition2(p[0],p[1],p[2]),"blockRestore");
+                        copy.ForceRebuild3(false);
+                        Check(Signature(v)==final && SheetReview.Read((IDrawingDoc)copy,null,.75).Findings.Count==0,"blockClean");
+                        expectDelivery=true;
+                        Run("继续调整");WaitDone();
+                        Check(!Directory.Exists(output),"blockNoConfirm");
+                        facts["deliveryRestored"]="yes";
+                        Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                        Original();
+                        Check(!Directory.Exists(output) && !Directory.EnumerateFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),"blockCancel");
+                        facts["draftDiscard"]="clean";
+                        facts["draftSource"]="unchanged";
+                        return;
+                    }
                     if(previewOnly){
                         var layout=new PlateViews((IDrawingDoc)copy);
                         Check(stepped && layout.Side!=null && layout.Iso!=null &&
