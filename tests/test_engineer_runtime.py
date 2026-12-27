@@ -12,6 +12,20 @@ class InstalledCommandChecks(unittest.TestCase):
                           remainingPids=[],monitorPids=[],observationSeconds=10,commandIds='51,52,53',
                           trial=dict(stage='passed',commandIds='51,52,53',settings='opened-cancelled'))
 
+    def test_repeat_requires_both_runs(self):
+        checks=dict(fixtureId='a'*32,manualShiftMm='-6',fullRepeat='19-preserved-cancelled',
+                    repairInput='18-without-6x3',firstDelivery='unchanged',
+                    draftDimensions='18',draftPair='saved',draftReopen='18',
+                    draftSource='unchanged',notesRerun='unchanged',sheetCount='19',
+                    positions='preserved',existingOutput='protected',sideThicknessMm='8',
+                    isoReopened='1')
+        trial=dict(self.session['trial'],**checks)
+        row=dict(self.session,mode='engrepeat',trial=trial)
+        verify_product(row,'engrepeat','A'*64)
+        for key in checks:
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                verify_product(dict(row,trial={**trial,key:'invalid'}),'engrepeat','A'*64)
+
     def test_identity_exit_and_callbacks(self):
         verify_product(self.session,'engmenu','A'*64)
         for name,value in [('probeHash','A'*64),('engineerHash','C'*64),('monitorPids',[123]),

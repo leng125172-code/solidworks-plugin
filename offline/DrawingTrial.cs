@@ -37,7 +37,8 @@ namespace SWOffline {
         int[] product;
         bool missingTrial,blockTrial,spaceTrial,xSpace;
         public Dictionary<string,string> Run(string drawing,string format,double widthMm,double heightMm,string mode) {
-            bool installed=mode=="engtitlesave" || mode=="engtitleload" || mode=="engbundle" || mode=="engsave" || mode=="engload" || mode=="engtemplate" || mode=="engmenu" || mode=="engholes" || mode=="engxspace" || mode=="engspace" || mode=="engmissingdim" || mode=="engblock" || mode=="engreview" || mode=="engstepped" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
+            bool repeat=mode=="engrepeat";
+            bool installed=repeat || mode=="engtitlesave" || mode=="engtitleload" || mode=="engbundle" || mode=="engsave" || mode=="engload" || mode=="engtemplate" || mode=="engmenu" || mode=="engholes" || mode=="engxspace" || mode=="engspace" || mode=="engmissingdim" || mode=="engblock" || mode=="engreview" || mode=="engstepped" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
             if(installed){
                 product=((string)CadSession.ReadCommandInfo(app,"CommandIds")).Split(',').Select(int.Parse).ToArray();
                 Check(product.Length==3 && product.Distinct().Count()==3 && product.All(n=>n>0 && n<=65535),"installedIds");
@@ -53,7 +54,7 @@ namespace SWOffline {
                 if(mode=="engstepped"){mode="stepped";facts["entryPoint"]="SLDDRW";}
                 if(mode=="engpanel"){mode="panel";facts["entryPoint"]="SLDDRW";}
                 if(mode=="engpartpanel")mode="partpanel";
-                if(mode=="engholes")mode="holes";
+                if(repeat || mode=="engholes")mode="holes";
                 if(mode=="engslots")mode="partslots";
                 if(mode=="engload")mode="a4part";
             }
@@ -292,7 +293,8 @@ namespace SWOffline {
                         Mixed(ref doc,front,drawingPath,folder,x,y,w,h,mode!="mixed" && mode!="draftonly",mode=="views" || holeSheet,mode=="draftonly");
                         if(mode=="holes"){
                             app.CloseDoc(doc.GetTitle());doc=null;
-                            CountChange(part,folder);
+                            if(repeat) RepeatTrial(part,folder);
+                            else CountChange(part,folder);
                         }
                         facts["stage"]="passed";
                         return facts;

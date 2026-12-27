@@ -10,6 +10,22 @@ from check_mixed import check_pdf, check_gb_frame, words
 class HoleEvidence(unittest.TestCase):
     folder=Path(__file__).resolve().parents[1]/'reports'
 
+    def test_manual_shift_in_pdf(self):
+        from check_repeat import compare_positions
+        items=words(self.folder/'holes.pdf')
+        def move(label,delta):
+            return [(s,(x,y+delta,u,v+delta) if s==label else (x,y,u,v)) for s,(x,y,u,v) in items]
+        shifted=move('80',6)
+        compare_positions(items,shifted)
+        with self.assertRaises(ValueError):
+            compare_positions(items,items)
+        with self.assertRaises(ValueError):
+            compare_positions(items,move('80',-6))
+        with self.assertRaises(ValueError):
+            compare_positions(move('40',.2),shifted)
+        with self.assertRaises(ValueError):
+            compare_positions(items,[item for item in shifted if item[0]!='50'])
+
     def test_hole_detail_pages(self):
         import shutil, subprocess, tempfile
         from hole_preview import preview

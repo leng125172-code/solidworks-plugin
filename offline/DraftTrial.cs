@@ -280,9 +280,19 @@ namespace SWOffline {
                         Original();
                         Check(false,"previewConflict");
                     }
-                    if(blockTrial || missingTrial)expectDelivery=true;
+                    if(blockTrial || missingTrial || control=="repeatFull" || control=="repeatRepair")expectDelivery=true;
                     Run("继续调整");WaitDone();
                     Check(!Directory.Exists(output) && Signature(v)==final,"noEarlyPair");
+                    if(control=="repeatFull"){
+                        Check(signature==originalNames && originalViews.SequenceEqual(copyViews.Positions()) &&
+                            preview.Count==19 && !copyViews.Thickness(copy,false),"fullRepeat");
+                        new ThroughHoles(v,Holes(Visible(v))).Verify(true);
+                        Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                        Original();
+                        Check(!Directory.Exists(output),"fullCancel");
+                        facts["fullRepeat"]="19-preserved-cancelled";
+                        return;
+                    }
                     if(missingTrial){
                         Check(closeSlot && !fromPart && !ReferenceEquals(copy,original),"missingFixture");
                         var group=PlateCoordinates.All(v).Where(d=>!d.IsHoleCallout() && d.GetText(
