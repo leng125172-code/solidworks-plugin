@@ -50,13 +50,23 @@ def validate(rows,record,baseline):
     require(len(record['pdfs'])==6,'missing delivery')
 
 
-def run(draw,restart):
+def run(draw,restart=None):
     require(host_alias()=='win10','isolated host')
-    stage=draw.resolve().parent
+    stage=draw.resolve() if restart is None else draw.resolve().parent
     require(stage.parent==(ROOT/'reports').resolve(),'staging area')
     with (stage.parent/'repeat.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        expected=None
+        if restart is None:
+            expected=candidate(stage)
+            logs=Path(tempfile.mkdtemp(prefix='preflight-',dir=stage))
+            print(logs,flush=True)
+            draw=run_group(stage,logs/'draw.log',False)
+            require(candidate(stage)==expected,'package changed before restart')
+            restart=run_group(stage,logs/'restart.log',True)
         pre,baseline=audit(draw.resolve(),restart.resolve(),live=True)
+        if expected is not None:
+            require(expected==(baseline['product'],baseline['package']),'package changed during preflight')
         validate(pre,baseline,baseline)
         batch=Path(tempfile.mkdtemp(prefix='installed-series-',dir=stage))
         print(batch,flush=True)
@@ -121,7 +131,9 @@ def recheck(batch):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     actions=parser.add_mutually_exclusive_group(required=True)
+    actions.add_argument('--fresh',type=Path,metavar='STAGE',help='Run new draw and restart checks under the series lock')
     actions.add_argument('--run',nargs=2,type=Path,metavar=('DRAW','RESTART'))
     actions.add_argument('--audit',type=Path)
     args=parser.parse_args()
-    print('PASS installed series, sessions:',recheck(run(*args.run) if args.run else args.audit))
+    batch=run(args.fresh) if args.fresh else run(*args.run) if args.run else args.audit
+    print('PASS installed series, sessions:',recheck(batch))

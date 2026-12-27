@@ -54,6 +54,21 @@ class SeriesTests(unittest.TestCase):
             r.update(startedAt=base.isoformat(),finishedAt=(base+timedelta(minutes=55)).isoformat())
         return rows,dict(package='A',product='B',probe='C',pdfs={str(i):i for i in range(6)},runs=[r['runId'] for r in rows])
 
+    def test_fresh_preflight_excluded_from_duration(self):
+        batch=series.run(self.stage)
+        self.assertEqual(self.calls,[False,True]*3)
+        self.assertEqual(series.recheck(batch),12)
+        state=json.loads((batch/'summary.json').read_bytes())
+        self.assertEqual(state['preflight'],['acceptance-00000003','acceptance-00000004'])
+        self.assertEqual(state['elapsed'],43200)
+
+    def test_fresh_stops_on_package_change(self):
+        with patch.object(series,'candidate',side_effect=[('B','A'),('D','A')]):
+            with self.assertRaises(ValueError):
+                series.run(self.stage)
+        self.assertEqual(self.calls,[False])
+        self.assertFalse(list(self.stage.glob('installed-series-*')))
+
     def test_complete_rounds_and_offline_replay(self):
         batch=series.run(self.draw,self.restart)
         self.assertEqual(self.calls,[False,True]*2)
