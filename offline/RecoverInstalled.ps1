@@ -1,7 +1,7 @@
 # Collect a terminal installed-product trial after losing the SSH controller.
 # Never submit, resume, stop or unregister a desktop task from this reader.
 param(
-    [Parameter(Mandatory=$true)][ValidateSet('engmenu','engholes','engclose','engblock','engreview','engpanel','engpartpanel','engslots')][string]$Mode,
+    [Parameter(Mandatory=$true)][ValidateSet('engmenu','engholes','engclose','engxspace','engspace','engblock','engreview','engpanel','engpartpanel','engslots')][string]$Mode,
     [Parameter(Mandatory=$true)][ValidatePattern('^[a-f0-9]{32}$')][string]$RunId
 )
 $ErrorActionPreference='Stop'

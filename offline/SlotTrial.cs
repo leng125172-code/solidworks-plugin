@@ -138,15 +138,17 @@ namespace SWOffline {
             var seed=new SlotDimensions(v,Visible(v));
             Check(seed.Count==(tripleSlot?3:dual?2:1) && seed.IsWindow==window && seed.Stepped==panel && seed.Rear==panel,"openingType");
             doc.ClearSelection2(true);
-            if(mixed)
-                Check(v.SelectEntity(seed.Far[1],false) && doc.AddHorizontalDimension2(x,y+.071,0)!=null,"slotSeedWidth");
+            if(spaceTrial && !xSpace){
+                Check(!PlateCoordinates.All(v).Any(),"blankBeforeSlotGuard");
+            }else if(mixed)
+                Check(v.SelectEntity(seed.Far[1],false) && doc.AddHorizontalDimension2(x,spaceTrial?y-.082:y+.071,0)!=null,"slotSeedWidth");
             else
                 Check(v.SelectEntity(seed.Far[0],false) && doc.AddVerticalDimension2(x+.133,y,0)!=null,"slotSeedHeight");
             doc.ClearSelection2(true);
             var file=Path.Combine(folder,"demo.SLDDRW");
             Save(doc,file);
             DraftTrial(doc,v,file,folder,mixed,true,slot:true,control:dual?"dualslot":panel?"panel":window?"window":null);
-            if(blockTrial)return;
+            if(blockTrial || spaceTrial)return;
             if(window){
                 app.CloseDoc(doc.GetTitle());doc=null;
                 ChangeWindow(ref doc,model,folder,panel);

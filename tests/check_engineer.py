@@ -9,7 +9,7 @@ from check_drawing import require
 
 def verify_product(data,mode,digest):
     direct=mode in ('engsave','engload')
-    require((direct or mode in ('engmenu','engholes','engclose','engslots','engblock','engreview','engpanel','engpartpanel')) and data['mode']==mode and
+    require((direct or mode in ('engmenu','engholes','engclose','engslots','engxspace','engspace','engblock','engreview','engpanel','engpartpanel')) and data['mode']==mode and
             data['status']=='passed' and data['phase']=='done' and data['revision']=='29.5.1','product session')
     require(re.fullmatch('[A-F0-9]{64}',digest) and data['engineerHash']==digest and
             digest!=data['probeHash'],'installed assembly')
@@ -43,6 +43,13 @@ def verify_product(data,mode,digest):
     require(data['unloaded'] is True and type(data['unloadCode']) is int and data['unloadCode']==0,'explicit unload')
     if mode=='engmenu':
         require(trial['settings']=='opened-cancelled','settings')
+    elif mode in ('engspace','engxspace'):
+        require(data.get('reviewSourceOnly') is True,'no-space after exit')
+        require(re.fullmatch('[0-9a-f]{32}',trial.get('fixtureId','')),'no-space fixture')
+        for key,value in dict(entryPoint='SLDDRW',beforeDatum='unchanged',spaceMm='6',spaceActive='source',
+                              spaceHint='X' if mode=='engxspace' else 'S17',
+                              deliveryBlocked='X-ordinate' if mode=='engxspace' else 'S17-parallel',draftSource='unchanged',retry='cancelled').items():
+            require(trial.get(key)==value,key)
     elif mode=='engblock':
         require(data.get('reviewSourceOnly') is True,'preview after exit')
         require(re.fullmatch('[0-9a-f]{32}',trial.get('fixtureId','')),'preview fixture')

@@ -21,6 +21,23 @@ class InstalledCommandChecks(unittest.TestCase):
             with self.subTest(field=name),self.assertRaises(ValueError):
                 verify_product({**self.session,name:value},'engmenu','A'*64)
 
+    def test_installed_no_room(self):
+        checks=dict(entryPoint='SLDDRW',beforeDatum='unchanged',spaceMm='6',spaceActive='source',spaceHint='S17',
+                    deliveryBlocked='S17-parallel',draftSource='unchanged',retry='cancelled',fixtureId='a'*32)
+        trial=dict(self.session['trial'],**checks)
+        row=dict(self.session,mode='engspace',trial=trial,reviewSourceOnly=True)
+        verify_product(row,'engspace','A'*64)
+        other=dict(row,mode='engxspace',trial=dict(trial,deliveryBlocked='X-ordinate',spaceHint='X'))
+        verify_product(other,'engxspace','A'*64)
+        for case in (dict(row,trial=other['trial']),dict(other,trial=trial)):
+            with self.assertRaises(ValueError):
+                verify_product(case,case['mode'],'A'*64)
+        for key in checks:
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                verify_product(dict(row,trial={**trial,key:'invalid'}),'engspace','A'*64)
+        with self.assertRaises(ValueError):
+            verify_product(dict(row,reviewSourceOnly=False),'engspace','A'*64)
+
     def test_installed_preview_block(self):
         checks=dict(entryPoint='SLDDRW',beforeDatum='unchanged',draftDimensions='14',
                     deliveryBlocked='S16',located='middle-right',deliveryRestored='yes',

@@ -109,6 +109,51 @@ namespace SWOffline {
             Run("返回");WaitDone();Original();
             Check(!Directory.Exists(output),"noEarlyExport");
             facts["beforeDatum"]="unchanged";
+            if(spaceTrial){
+                Check(product!=null && closeSlot && !fromPart && (signature.Length>0)==xSpace,"spaceFixture");
+                var drawing=(IDrawingDoc)original;
+                var seed=Path.Combine(System.Environment.GetEnvironmentVariable("ProgramW6432"),"SWPlateAssistant","templates.json");
+                var set=new Profiles.ProfileStore(Probe.ProfilePath()).Load(seed);
+                var profile=set.profiles.Single(p=>p.name==set.Default);
+                var zones=Probe.MatchZones(drawing,profile);
+                double room=profile.heightMm-profile.frameMm-((double[])view.Position)[1]*1000-25*view.ScaleDecimal;
+                Check(zones!=null && Math.Abs(room-6)<.01 &&
+                    SheetReview.Read(drawing,zones,profile.clearanceMm).Findings.Count==0,"spaceBaseline");
+                facts["spaceMm"]="6";
+                Run("确认基准并补孔注");
+                IntPtr issue=IntPtr.Zero;
+                for(int i=0;i<1800;i++){
+                    Thread.Sleep(100);
+                    issue=FindReview(pid,title);
+                    if(issue!=IntPtr.Zero && FindButton(issue,"返回")!=IntPtr.Zero)break;
+                }
+                Check(issue!=IntPtr.Zero,"spaceNotice");
+                bool found=false;
+                EnumChildWindows(issue,(child,state)=>{
+                    var text=new System.Text.StringBuilder(512);
+                    if(IsWindowVisible(child) && SendMessageTimeout(child,13,new IntPtr(512),text,2,500,out var length)!=IntPtr.Zero){
+                        var line=text.ToString();
+                        if(line.Length>4)facts["spaceHint"]=line.StartsWith("X ")? "X":line.StartsWith("Y ")? "Y":line.StartsWith("S17 ")? "S17":"other";
+                        if(xSpace?line.StartsWith("X 组已有标注不匹配或排版无解"):line.StartsWith("S17 并排槽宽无法避让"))found=true;
+                    }
+                    return true;
+                },IntPtr.Zero);
+                bool noDelivery=FindButton(issue,"已复核，另存两份")==IntPtr.Zero;
+                Click("返回");WaitDone();Original();
+                facts["spaceActive"]=ReferenceEquals(app.IActiveDoc2,original)?"source":"other";
+                Check(found,"spaceHintMismatch");
+                Check(noDelivery,"spaceDeliveryButton");
+                Check(ReferenceEquals(app.IActiveDoc2,original),"spaceActiveSource");
+                Check(originalViews.SequenceEqual(new PlateViews(drawing).Positions()),"spaceViews");
+                Check(!Directory.Exists(output) && !Directory.EnumerateFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),"spaceFiles");
+                facts["deliveryBlocked"]=xSpace?"X-ordinate":"S17-parallel";
+                facts["draftSource"]="unchanged";
+                // Re-enter the command to prove the failed preview is no longer pending.
+                Run("返回");WaitDone();Original();
+                Check(!Directory.Exists(output),"spaceRetry");
+                facts["retry"]="cancelled";
+                return;
+            }
             if(control=="titleblock"){
                 void ExpectBlock(string target,string key){
                     Run("确认基准并补孔注");
