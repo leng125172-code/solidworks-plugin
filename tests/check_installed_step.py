@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from audit_installed import candidate, compare_source, SOURCE
+from audit_installed import candidate, compare_source, digest, SOURCE
 from check_drawing import require
 from check_engineer import verify_product
 from check_mixed import words, check_gb_frame
@@ -48,10 +48,12 @@ def audit(stage,out,live=False):
     data=json.loads(payload)
     require(identifier==data['runId'] and raw.read_bytes()==payload,'controller evidence')
     verify_product(data,mode,candidate(stage)[0])
+    hashes={}
     with tempfile.TemporaryDirectory() as tmp:
         svg=Path(tmp)/'drawing.svg'
         for n,name,source in [(8,mode,SOURCE),(12,mode+'-12mm','thicker.pdf')]:
             pdf=out/(name+'.pdf')
+            hashes[pdf.name]=digest(pdf)
             if live:
                 compare_source(data['trial']['fixtureId'],source,pdf)
             check_sheet(pdf,'stepped',str(n))
@@ -60,7 +62,9 @@ def audit(stage,out,live=False):
             check_labels(items)
             subprocess.run(['pdftocairo','-svg',str(pdf),str(svg)],check=True)
             check_projection(segments(svg),segments(svg,dashed=True),n)
+            require(digest(pdf)==hashes[pdf.name],'changed during audit')
             print('PASS installed seven-hole plate',n,'mm')
+    return data,hashes
 
 
 if __name__=='__main__':

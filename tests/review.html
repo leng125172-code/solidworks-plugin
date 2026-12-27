@@ -46,18 +46,19 @@ function zoom(on,event){
  else box.scrollTo(0,0)
 }
 function picture(keep=false){
- const c=cases[tab],v=c.variants[variant];
+ const c=cases[tab],v=c.variants[variant],names=c.labels||labels;
+ $('entry').textContent=c.entry+'　/　80 × 50 × '+(v.thickness||8)+' mm';
  buttons('versions',c.variants.length>1?c.variants.map((item,i)=>item.label||['改宽前 · 10 mm','改宽后 · 12 mm'][i]):[],variant,i=>{variant=i;picture(true)});
- buttons('views',labels.slice(0,v.pages.length),page,i=>{page=i;picture()});
+ buttons('views',names.slice(0,v.pages.length),page,i=>{page=i;picture()});
  $('image').src='data:image/png;base64,'+v.pages[page];
- $('image').alt=c.title+' '+labels[page]+' '+v.name;
+ $('image').alt=c.title+' '+names[page]+' '+v.name;
  $('pdf').href='data:application/pdf;base64,'+v.pdf;$('pdf').download=v.name;if(!keep)zoom(false);
 }
 function render(){
  const c=cases[tab],ops=c.id==='manual';
  buttons('tabs',cases.map(x=>x.title),tab,i=>{tab=i;variant=0;page=0;render()});
  document.querySelector('main').className=ops?'ops':'';
- if(!ops){$('title').textContent=c.title;$('entry').textContent=c.entry+'　/　80 × 50 × 8 mm';picture()}
+ if(!ops){$('title').textContent=c.title;picture()}
  $('listTitle').textContent=ops?'插件实操 · 单独记录':'图纸核对 · '+c.checks.length+' 项';
  $('tip').textContent=ops?'长测期间请勿操作测试桌面。出现崩溃或原件异常时立即停止，保留现场。':'逐项对照后再选择结果。未核实的项目请保留待核，不能据此直接投产。';
  $('items').replaceChildren();
@@ -86,7 +87,7 @@ function restore(r){
  if(dirty&&!confirm('载入记录会替换当前未导出的填写内容，继续吗？'))return;
  state=next;dirty=false;render();$('msg').textContent='已载入同一候选包、同一批次的记录。';
 }
-$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>150000)throw Error();restore(JSON.parse(await f.text()))}catch{$('msg').textContent='记录格式、批次或构建不匹配，未替换当前内容。'}finally{e.target.value=''}};
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>300000)throw Error();restore(JSON.parse(await f.text()))}catch{$('msg').textContent='记录格式、批次或构建不匹配，未替换当前内容。'}finally{e.target.value=''}};
 $('save').onclick=()=>{
  const a=el('a','');a.href=URL.createObjectURL(new Blob([JSON.stringify(record(),null,2)],{type:'application/json'}));a.download='工程师复核-'+data.archive.slice(0,8)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);dirty=false;
  $('msg').textContent='已请求导出，请确认下载完成后再关闭。';

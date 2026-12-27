@@ -9,6 +9,7 @@ import tempfile
 from audit_installed import audit, digest
 from check_drawing import require
 from check_installed_panel import audit as audit_panel
+from check_installed_step import audit as audit_step
 from hole_preview import preview
 
 CASES = [
@@ -58,6 +59,42 @@ PANELS=[
 ]
 
 
+STEP_CHECKS=[
+    '上排 Y=38。X=13、30 为两处正面 Ø8 深 3，X=50 为反面 Ø8 深 3，X=67 为正面 Ø8 深 4。底孔均为 Ø4 贯穿。',
+    '下排 Y=12。X=13 为 Ø4 贯穿、正面 Ø10 深 3，X=30 为 Ø4 贯穿，X=50 为 Ø4 平底盲孔深 3。七孔共六组孔注。',
+    '放大反面沉孔，核对外圆虚线、内圆实线与反面说明。其余四个沉孔外圆为实线。',
+    '选中侧视后切换 8 和 12 mm，核对厚度及台肩虚线。主视孔位、孔深和总宽 80 保持不变。',
+    '试印 8 mm 原始 A3 单页。实际大小下总宽 80 的两条外轮廓线间距应为 160 mm。记录实测值，核对孔注与虚线。',
+    '试印 12 mm 原始 A3 单页。侧视板厚轮廓间距应为 24 mm。记录实测值，检查孔深、引线和图框是否完整。'
+]
+STEP_LABELS=['整图','主视','侧视','轴测','上排孔注','下排孔注','反面沉孔']
+
+
+def render_variant(src,tmp,name,expected,count,**extra):
+    local=tmp/src.name
+    shutil.copyfile(src,local)
+    require(digest(local)==expected,'source changed after audit')
+    pdf=preview(local)
+    dest=tmp/name
+    subprocess.run(['pdftoppm','-png','-scale-to','2400',str(pdf),str(dest)],check=True)
+    pages=sorted(tmp.glob(dest.name+'-*.png'))
+    require(len(pages)==count,'unexpected view set')
+    return dict(name=name,pdf=encode(local),pages=[encode(p) for p in pages],**extra)
+
+
+def add_step(data,stage,folder,tmp):
+    case=folder/'engstepped'
+    row,hashes=audit_step(stage,case)
+    require(row['runId'] not in data['runs'],'repeated step evidence')
+    variants=[]
+    for n,name in [(8,'engstepped.pdf'),(12,'engstepped-12mm.pdf')]:
+        variants.append(render_variant(case/name,tmp,name,hashes[name],7,
+                                       label=f'板厚 {n} mm',thickness=n))
+    data['runs'].append(row['runId'])
+    data['cases'].append(dict(id='engstepped',title='七孔板改厚',entry='已有工程图 · A3 · 2∶1',
+                              checks=STEP_CHECKS,labels=STEP_LABELS,variants=variants))
+
+
 def add_panels(data,stage,folder,tmp):
     seen=set()
     for mode,title,entry,checks in PANELS:
@@ -70,20 +107,11 @@ def add_panels(data,stage,folder,tmp):
         variants=[]
         for r in (4,5):
             name=f'window-R{r}.pdf'
-            local=tmp/name
-            shutil.copyfile(case/name,local)
-            require(digest(local)==hashes[name],'panel changed after audit')
-            pdf=preview(local)
-            dest=tmp/f'{mode}-R{r}'
-            subprocess.run(['pdftoppm','-png','-scale-to','2400',str(pdf),str(dest)],check=True)
-            pages=sorted(tmp.glob(dest.name+'-*.png'))
-            require(len(pages)==4,'panel view set')
-            variants.append(dict(name=f'{mode}-R{r}.pdf',label=f'圆角 R{r}',pdf=encode(local),
-                                 pages=[encode(p) for p in pages]))
+            variants.append(render_variant(case/name,tmp,f'{mode}-R{r}.pdf',hashes[name],4,label=f'圆角 R{r}'))
         data['cases'].append(dict(id=mode,title=title,entry=entry,checks=checks,variants=variants))
 
 
-def build(draw,restart,target,panels=None):
+def build(draw,restart,target,panels=None,step=None):
     _,record=audit(draw,restart)
     if panels is not None:
         require(panels.resolve().parent==draw.resolve().parent,'different candidate directory')
@@ -94,17 +122,14 @@ def build(draw,restart,target,panels=None):
             for suffix in (['','-12'] if mode in ('engclose','engslots') else ['']):
                 name=mode+suffix+'.pdf'
                 src=(restart if mode=='engload' else draw)/mode/name
-                local=Path(tmp)/name
-                shutil.copyfile(src,local)
-                require(digest(local)==record['pdfs'][name],'source changed after audit')
-                pdf=preview(local)
-                subprocess.run(['pdftoppm','-png','-scale-to','2400',str(pdf),str(local)],check=True)
-                pages=sorted(Path(tmp).glob(name+'-*.png'))
-                require(len(pages)==(7 if mode in ('engload','engholes') else 4),'unexpected view set')
-                info['variants'].append(dict(name=name,pdf=encode(local),pages=[encode(p) for p in pages]))
+                count=7 if mode in ('engload','engholes') else 4
+                info['variants'].append(render_variant(src,Path(tmp),name,record['pdfs'][name],count))
             data['cases'].append(info)
         if panels is not None:
             add_panels(data,draw.parent,panels,Path(tmp))
+        if step is not None:
+            require(step.resolve().parent==draw.resolve().parent,'different step candidate')
+            add_step(data,draw.parent,step,Path(tmp))
     html=Path(__file__).with_name('review.html').read_text()
     require(html.count('/*DATA*/')==1,'template placeholder')
     with target.open('x',encoding='utf-8') as out:
@@ -117,5 +142,6 @@ if __name__=='__main__':
     for name in ('draw','restart','target'):
         parser.add_argument(name,type=Path)
     parser.add_argument("--panels",type=Path,help="Installed engpanel and engpartpanel acceptance folder")
+    parser.add_argument('--step',type=Path,help='Installed engstepped acceptance folder')
     args=parser.parse_args()
-    build(args.draw,args.restart,args.target,args.panels)
+    build(args.draw,args.restart,args.target,args.panels,args.step)
