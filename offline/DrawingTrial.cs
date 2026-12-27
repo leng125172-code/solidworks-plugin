@@ -37,7 +37,7 @@ namespace SWOffline {
         int[] product;
         bool blockTrial,spaceTrial,xSpace;
         public Dictionary<string,string> Run(string drawing,string format,double widthMm,double heightMm,string mode) {
-            bool installed=mode=="engsave" || mode=="engload" || mode=="engmenu" || mode=="engholes" || mode=="engxspace" || mode=="engspace" || mode=="engblock" || mode=="engreview" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
+            bool installed=mode=="engsave" || mode=="engload" || mode=="engtemplate" || mode=="engmenu" || mode=="engholes" || mode=="engxspace" || mode=="engspace" || mode=="engblock" || mode=="engreview" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
             if(installed){
                 product=((string)CadSession.ReadCommandInfo(app,"CommandIds")).Split(',').Select(int.Parse).ToArray();
                 Check(product.Length==3 && product.Distinct().Count()==3 && product.All(n=>n>0 && n<=65535),"installedIds");
@@ -70,7 +70,7 @@ namespace SWOffline {
             bool dual=offsetSlot || partSlots || mode=="dualslot",panel=mode=="panel" || mode=="partpanel",window=partWindow || panel || mode=="window";
             bool stepMenu=mode=="stepcontrol" || mode=="stepload" || mode=="stepcancel" || mode=="stepcopy" || mode=="stepcoords" || mode=="stepdrain" || mode=="steppending" || mode=="stepnotes" || mode=="steppreview" || mode=="stepreopen" || mode=="stepped";
             bool precise=mode=="precision" || mode=="profileload";
-            bool fromPart=mode=="titleblock" || mode=="titlesave" || mode=="a4part" || partWindow || partSlots || precise || mode=="frompart" || mode=="largepart";
+            bool fromPart=mode=="engtemplate" || mode=="titleblock" || mode=="titlesave" || mode=="a4part" || partWindow || partSlots || precise || mode=="frompart" || mode=="largepart";
             double factor=mode=="largepart"?4:1;
             bool dense=fromPart || mode=="review" || mode=="dense" || mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views";
             var partPath=Path.Combine(folder,"demo.SLDPRT");
@@ -178,6 +178,8 @@ namespace SWOffline {
                     Add("","PlateCode","PL-008");
                     Add(part.ConfigurationManager.ActiveConfiguration.Name,"PlateName",mode=="titleblock"?new string('板',30):"孔板");
                 }
+                if(mode=="engtemplate")
+                    Check(part.Extension.get_CustomPropertyManager("").Add3("ProbeLong",(int)swCustomInfoType_e.swCustomInfoText,new string('8',48),0)==0,"longTitle");
                 Save(part,partPath);
                 if(fromPart){
                     Check(!File.Exists(drawingPath) && app.GetDocumentCount()==1,"onlyPart");

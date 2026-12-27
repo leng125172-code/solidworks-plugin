@@ -21,6 +21,20 @@ class InstalledCommandChecks(unittest.TestCase):
             with self.subTest(field=name),self.assertRaises(ValueError):
                 verify_product({**self.session,name:value},'engmenu','A'*64)
 
+    def test_installed_template_guards(self):
+        checks=dict(entryPoint='SLDPRT',beforeDatum='unchanged',missingDrawing='blocked',
+                    missingFormat='blocked',sheetMismatch='blocked',missingProperty='blocked',
+                    titleOverflow='blocked',templateRetry='default-cancelled',draftSource='unchanged',
+                    fixtureId='a'*32)
+        trial=dict(self.session['trial'],**checks)
+        row=dict(self.session,mode='engtemplate',trial=trial,templateSourceOnly=True)
+        verify_product(row,'engtemplate','A'*64)
+        for key in checks:
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                verify_product(dict(row,trial={**trial,key:'invalid'}),'engtemplate','A'*64)
+        with self.assertRaises(ValueError):
+            verify_product(dict(row,templateSourceOnly=False),'engtemplate','A'*64)
+
     def test_installed_no_room(self):
         checks=dict(entryPoint='SLDDRW',beforeDatum='unchanged',spaceMm='6',spaceActive='source',spaceHint='S17',
                     deliveryBlocked='S17-parallel',draftSource='unchanged',retry='cancelled',fixtureId='a'*32)
