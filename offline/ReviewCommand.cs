@@ -131,11 +131,14 @@ namespace SWOffline {
                 var set=new ProfileStore(ProfilePath()).Load(seed);
                 var profile=pending!=null && ReferenceEquals(pending.Document,doc)?pending.Profile:set.profiles.Single(p=>p.name==set.Default);
                 var zones=MatchZones(drawing,profile);
-                var data=SheetReview.Read(drawing,zones,profile.clearanceMm);
+                var expected=pending!=null && IsCurrent(pending)?pending.ExpectedLabels:null;
+                var data=SheetReview.Read(drawing,zones,profile.clearanceMm,expected);
                 using(var dialog=new Form{Text="安装板助手 · 当前图纸复核",Width=750,Height=450,
                     StartPosition=FormStartPosition.CenterParent,MinimizeBox=false}){
                     var title=new Label{Dock=DockStyle.Top,Height=62,Padding=new Padding(10),
                         Text=$"视图 {data.ViewCount}    尺寸 {data.Count}    需核对 {data.Findings.Count} 项\r\n{(zones==null?"未匹配禁放区，请人工核对图框与标题栏。":"禁放区模板 "+profile.name+"。")}请核对漏标与加工要求。"};
+                    if(data.Findings.Any(f=>f.StartsWith("D01 ",StringComparison.Ordinal)))
+                        title.Text+=" D01 原标注已无法定位。";
                     var list=new ListBox{Dock=DockStyle.Fill,HorizontalScrollbar=true};
                     list.Items.AddRange(data.Findings.ToArray());
                     if(list.Items.Count==0)list.Items.Add(data.Count==0?"本页没有可检查的尺寸。":"本次检查未发现冲突，请继续人工复核。");

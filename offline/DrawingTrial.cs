@@ -35,13 +35,14 @@ namespace SWOffline {
             facts["isoInitial"]=iso.GetDisplayMode2().ToString();
         }
         int[] product;
-        bool blockTrial,spaceTrial,xSpace;
+        bool missingTrial,blockTrial,spaceTrial,xSpace;
         public Dictionary<string,string> Run(string drawing,string format,double widthMm,double heightMm,string mode) {
-            bool installed=mode=="engsave" || mode=="engload" || mode=="engtemplate" || mode=="engmenu" || mode=="engholes" || mode=="engxspace" || mode=="engspace" || mode=="engblock" || mode=="engreview" || mode=="engstepped" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
+            bool installed=mode=="engsave" || mode=="engload" || mode=="engtemplate" || mode=="engmenu" || mode=="engholes" || mode=="engxspace" || mode=="engspace" || mode=="engmissingdim" || mode=="engblock" || mode=="engreview" || mode=="engstepped" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
             if(installed){
                 product=((string)CadSession.ReadCommandInfo(app,"CommandIds")).Split(',').Select(int.Parse).ToArray();
                 Check(product.Length==3 && product.Distinct().Count()==3 && product.All(n=>n>0 && n<=65535),"installedIds");
                 facts["commandIds"]=string.Join(",",product);
+                if(mode=="engmissingdim"){mode="missingdim";facts["entryPoint"]="SLDDRW";}
                 blockTrial=mode=="engblock";
                 xSpace=mode=="engxspace";
                 spaceTrial=xSpace || mode=="engspace";
@@ -64,7 +65,8 @@ namespace SWOffline {
             }
             Directory.CreateDirectory(folder);
             bool partWindow=mode=="partpanel" || mode=="partwindow",partSlots=mode=="partslots";
-            closeSlot=mode=="closeslot" || mode=="slotguard";
+            missingTrial=mode=="missingdim";
+            closeSlot=missingTrial || mode=="closeslot" || mode=="slotguard";
             tripleSlot=closeSlot || mode=="tripleslot";
             parallelSlot=tripleSlot || mode=="parallelslot";
             offsetSlot=parallelSlot || mode=="offsetslot";

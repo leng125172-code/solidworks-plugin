@@ -9,7 +9,7 @@ from check_drawing import require
 
 def verify_product(data,mode,digest):
     direct=mode in ('engsave','engload')
-    require((direct or mode in ('engmenu','engholes','engclose','engslots','engtemplate','engxspace','engspace','engblock','engreview','engstepped','engpanel','engpartpanel')) and data['mode']==mode and
+    require((direct or mode in ('engmenu','engholes','engclose','engslots','engtemplate','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel')) and data['mode']==mode and
             data['status']=='passed' and data['phase']=='done' and data['revision']=='29.5.1','product session')
     require(re.fullmatch('[A-F0-9]{64}',digest) and data['engineerHash']==digest and
             digest!=data['probeHash'],'installed assembly')
@@ -57,6 +57,10 @@ def verify_product(data,mode,digest):
                               spaceHint='X' if mode=='engxspace' else 'S17',
                               deliveryBlocked='X-ordinate' if mode=='engxspace' else 'S17-parallel',draftSource='unchanged',retry='cancelled').items():
             require(trial.get(key)==value,key)
+    elif mode=='engmissingdim':
+        from check_slots import verify_missing
+        require(trial.get('entryPoint')=='SLDDRW','existing drawing')
+        verify_missing(data)
     elif mode=='engblock':
         require(data.get('reviewSourceOnly') is True,'preview after exit')
         require(re.fullmatch('[0-9a-f]{32}',trial.get('fixtureId','')),'preview fixture')

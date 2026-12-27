@@ -35,6 +35,19 @@ class InstalledCommandChecks(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify_product(dict(row,templateSourceOnly=False),'engtemplate','A'*64)
 
+    def test_missing_dimension_blocks_delivery(self):
+        checks=dict(entryPoint='SLDDRW',fixtureId='a'*32,beforeDatum='unchanged',
+                    draftDimensions='14',deliveryBlocked='D01-middle',missingReview='D01-no-target',
+                    draftSource='unchanged',draftDiscard='clean')
+        trial=dict(self.session['trial'],**checks)
+        row=dict(self.session,mode='engmissingdim',trial=trial,reviewSourceOnly=True)
+        verify_product(row,row['mode'],'A'*64)
+        for key in checks:
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                verify_product(dict(row,trial={**trial,key:'invalid'}),row['mode'],'A'*64)
+        with self.assertRaises(ValueError):
+            verify_product(dict(row,reviewSourceOnly=False),row['mode'],'A'*64)
+
     def test_installed_no_room(self):
         checks=dict(entryPoint='SLDDRW',beforeDatum='unchanged',spaceMm='6',spaceActive='source',spaceHint='S17',
                     deliveryBlocked='S17-parallel',draftSource='unchanged',retry='cancelled',fixtureId='a'*32)

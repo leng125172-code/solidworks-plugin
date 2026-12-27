@@ -148,7 +148,7 @@ namespace SWOffline {
             var file=Path.Combine(folder,"demo.SLDDRW");
             Save(doc,file);
             DraftTrial(doc,v,file,folder,mixed,true,slot:true,control:dual?"dualslot":panel?"panel":window?"window":null);
-            if(blockTrial || spaceTrial)return;
+            if(missingTrial || blockTrial || spaceTrial)return;
             if(window){
                 app.CloseDoc(doc.GetTitle());doc=null;
                 ChangeWindow(ref doc,model,folder,panel);

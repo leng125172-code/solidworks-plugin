@@ -11,8 +11,19 @@ from xml.etree import ElementTree as ET
 from check_drawing import require
 from check_mixed import words, check_gb_frame
 
+def verify_missing(data):
+    t=data['trial']
+    require(data.get('probeCleanup') is True and data.get('monitorPids')==[]
+            and data.get('reviewSourceOnly') is True,'missing dimension cleanup')
+    require(re.fullmatch('[0-9a-f]{32}',t.get('fixtureId','')),'missing dimension fixture')
+    for k,v in dict(stage='passed',beforeDatum='unchanged',draftDimensions='14',
+                    deliveryBlocked='D01-middle',missingReview='D01-no-target',
+                    draftDiscard='clean',draftSource='unchanged').items():
+        require(t.get(k)==v,k)
+
+
 def verify(data,mode='slots'):
-    require(mode in ('slots','slotmix','dualslot','engslots','partslots','offsetslot','parallelslot','tripleslot','closeslot','engclose','slotguard') and data['mode']==mode and data['revision']=='29.5.1' and
+    require(mode in ('slots','slotmix','dualslot','engslots','partslots','offsetslot','parallelslot','tripleslot','closeslot','engclose','slotguard','missingdim') and data['mode']==mode and data['revision']=='29.5.1' and
             data['phase']=='done' and data['status']=='passed','session')
     if mode=='engclose':
         require(data['trial'].get('entryPoint')=='SLDDRW','installed drawing')
@@ -23,6 +34,11 @@ def verify(data,mode='slots'):
         require(type(data[key]) is int and data[key]==0,key)
     require(data['errorReport'] is False and data['observationSeconds']>=10,'monitor')
     trial=data['trial']
+    if mode=='missingdim':
+        from check_mixed import check_shutdown
+        check_shutdown(data)
+        verify_missing(data)
+        return None
     if mode=='slotguard':
         require(data.get('probeCleanup') is True and data.get('eventCheck')=='clear' and
                 data.get('monitorPids')==[] and data.get('remainingPids')==[],'guard cleanup')
@@ -243,9 +259,12 @@ if __name__=='__main__':
     folder=Path(__file__).resolve().parents[1]/'reports'
     import argparse
     parser=argparse.ArgumentParser()
-    parser.add_argument('mode',choices=('slots','slotmix','dualslot','engslots','partslots','offsetslot','parallelslot','tripleslot','closeslot','engclose','slotguard'),nargs='?',default='slots')
+    parser.add_argument('mode',choices=('slots','slotmix','dualslot','engslots','partslots','offsetslot','parallelslot','tripleslot','closeslot','engclose','slotguard','missingdim'),nargs='?',default='slots')
     mode=parser.parse_args().mode
     fixture=verify(json.loads((folder/(mode+'.log')).read_text(encoding='utf-8-sig')),mode)
+    if mode=='missingdim':
+        print('PASS missing dimension identified in both menus, no export')
+        raise SystemExit(0)
     if mode=='slotguard':
         print('PASS slotguard blocked placement, localized conflict, unchanged dimensions and no export')
         raise SystemExit(0)

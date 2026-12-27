@@ -20,7 +20,9 @@ namespace SWOffline.Layout {
         internal int LinePairs;
         internal int OutsideSheet,ZoneHits,ForeignText,ForeignLines;
 
-        internal static SheetReview Read(IDrawingDoc drawing,SheetZones zones=null,double gap=0) {
+        internal static string Label(IView view,string id)=>view.Name+" / "+id;
+
+        internal static SheetReview Read(IDrawingDoc drawing,SheetZones zones=null,double gap=0,Dictionary<string,string> expected=null) {
             var report=new SheetReview();
             bool unsafeFont=DimensionStyle.UnsafePdfDocument((IModelDoc2)drawing);
             if(unsafeFont)report.Add(DimensionStyle.PdfWarning);
@@ -52,7 +54,7 @@ namespace SWOffline.Layout {
                 report.ViewCount++;
                 var seen=new HashSet<string>();
                 for(IDisplayDimension d=view.GetFirstDisplayDimension5();d!=null;d=d.GetNext5()){
-                    var label=view.Name+" / "+d.GetNameForSelection();
+                    var label=Label(view,d.GetNameForSelection());
                     if(!seen.Add(label)){
                         report.Add("标注标识重复，当前视图需人工核对　"+label);
                         break;
@@ -95,6 +97,11 @@ namespace SWOffline.Layout {
                     }
                     items.Add(new KeyValuePair<string,Mark>(label,mark));
                 }
+            }
+            if(expected!=null){
+                // Deleted dimensions have no live annotation to select.
+                foreach(var label in expected.Keys.Except(items.Select(item=>item.Key),StringComparer.Ordinal))
+                    report.Add("D01 预览标注缺失或已改名，请撤销修改或放弃副本后重做　"+expected[label]+"　"+label);
             }
             report.Count=items.Count;
             for(int i=0;i<items.Count;i++){

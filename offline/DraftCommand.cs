@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Forms;
 using SolidWorks.Interop.sldworks;
@@ -17,6 +18,7 @@ namespace SWOffline {
             internal DrawingProfile Profile;
             internal bool Ready;
             internal string[] Protected,Positions;
+            internal Dictionary<string,string> ExpectedLabels;
             internal int OpeningCount,Count,AddedNotes,AddedThickness,AddedSlot,IsoMode;
             internal bool IncludeNotes,HasWindow;
         }
@@ -41,8 +43,8 @@ namespace SWOffline {
                 return form.ShowDialog(new Owner(((IFrame)application.Frame()).GetHWndx64()));
             }
         }
-        static string[] AllSignatures(PlateViews views,string path)=>views.All.SelectMany(v=>
-            SignatureOf(v,path).Select(s=>v.Name+"|"+s)).OrderBy(s=>s,StringComparer.Ordinal).ToArray();
+        static string[] AllSignatures(PlateViews views,string path,Dictionary<string,string> expected=null)=>views.All.SelectMany(v=>
+            SignatureOf(v,path,expected).Select(s=>v.Name+"|"+s)).OrderBy(s=>s,StringComparer.Ordinal).ToArray();
         sealed class Pattern {
             internal IEdge[] Holes,Datum,Far=new IEdge[2];
             internal bool Stepped,Rear;
@@ -77,10 +79,15 @@ namespace SWOffline {
                 }
             }
         }
-        static string[] SignatureOf(IView v,string path)=>PlateCoordinates.All(v).Select(d=>{
+        static string[] SignatureOf(IView v,string path,Dictionary<string,string> expected)=>PlateCoordinates.All(v).Select(d=>{
             var p=(double[])((IAnnotation)d.GetAnnotation()).GetPosition();
             // SW appends the drawing filename to sketch ordinate selection names.
             var id=d.GetNameForSelection();
+            if(expected!=null){
+                var label=SheetReview.Label(v,id);
+                Require(!expected.ContainsKey(label),"预览标注标识重复，请核对　"+label);
+                expected.Add(label,$"原标注位置距纸张左边 {p[0]*1000:0.#} mm、下边 {p[1]*1000:0.#} mm");
+            }
             var suffix="@"+Path.GetFileName(path);
             if(id.EndsWith(suffix,StringComparison.OrdinalIgnoreCase))id=id.Substring(0,id.Length-suffix.Length);
             return id+"|"+Math.Round(d.GetDimension2(0).SystemValue,8)+"|"+Math.Round(p[0],6)+"|"+Math.Round(p[1],6);
@@ -194,7 +201,9 @@ namespace SWOffline {
                 draft.AddedNotes=plan.Stepped?BoreNotes.Fill(copy,v,bounds,w,h,gap,zones,plan.Slot):
                     new ThroughHoles(v,plan.Holes,plan.Slot).Fill(copy,bounds,w,h,gap,zones,compact:draft.PartSource!=null && w<h);
             draft.AddedThickness=layout.Thickness(copy,true)?1:0;
-            var final=AllSignatures(layout,draft.Work);
+            // Capture only strings, without retaining COM references or locking manual layout.
+            draft.ExpectedLabels=new Dictionary<string,string>(StringComparer.Ordinal);
+            var final=AllSignatures(layout,draft.Work,draft.ExpectedLabels);
             Require(!draft.Protected.Except(final).Any(),"已有标注发生变化。");
             draft.Count=final.Length;
             draft.Ready=true;
@@ -224,10 +233,10 @@ namespace SWOffline {
             Require(IsCurrent(d),"请先切换到待处理的临时副本。");
             var drawing=(IDrawingDoc)d.Document;
             var zones=MatchZones(drawing,d.Profile);
-            var review=SheetReview.Read(drawing,zones,d.Profile.clearanceMm);
+            var review=SheetReview.Read(drawing,zones,d.Profile.clearanceMm,d.ExpectedLabels);
             var ok=d.Ready && review.Count>=d.Count && review.Findings.Count==0;
             var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length-d.AddedNotes-d.AddedThickness-d.AddedSlot} 项，孔注 {d.AddedNotes} 项，{(d.HasWindow?"开窗圆角":"槽宽")} {d.AddedSlot} 项，板厚 {d.AddedThickness} 项。请人工确认孔位、遗漏、加工要求和遮挡。{(zones==null?"未匹配禁放区，请人工核对图框和标题栏。":"已检查所配禁放区，请核对实际图框及标题栏内容。")}\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
-                "无法交付。请使用“复核当前图纸”定位问题或放弃副本。\r\n"+String.Join("\r\n",review.Findings.Take(3));
+                "无法交付。请使用“复核当前图纸”查看详情或放弃副本。\r\n"+String.Join("\r\n",review.Findings.Take(3));
             if(ok){
                 double width=0,height=0;
                 ((ISheet)drawing.GetCurrentSheet()).GetSize(ref width,ref height);

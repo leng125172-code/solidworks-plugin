@@ -18,6 +18,7 @@ namespace SWOffline {
             int command=int.Parse(marker[1]);
             Check(marker[0]==pid.ToString() && owner==pid && command>0 && command<=65535,"draftOwner");
             bool? expectDelivery=null;
+            string missingLabel=null;
             void Click(string caption){
                 IntPtr dialog=IntPtr.Zero,button=IntPtr.Zero;
                 for(int i=0;i<150;i++){
@@ -34,7 +35,7 @@ namespace SWOffline {
                             EnumChildWindows(dialog,(child,state)=>{
                                 var text=new System.Text.StringBuilder(1024);
                                 if(IsWindowVisible(child) && SendMessageTimeout(child,13,new IntPtr(1024),text,2,500,out var length)!=IntPtr.Zero &&
-                                    text.ToString().Contains("无法交付") && text.ToString().Contains("S16 "))blocked=true;
+                                    text.ToString().Contains("无法交付") && text.ToString().Contains(missingTrial?"D01 ":"S16 ") && (!missingTrial || (text.ToString().Contains(missingLabel) && text.ToString().Contains("原标注位置"))))blocked=true;
                                 return true;
                             },IntPtr.Zero);
                             Check(blocked,"blockedMessage");
@@ -279,9 +280,36 @@ namespace SWOffline {
                         Original();
                         Check(false,"previewConflict");
                     }
-                    if(blockTrial)expectDelivery=true;
+                    if(blockTrial || missingTrial)expectDelivery=true;
                     Run("继续调整");WaitDone();
                     Check(!Directory.Exists(output) && Signature(v)==final,"noEarlyPair");
+                    if(missingTrial){
+                        Check(closeSlot && !fromPart && !ReferenceEquals(copy,original),"missingFixture");
+                        var group=PlateCoordinates.All(v).Where(d=>!d.IsHoleCallout() && d.GetText(
+                            (int)SolidWorks.Interop.swconst.swDimensionTextParts_e.swDimensionTextSuffix)?.Contains("贯穿")==true)
+                            .OrderBy(d=>((double[])((IAnnotation)d.GetAnnotation()).GetPosition())[0]).ToArray();
+                        Check(group.Length==3,"missingWidths");
+                        missingLabel=SheetReview.Label(v,group[1].GetNameForSelection());
+                        copy.ClearSelection2(true);
+                        Check(((IAnnotation)group[1].GetAnnotation()).Select3(false,null) &&
+                            ((ISelectionMgr)copy.SelectionManager).GetSelectedObjectCount2(-1)==1,"missingSelect");
+                        Check(copy.Extension.DeleteSelection2(0),"missingRemove");
+                        copy.ForceRebuild3(false);
+                        Check(PlateCoordinates.All(v).Count==expected-1 &&
+                            !PlateCoordinates.All(v).Any(d=>SheetReview.Label(v,d.GetNameForSelection())==missingLabel),"missingCount");
+                        expectDelivery=false;
+                        Run("继续调整");WaitDone();
+                        facts["deliveryBlocked"]="D01-middle";
+                        DispatchReview("关闭",missing:true);
+                        facts["missingReview"]="D01-no-target";
+                        Check(!Directory.Exists(output),"missingNoExport");
+                        Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                        Original();
+                        Check(!Directory.Exists(output) && !Directory.EnumerateFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),"missingCancel");
+                        facts["draftDiscard"]="clean";
+                        facts["draftSource"]="unchanged";
+                        return;
+                    }
                     if(blockTrial){
                         Check(product!=null && closeSlot && !fromPart,"blockFixture");
                         var widths=PlateCoordinates.All(v).Where(d=>!d.IsHoleCallout() && d.GetText(
