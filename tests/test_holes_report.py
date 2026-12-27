@@ -30,6 +30,26 @@ class HoleEvidence(unittest.TestCase):
             self.assertEqual(sorted(map(int,pages[6].split())),[0,20,25,30,35,40,45,50])
             self.assertEqual(source.read_bytes(),(self.folder/source.name).read_bytes())
 
+    def test_screen_views(self):
+        import shutil, tempfile
+        from hole_preview import preview
+        try:
+            from hole_screen import screen, FONT, PdfReader
+        except ModuleNotFoundError as exc:
+            self.skipTest(str(exc))
+        if not FONT.is_file() or not all(shutil.which(t) for t in ('gs','pdfunite')):
+            self.skipTest('optional screen tools')
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp)/'holes.pdf'
+            shutil.copyfile(self.folder/source.name, source)
+            target = screen(source, preview(source))
+            pages = PdfReader(target).pages
+            self.assertEqual(len(pages), 7)
+            self.assertEqual(sum(op == b'W' for _, op in pages[0].get_contents().operations), 3)
+            for label in ('主视图','侧视图','轴测图'):
+                self.assertIn(label, pages[0].extract_text())
+            self.assertEqual(source.read_bytes(), (self.folder/source.name).read_bytes())
+
     def test_a4(self):
         import tempfile, subprocess
         from check_slots import segments

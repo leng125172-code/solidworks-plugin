@@ -16,6 +16,8 @@ python3 tests/structure_suite.py --run combined
 
 `--run slots holes` 按顺序运行两组，`--run` 不指定组名时执行下表全部十九个样件。复用 `tests/run_plate.sh` 和各样件的原生、PDF 检查。单次运行只允许同一插件构建。首个失败立即停测，保留日志和未运行行。输出目录为本地 `reports/structures-*/`，从 `index.md` 进入各组的样图和结果。测试图、原始日志及个人模板不发布。
 
+普通孔板可优先打开 `holes-screen.pdf`。首屏并排展示主视、侧视和轴测，各视图独立缩放，后六页逐项放大。生成这一屏幕版还需 Python 包 pypdf、reportlab 和 Linux 字体 DroidSansFallbackFull.ttf。打印仍用原生 `holes.pdf`。
+
 在装有 Ghostscript 和 pdfunite 的主机上，holes、frompart、largepart、precision、a4part、closeslot、tripleslot、parallelslot、offsetslot、partslots、partwindow 及 partpanel 另附放大复核 PDF。第一页为整图，第 2 至 4 页分别放大主视、侧视、轴测，保持和第一页相同的纸幅，便于连续滚动查看。普通孔板 holes 和 a4part 的第 5 至 7 页分别放大孔注、X 坐标和 Y 坐标。分视图只供屏幕检查，打印交付仍使用单页原图。holes、frompart、largepart、precision 四种孔板样件均校验主视 160 × 100 mm、侧视 16 × 100 mm（precision 为 16.25 × 100 mm）、侧视七孔的 14 条隐藏边及轴测虚线。
 
 |组别|样件|初始检查|变更或反例|
