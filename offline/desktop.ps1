@@ -290,6 +290,16 @@ try {
         $r.status='failed'
         if(!$r.failedAt){$r.failedAt='performanceMonitor'}
     }
+    if($Mode -eq 'engreview' -and $r.status -eq 'checksComplete'){
+        try {
+            $fixture=$r.trial['fixtureId']
+            if($fixture -notmatch '^[a-f0-9]{32}$'){throw 'Review fixture identity'}
+            $dir=Join-Path "$PSScriptRoot\fixtures" $fixture
+            $files=@(Get-ChildItem -LiteralPath $dir -File -Force -Recurse | Where-Object Extension -in '.SLDDRW','.pdf')
+            if($files.Count -ne 1 -or $files[0].FullName -ne (Join-Path $dir 'review.SLDDRW')){throw 'Unexpected delivery'}
+            $r.reviewSourceOnly=$true
+        } catch {$r.status='failed';$r.failedAt='reviewOutput'}
+    }
     $r.finishedAt=[DateTimeOffset]::Now.ToString('o')
     $r.eventCheck='unverified'
     if($started){

@@ -44,6 +44,7 @@ def verify_product(data,mode,digest):
     if mode=='engmenu':
         require(trial['settings']=='opened-cancelled','settings')
     elif mode=='engreview':
+        require(data.get('reviewSourceOnly') is True,'review after exit')
         for key,value in dict(entryPoint='SLDDRW',collisions='5',dismiss='unchanged',
                               selected='2',pair='matched',distinctPairs='5',pairsMm='20-25,25-30,30-35,35-40,40-45',readonly='yes',
                               drawingBytes='unchanged',noExport='true').items():

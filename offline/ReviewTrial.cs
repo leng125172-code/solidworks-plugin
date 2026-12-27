@@ -119,6 +119,8 @@ namespace SWOffline {
                 using(var input=new FileStream(Path.Combine(folder,"review.SLDDRW"),FileMode.Open,FileAccess.Read,FileShare.ReadWrite))
                 using(var buffer=new MemoryStream()){input.CopyTo(buffer);return buffer.ToArray();}
             }
+            string[] Drawings()=>Directory.GetFiles(folder,"*.SLDDRW",SearchOption.AllDirectories).OrderBy(f=>f).ToArray();
+            var initial=product==null?null:Drawings();
             var bytes=product==null?null:Snapshot();
             var before=Signature(view);
             var drawing=(IDrawingDoc)doc;
@@ -155,7 +157,9 @@ namespace SWOffline {
                 }
                 Check(seen.Count==5 && Snapshot().SequenceEqual(bytes),"reviewBytes");
                 Check(!Directory.EnumerateFiles(folder,"*.pdf",SearchOption.AllDirectories).Any() &&
-                    Directory.EnumerateFiles(folder,"*.SLDDRW",SearchOption.AllDirectories).Count()==1,"reviewNoDelivery");
+                    initial.SequenceEqual(Drawings()),"reviewNoDelivery");
+                facts["openDrawingFiles"]=initial.Length.ToString();
+                facts["lockPresent"]=initial.Contains(Path.Combine(folder,"~$review.SLDDRW"))?"yes":"no";
                 facts["pairsMm"]=string.Join(",",seen.OrderBy(n=>n));
                 Check(facts["pairsMm"]=="20-25,25-30,30-35,35-40,40-45","reviewValues");
                 facts["distinctPairs"]=seen.Count.ToString();

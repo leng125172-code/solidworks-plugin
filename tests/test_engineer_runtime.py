@@ -26,7 +26,9 @@ class InstalledCommandChecks(unittest.TestCase):
                       pair='matched',distinctPairs='5',pairsMm='20-25,25-30,30-35,35-40,40-45',
                       readonly='yes',drawingBytes='unchanged',noExport='true',fixtureId='a'*32)
         trial=dict(self.session['trial'],**expected)
-        row=dict(self.session,mode='engreview',trial=trial)
+        row=dict(self.session,mode='engreview',trial=trial,reviewSourceOnly=True)
+        with self.assertRaises(ValueError):
+            verify_product(dict(row,reviewSourceOnly=False),'engreview','A'*64)
         verify_product(row,'engreview','A'*64)
         for field in expected:
             with self.subTest(field=field),self.assertRaises(ValueError):
