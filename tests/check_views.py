@@ -18,8 +18,11 @@ STEP_MODES = PREVIEWS+('stepreopen','stepexit','stepped')
 
 
 def verify(data,mode):
-    require(mode in ('views','bores')+STEP_MODES+CONTROLS and data['mode']==mode and data['phase']=='done'
+    require(mode in ('views','bores','engstepped')+STEP_MODES+CONTROLS and data['mode']==mode and data['phase']=='done'
             and data['revision']=='29.5.1' and data['status']=='passed','run')
+    if mode=='engstepped':
+        require(data['trial'].get('entryPoint')=='SLDDRW','installed drawing')
+        mode='stepped'
     external=mode=='stepcontrol'
     require(data['loaded'] is (not external) and data['unloaded'] is (not external),'load state')
     if external:
@@ -71,6 +74,8 @@ def verify(data,mode):
             require(t.get('note0')==pilot and {k for k in t if k.startswith('note')}=={'note0'},
                     'only existing through callout')
         else:
+            require({k for k in t if re.fullmatch(r'note[0-9]+',k)}==
+                    {'note'+str(i) for i in range(6)},'exact callout count')
             require(Counter(t.get('note'+str(i)) for i in range(6))==Counter([
                 '2X'+step+'8<HOLE-DEPTH>3',pilot+'REAR<HOLE-SPOT><MOD-DIAM>8<HOLE-DEPTH>3',
                 step+'8<HOLE-DEPTH>4',step+'10<HOLE-DEPTH>3',pilot,
@@ -207,6 +212,9 @@ def check_hidden(path,mode):
 def fetch(mode):
     folder=Path(__file__).resolve().parents[1]/'reports'
     fixture=verify(json.loads((folder/(mode+'.log')).read_text(encoding='utf-8-sig')),mode)
+    prefix=mode
+    if mode=='engstepped':
+        mode='stepped'
     if mode in CONTROLS:
         print('PASS',mode,'seven-hole plate creation and shutdown without preview')
         return
@@ -214,11 +222,11 @@ def fetch(mode):
         print('PASS',mode,'preview without export and shutdown')
         return
     name='bores.pdf' if mode=='bores' else 'demo-复核/demo-复核.pdf'
-    variants=[(name,mode+'.pdf','8')]
+    variants=[(name,prefix+'.pdf','8')]
     if mode=='bores':
         variants.extend((name,name,'8') for name in ('neighbor-hit.pdf','neighbor-clear.pdf'))
     if mode in ('stepexit','stepped'):
-        variants.append(('thicker.pdf',mode+'-12mm.pdf','12'))
+        variants.append(('thicker.pdf',prefix+'-12mm.pdf','12'))
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         for name,file,thickness in variants:
             dest=Path(tmp)/file
@@ -232,7 +240,7 @@ def fetch(mode):
                 check_gb_frame(words(dest))
         for _,file,_ in variants:
             (Path(tmp)/file).replace(folder/file)
-    print('PASS',mode,'sheet, thickness and native dimensions')
+    print('PASS',prefix,'sheet, thickness and native dimensions')
 
 
 def check_neighbor(items,hit):

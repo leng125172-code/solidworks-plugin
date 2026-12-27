@@ -10,6 +10,10 @@ def preview(source):
     # page first. Enlargements are for screen review only.
     paper_width=1190.55
     boxes=[(32,21,263,192),(322,20,65,140),(316,156,74,73)]
+    if source.name in ("engstepped.pdf","engstepped-12mm.pdf"):
+        # Include both far leaders and the existing overall width.
+        boxes[0]=(22,12,286,200)
+        boxes.extend([(23,22,285,74),(23,114,285,91),(172,23,50,72)])
     if source.name in ("window-R4.pdf","window-R5.pdf"):
         boxes[0]=(16,18,293,192)
         # Existing drawings center the ISO at 340 mm, new ones at 353 mm.

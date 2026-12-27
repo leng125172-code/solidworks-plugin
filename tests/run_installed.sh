@@ -13,7 +13,7 @@ if (( $# == 1 )) && [[ $1 == restart ]]; then
     set -- engsave engload
 else
     for mode in "$@"; do
-        case "$mode" in engmenu|engholes|engtemplate|engclose|engslots|engxspace|engspace|engblock|engreview|engpanel|engpartpanel) ;; *) exit 2;; esac
+        case "$mode" in engmenu|engholes|engtemplate|engclose|engslots|engxspace|engspace|engblock|engreview|engstepped|engpanel|engpartpanel) ;; *) exit 2;; esac
     done
 fi
 out=$(mktemp -d "$stage/acceptance-XXXXXXXX")
@@ -26,6 +26,9 @@ for mode in "$@"; do
     cp "reports/$mode.log" "$out/$mode/result.json"
     python3 tests/check_engineer.py "$mode" "$stage"
     case "$mode" in
+        engstepped)
+            python3 tests/check_views.py "$mode"
+            files=(engstepped.pdf engstepped-12mm.pdf) ;;
         engpanel|engpartpanel)
             python3 tests/check_installed_panel.py "$mode" "$stage" "$out/$mode" --fetch
             continue ;;
@@ -38,6 +41,9 @@ for mode in "$@"; do
         cp "reports/$file" "$out/$mode/$file"
         PYTHONPATH=tests python3 -c 'from pathlib import Path; from hole_preview import preview; import sys; print(preview(Path(sys.argv[1])))' "$out/$mode/$file"
     done
+    if [[ $mode == engstepped ]]; then
+        python3 tests/check_installed_step.py "$stage" "$out/$mode" --live
+    fi
 done
 if [[ $restart == true ]]; then
     read -r save load digest < <(python3 - "$out" <<'PY'

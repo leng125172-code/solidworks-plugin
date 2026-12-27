@@ -131,6 +131,8 @@ namespace SWOffline {
             var iso=drawing.CreateDrawViewFromModelView3(model.GetPathName(),names[7],menu ? .353 : x+.15,menu ? .104 : y-.068,0);
             Check(elevation!=null && iso!=null,"views");
             elevation.ScaleDecimal=v.ScaleDecimal;iso.ScaleDecimal=menu ? .8 : .5;
+            // Seed the installed fixture before saving the engineer's original.
+            if(product!=null && mode=="stepped")PlateViews.ShowSideEdges(elevation);
             ConfigureNewIso(iso);
             doc.ForceRebuild3(false);
             var layout=new PlateViews(drawing);

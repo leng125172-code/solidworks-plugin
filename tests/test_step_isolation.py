@@ -55,6 +55,25 @@ def example(mode):
 
 
 class StepIsolation(unittest.TestCase):
+    def test_installed_counterbore(self):
+        from check_engineer import verify_product
+        data=example('stepped')
+        mode='engstepped'
+        data.update(mode=mode,engineerHash='A'*64,probeHash='B'*64,installModule=True,
+                    preloaded=False,monitorCorePercent=1,commandIds='51,52,53')
+        t=data['trial']
+        t.update(commandIds=data['commandIds'],entryPoint='SLDDRW')
+        verify_product(data,mode,'A'*64)
+        for field,value in [('entryPoint','SLDPRT'),('rearHidden','0'),('protected','1'),
+                            ('note6',t['note0']),('note2',t['note1']),('updatedThicknessMm','8'),
+                            ('positions','changed'),('notesRerun','added'),('thicknessReread','16 clean')]:
+            with self.subTest(field=field),self.assertRaises(ValueError):
+                verify_product(dict(data,trial={**t,field:value}),mode,'A'*64)
+        with self.assertRaises(ValueError):
+            verify_product(dict(data,mode='stepped'),mode,'A'*64)
+        with self.assertRaises(ValueError):
+            verify_product(data,mode,'C'*64)
+
     def test_each_stage_has_distinct_evidence(self):
         for mode in STEP_MODES:
             data=example(mode)
@@ -157,3 +176,23 @@ class StepIsolation(unittest.TestCase):
                        dict(unloadedAt=report['trialEnded']),dict(unloadedAt=report['finishedAt'])):
             with self.assertRaises(ValueError):
                 verify(dict(report,**change),'stepexit')
+
+class InstalledStepProjection(unittest.TestCase):
+    def test_side_walls(self):
+        from check_installed_step import check_projection
+        for n,left in [(8,345),(12,337)]:
+            solid=[((x,55),(x,155)) for x in (left,361)]
+            solid.extend(((left,y),(361,y)) for y in (55,155))
+            dashed=[((left,y),(361,y)) for y in (75,83,127,135)]
+            for y in (71,87):
+                dashed.extend([((left,y),(left+8,y)),((355,y),(361,y))])
+            for x in (left+6,left+8,355):
+                dashed.append(((x,71),(x,87)))
+            dashed.extend(((left,y),(left+6,y)) for y in (121,141))
+            dashed.append(((left+6,121),(left+6,141)))
+            check_projection(solid,dashed,n)
+            for invalid in [[],dashed[:-1],dashed+[ ((left,71),(361,71)) ]]:
+                with self.assertRaises(ValueError):
+                    check_projection(solid,invalid,n)
+            with self.assertRaises(ValueError):
+                check_projection(solid,dashed,20-n)

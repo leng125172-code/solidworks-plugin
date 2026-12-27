@@ -60,7 +60,7 @@ def timeline(rows):
 
 def compare_source(fixture,name,path):
     require(host_alias()=='win10' and re.fullmatch('[0-9a-f]{32}',fixture)
-            and name in (SOURCE,'wider.pdf'),'fixture source')
+            and name in (SOURCE,'wider.pdf','thicker.pdf'),'fixture source')
     with tempfile.TemporaryDirectory() as tmp:
         original=Path(tmp)/'original.pdf'
         subprocess.run(['scp','-q','-o','BatchMode=yes','-o','ConnectTimeout=8',
