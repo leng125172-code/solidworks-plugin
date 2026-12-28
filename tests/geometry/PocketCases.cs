@@ -74,8 +74,8 @@ internal static class PocketCases {
         Check(back,single.Replace("+Z","-Z"),656,backEdges);
         assert(back.Back && !pocket.Back && back.Sites[0].Floor==6 &&
             back.SectionMark(0)==(2,4,10d),"rear depth anchored to lower opening");
-        assert(back.EntryZ==0 && pocket.EntryZ==16 &&
-            back.PaperX(11,143,37)==117 && pocket.PaperX(11,143,37)==37,
+        assert(back.EntryZ(back.Back)==0 && pocket.EntryZ(pocket.Back)==16 &&
+            back.PaperX(back.Back,11,143,37)==117 && pocket.PaperX(pocket.Back,11,143,37)==37,
             "rear view mirrors only paper abscissa about translated view centre");
         Reject(()=>back.Match(656,pocketEdges),"front section with same area for rear pocket");
         Reject(()=>pocket.Match(656,backEdges),"rear section with same area for front pocket");
@@ -93,6 +93,47 @@ internal static class PocketCases {
         Check(rearWall,thin.Replace("+Z","-Z"),188,Outline(new(0,16),new(66,16),new(66,0),
             new(64,0),new(64,14),new(2,14),new(2,0),new(0,0)));
         assert(rearWall.SectionMark(0)==(0,4,2d),"rear thin pocket retains two millimetres");
+        const string both="V1|A|R3|LIGHT|+Z,-Z|66,40,16|5,5,26,30,4|35,5,26,30,7";
+        var mixed=new PocketProfile(66,40,16,25860,new[]{new Site(35,5,26,30,7,true),first});
+        var section=Outline(new(0,0),new(35,0),new(35,9),new(61,9),new(61,0),new(66,0),
+            new(66,16),new(31,16),new(31,4),new(5,4),new(5,16),new(0,16));
+        Check(mixed,both,510,section);
+        assert(mixed.Mixed && mixed.HasRear && !mixed.Back &&
+            mixed.SectionMark(0)==(0,8,4d) && mixed.SectionMark(1)==(6,2,7d),"two distinct intact faces");
+        Reject(()=>mixed.Match(510,rearPairEdges),"equal volume wrong faces");
+        foreach(var bad in new[]{"+Z","-Z","-Z,+Z","+Z,+Z","-Z,-Z","+Z,-Z,+Z"})
+            Reject(()=>mixed.Bind("A",both.Replace("+Z,-Z",bad)),"missing or wrong per-site directions");
+        mixed.Bind("A",both.Replace("LIGHT","POCKETS"));
+        assert(mixed.SectionMark(0)==(6,8,12d) && mixed.SectionMark(1)==(0,2,9d),"measure depth from each opening");
+        // Check actual reference spans, independently of traversal indices.
+        for(int n=2;n<=6;n++)for(int mask=1;mask<(1<<n)-1;mask++){
+            var row=Enumerable.Range(0,n).Select(i=>new Site(3+10*i,5,6,30,i+2,(mask&(1<<i))!=0)).ToArray();
+            var shape=new PocketProfile(66,40,16,42240-row.Sum(s=>180*(16-s.Floor)),row.Reverse().ToArray());
+            string data="V1|A|R3|LIGHT|"+string.Join(",",row.Select(s=>s.Back?"-Z":"+Z"))+
+                "|66,40,16|"+string.Join("|",row.Select(s=>string.Join(",",s.Values)));
+            shape.Bind("A",data);
+            var lines=new System.Collections.Generic.List<Edge>();
+            void Segment(double x,double y,double u,double v)=>lines.Add(new Edge(new Point(x,y),new Point(u,v)));
+            foreach(bool rear in new[]{true,false}){
+                double z=rear?0:16,start=0;
+                foreach(var site in row.Where(s=>s.Back==rear)){
+                    double floor=rear?16-site.Floor:site.Floor;
+                    Segment(start,z,site.Left,z);Segment(site.Left,z,site.Left,floor);
+                    Segment(site.Left,floor,site.Right,floor);Segment(site.Right,floor,site.Right,z);
+                    start=site.Right;
+                }
+                Segment(start,z,66,z);
+            }
+            Segment(0,0,0,16);Segment(66,16,66,0);
+            var map=shape.Match(1056-row.Sum(s=>6*(16-s.Floor)),lines.ToArray());
+            for(int i=0;i<n;i++){
+                var target=shape.SectionMark(i);
+                var origin=lines[map[target.From]];var floor=lines[map[target.To]];
+                assert(origin.A.X<row[i].Left && origin.B.X>row[i].Right &&
+                    origin.A.Y==(row[i].Back?16:0) && floor.A.X==row[i].Left && floor.B.X==row[i].Right &&
+                    Math.Abs(origin.A.Y-floor.A.Y)==target.Value,"each web references the intact land across that site");
+            }
+        }
         Reject(()=>wall.SectionMark(1),"missing second cavity");
         Reject(()=>pocket.Bind("A",single.Replace("24,6","24,10")),"depth as floor thickness");
         Reject(()=>pocket.Bind("A",single.Replace("POCKET","WALL")),"unequal wall thickness");

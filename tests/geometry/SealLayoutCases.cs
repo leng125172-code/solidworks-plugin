@@ -14,18 +14,48 @@ internal static class SealLayoutCases {
             var zones=template.Zones();
             var w=template.widthMm;var h=template.heightMm;
             if(back){
+                var dual=new PocketProfile(66,40,16,25860,new[]{new PocketProfile.Site(5,5,26,30,4),
+                    new PocketProfile.Site(35,5,26,30,7,true)});
+                if(w==210){
+                    // Two dimensioned faces plus the aligned section cannot fit the
+                    // remaining A4 space at the supported readable scales.
+                    try{AxialLayout.Choose(null,null,w,h,zones,true,1,pocket:dual);assert(false,"crowded A4");}
+                    catch(InvalidDataException e){assert(e.Message.StartsWith("J11 "),"ask for larger paper");}
+                }else{
+                    var both=AxialLayout.Choose(null,null,w,h,zones,true,1,pocket:dual);
+                    var dualSheet=both.Sheet;
+                    double span=66*dualSheet.Scale+46,rise=40*dualSheet.Scale+44;
+                    var mainBox=new Footprint(dualSheet.Main,span,rise,0);
+                    var backBox=new Footprint(dualSheet.Rear,span,rise,0);
+                    assert(dualSheet.RearScale==dualSheet.Scale && !mainBox.Conflicts(backBox,5) &&
+                        zones.Conflict(new[]{mainBox,backBox},5)==null,"both faces need full annotation space");
+                    var fixedDual=AxialLayout.Choose(null,null,w,h,zones,false,dualSheet.Scale,dualSheet.Main,dualSheet.Side,
+                        dualSheet.Iso,dualSheet.IsoScale,dualSheet.Rear,dualSheet.RearScale,pocket:dual,existingCut:both.Cut);
+                    assert(fixedDual.Sheet.Rear.Equals(dualSheet.Rear) && fixedDual.Cut.Equals(both.Cut),"preserve both faces");
+                }
                 var part=new PocketProfile(66,40,16,32640,new[]{new PocketProfile.Site(9,8,40,24,6)},true);
                 part.Bind("A","V1|A|R3|POCKET|-Z|66,40,16|9,8,40,24,6");
-                var planRear=AxialLayout.Choose(null,null,w,h,zones,true,1,pocket:part);
+                var pocketZones=zones;
+                if(w==210){
+                    try{AxialLayout.Choose(null,null,w,h,zones,true,1,pocket:part);assert(false,"crowded rear A4");}
+                    catch(InvalidDataException e){assert(e.Message.StartsWith("J11 "),"keep A4 corner blocks clear");}
+                    // A separate, compact four-corner format with a shorter title block.
+                    pocketZones=new SheetZones(w,h,10,new[]{
+                        new ReservedArea{name="图号",x=10,y=275,width=60,height=12},
+                        new ReservedArea{name="偏差",x=146,y=266,width=54,height=21},
+                        new ReservedArea{name="技术要求",x=10,y=38,width=100,height=20},
+                        new ReservedArea{name="标题栏",x=10,y=10,width=190,height=28}},true);
+                }
+                var planRear=AxialLayout.Choose(null,null,w,h,pocketZones,true,1,pocket:part);
                 var sheetRear=planRear.Sheet;
                 double k=sheetRear.RearScale;
                 var rearBox=new Footprint(sheetRear.Rear,66*k+46,40*k+44,0);
-                assert(k==sheetRear.Scale && k*66>=55 && zones.Conflict(new[]{rearBox},5)==null &&
+                assert(k==sheetRear.Scale && k*66>=55 && pocketZones.Conflict(new[]{rearBox},5)==null &&
                     !rearBox.Conflicts(new Footprint(planRear.Cut,66*k+46,16*k+28,0),5),"rear pocket dimension space");
-                var fixedRear=AxialLayout.Choose(null,null,w,h,zones,false,k,sheetRear.Main,sheetRear.Side,
+                var fixedRear=AxialLayout.Choose(null,null,w,h,pocketZones,false,k,sheetRear.Main,sheetRear.Side,
                     sheetRear.Iso,sheetRear.IsoScale,sheetRear.Rear,k,pocket:part,existingCut:planRear.Cut);
                 assert(fixedRear.Sheet.Rear.Equals(sheetRear.Rear) && fixedRear.Cut.Equals(planRear.Cut),"preserve pocket back and cut");
-                assert(part.PaperX(12,78,21)==69 && part.PaperX(12,78,61)==29 && part.EntryZ==0,
+                assert(part.PaperX(part.Back,12,78,21)==69 && part.PaperX(part.Back,12,78,61)==29 && part.EntryZ(part.Back)==0,
                        "asymmetric rear opening measured from projected right");
             }
             if(!back){

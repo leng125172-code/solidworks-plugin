@@ -8,10 +8,12 @@ using Edge=SWOffline.Layout.WindowContour.Edge;
 namespace SWOffline.Layout {
     internal sealed class PocketProfile {
         internal sealed class Site {
+            internal readonly bool Back;
             internal readonly double Left,Bottom,SpanX,SpanY,Floor;
             internal double Right=>Left+SpanX;
             internal double Top=>Bottom+SpanY;
-            internal Site(double left,double bottom,double spanX,double spanY,double floor){
+            internal Site(double left,double bottom,double spanX,double spanY,double floor,bool back=false){
+                Back=back;
                 Left=left;Bottom=bottom;SpanX=spanX;SpanY=spanY;Floor=floor;
             }
             internal double[] Values=>new[]{Left,Bottom,SpanX,SpanY,Floor};
@@ -25,9 +27,13 @@ namespace SWOffline.Layout {
             }
         }
         internal readonly Site[] Sites;
-        internal readonly bool Back;
-        internal double EntryZ=>Back?0:Thickness;
-        internal double PaperX(double left,double right,double frontX)=>Back?left+right-frontX:frontX;
+        internal bool Back=>Sites.All(s=>s.Back);
+        internal bool HasRear=>Sites.Any(s=>s.Back);
+        internal bool Mixed=>HasRear && !Back;
+        internal double EntryZ(bool rear)=>rear?0:Thickness;
+        internal double PaperX(bool rear,double left,double right,double frontX)=>rear?left+right-frontX:frontX;
+        readonly Point[] section;
+        readonly int[] floors,opposite;
         internal readonly double Length,Width,Thickness,CutY;
         internal string Kind{get;private set;}
         internal string Name=>Kind=="LIGHT"?"减重腔":Kind=="WALL"?"薄壁件":"型腔";
@@ -35,25 +41,55 @@ namespace SWOffline.Layout {
             if(!ok)throw new InvalidDataException("J50 "+why);
         }
         internal PocketProfile(double length,double width,double thickness,double volume,Site[] sites,bool back=false){
-            Back=back;
             Length=length;Width=width;Thickness=thickness;
             bool Valid(double x)=>Point.Finite(x) && x>1e-6;
             Need(new[]{length,width,thickness,volume}.All(Valid) && sites!=null && sites.Length>0 &&
                 sites.All(s=>s!=null && s.Values.All(Valid) && s.Right<length-1e-6 &&
                     s.Top<width-1e-6 && s.Floor<thickness-1e-6),"盲腔边界、深度或余厚异常。");
-            Sites=sites.OrderBy(s=>s.Left).ToArray();
+            Sites=sites.OrderBy(s=>s.Left).Select(s=>back?
+                new Site(s.Left,s.Bottom,s.SpanX,s.SpanY,s.Floor,true):s).ToArray();
             double low=Sites.Max(s=>s.Bottom),high=Sites.Min(s=>s.Top);
             Need(high-low>2e-6 && Sites.Skip(1).Select((s,i)=>s.Left-Sites[i].Right>1e-6).All(v=>v),
                 "无法在同一横剖面内分辨所有型腔。");
             CutY=(low+high)/2;
             double expected=length*width*thickness-Sites.Sum(s=>s.SpanX*s.SpanY*(thickness-s.Floor));
             Need(Math.Abs(volume-expected)<Math.Max(.00001,expected*1e-7),"腔底与毛坯体积不符。");
+            // Walk both stock faces in XZ. Keep the single-face traversal stable
+            // for existing drawings. Mixed cuts split both outer reference edges.
+            floors=new int[Sites.Length];
+            opposite=new int[Sites.Length];
+            var points=new List<Point>();
+            void Trace(bool reverse,bool rear){
+                double z=EntryZ(rear);
+                points.Add(new Point(reverse?Length:0,z));
+                for(int j=0;j<Sites.Length;j++){
+                    int i=reverse?Sites.Length-1-j:j;
+                    var s=Sites[i];
+                    if(s.Back!=rear){
+                        // The intact edge opposite this floor spans this site's X interval.
+                        opposite[i]=points.Count-1;
+                        continue;
+                    }
+                    double floor=rear?Thickness-s.Floor:s.Floor;
+                    double x=reverse?s.Right:s.Left,end=reverse?s.Left:s.Right;
+                    points.Add(new Point(x,z));
+                    floors[i]=points.Count;
+                    points.Add(new Point(x,floor));
+                    points.Add(new Point(end,floor));
+                    points.Add(new Point(end,z));
+                }
+                points.Add(new Point(reverse?0:Length,z));
+            }
+            Trace(false,!Back);
+            Trace(true,Back);
+            section=points.ToArray();
         }
         internal void Bind(string config,string record){
             Kind=null;
             var f=record?.Split('|');
+            string faces=Mixed?string.Join(",",Sites.Select(s=>s.Back?"-Z":"+Z")):Back?"-Z":"+Z";
             Need(f!=null && f.Length==6+Sites.Length && f[0]=="V1" && f[1]==config && !string.IsNullOrWhiteSpace(config) &&
-                !string.IsNullOrWhiteSpace(f[2]) && f[2].Trim()==f[2] && f[4]==(Back?"-Z":"+Z") && !record.Any(char.IsControl),
+                !string.IsNullOrWhiteSpace(f[2]) && f[2].Trim()==f[2] && f[4]==faces && !record.Any(char.IsControl),
                 "请核对 SWP_Pocket 的配置、版本、加工面与腔数。");
             bool MatchValues(string text,double[] dims){
                 var tokens=text.Split(',');
@@ -64,30 +100,21 @@ namespace SWOffline.Layout {
                 Sites.Select((s,i)=>MatchValues(f[i+6],s.Values)).All(v=>v),"型腔位置、规格或余厚与设计不符。");
             var a=Sites[0];
             bool thin=new[]{a.Left,a.Bottom,Length-a.Right,Width-a.Top}.All(x=>Math.Abs(x-a.Floor)<1e-6);
-            Need(Sites.Length==1?(f[3]=="POCKET" || f[3]=="WALL" && thin):f[3]=="LIGHT",
+            Need(Sites.Length==1?(f[3]=="POCKET" || f[3]=="WALL" && thin):(f[3]=="LIGHT" || f[3]=="POCKETS"),
                 "请核对结构用途及薄壁等厚条件。");
             Kind=f[3];
         }
-        // Traverse the opening side right to left, then reflect Z for rear cuts. Equal floor
-        // heights still need independent references, one per pocket.
         internal (int From,int To,double Value) SectionMark(int site){
             Need(Kind!=null && site>=0 && site<Sites.Length,"缺少型腔设计记录或腔序号无效。");
-            int floor=4*(Sites.Length-site);
-            return Kind=="POCKET"?(floor-2,floor,Thickness-Sites[site].Floor):(0,floor,Sites[site].Floor);
+            int floor=floors[site];
+            return (Kind=="POCKET" || Kind=="POCKETS")?(floor-2,floor,Thickness-Sites[site].Floor):(opposite[site],floor,Sites[site].Floor);
         }
         internal int[] Match(double area,Edge[] edges){
-            var pts=new List<Point>{new Point(0,0),new Point(Length,0),new Point(Length,Thickness)};
-            foreach(var s in Sites.Reverse()){
-                pts.Add(new Point(s.Right,Thickness));pts.Add(new Point(s.Right,s.Floor));
-                pts.Add(new Point(s.Left,s.Floor));pts.Add(new Point(s.Left,Thickness));
-            }
-            pts.Add(new Point(0,Thickness));
-            if(Back)pts=pts.Select(p=>new Point(p.X,Thickness-p.Y)).ToList();
             double expected=Length*Thickness-Sites.Sum(s=>s.SpanX*(Thickness-s.Floor));
-            Need(edges!=null && edges.Length==pts.Count && Math.Abs(area-expected)<Math.Max(1e-5,expected*1e-7),
+            Need(edges!=null && edges.Length==section.Length && Math.Abs(area-expected)<Math.Max(1e-5,expected*1e-7),
                 "横剖材料面积或腔数不符。");
-            return Enumerable.Range(0,pts.Count).Select(i=>{
-                var target=new Edge(pts[i],pts[(i+1)%pts.Count]);
+            return Enumerable.Range(0,section.Length).Select(i=>{
+                var target=new Edge(section[i],section[(i+1)%section.Length]);
                 var hits=Enumerable.Range(0,edges.Length).Where(j=>edges[j].Same(target)).ToArray();
                 Need(hits.Length==1,"横剖基准、腔壁或腔底与实体不符。");
                 return hits[0];

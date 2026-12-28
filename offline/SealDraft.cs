@@ -60,9 +60,9 @@ namespace SWOffline {
                 return Ask($"{edge.Name}，{detail}，沿 X 全长，单位 mm。\r\n版本 {job.Record.Split('|')[2]}。确认基准和剖切方向。","确认并预览")==DialogResult.OK;
             }
             if(job.Pocket is PocketProfile pocket){
-                var detail=pocket.Sites.Select((s,i)=>$"{i+1}. 左下 ({s.Left:0.###}, {s.Bottom:0.###})，{s.SpanX:0.###} × {s.SpanY:0.###}，深 {pocket.Thickness-s.Floor:0.###}，余厚 {s.Floor:0.###}");
-                return Ask($"{pocket.Name}，{(pocket.Back?"反面":"正面")}共 {pocket.Sites.Length} 腔，单位 mm，设计版本 {job.Record.Split('|')[2]}。\r\n"+
-                    string.Join("\r\n",detail)+$"\r\n确认正视左下角基准{(pocket.Back?"（背视右下角）":"")}，Y = {pocket.CutY:0.###} mm 横剖。","确认并预览")==DialogResult.OK;
+                var detail=pocket.Sites.Select((s,i)=>$"{i+1}. {(s.Back?"反面":"正面")} 左下 ({s.Left:0.###}, {s.Bottom:0.###})，{s.SpanX:0.###} × {s.SpanY:0.###}，深 {pocket.Thickness-s.Floor:0.###}，余厚 {s.Floor:0.###}");
+                return Ask($"{pocket.Name}，{(pocket.Mixed?"双面":pocket.Back?"反面":"正面")}共 {pocket.Sites.Length} 腔，单位 mm，设计版本 {job.Record.Split('|')[2]}。\r\n"+
+                    string.Join("\r\n",detail)+$"\r\n确认正视左下角基准{(pocket.HasRear?"（背视右下角）":"")}，Y = {pocket.CutY:0.###} mm 横剖。","确认并预览")==DialogResult.OK;
             }
             if(job.Raised is RaisedProfile b)
                 return Ask($"{b.Name}，基板 {b.Length:0.###} × {b.Width:0.###} × {b.Thickness:0.###} mm，"+
@@ -147,7 +147,7 @@ namespace SWOffline {
             var retained=AxialSection(original);
             string retainedLabel=retained==null?null:((IDrSection)retained.GetSection()).GetLabel();
             var p=current.Geometry;
-            bool rear=p?.Back==true || current.Pocket?.Back==true;
+            bool rear=p?.Back==true || current.Pocket?.HasRear==true;
             var min=LayeredReader.Bounds(body,-1);
             bool vertical=current.Raised!=null || current.Finish!=null;
             double cx=min[0]*1000+(current.Raised?.CutX??(current.Finish?.Length??current.Pocket?.Length??current.Relief?.Length??current.Key?.Length??p.Stock)/2);

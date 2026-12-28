@@ -6,7 +6,7 @@ using SolidWorks.Interop.sldworks;
 using Edge=SWOffline.Layout.WindowContour.Edge;
 
 namespace SWOffline.Layout {
-    // A rectangular stock with blind, straight-sided openings on one Z face.
+    // A rectangular stock with blind, straight-sided openings on either Z face.
     // Floor rectangles supply the dimensions. Consume every corresponding
     // opening and wall exactly once, including when several share a plane.
     internal static class PocketReader {
@@ -62,7 +62,7 @@ namespace SWOffline.Layout {
                 if(outer==null)return null;
                 double area=outer.Area;
                 if(loops.Length>1){
-                    if(mouths.Count!=0 || loops.Length!=count+1 ||
+                    if(mouths.Count+loops.Length-1>count ||
                         !outer.Matches(2,1,top,0,0,length,width) && !outer.Matches(2,-1,0,0,0,length,width))return null;
                     foreach(var loop in loops.Where(l=>!l.IsOuter())){
                         var opening=Rectangle(loop,2,outer.Sign,lo);
@@ -77,8 +77,6 @@ namespace SWOffline.Layout {
             bool Take(int axis,int sign,double pos,double u,double v,double w,double h)=>
                 panels.RemoveAll(p=>p.Matches(axis,sign,pos,u,v,w,h))==1;
             if(mouths.Count!=count || !Take(2,-1,0,0,0,length,width) || !Take(2,1,top,0,0,length,width))return null;
-            int direction=mouths[0].Sign;
-            bool back=direction<0;
             foreach(int sign in new[]{-1,1})
                 if(!Take(0,sign,sign<0?0:length,0,0,width,top) || !Take(1,sign,sign<0?0:width,0,0,length,top))return null;
             var floors=panels.Where(p=>p.Axis==2).OrderBy(p=>p.U).ToArray();
@@ -87,6 +85,10 @@ namespace SWOffline.Layout {
             double volume=length*width*top,previous=0;
             foreach(var f in floors){
                 double x=f.U,y=f.V,w=f.W,h=f.H,z=f.Pos;
+                // Each floor must face its own opening, even if the next
+                // floor shares its Z coordinate but faces the opposite way.
+                int direction=f.Sign;
+                bool back=direction<0;
                 // Walls are bounded in model Z. The record always stores remaining stock.
                 double wallLow=back?0:z,d=back?z:top-z,web=back?top-z:z;
                 if(x-previous<=Tol || y<=Tol || x+w>=length-Tol || y+h>=width-Tol || web<=Tol || d<=Tol ||
@@ -95,11 +97,11 @@ namespace SWOffline.Layout {
                     !Take(1,1,y,x,wallLow,w,d) || !Take(1,-1,y+h,x,wallLow,w,d))return null;
                 previous=x+w;
                 volume-=w*h*d;
-                sites.Add(new PocketProfile.Site(x,y,w,h,web));
+                sites.Add(new PocketProfile.Site(x,y,w,h,web,back));
             }
             if(panels.Count!=0 || mouths.Count!=0 || !(body.GetMassProperties(1) is double[] mprops) ||
                 mprops.Length<4 || !Measure(mprops[3]*1e9,volume))return null;
-            try{return new PocketProfile(length,width,top,mprops[3]*1e9,sites.ToArray(),back);}
+            try{return new PocketProfile(length,width,top,mprops[3]*1e9,sites.ToArray());}
             catch(InvalidDataException){return null;}
         }
     }

@@ -19,7 +19,7 @@ namespace SWOffline.Layout {
                 if(pin.HasValue)return new[]{pin.Value};
                 return Axis(true,x).SelectMany(px=>Axis(false,y).Select(py=>new Point(px,py))).ToArray();
             }
-            bool rearPocket=pocket?.Back==true;
+            bool rearPocket=pocket?.HasRear==true;
             bool rear=p?.Back==true || rearPocket || back.HasValue;
             if(zones==null || !zones.Fits(w,h) || !Point.Finite(scale) || scale<=0 || main.HasValue!=side.HasValue ||
                 (existingCut.HasValue && !main.HasValue) ||
@@ -43,7 +43,7 @@ namespace SWOffline.Layout {
                 // Rear pockets carry the location and span dimensions on the back.
                 double rw=d*r+(rearPocket?46+16*Math.Max(0,(pocket.Sites.Length-1)/2):14);
                 double rh=height*r+(rearPocket?44:14);
-                if(rearPocket){fw=size+14;fh=height*k+14;}
+                if(pocket?.Back==true){fw=size+14;fh=height*k+14;}
                 double iw=(d+t)/Math.Sqrt(2),ih=(d+t+2*height)/Math.Sqrt(6);
                 double i=iso.HasValue?isoScale:Math.Min(k,38/Math.Max(iw,ih));
                 if(!iso.HasValue && Math.Max(iw,ih)*i<30 || rear && !back.HasValue && d*r<35)continue;
@@ -82,6 +82,7 @@ namespace SWOffline.Layout {
                     }
                 }
             }
+            if(rearPocket)throw new InvalidDataException("J11 当前图框无法同时放下主视、背视、侧视、轴测和剖面及其尺寸。请保留固定区域，调整视图位置或选用更大纸幅。");
             throw new InvalidDataException("J11 剖面空间不足，请调整视图或纸幅。");
         }
     }
