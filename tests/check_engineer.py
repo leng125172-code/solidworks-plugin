@@ -116,7 +116,8 @@ def verify_product(data,mode,digest):
             require(trial.get(key)==value,key)
         require(re.fullmatch('[0-9a-f]{32}',trial.get('fixtureId','')),'review fixture')
     elif mode=='engholes':
-        require(trial['reviewMenu']=='opened-closed' and trial.get('countReview')=='H10 7 readonly','review')
+        require(trial['reviewMenu']=='opened-closed' and trial.get('countReview')=='H10 7 readonly'
+                and trial.get('missingReviewAll')=='H42 7 readonly','review')
     elif mode=='engstepped':
         from check_views import verify
         verify(data,mode)

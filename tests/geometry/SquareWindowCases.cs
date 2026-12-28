@@ -8,6 +8,16 @@ using Layer=SWOffline.Layout.SlotProfile.Layer;
 
 internal static class SquareWindowCases {
     internal static void Run(Action<bool,string> assert){
+        foreach(var mouth in new[]{-.006,.010}){
+            var plate=new WindowEntrances();
+            plate.ObserveRing(mouth,-.006,.010,false);
+            plate.ObserveRing(.002,-.006,.010,true);
+            plate.Observe(false,2,3,3);
+            assert(!plate.HasRoundOpening,"outer rim, internal shoulder and slot are not a plate mouth");
+            plate.ObserveRing(mouth,-.006,.010,true);
+            plate.ObserveRing(.001,-.006,.010,false);
+            assert(plate.HasRoundOpening,"either stock face can trigger a missing callout check");
+        }
         var entrances=new WindowEntrances();
         foreach(bool back in new[]{false,true}){
             entrances.Observe(back,0,4);

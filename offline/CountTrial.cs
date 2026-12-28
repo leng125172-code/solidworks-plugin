@@ -6,11 +6,63 @@ using SWOffline.Layout;
 
 namespace SWOffline {
     public sealed partial class DrawingTrial {
+        // Remove only the two notes on a disposable copy of the original seven-hole fixture.
+        void ReviewWithoutCallouts(IModelDoc2 part,string folder,string delivered){
+            var dir=Path.Combine(folder,"missing-all");
+            var source=Path.Combine(dir,"missing-all.SLDDRW");
+            Check(!Directory.Exists(dir) && app.GetDocumentCount()==1 && !part.GetSaveFlag() &&
+                part.GetPathName()==Path.Combine(folder,"demo.SLDPRT"),"missingAllOwner");
+            Directory.CreateDirectory(dir);
+            File.Copy(delivered,source);
+            void Visit(bool remove){
+                int err=0,warn=0;
+                var doc=app.OpenDoc6(source,3,1,"",ref err,ref warn);
+                Check(doc!=null && doc.GetPathName()==source && ReferenceEquals(app.IActiveDoc2,doc),"missingAllPath");
+                try{
+                    var layout=new PlateViews((IDrawingDoc)doc);
+                    var v=layout.Main;
+                    Check(err==0 && warn==0 && !doc.GetSaveFlag() && ReferenceEquals(v.ReferencedDocument,part) &&
+                        Holes(Visible(v)).Length==7 && layout.All.Count==3,"missingAllFixture");
+                    var notes=PlateCoordinates.All(v).Where(d=>d.IsHoleCallout()).ToArray();
+                    if(remove){
+                        Check(notes.Length==2 && PlateCoordinates.All(v).Count==18,"missingAllInitial");
+                        doc.ClearSelection2(true);
+                        Check(((IAnnotation)notes[0].GetAnnotation()).Select3(false,null) &&
+                            ((IAnnotation)notes[1].GetAnnotation()).Select3(true,null) &&
+                            ((ISelectionMgr)doc.SelectionManager).GetSelectedObjectCount2(-1)==2 &&
+                            ReferenceEquals(app.IActiveDoc2,doc) && doc.GetPathName()==source &&
+                            doc.Extension.DeleteSelection2(0),"missingAllRemove");
+                        doc.ForceRebuild3(false);
+                        Check(PlateCoordinates.All(v).Count==16 && !layout.All.SelectMany(PlateCoordinates.All).Any(d=>d.IsHoleCallout()) &&
+                            ReferenceEquals(app.IActiveDoc2,doc) && doc.GetPathName()==source &&
+                            doc.Save3(1,ref err,ref warn) && err==0 && warn==0 && !doc.GetSaveFlag(),"missingAllSave");
+                    }else{
+                        Check(notes.Length==0 && PlateCoordinates.All(v).Count==16 &&
+                            !layout.All.SelectMany(PlateCoordinates.All).Any(d=>d.IsHoleCallout()),"missingAllReopened");
+                        var before=layout.All.Select(Signature).ToArray();
+                        DispatchReview("关闭",countCode:"H42");
+                        Check(ReferenceEquals(app.IActiveDoc2,doc) && !doc.GetSaveFlag() &&
+                            before.SequenceEqual(layout.All.Select(Signature)),"missingAllReadonly");
+                    }
+                }finally{
+                    if(ReferenceEquals(app.IActiveDoc2,doc) && doc.GetPathName()==source)app.CloseDoc(doc.GetTitle());
+                }
+                Check(app.GetDocumentCount()==1 && !part.GetSaveFlag(),"missingAllClosed");
+            }
+            Visit(true);
+            var bytes=File.ReadAllBytes(source);
+            Visit(false);
+            Check(bytes.SequenceEqual(File.ReadAllBytes(source)),"missingAllBytes");
+        }
+
         // Add a seventh small hole sharing existing X and Y values. A check
         // based on ordinate count alone would miss this change.
         void CountChange(IModelDoc2 part,string folder){
             var file=Path.Combine(folder,"demo-复核","demo-复核.SLDDRW");
             var bytes=File.ReadAllBytes(file);
+            ReviewWithoutCallouts(part,folder,file);
+            Check(bytes.SequenceEqual(File.ReadAllBytes(file)),"missingAllOriginal");
+            facts["missingReviewAll"]="H42 7 readonly";
             int err=0,warn=0;
             app.ActivateDoc3(part.GetTitle(),false,2,ref err);
             Check(app.IActiveDoc2.GetPathName()==Path.Combine(folder,"demo.SLDPRT"),"ownedPart");
@@ -53,7 +105,7 @@ namespace SWOffline {
                 facts["countChange"]="6->7 rejected";
                 var before=Signature(v);
                 var dirty=doc.GetSaveFlag();
-                DispatchReview("关闭",staleCount:true);
+                DispatchReview("关闭",countCode:"H10");
                 Check(before==Signature(v) && dirty==doc.GetSaveFlag(),"countMenuReadonly");
                 facts["countReview"]="H10 7 readonly";
             }finally{app.CloseDoc(doc.GetTitle());}

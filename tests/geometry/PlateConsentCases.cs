@@ -13,6 +13,9 @@ internal static class PlateConsentCases {
             throw new Exception("missing plate guard "+code);
         }
         const string part=@"C:\sample\fixture.SLDPRT";
+        PlateConsent.CheckCoverage("无孔板",0,false);
+        PlateConsent.CheckCoverage("主视",7,true);
+        Denied(()=>PlateConsent.CheckCoverage("主视",7,false),"H42");
         PlateConsent.CheckMark("主视",true,7,true,false);
         PlateConsent.CheckMark("侧视",false,7,false,false);
         PlateConsent.CheckMark("槽",true,0,false,true);

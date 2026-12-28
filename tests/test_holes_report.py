@@ -164,9 +164,13 @@ class HoleEvidence(unittest.TestCase):
         without_menu={k:v for k,v in report['trial'].items() if k!='countReview'}
         with self.assertRaisesRegex(ValueError,'reopened count menu'):
             check(dict(report,trial=without_menu))
+        without_menu.pop('missingReviewAll',None)
         report=dict(report,trial=dict(without_menu,countReview='H10 7 readonly'))
+        with self.assertRaisesRegex(ValueError,'all callouts removed menu'):
+            check(report)
+        report=dict(report,trial=dict(report['trial'],missingReviewAll='H42 7 readonly'))
         check(report)
-        for key in ('countReview','notesRerun','countChange','changedDrawing','draftReopen','fixtureId','draftPair','positions','sheetCount',
+        for key in ('missingReviewAll','countReview','notesRerun','countChange','changedDrawing','draftReopen','fixtureId','draftPair','positions','sheetCount',
                     'sideThicknessMm','isoInitial','isoReopened','isoDimensions','holeScales'):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 check({**report,'trial':{**report['trial'],key:'missing'}})

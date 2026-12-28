@@ -15,6 +15,10 @@ namespace SWOffline.Layout {
                 throw new InvalidDataException("V18 请先保存并解析引用零件及配置。");
             model=path; configuration=config; holes=holeCount; Notes=notes;
         }
+        internal static void CheckCoverage(string view,int requiredHoles,bool hasCallout){
+            if(requiredHoles>0 && !hasCallout)
+                throw new InvalidDataException($"H42 视图 {view} 有 {requiredHoles} 个孔需要孔注，当前未找到原生孔注。请核对设计要求后补标。");
+        }
         internal static void CheckMark(string view,bool main,int count,bool callout,bool diameter){
             if(callout && count==0)
                 throw new InvalidDataException($"H11 视图 {view} 没有匹配孔注的圆孔。");

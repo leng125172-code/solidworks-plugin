@@ -151,12 +151,16 @@ namespace SWOffline {
                 if(!scheduled && (bodies==null || bodies.Length!=1))continue;
                 Require(bodies!=null && bodies.Length==1,"H20 无法确认逐孔清单对应的单实体。");
                 var body=(IBody2)bodies[0];
-                Require(!LayeredReader.Candidate(body,scheduled),
+                Require(!LayeredReader.Candidate(body,scheduled,out bool roundOpening),
                     "G73 检测到可能的综合板结构，缺少交付摘要。请从已有图补标入口重新核对槽窗、加工面及剖视后另存。");
-                if(!scheduled && !callouts.Value)continue;
+                if(!scheduled && !roundOpening && !callouts.Value)continue;
                 var views=new PlateViews(drawing,true,true);
                 var pattern=new Pattern(views.Main);
                 if(scheduled)Require(pattern.Scheduled!=null,"H20 逐孔清单与工程图不匹配。");
+                // A multi-stage or tapered bore can be fully defined in its
+                // section. Do not request a second annotation for those sites.
+                int required=pattern.Scheduled?.Count(b=>!b.Size.SectionOnly)??pattern.Holes.Length;
+                PlateConsent.CheckCoverage(views.Main.Name,required,callouts.Value);
                 CheckPlateNotes(views,pattern,true);
                 if(pattern.Rear)PlateViews.CheckRearEdges(views.Main);
                 if(!scheduled)return null;
@@ -236,7 +240,8 @@ namespace SWOffline {
                         Text=$"视图 {data.ViewCount}    尺寸 {data.Count}    需核对 {data.Findings.Count} 项\r\n{(zones==null?"未匹配禁放区，请人工核对图框与标题栏。":"禁放区模板 "+profile.name+"。")}请核对漏标与加工要求。"};
                     if(data.Findings.Any(f=>f.StartsWith("D01 ",StringComparison.Ordinal)))
                         title.Text+=" D01 原标注已无法定位。";
-                    if(drillIssue!=null && drillIssue.StartsWith("H10 ",StringComparison.Ordinal)){
+                    if(drillIssue!=null && (drillIssue.StartsWith("H10 ",StringComparison.Ordinal) ||
+                        drillIssue.StartsWith("H42 ",StringComparison.Ordinal))){
                         title.Height+=28;
                         title.Text+="\r\n"+drillIssue;
                     }

@@ -7,7 +7,12 @@ namespace SWOffline.Layout {
         bool square,unequal,slot,inclined,internalRing;
         // Full circular edges on a horizontal face inside the stock indicate
         // a potential shoulder or blind floor. Depth still comes from the solid.
-        internal void ObserveRing(double z,double bottom,double top){
+        internal bool HasRoundOpening{get;private set;}
+        internal void ObserveRing(double z,double bottom,double top,bool inner=false){
+            // A stock-face inner circle triggers inspection only. Count the
+            // resolved bores later, never both mouths of a through hole.
+            if(inner && (System.Math.Abs(z-bottom)<=1e-9 || System.Math.Abs(z-top)<=1e-9))
+                HasRoundOpening=true;
             if(z>bottom+1e-9 && z<top-1e-9)internalRing=true;
         }
         // A diagonal rail is a routing hint only. Recheck both walls, both

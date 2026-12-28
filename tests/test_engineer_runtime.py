@@ -152,6 +152,9 @@ class InstalledCommandChecks(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     verify_product(data,mode,'A'*64)
                 data['trial']['countReview']='H10 7 readonly'
+                with self.assertRaises(ValueError):
+                    verify_product(data,mode,'A'*64)
+                data['trial']['missingReviewAll']='H42 7 readonly'
             verify_product(data,mode,'A'*64)
             data['trial'][field]='wrong'
             with self.subTest(mode=mode),self.assertRaises(ValueError):
