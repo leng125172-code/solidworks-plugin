@@ -55,6 +55,14 @@ namespace SWOffline.Layout {
             return sorted.Zip(sorted.Skip(1),(a,b)=>(a+b)/2).Concat(sorted).Distinct().ToArray();
         }
         internal bool Fits(double width,double height)=>Math.Abs(w-width)<.1 && Math.Abs(h-height)<.1;
+        // Evaluate full segments, including leaders whose endpoints both lie outside a protected block.
+        internal string AnnotationConflict(IEnumerable<Footprint> text,IEnumerable<Footprint> lines,double gap,out bool line){
+            var area=Conflict(text,gap);
+            line=area==null;
+            if(line)area=Conflict(lines,gap);
+            line=line && area!=null;
+            return area;
+        }
         internal string Conflict(IEnumerable<Footprint> text,double gap){
             foreach(var t in text){
                 if(margin>0 && !t.Inside(w,h,margin+gap))return "图框边距";

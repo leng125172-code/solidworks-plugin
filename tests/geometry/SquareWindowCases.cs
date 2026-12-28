@@ -89,6 +89,7 @@ internal static class SquareWindowCases {
 
         // The bottom line of each window has the same ordinate, but different native edges.
         var mixed=Plate(Square(),Rounded());
+        assert(LayeredCutCheck.Required(mixed,Array.Empty<LayeredCutLayout>()).Length==0,"through windows need no depth section");
         BoreGeometry Hole(double x,double y=55,BoreGeometry.Side face=BoreGeometry.Side.Both)=>new BoreGeometry{
             X=x,Y=y,Size=face==BoreGeometry.Side.Both?new BoreGeometry.Spec(BoreGeometry.Kind.Through,face,8,0,0):
                 new BoreGeometry.Spec(BoreGeometry.Kind.Counterbore,face,6,10,4)};

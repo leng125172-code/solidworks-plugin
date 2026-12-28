@@ -42,9 +42,16 @@ namespace SWOffline.Layout {
             var views=new List<IView>();
             for(var v=(IView)sheet.GetNextView();v!=null;v=(IView)v.GetNextView())views.Add(v);
             var envelopes=new List<ViewEnvelope>();
-            if(views.Count>1){
+            if(views.Count>1 || zones?.FourCorners==true){
                 foreach(var v in views){
-                    try{envelopes.Add(new ViewEnvelope(v));}
+                    try{
+                        var envelope=new ViewEnvelope(v);
+                        envelopes.Add(envelope);
+                        if(zones?.FourCorners==true && zones.Conflict(new[]{envelope.Box},gap) is string zone){
+                            report.ZoneHits++;
+                            report.Add("视图侵入禁放区或净距不足　"+zone+"　"+v.Name);
+                        }
+                    }
                     catch(System.IO.InvalidDataException ex){report.Add(ex.Message);}
                     catch(System.Runtime.InteropServices.COMException){report.Add("无法核对视图投影　"+v.Name);}
                 }
@@ -87,9 +94,13 @@ namespace SWOffline.Layout {
                         report.OutsideSheet++;
                         report.Add("尺寸文字超出纸边　"+label,ann);
                     }
-                    else if(valid && zones?.Conflict(mark.Text,gap) is string area){
+                    else if(valid && mark.Lines.Any(l=>!l.Inside(width,height,0))){
+                        report.OutsideSheet++;
+                        report.Add("尺寸线或引线超出纸边　"+label,ann);
+                    }
+                    else if(valid && zones!=null && zones.AnnotationConflict(mark.Text,mark.Lines,gap,out bool lineHit) is string area){
                         report.ZoneHits++;
-                        report.Add("文字进入禁放区或净距不足　"+area+"　"+label,ann);
+                        report.Add((lineHit?"尺寸线或引线":"文字")+"进入禁放区或净距不足　"+area+"　"+label,ann);
                     }
                     foreach(var other in otherViews){
                         bool text=other.TextHit(mark,gap),line=other.LineHit(mark,gap);
@@ -107,12 +118,13 @@ namespace SWOffline.Layout {
                 foreach(var label in expected.Keys.Except(items.Select(item=>item.Key),StringComparer.Ordinal))
                     report.Add("D01 预览标注缺失或已改名，请撤销修改或放弃副本后重做　"+expected[label]+"　"+label);
             }
+            double clearance=zones?.FourCorners==true?gap:0;
             report.Count=items.Count;
             for(int i=0;i<items.Count;i++){
                 var a=items[i];
                 for(int j=0;j<i;j++){
                     var b=items[j];
-                    if(a.Value.TextHits(b.Value,.25)){
+                    if(a.Value.TextHits(b.Value,Math.Max(.25,clearance))){
                         report.TextPairs++;
                         report.Add("文字过近　"+a.Key+" ↔ "+b.Key,anchors[i],anchors[j]);
                     }
@@ -124,9 +136,9 @@ namespace SWOffline.Layout {
                         report.LinePairs++;
                         report.Add("孔注引线与线性尺寸线交叉或净距不足　"+a.Key+" ↔ "+b.Key,anchors[i],anchors[j]);
                     }
-                    if(a.Value.Crosses(b.Value,0)||b.Value.Crosses(a.Value,0)){
+                    if(a.Value.Crosses(b.Value,clearance)||b.Value.Crosses(a.Value,clearance)){
                         report.LinePairs++;
-                        report.Add("文字压线　"+a.Key+" ↔ "+b.Key,anchors[i],anchors[j]);
+                        report.Add((clearance>0?"文字压线或净距不足　":"文字压线　")+a.Key+" ↔ "+b.Key,anchors[i],anchors[j]);
                     }
                 }
             }

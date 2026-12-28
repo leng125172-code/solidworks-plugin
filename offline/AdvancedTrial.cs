@@ -137,6 +137,23 @@ namespace SWOffline {
             var zones=Probe.MatchZones(drawing,profile);
             if(profile.name=="GB-A3"){
                 Check(zones!=null,"matchFrame");
+                // Place a local test obstacle halfway along an actual leader, clear of all text.
+                // The drawing and the user's profile remain untouched by this check.
+                var snapshot=DisplayReader.Read(callout);
+                var textBoxes=others.Concat(new[]{callout}).SelectMany(d=>new Mark(DisplayReader.Read(d)).Text).ToArray();
+                var middle=snapshot.Lines.Where(l=>l.Length==10)
+                    .OrderByDescending(l=>Math.Pow(l[7]-l[4],2)+Math.Pow(l[8]-l[5],2))
+                    .Select(l=>new Point((l[4]+l[7])*500,(l[5]+l[8])*500))
+                    .Where(pt=>pt.X>1 && pt.Y>1 && pt.X<w*1000-1 && pt.Y<h*1000-1 &&
+                        textBoxes.All(t=>!t.Conflicts(new Footprint(pt,1,1,0),profile.clearanceMm))).Take(1).ToArray();
+                Check(middle.Length==1,"findLeaderProbe");
+                var obstacle=new ReservedArea{name="引线测试区",x=middle[0].X-.5,y=middle[0].Y-.5,width=1,height=1};
+                var lineZones=new SheetZones(w*1000,h*1000,0,new[]{obstacle});
+                var lineReview=SheetReview.Read(drawing,lineZones,profile.clearanceMm);
+                var key=SheetReview.Label(view,callout.GetNameForSelection());
+                Check(lineReview.Findings.Any(s=>s.StartsWith("尺寸线或引线进入") &&
+                    s.Contains(obstacle.name) && s.EndsWith(key,StringComparison.Ordinal)),"detectLeaderOnly");
+                facts["leaderZone"]="line-only-detected";
                 Check(Probe.MatchZones(drawing,profiles.profiles.Single(p=>p.name=="GB-A4"))==null,"rejectWrongFrame");
                 Check(ann.SetPosition2(.300,.063,start[2]),"moveIntoTitle");
                 doc.ForceRebuild3(false);

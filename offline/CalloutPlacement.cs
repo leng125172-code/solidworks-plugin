@@ -13,7 +13,8 @@ namespace SWOffline.Layout {
             var mark=new Mark(item,DisplayReader.Read(item));
             if(mark.Review.Count!=0 || ((IAnnotation)item.GetAnnotation()).IsDangling())return false;
             if(neighbors!=null && neighbors.Any(n=>n.TextHit(mark,gap)||n.LineHit(mark,gap)))return false;
-            if(zones!=null && (!zones.Fits(w,h) || zones.Conflict(mark.Text,gap)!=null))return false;
+            if(zones!=null && (!zones.Fits(w,h) || zones.AnnotationConflict(mark.Text,mark.Lines,gap,out _)!=null))return false;
+            if(mark.Lines.Any(l=>!l.Inside(w,h,gap)))return false;
             if(mark.Text.Any(t=>!t.Inside(w,h,gap)||t.Conflicts(view,gap)))return false;
             foreach(var other in others){
                 var fixedMark=new Mark(other,DisplayReader.Read(other));

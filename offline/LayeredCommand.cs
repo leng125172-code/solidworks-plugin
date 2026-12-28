@@ -15,7 +15,7 @@ namespace SWOffline {
                     Text=$"共 {plate.Sites.Length+plate.Bores.Length} 处结构，尺寸单位 mm。以毛坯 X、Y 最小端为零点，正面为 Z 最大端。\r\n"+
                         (plan==null?error:$"主侧比例 {plan.Scale:0.###}，轴测比例 {plan.IsoScale:0.###}。"+
                         (plate.NeedsBack?$"背视比例 {plan.RearScale:0.###}。":"")+
-                        (plan.Cuts==null?"空间不足，仅预览基础视图，未排入剖视。":$"规划 {plan.Cuts.Length} 个原生剖视。")+
+                        $"规划 {plan.Cuts.Length} 个原生剖视。"+
                         "背视 X 向左递增。仅副本预览，禁止交付。\r\n定位取槽首端圆心、开口槽圆心高度、窗左下边及燕尾槽下口边。表中中心仅供对照。")};
                 var grid=new DataGridView{Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,
                     AllowUserToDeleteRows=false,AllowUserToResizeRows=false,RowHeadersVisible=false,

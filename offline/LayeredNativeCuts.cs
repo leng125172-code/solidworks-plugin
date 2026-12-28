@@ -23,8 +23,8 @@ namespace SWOffline {
         }
 
         void AddLayerCuts(IModelDoc2 doc,IView main,LayeredPlate plate,LayeredCutLayout[] plan){
-            if(plan.Length==0)return;
-            var cuts=LayeredSections.Read(plate);
+            var cuts=LayeredCutCheck.Required(plate,plan);
+            if(cuts.Length==0)return;
             Require(cuts.Length==plan.Length && cuts.Length<=26,"G63 横剖布局与切面数不符。");
             var drawing=(IDrawingDoc)doc;
             var origin=LayerOrigin(main);
@@ -78,11 +78,10 @@ namespace SWOffline {
             int warnings=0;
             var main=views.Main;
             var actual=views.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView).ToArray();
-            Require(actual.Length==plan.Length,"G64 剖视数量已变化。");
-            if(plan.Length==0)return 0;
+            var cuts=LayeredCutCheck.Required(plate,plan);
+            Require(actual.Length==cuts.Length,"G64 剖视数量已变化。");
+            if(cuts.Length==0)return 0;
             var origin=LayerOrigin(main);
-            var cuts=LayeredSections.Read(plate);
-            Require(cuts.Length==plan.Length,"G64 切面数变化。");
             for(int i=0;i<cuts.Length;i++){
                 var hits=actual.Where(v=>v.GetSection() is IDrSection section && section.GetLabel()==CutLabel(i)).ToArray();
                 Require(hits.Length==1 && ReferenceEquals(hits[0].GetBaseView(),main),"G64 剖视标识或母视图关联已变化。");

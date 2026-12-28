@@ -57,9 +57,18 @@ internal static class LayeredCutLayoutCases {
                 automatic?landscape.scaleNumerator/landscape.scaleDenominator:2d/3);
             var plan=LayeredCutLayout.Plan(baseline,sheet,landscape.widthMm,landscape.heightMm,four);
             Check(sheet,plan,landscape.widthMm,four);
+            assert(LayeredCutCheck.Required(baseline,plan).Length==4,"complete section plan");
             assert((automatic?sheet.Scale>=2d/3:sheet.Scale==2d/3) && plan.All(c=>c.Scale>=.5),
                 "A3 four corners retain readable B01-B10 views and four sections");
         }
+        void RejectCuts(LayeredCutLayout[] plan){
+            try{LayeredCutCheck.Required(baseline,plan);}
+            catch(InvalidDataException e) when(e.Message.StartsWith("G64 ")){return;}
+            throw new Exception("accepted missing section layout");
+        }
+        RejectCuts(null);
+        RejectCuts(Array.Empty<LayeredCutLayout>());
+        RejectCuts(new LayeredCutLayout[cuts.Length]);
         var small=Corners("GB-A4");
         bool refused=false;
         try{

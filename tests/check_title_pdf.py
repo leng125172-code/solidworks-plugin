@@ -37,6 +37,7 @@ def fetch(report):
     trial = data['trial']
     require(trial['sheetMm']=='420x297' and trial.get('titleAvoidance')=='detected-and-placed',
             'GB A3 title trial')
+    require(trial.get('leaderZone') == 'line-only-detected', 'native leader crossing outside text')
     fixture = trial['fixtureId']
     require(re.fullmatch('[0-9a-f]{32}', fixture), 'fixture')
     dest = Path(__file__).resolve().parents[1]/'reports'/'title'/fixture

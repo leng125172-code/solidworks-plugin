@@ -10,10 +10,22 @@ internal static class CornerCases {
         foreach(var source in set.profiles){
             var p=CornerProfile.Create(source,"new");
             assert(p.fourCorners && p.fields.Count==2 && p.reserved.Count==4,"four corners");
+            var free=new[]{new Footprint(new Point(110,160),9,4,0)};
+            var lineZones=p.Zones();
             foreach(var area in p.reserved){
                 var mark=new Footprint(new Point(area.x+5,area.y+5),3,3,0);
                 assert(p.Zones().Conflict(new[]{mark},.75)==area.name,"reserved "+area.name);
+                var line=Footprint.Segment(new Point(area.x+3,area.y+3),new Point(area.x+9,area.y+9));
+                assert(lineZones.AnnotationConflict(free,new[]{line},.75,out var hit)==area.name && hit,"leader "+area.name);
+                assert(lineZones.AnnotationConflict(new[]{mark},new[]{line},.75,out hit)==area.name && !hit,"text priority");
             }
+            var stamp=new SheetZones(210,297,10,new[]{new ReservedArea{name="seal",x=80,y=145,width=10,height=10}},true);
+            string Crossing(double y){
+                var segment=Footprint.Segment(new Point(60,y),new Point(110,y));
+                return stamp.AnnotationConflict(free,new[]{segment},.75,out _);
+            }
+            assert(Crossing(150)=="seal" && Crossing(155.75)=="seal" && Crossing(155.76)==null,"both ends outside, exact gap and clear");
+            assert(stamp.AnnotationConflict(free,new[]{Footprint.Segment(new Point(100,100),new Point(8,150))},.75,out var border)=="图框边距" && border,"line into margin");
             bool portrait=p.widthMm<p.heightMm;
             var zones=p.Zones();
             void Plate(double w,double h,double t,double least){

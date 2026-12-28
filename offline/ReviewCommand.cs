@@ -133,6 +133,16 @@ namespace SWOffline {
                 var zones=MatchZones(drawing,profile);
                 var expected=pending!=null && IsCurrent(pending)?pending.ExpectedLabels:null;
                 var data=SheetReview.Read(drawing,zones,profile.clearanceMm,expected);
+                if(profile.fourCorners && zones==null)data.Add("四角模板与当前纸幅或图纸格式不匹配，无法复核四区。");
+                if(pending!=null && IsCurrent(pending) && pending.Layers!=null){
+                    try{
+                        if(!pending.Ready)data.Add("G57 综合板预览未完成。");
+                        else{
+                            CheckLayers(pending);
+                            if(data.Count!=pending.Count)data.Add("G57 综合板尺寸数量已变化，请核对新增或缺失项。");
+                        }
+                    }catch(InvalidDataException e){data.Add(e.Message);}
+                }
                 using(var dialog=new Form{Text="安装板助手 · 当前图纸复核",Width=750,Height=450,
                     StartPosition=FormStartPosition.CenterParent,MinimizeBox=false}){
                     var title=new Label{Dock=DockStyle.Top,Height=62,Padding=new Padding(10),

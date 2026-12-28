@@ -5,6 +5,12 @@ using System.Linq;
 namespace SWOffline.Layout {
     internal static class LayeredCutCheck {
         const double Tol=.001; // sheet mm
+        internal static LayeredSections[] Required(LayeredPlate plate,LayeredCutLayout[] plan){
+            var cuts=LayeredSections.Read(plate);
+            if(plan==null || plan.Length!=cuts.Length || plan.Any(c=>c==null))
+                throw new InvalidDataException($"G64 需要 {cuts.Length} 个剖视，布局不完整。请调整比例、视图间距或纸幅。");
+            return cuts;
+        }
         static void Need(bool ok){
             if(!ok)throw new InvalidDataException("G64 剖切线数量、覆盖范围、剖面方向或比例不符。");
         }

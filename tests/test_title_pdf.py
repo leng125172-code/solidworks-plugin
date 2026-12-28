@@ -3,10 +3,21 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
-from check_title_pdf import check_title
+from check_title_pdf import check_title, fetch
 
 
 class TitleEvidence(unittest.TestCase):
+    def test_stale_leader_evidence_rejected_before_download(self):
+        trial = {"sheetMm":"420x297", "titleAvoidance":"detected-and-placed", "fixtureId":"0"*32}
+        with patch("check_title_pdf.check"), patch("check_title_pdf.subprocess.run") as transfer, patch(
+                "check_title_pdf.json.loads", return_value={"trial":trial}), patch.object(Path,"read_text",return_value="{}"):
+            for stale in (None, "text-only"):
+                if stale:
+                    trial["leaderZone"] = stale
+                with self.assertRaisesRegex(ValueError,"native leader crossing"):
+                    fetch(Path("drawing.log"))
+            transfer.assert_not_called()
+
     def verify(self, labels, hit=False):
         with patch('check_title_pdf.words', return_value=labels), patch('check_title_pdf.check_gb_frame'):
             check_title(Path('test.pdf'), hit)
