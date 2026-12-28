@@ -179,6 +179,10 @@ namespace SWOffline {
                 if(b.Size.Type==BoreGeometry.Kind.Through){dx=-.025;dy=-.068;}
                 Check(true,"label"+b.Size.Face+b.Size.Type);
                 var note=BoreNotes.Add(doc,v,b,group.Count(),x+dx,y+dy);
+                // Generated fixture only. Keep row definitions separate from display values.
+                var above=SolidWorks.Interop.swconst.swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition;
+                var below=SolidWorks.Interop.swconst.swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition;
+                facts["definition"+i]=(note.GetText((int)above)??"")+"|"+(note.GetText((int)below)??"");
                 facts["note"+i++]=BoreNotes.Label(note).Replace("反面","REAR").Replace("贯穿","THRU");
             }
             Check(true,"verify");
