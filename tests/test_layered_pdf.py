@@ -45,7 +45,7 @@ class PairPdf(unittest.TestCase):
         self.assertFalse(self.folder.exists())
 
     def test_pdf_text_changes(self):
-        for needle,wrong in [('64.61','64.6'),('4-R4贯穿','4-R4'),('30°','30'),('(10)','10'),('160','16')]:
+        for needle,wrong in [('75','64.61'),('100','94'),('4-R4贯穿','4-R4'),('30°','30'),('(10)','10'),('160','16')]:
             index=next(i for i,(label,_) in enumerate(self.words) if label==needle)
             label,(a,b,c,d)=self.words[index]
             for replacement in ([],[(wrong,(a,b,c,d))],[(label,(a+4,b,c+4,d))],[self.words[index]]*2):
@@ -59,7 +59,7 @@ class PairPdf(unittest.TestCase):
         self.assertEqual(match(self.words[:i]+parts+self.words[i+1:],self.rows),60)
 
     def test_shared_error_in_both_files(self):
-        for old,new in [('64.61','64.62'),('33','31'),('13','113'),('60°','30°')]:
+        for old,new in [('75','64.60769515'),('100','94'),('33','31'),('13','113'),('60°','30°')]:
             trial=dict(self.trial)
             fields=trial['layeredText'].split('|')
             i=next(i for i,row in enumerate(fields) if row.endswith(','+old))
@@ -67,6 +67,16 @@ class PairPdf(unittest.TestCase):
             trial['layeredText']='|'.join(fields)
             with self.subTest(label=old),self.assertRaises(ValueError):
                 anchors(trial)
+
+    def test_old_end_coordinates_with_new_center_flag(self):
+        fields=self.trial['layeredText'].split('|')
+        old={'75':'64.61','100':'94'}
+        for i,row in enumerate(fields):
+            key,label=row.rsplit(',',1)
+            if key.startswith('M,') and label in old:
+                fields[i]=key+','+old[label]
+        with self.assertRaisesRegex(ValueError,'wrong design labels M'):
+            anchors(dict(self.trial,layeredText='|'.join(fields)))
 
     def test_invalid_reopen_evidence(self):
         text=self.trial['layeredText']

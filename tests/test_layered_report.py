@@ -31,7 +31,7 @@ def sample(mode):
                        layeredModel='B01-B10',layeredViews='8',layeredCuts='A:2|B:5|C:6,9|D:7',
                        layeredHatches='2,1,3,3',layeredDepths='6,(10)|7,(9)|4,5,(11)|5,6,(5)',
                        layeredCoordinates='6,6,2,2',layeredAngles='30,60',
-                       layeredWindowRadius='4-R4贯穿',
+                       layeredWindowRadius='4-R4贯穿', layeredSlotCenter='75,100',
                        layeredAssociations='checked',layeredScales='1,1,0.5,0.4|0.5,0.5,0.5,0.5')
     if mode.endswith('pair'):
         text,pdf,drawing=artifacts()
@@ -66,6 +66,7 @@ class LayeredReport(unittest.TestCase):
                             ('layeredDepths','6,(10)|7,(9)|4,5,(11)|6,5,(5)'),
                             ('layeredDepths','6,(10)|7,(9)|4,5,(11)|5,6,5'),
                             ('layeredCoordinates','6,2,6,2'),('layeredAngles','60,30'),
+                            ('layeredSlotCenter','64.61,94'),('layeredSlotCenter','100,75'),
                             ('layeredWindowRadius','3-R4贯穿'),('layeredWindowRadius','4-R5贯穿'),
                             ('layeredWindowRadius','4-R4'),('layeredWindowRadius','4-R4未贯穿'),
                             ('layeredScales','1,1,0.4,0.5|0.5,0.5,0.5,0.5'),

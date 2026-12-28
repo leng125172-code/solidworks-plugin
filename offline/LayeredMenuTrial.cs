@@ -137,7 +137,7 @@ namespace SWOffline {
                 Check(marks.Count==linear.Length+angular.Length+radial.Length+(x?.Length??0)+(y?.Length??0),"layeredCount");
             }
             CheckBase(views.Main,new double[]{150,160,10,10,10,8,10,10,22,36,16,12,24,24,33,22,24,24,22},
-                new double[]{30},new double[]{0,13,25,57,63,64.60769515,114},new double[]{0,14,49,60,89,94,140});
+                new double[]{30},new double[]{0,13,25,57,63,75,114},new double[]{0,14,49,60,89,100,140});
             CheckBase(views.Back,new double[]{10,10,8,24,24,24},new double[0],new double[]{0,13,113},new double[]{0,60,100});
             CheckBase(views.Side,new double[]{16,8},new double[]{60});
             CheckBase(views.Iso,new double[0],new double[0]);
@@ -154,6 +154,15 @@ namespace SWOffline {
             var expectedAreas=new[]{1934.2205450853,2732.5154598998,2057.0495827718,1677.0495827718};
             var body=(IBody2)((object[])((IPartDoc)views.Main.ReferencedDocument).GetBodies2(0,false)).Single();
             var plate=LayeredReader.Read(app,body);
+            var inclined=LayeredLengths.Read(plate).Single(s=>s.Axis=='A' && !s.Back);
+            var center=LayeredSlotCenter.Resolve(app,doc,views.Main,plate,inclined,LayeredReader.Bounds(body,-1),false);
+            for(int axis=0;axis<2;axis++){
+                var mark=PlateCoordinates.Axis(views.Main,axis).Single(d=>Near(d.GetDimension2(0).SystemValue*1000,axis==0?75:100));
+                var refs=((IAnnotation)mark.GetAnnotation()).GetAttachedEntities3() as object[];
+                Check(refs!=null && center.Attached(refs) && NominalText.Matches(
+                    DisplayReader.Read(mark).Text.Select(t=>t.Text).ToArray(),center.Offset(axis)),"layeredCenter"+axis);
+            }
+            facts["layeredSlotCenter"]="75,100";
             var cuts=LayeredSections.Read(plate);
             for(int i=0;i<4;i++){
                 var v=sections[i];

@@ -1,7 +1,6 @@
 """Offline B01–B10 pair check. Compare printed labels to the reopened CAD drawing."""
 from collections import Counter
 from hashlib import sha256
-from decimal import Decimal
 from itertools import combinations
 from math import hypot, isfinite
 from pathlib import Path
@@ -20,11 +19,10 @@ from offline_host import host_alias
 CENTER_MM = 2.0
 COUNTS = dict(M=35, B=12, S=3, A1=2, A2=2, A3=3, A4=3)
 DEPTHS = {'A1':['6','(10)'], 'A2':['7','(9)'], 'A3':['4','5','(11)'], 'A4':['5','6','(5)']}
-# Independent of the re-opened model and the PDF. The inclined-slot end
-# coordinate is derived from 75 - 12 cos(30°), unlike a nominal design input.
+# Independent of both files. B05 uses the design centre (75, 100) in the main view.
 BASE = {
     'M': [150,160,10,10,10,8,10,10,22,36,16,12,24,24,33,22,24,24,22,
-          '30°','4-R4贯穿',0,13,25,57,63,114,0,14,49,60,89,94,140],
+          '30°','4-R4贯穿',0,13,25,57,63,75,114,0,14,49,60,89,100,140],
     'B': [10,10,8,24,24,24,0,13,113,0,60,100],
     'S': [16,8,'60°'],
 }
@@ -36,7 +34,9 @@ def anchors(trial):
         digest=trial.get(key)
         require(isinstance(digest,str) and re.fullmatch('[a-f0-9]{64}',digest) and int(digest,16),key)
     require(len({trial[k] for k in FILES.values()})==2,'identical pair digests')
-    rows=trial.get('layeredText','').split('|')
+    require(trial.get('layeredSlotCenter')=='75,100','layeredSlotCenter')
+    require(isinstance(trial.get('layeredText'),str),'layeredText')
+    rows=trial['layeredText'].split('|')
     require(len(rows)==sum(COUNTS.values()),'layeredText count')
     result=[]
     for row in rows:
@@ -54,15 +54,7 @@ def anchors(trial):
         return re.sub(r'\.0+(?=°?\)?$)', '', label)
     for view,expected in {**BASE,**DEPTHS}.items():
         actual=Counter(canonical(s) for v,_,_,s in result if v==view)
-        actual.subtract(map(str,expected))
-        if view=='M':
-            extra=list(actual.elements())
-            require(len(extra)==1 and re.fullmatch(r'64\.[0-9]{2,12}',extra[0]),'B05 derived X')
-            # Display transcription only. Production P03 remains independent.
-            value=Decimal(extra[0])
-            require(value==Decimal('64.607695154586736').quantize(value),'B05 display rounding')
-            actual[extra[0]]-=1
-        require(not any(actual.values()),'wrong design labels '+view)
+        require(actual==Counter(map(str,expected)),'wrong design labels '+view)
     return result
 
 

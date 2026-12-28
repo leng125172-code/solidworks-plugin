@@ -4,11 +4,10 @@ from pathlib import Path
 import cairo
 
 
-# Values for the B01–B10 probe, in model mm. Use the two-place display
-# of the inclined slot coordinate only to exercise PDF transcription.
+# B01–B10 model dimensions in mm. B05 uses the slot centre on both axes.
 LABELS = {
     "M": "150 160 10 10 10 8 10 10 22 36 16 12 24 24 33 22 24 24 22 "
-         "30° 4-R4贯穿 0 13 25 57 63 64.61 114 0 14 49 60 89 94 140",
+         "30° 4-R4贯穿 0 13 25 57 63 75 114 0 14 49 60 89 100 140",
     "B": "10 10 8 24 24 24 0 13 113 0 60 100",
     "S": "16 8 60°",
     "A1": "6 (10)",

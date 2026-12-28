@@ -16,7 +16,7 @@ namespace SWOffline {
                         (plan==null?error:$"主侧比例 {plan.Scale:0.###}，轴测比例 {plan.IsoScale:0.###}。"+
                         (plate.NeedsBack?$"背视比例 {plan.RearScale:0.###}。":"")+
                         $"规划 {plan.Cuts.Length} 个原生剖视。"+
-                        "背视 X 向左递增。在副本预览，复核后另存。\r\n定位取槽首端圆心、开口槽圆心高度、窗左下边及燕尾槽下口边。表中中心仅供对照。")};
+                        "背视 X 向左递增。在副本预览，复核后另存。\r\n斜向闭槽取槽中心，横竖闭槽取首端圆心，开口槽取圆心高度，窗口取左下边，燕尾槽取下口边。")};
                 var grid=new DataGridView{Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,
                     AllowUserToDeleteRows=false,AllowUserToResizeRows=false,RowHeadersVisible=false,
                     SelectionMode=DataGridViewSelectionMode.FullRowSelect,MultiSelect=false,

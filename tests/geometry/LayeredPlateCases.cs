@@ -77,8 +77,8 @@ internal static class LayeredPlateCases {
                     .Select(item=>Math.Round(item.Value,6)).Distinct().OrderBy(x=>x).ToArray();
                 assert(values.SequenceEqual(expected),"shared coordinates must stay within face and axis");
             }
-            Group(false,0,13,25,57,63,64.607695,114);
-            Group(false,1,14,49,60,89,94,140);
+            Group(false,0,13,25,57,63,75,114);
+            Group(false,1,14,49,60,89,100,140);
             Group(true,0,13,113);
             Group(true,1,60,100);
             void End(int site,bool back,double x,double y,bool open=false){
@@ -95,7 +95,11 @@ internal static class LayeredPlateCases {
             End(2,false,63,140);
             End(3,false,122,140,true);
             End(4,false,25,89);
-            End(5,false,64.60769515,94);
+            var b05=locations.Where(d=>d.SlotCenter).OrderBy(d=>d.Axis).ToArray();
+            assert(b05.Length==2 && b05.All(d=>d.Site==4 && !d.Back && Near(d.Center.X,75) && Near(d.Center.Y,100)
+                && Near(d.Edge.Center.X,64.60769515) && Near(d.Edge.Center.Y,94)),"B05 locates midpoint but keeps first arc");
+            assert(NominalText.Matches("75",b05[0].Value*.001) && NominalText.Matches("100",b05[1].Value*.001)
+                && !NominalText.Matches("64.61",b05[0].Edge.Center.X*.001),"B05 exact design ordinates retain P03");
             End(6,true,113,100);
             End(7,false,13,60);
             End(7,true,13,60);
@@ -263,6 +267,11 @@ internal static class LayeredPlateCases {
             "negative slope uses lower X first and angle modulo 180");
         void CheckAngle(LayeredPlate p,bool negative,bool back,bool upper){
             var span=LayeredLengths.Read(p).Single(d=>d.Axis=='A');
+            var center=LayeredLocations.Read(p).Where(d=>d.Site==span.Site && d.Back==back).OrderBy(d=>d.Axis).ToArray();
+            assert(center.Length==2 && center.All(d=>d.SlotCenter && d.Edge.Same(span.First) &&
+                Near(d.Center.X,span.Anchor.X) && Near(d.Center.Y,span.Anchor.Y)) &&
+                Near(center[0].Value,span.Anchor.X) && Near(center[1].Value,span.Anchor.Y),
+                "inclined slot across faces and slope directions keeps both midpoint ordinates");
             var rail=LayeredWidths.Read(p).Single(d=>d.Axis=='A');
             var a=new LayeredAngles(p,span,rail);
             assert(Near(a.Degrees,30) && span.Back==back && a.Rail.Sweep==0,"acute inclined angle");
@@ -292,7 +301,12 @@ internal static class LayeredPlateCases {
         CheckMoved(Slice(6,high:3.75,dx:-4.5,dy:2.25),true,108.5,102.25,"rear datum remains physical after move");
         CheckMoved(Slice(8,dx:-7.25,dy:1.5),false,49.75,50.5,"moved window lower edges");
         CheckMoved(new Layer(0,16,stretched,width),false,9.5,140,"new pitch updates first arc");
-        CheckMoved(new Layer(7.5,16,sloped,width),false,64.60769515,106,"inclined slot chooses smaller X even at higher Y");
+        CheckMoved(new Layer(7.5,16,sloped,width),false,75,100,"mirrored slot keeps midpoint despite new first arc");
+        CheckMoved(Slice(5,low:0,high:7,dx:-4.5,dy:2.25),true,70.5,102.25,"rear inclined slot uses physical midpoint");
+        CheckMoved(Slice(5,low:0,dx:2.5,dy:-11),false,77.5,89,"through inclined slot follows movement");
+        var fractional=LayeredLocations.Read(Simple(Slice(5,dx:.125))).Single(d=>d.Axis==0);
+        assert(fractional.SlotCenter && NominalText.Matches("75.125",fractional.Value*.001) &&
+            !NominalText.Matches("75.13",fractional.Value*.001),"P03 rejects rounded slot midpoint");
         var movedExit=LayeredLocations.Read(Simple(Slice(3,dy:-11.25))).Single();
         assert(!movedExit.Back && movedExit.Axis==1 && Near(movedExit.Value,128.75) &&
             Near(movedExit.Edge.Center.Y,128.75),"moved open slot only needs Y location");

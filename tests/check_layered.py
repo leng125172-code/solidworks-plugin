@@ -16,7 +16,7 @@ EXPECTED=dict(
     layeredCuts='A:2|B:5|C:6,9|D:7', layeredHatches='2,1,3,3',
     layeredDepths='6,(10)|7,(9)|4,5,(11)|5,6,(5)',
     layeredCoordinates='6,6,2,2', layeredAngles='30,60',
-    layeredWindowRadius='4-R4贯穿',
+    layeredWindowRadius='4-R4贯穿', layeredSlotCenter='75,100',
     layeredCollision='protected', layeredAssociations='checked',
     layeredScales='1,1,0.5,0.4|0.5,0.5,0.5,0.5')
 

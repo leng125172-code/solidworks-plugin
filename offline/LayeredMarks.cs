@@ -160,6 +160,14 @@ namespace SWOffline.Layout {
             var mainRims=new LayeredRims(views.Main,origin,plate.Thickness);
             var backRims=plate.NeedsBack?new LayeredRims(views.Back,origin,0):null;
             var locations=LayeredLocations.Read(plate);
+            var inclined=LayeredLengths.Read(plate).Where(s=>s.Axis=='A' && !s.Open).ToArray();
+            foreach(var span in inclined)
+                LayeredSlotCenter.Resolve(app,doc,span.Back?views.Back:views.Main,plate,span,origin,create);
+            // Insertion rebuilds the drawing. Re-read rims before resolving coordinates.
+            if(inclined.Length>0){
+                mainRims=new LayeredRims(views.Main,origin,plate.Thickness);
+                if(plate.NeedsBack)backRims=new LayeredRims(views.Back,origin,0);
+            }
             var bores=plate.ModelBores(origin);
             var holes=Array.Empty<IEdge>();
             if(bores.Length>0){
@@ -176,7 +184,9 @@ namespace SWOffline.Layout {
                 var rims=rear?backRims:mainRims;
                 var frame=rear?new ViewEnvelope(v):box;
                 var datum=rims.Datum(axis);
-                var targets=group.SelectMany(t=>t.Edge.Sweep==0?
+                var centers=group.Where(t=>t.SlotCenter).Select(t=>LayeredSlotCenter.Resolve(app,doc,v,plate,
+                    inclined.Single(s=>s.Back==rear && s.Site==t.Site),origin,false)).ToArray();
+                var targets=group.Where(t=>!t.SlotCenter).SelectMany(t=>t.Edge.Sweep==0?
                     new[]{Find(t.Edge,rear)}:rims.Arc(t.Edge)).Concat(rear?Array.Empty<IEdge>():holes).ToArray();
                 bool reverse=rear && axis==0;
                 double x=axis==0?(frame.Left+frame.Right)/2:frame.Right+11;
@@ -185,7 +195,7 @@ namespace SWOffline.Layout {
                 // the reversed X direction on the rear face.
                 double limit=axis==1?frame.Top+8:reverse?frame.Left-8:frame.Right+8;
                 var result=PlateCoordinates.Fill(app,doc,v,axis,datum,targets,x*.001,y*.001,limit,gap,
-                    checkOnly:!create,explainExisting:true,reversed:reverse,strictEdges:true);
+                    checkOnly:!create,explainExisting:true,reversed:reverse,strictEdges:true,centers:centers);
                 Need(result=="present" || (create && result=="created"),
                     v.Name+(axis==0?" X":" Y")+" 坐标引用、数值或间距无法确认。");
             }

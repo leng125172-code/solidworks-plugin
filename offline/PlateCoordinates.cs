@@ -30,13 +30,15 @@ namespace SWOffline.Layout {
         public static bool MatchesAxis(ISldWorks app,IView view,int axis,IEdge datum,IEnumerable<IEdge> holes,IEdge[] datumEdges,IEdge[] farEdges)=>
             Fill(app,null,view,axis,datum,holes,0,0,0,checkOnly:true,datumEdges:datumEdges,farEdges:farEdges)=="present";
         public static string Fill(ISldWorks app,IModelDoc2 doc,IView view,int axis,IEdge datum,
-            IEnumerable<IEdge> holes,double x,double y,double limit,double gap=.75,bool checkOnly=false,IEdge[] datumEdges=null,IEdge[] farEdges=null,bool explainExisting=false,bool reversed=false,bool strictEdges=false){
+            IEnumerable<IEdge> holes,double x,double y,double limit,double gap=.75,bool checkOnly=false,IEdge[] datumEdges=null,IEdge[] farEdges=null,bool explainExisting=false,bool reversed=false,bool strictEdges=false,LayeredSlotCenter[] centers=null){
             var origin=((double[])((IVertex)datum.GetStartVertex()).GetPoint())[axis];
             var ordered=holes.Select(e=>{
                 var curve=(ICurve)e.GetCurve();
                 double at=curve.IsLine()?((double[])((IVertex)e.GetStartVertex()).GetPoint())[axis]:((double[])curve.CircleParams)[axis];
-                return new {Edge=e,Offset=at-origin};
+                return new {Edge=e,Offset=at-origin,Center=(LayeredSlotCenter)null};
             })
+                .Concat((centers??Array.Empty<LayeredSlotCenter>()).Select(c=>
+                    new {Edge=(IEdge)null,Offset=c.Offset(axis),Center=c}))
                 .OrderBy(p=>p.Offset).ToList();
             if(ordered.Count==0 || ordered.Any(p=>p.Offset<=0))return "review";
             // A full linear dimension can reference either one spanning edge
@@ -62,7 +64,7 @@ namespace SWOffline.Layout {
                     if(!full)continue;
                     if(!equal || ann.IsDangling() || d.GetOverride() || ++found>1)return "review";
                 }
-                if(found==0)ordered.Add(new {Edge=far,Offset=span});
+                if(found==0)ordered.Add(new {Edge=far,Offset=span,Center=(LayeredSlotCenter)null});
             }
             var unique=ordered.Where((p,i)=>i==0 || p.Offset-ordered[i-1].Offset>1e-9).ToList();
             var expected=new[]{0.0}.Concat(unique.Select(p=>p.Offset)).ToArray();
@@ -76,7 +78,9 @@ namespace SWOffline.Layout {
                     if(!attached.Any(e=>app.IsSame(e,datum)==1))return false;
                     if(i==0)continue;
                     var candidates=ordered.Where(p=>Math.Abs(p.Offset-targets[i])<1e-9).ToArray();
-                    if(candidates.Any(p=>attached.Any(e=>app.IsSame(e,p.Edge)==1)))continue;
+                    if(candidates.Any(p=>p.Center!=null?p.Center.Attached(entities):
+                        attached.Any(e=>app.IsSame(e,p.Edge)==1)))continue;
+                    if(candidates.Any(p=>p.Center!=null))return false;
                     if(strictEdges || candidates.Any(p=>((ICurve)p.Edge.GetCurve()).IsLine()))return false;
                     // With automatic centre marks SW 2021 references an external
                     // sketch segment. Its two reference points straddle the hole centre.
@@ -122,7 +126,8 @@ namespace SWOffline.Layout {
             doc.ClearSelection2(true);
             try {
                 if(!view.SelectEntity(datum,false))return "review";
-                foreach(var p in unique)if(!view.SelectEntity(p.Edge,true))return "review";
+                foreach(var p in unique)
+                    if(!(p.Center!=null?p.Center.Select():view.SelectEntity(p.Edge,true)))return "review";
                 if(doc.Extension.AddOrdinateDimension(axis==0?3:2,x,y,0)!=0)return "discard";
             } finally {doc.SetPickMode();doc.ClearSelection2(true);}
             doc.ForceRebuild3(false);

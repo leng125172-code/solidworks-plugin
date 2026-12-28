@@ -12,12 +12,15 @@ namespace SWOffline.Layout {
     internal sealed class LayeredLocations {
         internal readonly int Site,Axis;
         internal readonly bool Back;
+        internal readonly bool SlotCenter;
+        internal readonly Point Center;
         internal readonly double Value;
         internal readonly Edge Edge;
-        LayeredLocations(int site,bool back,int axis,Edge edge,double limit){
+        LayeredLocations(int site,bool back,int axis,Edge edge,double limit,Point? midpoint=null){
             Site=site;Back=back;Axis=axis;Edge=edge;
-            var p=edge.Sweep==0?edge.A:edge.Center;
-            Value=axis==0?p.X:p.Y;
+            SlotCenter=midpoint.HasValue;
+            Center=midpoint??(edge.Sweep==0?edge.A:edge.Center);
+            Value=axis==0?Center.X:Center.Y;
             if(!(Value>1e-6 && Value<limit-1e-6))
                 throw new InvalidDataException("G59 槽定位超出板内范围。");
         }
@@ -27,12 +30,15 @@ namespace SWOffline.Layout {
             for(int i=0;i<plate.Sites.Length;i++){
                 var site=plate.Sites[i];
                 void Add(Layer layer,bool back){
-                    void X(Edge e)=>targets.Add(new LayeredLocations(i,back,0,e,plate.Width));
-                    void Y(Edge e)=>targets.Add(new LayeredLocations(i,back,1,e,plate.Height));
+                    void X(Edge e,Point? at=null)=>targets.Add(new LayeredLocations(i,back,0,e,plate.Width,at));
+                    void Y(Edge e,Point? at=null)=>targets.Add(new LayeredLocations(i,back,1,e,plate.Height,at));
                     if(layer.Arcs==1 || layer.Arcs==2){
                         var span=lengths.Single(s=>s.Site==i && s.Back==back);
-                        if(!span.Open)X(span.First);
-                        Y(span.First);
+                        // The first arc identifies the slot. Inclined closed slots
+                        // are located by the midpoint of both verified arc centres.
+                        Point? at=!span.Open && span.Axis=='A'?(Point?)span.Anchor:null;
+                        if(!span.Open)X(span.First,at);
+                        Y(span.First,at);
                         return;
                     }
                     Edge Side(bool vertical,double at){
