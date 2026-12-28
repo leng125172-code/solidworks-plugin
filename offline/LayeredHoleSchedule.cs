@@ -9,19 +9,28 @@ namespace SWOffline.Layout {
             if(!ok)throw new InvalidDataException("H20 "+message);
         }
 
-        // Reconstruct in front-to-back order. Only the measured counterbore
-        // depth is relative to its own machining face.
+        // Sections use front-to-back coordinates. Blind and counterbore
+        // depths are measured from their respective machining faces.
         static HoleProfile Measured(BoreGeometry.Spec s,double thickness){
-            Need(s.Pilot>0 && Point.Finite(s.Pilot) && s.TipHeight==0,"分层板孔径或孔底不符。");
+            Need(s.Pilot>0 && Point.Finite(s.Pilot) && s.TipHeight==0 && s.TipAngle==0,
+                "分层板孔径无效或含暂不支持的钻尖。");
             if(s.Type==Kind.Through){
                 Need(s.Face==Side.Both && s.Outer==0 && s.Depth==0,"分层板通孔数据不符。");
                 return new HoleProfile(thickness,new[]{new Section(0,thickness,s.Pilot,s.Pilot)});
             }
-            Need(s.Type==Kind.Counterbore && (s.Face==Side.Front || s.Face==Side.Rear) &&
-                s.Outer>s.Pilot && Point.Finite(s.Outer) && s.Depth>0 && s.Depth<thickness,
-                "分层板仅支持通孔和正反面贯穿圆柱沉孔。");
+            Need((s.Face==Side.Front || s.Face==Side.Rear) && s.Depth>0 && s.Depth<thickness,
+                "分层板加工面或孔深不符。");
             bool rear=s.Face==Side.Rear;
             double split=rear?thickness-s.Depth:s.Depth;
+            Need(split>0 && split<thickness,"分层板孔深或余厚无法表示。");
+            if(s.Type==Kind.Blind){
+                Need(s.Outer==0,"平底盲孔不能包含台肩。");
+                return new HoleProfile(thickness,new[]{
+                    new Section(rear?split:0,rear?thickness:split,s.Pilot,s.Pilot)
+                });
+            }
+            Need(s.Type==Kind.Counterbore && s.Outer>s.Pilot && Point.Finite(s.Outer),
+                "分层板仅支持通孔、平底盲孔和贯穿圆柱沉孔。");
             double front=rear?s.Pilot:s.Outer,back=rear?s.Outer:s.Pilot;
             return new HoleProfile(thickness,new[]{
                 new Section(0,split,front,front),new Section(split,thickness,back,back)
@@ -38,9 +47,12 @@ namespace SWOffline.Layout {
                 var bore=model[i];
                 var record=records[i];
                 Need(bore!=null && record?.Site!=null,"孔口或设计记录缺失。");
-                Need(record.Purpose!=HoleDesign.Use.Thread || System.Math.Abs(record.ThreadDepth-thickness)<1e-9,
+                var profile=Measured(bore.Size,thickness);
+                // Group verifies positive effective depth against the actual blind wall.
+                Need(record.Purpose!=HoleDesign.Use.Thread || !profile.Through ||
+                    System.Math.Abs(record.ThreadDepth-thickness)<1e-9,
                     "贯穿螺纹必须覆盖全厚。");
-                sites[i]=new HoleDesign.Site(record.Site.Id,bore.X,bore.Y,Measured(bore.Size,thickness));
+                sites[i]=new HoleDesign.Site(record.Site.Id,bore.X,bore.Y,profile);
             }
             HoleDesign.Group(sites,records,config,records[0].Revision);
             var sizes=new BoreGeometry.Spec[model.Length];

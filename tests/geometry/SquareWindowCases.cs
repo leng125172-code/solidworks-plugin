@@ -148,7 +148,7 @@ internal static class SquareWindowCases {
         Block(0,Hole(4));
         Block(0,Hole(30,20));
         Block(0,Hole(10),Hole(18));
-        Block(0,new BoreGeometry{X=10,Y=55,Size=new BoreGeometry.Spec(BoreGeometry.Kind.Blind,BoreGeometry.Side.Front,8,0,5)});
+        Block(0,new BoreGeometry{X=10,Y=55,Size=new BoreGeometry.Spec(BoreGeometry.Kind.Blind,BoreGeometry.Side.Front,8,0,16)});
         var changed=Plate(Rounded(),Square(55));
         assert(mixed.Matches(Plate(Rounded(),Square())) && !mixed.Matches(changed),"X13 resize vs cut order");
         foreach(var p in new[]{mixed,changed}){

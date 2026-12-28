@@ -10,7 +10,8 @@ namespace SWOffline.Layout {
         static void Require(bool ok,string error){
             if(!ok)throw new InvalidDataException(error);
         }
-        internal static IEdge[] Openings(IEdge[] visible,BoreGeometry[] bores){
+        internal static IEdge[] Openings(IEdge[] visible,BoreGeometry[] bores,
+            BoreGeometry[] targets=null,IBody2 body=null){
             double[] Circle(IEdge e)=>(double[])((ICurve)e.GetCurve()).CircleParams;
             bool Matches(IEdge e,BoreGeometry b){
                 var c=Circle(e);
@@ -18,7 +19,13 @@ namespace SWOffline.Layout {
                 return Mm(c[0])==b.X && Mm(c[1])==b.Y && b.Size.HasDiameter(d);
             }
             Require(visible.All(e=>bores.Any(b=>Matches(e,b))),"B20 可见边与模型孔位不一致。");
-            return bores.Select(b=>{
+            return (targets??bores).Select(b=>{
+                if(body!=null && b.Size.Type==Kind.Blind){
+                    double z=BoreNotes.FaceZ(body,b.Size);
+                    var openings=visible.Where(e=>BoreNotes.IsOpening(e,b,z)).ToArray();
+                    Require(openings.Length==1,"B19 盲孔加工面孔口不唯一或不可见，请核对视图方向。");
+                    return openings[0];
+                }
                 var rim=visible.Where(e=>Matches(e,b)).OrderByDescending(e=>Circle(e)[6]).FirstOrDefault();
                 Require(rim!=null,"B19 孔位不可见，请核对背视图。");
                 return rim;

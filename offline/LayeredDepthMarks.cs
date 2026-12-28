@@ -11,7 +11,7 @@ namespace SWOffline.Layout {
         internal readonly int Site,First,Second;
         internal readonly double Value,Z;
         internal readonly string Role;
-        // Counterbore depth is already specified by the native hole callout.
+        // Bore depth is already specified by the native hole callout.
         internal bool Reference=>Role=="web" || Site<0;
         const double Tol=1e-5;
         static bool Near(double a,double b)=>Math.Abs(a-b)<Tol;
@@ -63,7 +63,7 @@ namespace SWOffline.Layout {
                 if(id<0){
                     // A chord passing through a nearby counterbore may have
                     // two tiers as well. Only accept its actual axial plane.
-                    Need(~id<plate.Bores.Length && bands.Length==2);
+                    Need(~id<plate.Bores.Length);
                     var bore=plate.Bores[~id];
                     var spec=bore.Size;
                     var axis=(cut.End-cut.Start)*(1/cut.Length);
@@ -74,8 +74,17 @@ namespace SWOffline.Layout {
                     bool Full(LayeredSections.Band band,double diameter)=>
                         Near(band.Left,center-diameter/2) && Near(band.Right,center+diameter/2) &&
                         Near(band.TopLeft,band.Left) && Near(band.TopRight,band.Right);
-                    Need(spec.Type==BoreGeometry.Kind.Counterbore && (rear || spec.Face==BoreGeometry.Side.Front) &&
-                        Math.Abs(delta.X*axis.Y-delta.Y*axis.X)<=1e-6 &&
+                    Need((rear || spec.Face==BoreGeometry.Side.Front) &&
+                        Math.Abs(delta.X*axis.Y-delta.Y*axis.X)<=1e-6);
+                    if(spec.Type==BoreGeometry.Kind.Blind){
+                        Need(bands.Length==1 && Full(low,spec.Pilot) &&
+                            Near(low.Low,rear?0:z) && Near(low.High,rear?z:stock));
+                        Add(rear?"rear":"front",rear?Rear():Front(),rear?Ceiling():Floor(),spec.Depth);
+                        if(rear)Add("web",Ceiling(),At(stock,center,1,false),stock-spec.Depth);
+                        else Add("web",At(0,center,1,false),Floor(),stock-spec.Depth);
+                        continue;
+                    }
+                    Need(spec.Type==BoreGeometry.Kind.Counterbore && bands.Length==2 &&
                         Near(low.Low,0) && Near(low.High,z) && Near(top.Low,z) && Near(top.High,stock) &&
                         Full(rear?low:top,spec.Outer) && Full(rear?top:low,spec.Pilot));
                     Add("shoulder",rear?Rear():Front(),rear?Ceiling():Floor(),spec.Depth);

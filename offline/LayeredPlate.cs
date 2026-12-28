@@ -148,10 +148,11 @@ namespace SWOffline.Layout {
             double Radius(BoreGeometry b)=>Math.Max(b.Size.Pilot,b.Size.Outer)/2;
             for(int i=0;i<Bores.Length;i++){
                 var b=Bores[i];var s=b.Size;double r=Radius(b);
-                Require(s.Pilot>Tol && ((s.Type==BoreGeometry.Kind.Through && s.Face==BoreGeometry.Side.Both &&
-                    s.Outer==0 && s.Depth==0) || (s.Type==BoreGeometry.Kind.Counterbore &&
+                Require(s.Pilot>Tol && s.TipHeight==0 && ((s.Type==BoreGeometry.Kind.Through && s.Face==BoreGeometry.Side.Both &&
+                    s.Outer==0 && s.Depth==0) || (((s.Type==BoreGeometry.Kind.Counterbore && s.Outer>s.Pilot+Tol) ||
+                    (s.Type==BoreGeometry.Kind.Blind && s.Outer==0)) &&
                     (s.Face==BoreGeometry.Side.Front || s.Face==BoreGeometry.Side.Rear) &&
-                    s.Outer>s.Pilot+Tol && s.Depth>Tol && s.Depth<thickness-Tol)),"请核对通孔、台肩直径和加工面。");
+                    s.Depth>Tol && s.Depth<thickness-Tol)),"请核对通孔、平底盲孔或圆柱沉孔的直径、深度及加工面。");
                 Require(b.X>r+Tol && b.Y>r+Tol && width-b.X>r+Tol && height-b.Y>r+Tol &&
                     Bores.Take(i).All(a=>Math.Pow(a.X-b.X,2)+Math.Pow(a.Y-b.Y,2)>Math.Pow(Radius(a)+r+Tol,2)),
                     "孔口与板边或其他孔相交，请核对 H"+(i+1));

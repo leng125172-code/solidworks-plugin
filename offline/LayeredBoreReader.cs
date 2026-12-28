@@ -26,6 +26,8 @@ namespace SWOffline.Layout {
             // Slots and windows have trimmed arcs and straight or inclined walls.
             // ReadCut checks those walls and rejects any intersecting full circle.
             if(flats.Any(f=>!Close(Math.Abs(((double[])f.Normal)[2]),1)))return null;
+            Need(!faces.Any(f=>((ISurface)f.GetSurface()).IsCone()),
+                "组合板含钻尖或锥面，不能按平底孔标注。");
             Need(cylinders.Length<=2 && flats.Length==cylinders.Length+1 &&
                 faces.Length==cylinders.Length+flats.Length,"孔壁或台肩不完整，请核对相交或多级孔。");
             double thickness=Mm(size[2]);
@@ -36,7 +38,7 @@ namespace SWOffline.Layout {
                 return edges.Select(e=>{
                     var curve=(ICurve)e.GetCurve();
                     Need(e.GetStartVertex()==null && e.GetEndVertex()==null && curve.IsCircle(),
-                        "孔壁缺少完整圆边，不能推断贯穿或沉孔。");
+                        "孔壁缺少完整圆边，不能确认孔口或孔底。");
                     var p=(double[])curve.CircleParams;
                     Need(p.Length>=7 && p.All(Point.Finite) && Close(p[3],0) && Close(p[4],0) &&
                         Close(Math.Abs(p[5]),1) && p[6]>0,"孔口非轴向或直径无效。");
@@ -54,12 +56,22 @@ namespace SWOffline.Layout {
                     Measure(f.GetArea()*1e6,Math.PI*a.D*Math.Abs(a.Z-b.Z)),"孔壁轴线、直径、层高或面积不一致。");
                 return new Wall(a.X,a.Y,a.D,a.Z,b.Z);
             }).OrderBy(w=>w.Low).ToArray();
+            double low=walls.First().Low,high=walls.Last().High;
+            bool front=high==thickness,rear=low==0;
+            Need(low>=0 && high<=thickness && (front || rear) &&
+                (walls.Length==1 || (front && rear && walls[0].High==walls[1].Low)),
+                "孔未到达板面或孔壁层次不明确，请核对加工面和孔底。");
             var bores=BoreGeometry.Classify(0,thickness,walls);
-            Need(bores.Length==1 && walls.First().Low==0 && walls.Last().High==thickness &&
-                (walls.Length==1?bores[0].Size.Type==Kind.Through:
-                    bores[0].Size.Type==Kind.Counterbore && walls[0].High==walls[1].Low),
-                "混合板仅支持独立贯穿孔及贯穿圆柱沉孔，请核对加工面和孔底。");
+            Need(bores.Length==1,"单个切除体存在多个孔轴。");
             var bore=bores[0];
+            if(front && rear)
+                Need(bore.Size.Type==(walls.Length==1?Kind.Through:Kind.Counterbore),
+                    "贯穿孔或圆柱沉孔的层次不符。");
+            else
+                Need(bore.Size.Type==Kind.Blind && bore.Size.Face==(front?Side.Front:Side.Rear) &&
+                    bore.Size.TipHeight==0 && Close(bore.Size.Depth,high-low) &&
+                    bore.Size.Depth>1e-6 && thickness-bore.Size.Depth>1e-6,
+                    "平底盲孔的加工面、深度或余厚不符。");
             double radius=walls.Max(w=>w.D)/2;
             Need(bore.X>radius && bore.Y>radius && bore.X+radius<Mm(size[0]) && bore.Y+radius<Mm(size[1]),
                 "孔口与毛坯边界相交或相切。");
@@ -67,18 +79,21 @@ namespace SWOffline.Layout {
             for(int i=0;i<caps.Length;i++){
                 var cap=caps[i];
                 bool shoulder=i>0 && i<caps.Length-1;
-                double z=i==0?0:walls[i-1].High;
+                // For a front blind hole the lower cap is the actual floor.
+                // For a rear blind hole the upper cap is the floor.
+                double z=i==0?low:walls[i-1].High;
                 var diameters=walls.Where(w=>w.Low==z || w.High==z).Select(w=>w.D).OrderBy(d=>d).ToArray();
                 double area=Math.PI/4*(Math.Pow(diameters.Last(),2)-(shoulder?Math.Pow(diameters.First(),2):0));
                 int normal=i==0?-1:shoulder && bore.Size.Face==Side.Front?-1:1;
+                var n=(double[])cap.Face.Normal;
                 Need(cap.Edges.All(r=>r.X==bore.X && r.Y==bore.Y && r.Z==z) &&
                     cap.Edges.Select(r=>r.D).OrderBy(d=>d).SequenceEqual(diameters) &&
-                    Close(((double[])cap.Face.Normal)[2],normal) && Measure(cap.Face.GetArea()*1e6,area),
+                    Close(n[0],0) && Close(n[1],0) && Close(n[2],normal) && Measure(cap.Face.GetArea()*1e6,area),
                     "孔端面或台肩的朝向、层高、环径及面积不符。");
             }
             var mass=cut.GetMassProperties(1) as double[];
             Need(mass!=null && mass.Length>=4 && Measure(mass[3]*1e9,bore.Size.RemovedVolume(thickness)),
-                "独立孔的实际切除体积与贯穿或台肩尺寸不符。");
+                "独立孔的实际切除体积与孔径、孔深或台肩尺寸不符。");
             return bore;
         }
     }

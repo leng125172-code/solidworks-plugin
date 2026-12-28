@@ -173,25 +173,26 @@ namespace SWOffline.Layout {
                 if(plate.NeedsBack)backRims=new LayeredRims(views.Back,origin,0);
             }
             var bores=design.Bores;
-            var holes=Array.Empty<IEdge>();
-            if(bores.Length>0){
-                var circles=((object[])views.Main.GetVisibleEntities2(views.Main.RootDrawingComponent.Component,
-                    (int)swViewEntityType_e.swViewEntityType_Edge)).Cast<IEdge>()
-                    .Where(e=>e.GetStartVertex()==null && ((ICurve)e.GetCurve()).IsCircle()).ToArray();
-                holes=BoreReader.Openings(circles,bores);
-            }
             foreach(bool rear in new[]{false,true})
             for(int axis=0;axis<2;axis++){
                 var group=locations.Where(t=>t.Back==rear && t.Axis==axis).ToArray();
-                if(group.Length==0 && (rear || holes.Length==0))continue;
+                var onFace=bores.Where(b=>LayeredBoreNotes.OnBack(b)==rear).ToArray();
+                if(group.Length==0 && onFace.Length==0)continue;
                 var v=rear?views.Back:views.Main;
+                var holes=Array.Empty<IEdge>();
+                if(onFace.Length>0){
+                    var circles=((v.GetVisibleEntities2(v.RootDrawingComponent.Component,
+                        (int)swViewEntityType_e.swViewEntityType_Edge) as object[])??Array.Empty<object>()).Cast<IEdge>()
+                        .Where(e=>e.GetStartVertex()==null && ((ICurve)e.GetCurve()).IsCircle()).ToArray();
+                    holes=BoreReader.Openings(circles,bores,onFace,body);
+                }
                 var rims=rear?backRims:mainRims;
                 var frame=rear?new ViewEnvelope(v):box;
                 var datum=rims.Datum(axis);
                 var centers=group.Where(t=>t.SlotCenter).Select(t=>LayeredSlotCenter.Resolve(app,doc,v,plate,
                     inclined.Single(s=>s.Back==rear && s.Site==t.Site),origin,false)).ToArray();
                 var targets=group.Where(t=>!t.SlotCenter).SelectMany(t=>t.Edge.Sweep==0?
-                    new[]{Find(t.Edge,rear)}:rims.Arc(t.Edge)).Concat(rear?Array.Empty<IEdge>():holes).ToArray();
+                    new[]{Find(t.Edge,rear)}:rims.Arc(t.Edge)).Concat(holes).ToArray();
                 bool reverse=rear && axis==0;
                 double x=axis==0?(frame.Left+frame.Right)/2:frame.Right+11;
                 double y=axis==0?frame.Bottom-11:(frame.Bottom+frame.Top)/2;

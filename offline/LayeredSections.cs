@@ -117,6 +117,11 @@ namespace SWOffline.Layout {
                     voids.Add(new Band(~i,low,high,t-half,t+half,t-half,t+half));
                 }
                 double pilot=Half(spec.Pilot);
+                if(spec.Type==BoreGeometry.Kind.Blind){
+                    bool back=spec.Face==BoreGeometry.Side.Rear;
+                    Add(pilot,back?0:plate.Thickness-spec.Depth,back?spec.Depth:plate.Thickness);
+                    continue; // The web keeps adjacent material connected.
+                }
                 if(spec.Type==BoreGeometry.Kind.Through)Add(pilot,0,plate.Thickness);
                 else{
                     Need(spec.Type==BoreGeometry.Kind.Counterbore && spec.Outer>spec.Pilot &&
@@ -304,7 +309,8 @@ namespace SWOffline.Layout {
             // A pilot chord or shoulder chord off the axis is useful context,
             // but cannot serve as the dimensioned section of that bore.
             var pending=Enumerable.Range(0,plate.Bores.Length)
-                .Where(i=>plate.Bores[i].Size.Type==BoreGeometry.Kind.Counterbore).ToList();
+                .Where(i=>plate.Bores[i].Size.Type==BoreGeometry.Kind.Counterbore ||
+                    plate.Bores[i].Size.Type==BoreGeometry.Kind.Blind).ToList();
             bool Axial(int i,Point a,Point b){
                 var bore=plate.Bores[i];
                 var u=b-a;

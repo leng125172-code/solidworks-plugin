@@ -110,6 +110,56 @@ internal static class LayeredHoleScheduleCases {
         var partial=Read();
         partial[1]=new Record(partial[1].Site,"Plate","R1",Use.Thread,"D2","6H",6,1,12);
         Reject("partial through thread",partial,Model());
+        foreach(var face in new[]{Side.Front,Side.Rear}){
+            string side=face==Side.Front?"front":"back";
+            string prefix="H4|40|10|16|"+side+"|blind|5|9.5|";
+            const string suffix="|D4|0|0|0|-|-|-|-";
+            string plain=prefix+"plain|0|0|0|"+suffix;
+            string tappedRow=prefix+"thread|6|1|7|6H"+suffix;
+            string fittedRow=prefix+"pin|5|0|0|H7"+suffix;
+            BoreGeometry[] Blind(double depth=9.5,double tipHeight=0,double outerDiameter=0){
+                var bores=Model();
+                bores[3].Size=new Spec(Kind.Blind,face,5,outerDiameter,depth,tipHeight);
+                return bores;
+            }
+            foreach(var row in new[]{plain,tappedRow,fittedRow}){
+                var bores=Blind();
+                LayeredHoleSchedule.Apply(bores,16+1e-14,Read(row),"Plate");
+                var size=bores[3].Size;
+                assert(size.Type==Kind.Blind && size.Face==face && size.Depth==9.5 &&
+                    size.Pilot==5 && size.Stock==16 && size.TipHeight==0 && size.TipAngle==0,
+                    side+" flat blind depth from opening, not 6.5 mm web");
+                if(row==tappedRow)
+                    assert(size.Purpose==Use.Thread && size.ThreadDepth==7 && size.Nominal==6 &&
+                        size.Pitch==1 && size.Tolerance=="6H",side+" effective depth distinct from pilot");
+                else if(row==fittedRow)
+                    assert(size.Purpose==Use.Pin && size.Tolerance=="H7" && size.Nominal==5,
+                        side+" explicit blind pin fit");
+                else assert(size.Purpose==Use.Plain && size.Tolerance=="" && size.Nominal==0,
+                    side+" no fit or thread inferred from identical pilot");
+            }
+            var design=Read(tappedRow);
+            Reject("blind face reversed",Read(tappedRow.Replace(side,side=="front"?"back":"front")),Blind());
+            Reject("blind depth mistaken for web",design,Blind(6.5));
+            Reject("blind with zero web",design,Blind(16));
+            Reject("blind with no depth",design,Blind(0));
+            Reject("blind with a shoulder",design,Blind(outerDiameter:8));
+            Reject("drill point in measured geometry",design,Blind(tipHeight:1.5));
+            Reject("drill point in design",Read(tappedRow.Replace("|D4|0|","|D4|118|")),Blind());
+            var both=Blind();
+            both[3].Size=new Spec(Kind.Blind,Side.Both,5,0,9.5);
+            Reject("blind without a unique machining face",design,both);
+            var site=design[3].Site;
+            foreach(var bad in new[]{
+                new Record(site,"Plate","R1",Use.Thread,"D4","6H",6,1,9.51),
+                new Record(site,"Plate","R1",Use.Thread,"D4","6H",6,1,0),
+                new Record(site,"Plate","R1",Use.Thread,"","6H",6,1,7),
+                new Record(site,"Plate","R1",Use.Pin,"D4","",5),
+                new Record(site,"Plate","R1",Use.Pin,"D4","H7",6)}){
+                design[3]=bad;
+                Reject("blind effective depth, basis or fit mismatch",design,Blind());
+            }
+        }
         var missing=Model();
         missing[3]=null;
         Reject("missing measured hole",records,missing);

@@ -140,7 +140,7 @@ namespace SWOffline {
                     $"请复核设计版本 {d.Axial.Record.Split('|')[2]}，主视比例 {SheetPlan.Ratio(views.Main.ScaleDecimal)}。\r\n";
             }else{
                 var plate=d.Layers;
-                string depth=d.LayerCuts.Length>0?$"已复核 {d.LayerCuts.Length} 个剖面的深度引用。括号内余厚和沉孔深度仅供参考，沉孔以孔注为准。":
+                string depth=d.LayerCuts.Length>0?$"已复核 {d.LayerCuts.Length} 个剖面的深度引用。括号内余厚、盲孔及沉孔深度仅供参考，孔深以孔注为准。":
                     "当前结构未规划剖视，请核对剖面需求。";
                 summary=$"综合板尺寸复核　{check.ViewCount} 个视图，{check.Count} 项尺寸，{plate.Bores.Length} 条独立孔注。初排待调 {d.LayerWarnings} 项。\r\n{depth}\r\n";
             }
