@@ -344,7 +344,8 @@ namespace SWOffline {
                 Check(!Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),"noCancelPdf");
                 return;
             }
-            if(control=="frompart" && product==null){
+            if(control=="frompart"){
+                int originalCount=app.GetDocumentCount();
                 Run("确认基准并预览");WaitDone();
                 var preview=app.IActiveDoc2;
                 Check(Temps().Length==1 && preview.GetPathName()==Temps()[0] &&
@@ -361,11 +362,13 @@ namespace SWOffline {
                 Original();
                 Check(!Directory.Exists(output) && !Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),
                     "partCoordinateNoDelivery");
+                Check(ReferenceEquals(original,app.IActiveDoc2) && app.GetDocumentCount()==originalCount &&
+                    !Directory.EnumerateFiles(folder,"*.SLDDRW",SearchOption.AllDirectories).Any(),"partCoordinateCleanup");
                 facts["partCoordinateGuard"]="H21-discarded";
                 expectH21=false;
             }
             int expected=tripleSlot?14:control=="dualslot" || control=="partslots"?12:(control=="panel" || control=="partpanel")?17:(control=="window" || control=="partwindow")?13:slot?(withNotes?11:8):stepped?(withNotes?16:11):withNotes?18:16;
-            for(int step=fromPart || control=="dualslot" || control=="panel" || control=="window"?1:withNotes || previewOnly?2:slot?1:0;step<3;step++){
+            for(int step=fromPart || control=="dualslot" || control=="panel" || control=="window"?1:withNotes || previewOnly || control=="installedCoordinates"?2:slot?1:0;step<3;step++){
                 Run(withNotes?"确认基准并补孔注":"确认基准并预览");
                 WaitDone();
                 string originalNames;
@@ -429,7 +432,7 @@ namespace SWOffline {
                             Check(copyViews.All.Count==3 && originalViews.SequenceEqual(copyViews.Positions()) &&
                                 !copyViews.Thickness(copy,false) && PlateCoordinates.All(copyViews.Iso).Count==0 &&
                                 copyViews.Side.GetDisplayMode2()==1 && copyViews.Iso.GetDisplayMode2()==1 &&
-                                preview.Count==17,"coordinateViews");
+                                preview.Count==17 && !PlateCoordinates.All(v).Any(d=>d.IsHoleCallout()),"coordinateViews");
                             facts["coordinateViews"]="16+1+0";
                         }
                     }

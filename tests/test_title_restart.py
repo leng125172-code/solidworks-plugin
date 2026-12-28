@@ -67,7 +67,12 @@ class TitleRestart(unittest.TestCase):
                               titleCleanup='archived',titleMenu='reviewed')
             return r
         a,b=installed('titlesave'),installed('titleload')
+        a['trial']['partCoordinateGuard']='H21-discarded'
         verify_installed(a,b,'A'*64)
+        incomplete=a['trial'].copy()
+        del incomplete['partCoordinateGuard']
+        with self.assertRaises(ValueError):
+            verify_installed({**a,'trial':incomplete},b,'A'*64)
         for key,value in [('engineerHash','B'*64),('profileHash','F'*64),
                           ('probeHash','D'*64),('process',a['process']),('runId',a['runId'])]:
             with self.subTest(key=key),self.assertRaises(ValueError):

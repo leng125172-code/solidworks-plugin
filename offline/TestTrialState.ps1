@@ -43,7 +43,22 @@ try {
     }finally{$reader.Dispose()}
     if((Get-Content result.json -Raw|ConvertFrom-Json).phase -ne 'register' -or
        @(Get-ChildItem *.tmp).Count){throw 'Lost last report or leaked temp'}
-    Publish-TrialState '{"phase":"load"}'
+    # Release a real Windows reader during the same publication, only after
+    # two failed replacements. Avoid timing assumptions on a loaded VM.
+    & {
+        $lock=[IO.File]::OpenRead((Join-Path $PWD.Path 'result.json'))
+        $attempts=[Collections.Generic.List[int]]::new()
+        function Start-Sleep([int]$Milliseconds) {
+            if($Milliseconds -ne 50){throw 'Unexpected retry interval'}
+            $attempts.Add($Milliseconds)
+            if($attempts.Count -eq 2){$lock.Dispose()}
+            Microsoft.PowerShell.Utility\Start-Sleep -Milliseconds $Milliseconds
+        }
+        try{Publish-TrialState '{"phase":"load"}'}finally{$lock.Dispose()}
+        if($attempts.Count -lt 2 -or @(Get-ChildItem -Filter '*.tmp*').Count){
+            throw 'Replacement skipped retry or leaked temporary files'
+        }
+    }
     if((Get-Content result.json -Raw|ConvertFrom-Json).phase -ne 'load'){throw 'Recovery failed'}
     'PASS run identity, scheduler states, incomplete reports and byte preservation'
 } finally {

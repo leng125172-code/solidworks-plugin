@@ -62,7 +62,7 @@ def check(report,mode='holes',*,installed_hash=None):
                       'positions':'preserved','sheetCount':'19',
                       'sideThicknessMm':'8','isoInitial':'1','isoReopened':'1','isoDimensions':'0',
                       'holeScales':'2/2/0.8','sheetMm':'420x297'}
-    if mode=='frompart':
+    if mode in ('frompart','engtitlesave'):
         expected.update(partCoordinateGuard='H21-discarded')
     if mode in ('engtitlesave','titlesave','frompart'):
         expected.update(titleReopened='linked',titleMissing='rejected',titleRefresh='both',
@@ -91,7 +91,7 @@ def check(report,mode='holes',*,installed_hash=None):
         require(t.get('missingReviewAll')=='H42 7 readonly','all callouts removed menu')
         expected.update(reload='0',countChange='6->7 rejected',changedDrawing='unchanged')
     for key,value in expected.items():
-        require(t[key]==value,key)
+        require(t.get(key)==value,key)
     require(re.fullmatch('[0-9a-f]{32}',t['fixtureId']),'fixture id')
     return t['fixtureId']
 

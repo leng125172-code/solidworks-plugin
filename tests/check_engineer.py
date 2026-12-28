@@ -116,6 +116,10 @@ def verify_product(data,mode,digest):
             require(trial.get(key)==value,key)
         require(re.fullmatch('[0-9a-f]{32}',trial.get('fixtureId','')),'review fixture')
     elif mode=='engholes':
+        for key,value in dict(sideGuard='V17',sideSource='unchanged',sideDelivery='no-copy-or-export',
+                              coordinateViews='16+1+0',coordinateGuard='H21',
+                              coordinateDiscard='original-active-no-export').items():
+            require(trial.get(key)==value,key)
         require(trial['reviewMenu']=='opened-closed' and trial.get('countReview')=='H10 7 readonly'
                 and trial.get('missingReviewAll')=='H42 7 readonly','review')
     elif mode=='engstepped':

@@ -149,12 +149,21 @@ class InstalledCommandChecks(unittest.TestCase):
                                  ('engclose','entryPoint','SLDDRW')]:
             data={**self.session,'mode':mode,'trial':{**self.session['trial'],field:value}}
             if mode=='engholes':
+                guards=dict(sideGuard='V17',sideSource='unchanged',sideDelivery='no-copy-or-export',
+                            coordinateViews='16+1+0',coordinateGuard='H21',
+                            coordinateDiscard='original-active-no-export')
+                data['trial'].update(guards)
                 with self.assertRaises(ValueError):
                     verify_product(data,mode,'A'*64)
                 data['trial']['countReview']='H10 7 readonly'
                 with self.assertRaises(ValueError):
                     verify_product(data,mode,'A'*64)
                 data['trial']['missingReviewAll']='H42 7 readonly'
+                for key in guards:
+                    incomplete=data['trial'].copy()
+                    del incomplete[key]
+                    with self.subTest(missing=key),self.assertRaisesRegex(ValueError,key):
+                        verify_product({**data,'trial':incomplete},mode,'A'*64)
             verify_product(data,mode,'A'*64)
             data['trial'][field]='wrong'
             with self.subTest(mode=mode),self.assertRaises(ValueError):

@@ -40,6 +40,7 @@ namespace SWOffline {
             bool gapTrial=mode=="coordgap" || mode=="engcoordgap";
             if(mode=="coordgap")mode="holes";
             bool repeat=mode=="engrepeat";
+            bool installedHoles=mode=="engholes";
             bool installed=repeat || mode=="engcoordgap" || mode=="engtitlesave" || mode=="engtitleload" || mode=="engbundle" || mode=="engsave" || mode=="engload" || mode=="engtemplate" || mode=="engmenu" || mode=="engholes" || mode=="engxspace" || mode=="engspace" || mode=="engmissingdim" || mode=="engblock" || mode=="engreview" || mode=="engstepped" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
             if(installed){
                 product=((string)CadSession.ReadCommandInfo(app,"CommandIds")).Split(',').Select(int.Parse).ToArray();
@@ -297,7 +298,7 @@ namespace SWOffline {
                         return facts;
                     }
                     if(holeSheet){
-                        if(mode=="draftonly"){
+                        if(mode=="draftonly" || installedHoles){
                             // Keep the rejected single view separate from the corrected three-view input.
                             var single=Path.Combine(folder,"no-side.SLDDRW");
                             Save(doc,single);
@@ -325,7 +326,7 @@ namespace SWOffline {
                             CoordinateGapTrial(ref doc,front,folder,x,y);
                             facts["stage"]="passed";return facts;
                         }
-                        Mixed(ref doc,front,drawingPath,folder,x,y,w,h,mode!="mixed" && mode!="draftonly",mode=="draftonly");
+                        Mixed(ref doc,front,drawingPath,folder,x,y,w,h,mode!="mixed" && mode!="draftonly",mode=="draftonly",installedHoles);
                         if(mode=="holes"){
                             app.CloseDoc(doc.GetTitle());doc=null;
                             if(repeat) RepeatTrial(part,folder);
