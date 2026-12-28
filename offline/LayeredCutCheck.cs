@@ -1,0 +1,50 @@
+using System;
+using System.IO;
+using System.Linq;
+
+namespace SWOffline.Layout {
+    internal static class LayeredCutCheck {
+        const double Tol=.001; // sheet mm
+        static void Need(bool ok){
+            if(!ok)throw new InvalidDataException("G64 剖切线数量、覆盖范围、剖面方向或比例不符。");
+        }
+        internal static void Orientation(LayeredSections cut,double[] m,bool horizontal,double scale){
+            var u=(cut.End-cut.Start)*(1/cut.Length);
+            Need(m!=null && m.Length>=13 && m.Take(13).All(Point.Finite) &&
+                scale>0 && Math.Abs(m[12]-scale)<1e-7 &&
+                Math.Abs(Math.Abs(-u.Y*m[2]+u.X*m[5])-1)<1e-7 &&
+                Math.Abs(m[8])<1e-7 && Math.Abs(m[horizontal?6:7])<1e-7 &&
+                Math.Abs(Math.Abs(m[horizontal?7:6])-1)<1e-7);
+        }
+        internal static Point Local(LayeredSections cut,double[] p,double[] origin){
+            Need(p!=null && p.Length>=3 && p.Take(3).All(Point.Finite) &&
+                origin!=null && origin.Length==3 && origin.All(Point.Finite));
+            var u=(cut.End-cut.Start)*(1/cut.Length);
+            var d=new Point((p[0]-origin[0])*1000,(p[1]-origin[1])*1000)-cut.Start;
+            Need(Math.Abs(d.X*u.Y-d.Y*u.X)<1e-5);
+            return new Point(d.Dot(u),(p[2]-origin[2])*1000);
+        }
+
+        // IDrSection.GetLineInfo returns XYZ endpoint pairs for this
+        // labelled section. Never match a nearby parallel cut by order.
+        internal static void Line(double[] data,Point start,Point end){
+            Need(data!=null && data.Length>0 && data.Length%6==0 && data.All(Point.Finite));
+            var d=end-start;
+            double length=Math.Sqrt(d.Dot(d));
+            Need(length>Tol);
+            var u=d*(1/length);
+            double low=double.PositiveInfinity,high=double.NegativeInfinity;
+            double Along(int i){
+                var p=new Point(data[i]*1000,data[i+1]*1000)-start;
+                Need(Math.Abs(p.X*u.Y-p.Y*u.X)<=Tol);
+                return p.Dot(u);
+            }
+            for(int i=0;i<data.Length;i+=6){
+                double a=Along(i),b=Along(i+3);
+                Need(Math.Abs(b-a)>Tol);
+                low=Math.Min(low,Math.Min(a,b));high=Math.Max(high,Math.Max(a,b));
+            }
+            Need(low<=Tol && high>=length-Tol);
+        }
+    }
+}

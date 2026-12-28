@@ -147,6 +147,9 @@ internal static class LayeredPlateCases {
         Verify(original);
         var baseline=new LayeredPlate(width,height,thickness,solid,original);
         LayeredDepthCases.Run(assert,baseline);
+        LayeredHatchCases.Run(assert,baseline);
+        LayeredCutLayoutCases.Run(assert,baseline);
+        LayeredCutCheckCases.Run(assert,baseline);
         var table=new LayeredPlate(width,height,thickness,solid,original).Sites.Select(s=>new LayeredReview(s)).ToArray();
         assert(table[0].Location=="中心 25 / 140" && table[0].Size.Contains("圆心距 24"),"pitch not length");
         assert(table[2].Location=="圆心 122 / 140" && table[2].Size=="向内 33，宽 10","edge opening datum");

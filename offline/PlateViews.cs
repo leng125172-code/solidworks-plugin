@@ -12,12 +12,17 @@ namespace SWOffline.Layout {
         static void Check(bool ok,string message){
             if(!ok)throw new InvalidDataException(message);
         }
-        internal PlateViews(IDrawingDoc drawing,bool allowBack=false){
+        internal PlateViews(IDrawingDoc drawing,bool allowBack=false,bool allowSections=false){
             Check(drawing.GetSheetCount()==1,"V01 请复核多页工程图。");
             var sheet=(IView)drawing.GetFirstView();
             for(var v=(IView)sheet.GetNextView();v!=null;v=(IView)v.GetNextView()){
                 var m=(double[])v.ModelToViewTransform.ArrayData;
                 Check(m[9]>0 && v.ReferencedDocument is IPartDoc,"V02 需已解析的零件视图。");
+                if(v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView){
+                    Check(allowSections && v.GetSection() is IDrSection,"V03 请核对已有剖视及母视图。");
+                    All.Add(v);
+                    continue;
+                }
                 if(new[]{0,4,8}.All(i=>Math.Abs(m[i]-1)<1e-8) && Main==null)Main=v;
                 else if(allowBack && Back==null && Math.Abs(m[0]+1)<1e-8 && Math.Abs(m[4]-1)<1e-8 && Math.Abs(m[8]+1)<1e-8)Back=v;
                 else if(Math.Abs(m[4]-1)<1e-8 && Math.Abs(Math.Abs(m[6])-1)<1e-8 &&

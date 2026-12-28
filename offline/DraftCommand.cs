@@ -19,6 +19,7 @@ namespace SWOffline {
             internal bool Ready,ChannelPreview;
             internal UndercutProfile Groove;
             internal LayeredPlate Layers;
+            internal LayeredCutLayout[] LayerCuts;
             internal int LayerWarnings;
             internal string[] Protected,Positions;
             internal Dictionary<string,string> ExpectedLabels;

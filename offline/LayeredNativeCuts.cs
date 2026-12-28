@@ -1,0 +1,98 @@
+using System;
+using System.Linq;
+using SolidWorks.Interop.sldworks;
+using SolidWorks.Interop.swconst;
+using SWOffline.Layout;
+
+namespace SWOffline {
+    public sealed partial class Probe {
+        static double[] LayerOrigin(IView main){
+            var part=(IPartDoc)main.ReferencedDocument;
+            return LayeredReader.Bounds((IBody2)((object[])part.GetBodies2(0,false)).Single(),-1);
+        }
+
+        static Point LayerProject(IView main,double[] origin,Point local){
+            var m=(double[])main.ModelToViewTransform.ArrayData;
+            return new Point(m[9]*1000+(origin[0]*1000+local.X)*m[12],
+                m[10]*1000+(origin[1]*1000+local.Y)*m[12]);
+        }
+
+        static string CutLabel(int i){
+            Require(i>=0 && i<26,"G63 剖切标识超出单页范围。");
+            return ((char)('A'+i)).ToString();
+        }
+
+        void AddLayerCuts(IModelDoc2 doc,IView main,LayeredPlate plate,LayeredCutLayout[] plan){
+            if(plan.Length==0)return;
+            var cuts=LayeredSections.Read(plate);
+            Require(cuts.Length==plan.Length && cuts.Length<=26,"G63 横剖布局与切面数不符。");
+            var drawing=(IDrawingDoc)doc;
+            var origin=LayerOrigin(main);
+            var math=(IMathUtility)application.GetMathUtility();
+            for(int i=0;i<cuts.Length;i++){
+                var cut=cuts[i];var target=plan[i];
+                var u=(cut.End-cut.Start)*(1/cut.Length);
+                var start=LayerProject(main,origin,cut.Start)-u*5;
+                var end=LayerProject(main,origin,cut.End)+u*5;
+                Require(drawing.ActivateView(main.Name),"G63 无法激活剖切母视图。");
+                doc.ClearSelection2(true);
+                try{
+                    var transform=((ISketch)main.GetSketch()).ModelToSketchTransform;
+                    double[] Local(Point sheetPoint){
+                        var q=(IMathPoint)math.CreatePoint(new[]{sheetPoint.X*.001,sheetPoint.Y*.001,0d});
+                        return (double[])((IMathPoint)q.MultiplyTransform(transform)).ArrayData;
+                    }
+                    var a=Local(start);var b=Local(end);
+                    var sm=doc.SketchManager;
+                    bool old=sm.AddToDB;
+                    ISketchSegment line;
+                    try{sm.AddToDB=true;line=sm.CreateLine(a[0],a[1],0,b[0],b[1],0);}
+                    finally{sm.AddToDB=old;}
+                    doc.ClearSelection2(true);
+                    Require(line!=null && line.Select4(false,null),"G63 不能选择剖切线。");
+                    var v=drawing.CreateSectionViewAt5(target.Center.X*.001,target.Center.Y*.001,0,CutLabel(i),0,null,0);
+                    Require(v!=null && v.GetSection() is IDrSection && ReferenceEquals(v.GetBaseView(),main),
+                        "G63 原生剖视创建或母视图关联失败。");
+                    v.RemoveAlignment();
+                    v.UseParentScale=false;v.UseSheetScale=0;v.ScaleDecimal=target.Scale;
+                    doc.ForceRebuild3(false);
+                    var m=(double[])v.ModelToViewTransform.ArrayData;
+                    // Rotate the projected cut axis onto the planned paper axis.
+                    double current=Math.Atan2(u.X*m[1]+u.Y*m[4],u.X*m[0]+u.Y*m[3]);
+                    double turn=(target.Horizontal?0:Math.PI/2)-current;
+                    if(Math.Abs(turn)>1e-7)v.Angle+=turn;
+                    doc.ForceRebuild3(false);
+                    var box=new ViewEnvelope(v);
+                    var p=(double[])v.Position;
+                    p[0]+=(target.Center.X-(box.Left+box.Right)/2)*.001;
+                    p[1]+=(target.Center.Y-(box.Top+box.Bottom)/2)*.001;
+                    v.Position=p;
+                    doc.ForceRebuild3(false);
+                    LayeredCutCheck.Orientation(cut,(double[])v.ModelToViewTransform.ArrayData,target.Horizontal,target.Scale);
+                }finally{doc.ClearSelection2(true);drawing.ActivateView("");}
+            }
+        }
+
+        static void CheckLayerCuts(PlateViews views,LayeredPlate plate,LayeredCutLayout[] plan){
+            var main=views.Main;
+            var actual=views.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView).ToArray();
+            Require(actual.Length==plan.Length,"G64 剖视数量已变化。");
+            if(plan.Length==0)return;
+            var origin=LayerOrigin(main);
+            var cuts=LayeredSections.Read(plate);
+            Require(cuts.Length==plan.Length,"G64 切面数变化。");
+            for(int i=0;i<cuts.Length;i++){
+                var hits=actual.Where(v=>v.GetSection() is IDrSection section && section.GetLabel()==CutLabel(i)).ToArray();
+                Require(hits.Length==1 && ReferenceEquals(hits[0].GetBaseView(),main),"G64 剖视标识或母视图关联已变化。");
+                var view=hits[0];var target=plan[i];
+                LayeredCutCheck.Line(((IDrSection)view.GetSection()).GetLineInfo() as double[],
+                    LayerProject(main,origin,cuts[i].Start),LayerProject(main,origin,cuts[i].End));
+                LayeredCutCheck.Orientation(cuts[i],(double[])view.ModelToViewTransform.ArrayData,target.Horizontal,target.Scale);
+                var box=new ViewEnvelope(view);
+                Require(Math.Abs((box.Left+box.Right)/2-target.Center.X)<.05 &&
+                    Math.Abs((box.Top+box.Bottom)/2-target.Center.Y)<.05,"G64 剖视偏离预留区域。");
+                LayeredHatches.Verify(view,cuts[i],plate.Thickness,origin);
+            }
+        }
+    }
+}

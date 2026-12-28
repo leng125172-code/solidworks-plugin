@@ -1,0 +1,115 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace SWOffline.Layout {
+    // Plan only the supplementary sections. All existing view centre points
+    // and all clearance dimensions are in sheet mm. Horizontal describes
+    // the long (in-plane) section axis, including after a quarter turn.
+    internal sealed class LayeredCutLayout {
+        internal readonly Point Center;
+        internal readonly double Scale;
+        internal readonly Footprint Box;
+        internal readonly bool Horizontal;
+
+        const double Gap=5.1;
+        const double Border=3;
+        readonly struct Rect {
+            internal readonly double Left,Right,Bottom,Top;
+            internal Point Center=>new Point((Left+Right)/2,(Bottom+Top)/2);
+            internal Footprint Box=>new Footprint(Center,Right-Left,Top-Bottom,0);
+            internal Rect(Point p,double width,double height){
+                Left=p.X-width/2;Right=p.X+width/2;
+                Bottom=p.Y-height/2;Top=p.Y+height/2;
+            }
+            internal bool Intersects(Rect other)=>Left<other.Right+Gap && Right>other.Left-Gap &&
+                Bottom<other.Top+Gap && Top>other.Bottom-Gap;
+        }
+
+        LayeredCutLayout(Rect rect,double scale,bool horizontal){
+            Center=rect.Center;Scale=scale;Horizontal=horizontal;Box=rect.Box;
+        }
+
+        internal static LayeredCutLayout[] Plan(LayeredPlate plate,LayeredSheet layout,
+                                                 double w,double h,SheetZones zones){
+            if(plate==null || layout==null || zones==null || !zones.Fits(w,h) ||
+               plate.NeedsBack && layout.RearScale<=0)return null;
+            double x=plate.Width,y=plate.Height,z=plate.Thickness,k=layout.Scale;
+            // Mirror LayeredSheet's view reservations, including dimension rails.
+            var fixedViews=new List<Rect>{
+                new Rect(layout.Main,x*k+46,y*k+48),
+                new Rect(layout.Side,z*k+22,y*k+42),
+                new Rect(layout.Iso,(x+z)/Math.Sqrt(2)*layout.IsoScale+6,
+                    (x+z+2*y)/Math.Sqrt(6)*layout.IsoScale+6)
+            };
+            if(layout.RearScale>0)fixedViews.Add(new Rect(layout.Rear,x*layout.RearScale+32,y*layout.RearScale+32));
+            bool Fits(Footprint box)=>box.Inside(w,h,Border) && zones.Conflict(new[]{box},Border)==null;
+            for(int i=0;i<fixedViews.Count;i++){
+                var view=fixedViews[i].Box;
+                if(!Fits(view) || fixedViews.Take(i).Any(r=>view.Conflicts(r.Box,5)))return null;
+            }
+            var sections=LayeredSections.Read(plate);
+            if(sections.Length==0)return Array.Empty<LayeredCutLayout>();
+            // The cut chord can be shorter than the projection of the stock
+            // beyond it. Reserve the union of the projected stock corners.
+            var spans=sections.Select(c=>{
+                var d=c.End-c.Start;
+                return (x*Math.Abs(d.X)+y*Math.Abs(d.Y))/c.Length;
+            }).ToArray();
+            var order=Enumerable.Range(0,sections.Length).OrderByDescending(i=>spans[i]).ToArray();
+            var occupied=new List<Rect>(fixedViews);
+            bool Place(double width,double height,out Rect result){
+                result=default(Rect);
+                if(width+2*Border>w || height+2*Border>h)return false;
+                // Advance directly to the end of an occupied interval.
+                // Scan sheet zones on a bounded grid, including the 10 mm GB frame.
+                double step=Math.Max(2.5,Math.Max(w,h)/240);
+                double rowStep=Math.Max(1,Math.Max(w,h)/600);
+                for(double bottom=Border+.01;bottom+height<=h-Border;bottom+=rowStep){
+                    double left=Border+.01;
+                    while(left+width<=w-Border){
+                        var candidate=new Rect(new Point(left+width/2,bottom+height/2),width,height);
+                        double next=left;
+                        foreach(var other in occupied)
+                            if(candidate.Intersects(other))next=Math.Max(next,other.Right+Gap);
+                        if(next>left+1e-7){left=next;continue;}
+                        if(Fits(candidate.Box)){
+                            result=candidate;
+                            return true;
+                        }
+                        left+=step;
+                    }
+                }
+                return false;
+            }
+            // Prefer one common scale. Try the native projection first, then
+            // pack long sides into rows/columns when a turn saves space.
+            double shortest=spans.Min();
+            var scales=z<4 || shortest<30?new[]{5d,2}:new[]{1d,.5,.4,1d/3,.25};
+            foreach(double scale in scales){
+                if(z*scale<4 || shortest*scale<30)continue;
+                // If even the leading section has no place in either orientation,
+                // re-ordering orientations of the others cannot rescue this scale.
+                foreach(int preference in new[]{0,1,2}){
+                    var plan=new LayeredCutLayout[sections.Length];
+                    occupied.Clear();occupied.AddRange(fixedViews);
+                    foreach(int index in order){
+                        var direction=sections[index].End-sections[index].Start;
+                        bool horizontal=preference==0?Math.Abs(direction.X)>=Math.Abs(direction.Y):preference==1;
+                        // 5 mm per end and 7 mm either side of the thickness.
+                        double a=spans[index]*scale+10,b=z*scale+14;
+                        if(!Place(horizontal?a:b,horizontal?b:a,out var rect)){
+                            horizontal=!horizontal;
+                            if(!Place(horizontal?a:b,horizontal?b:a,out rect))break;
+                        }
+                        occupied.Add(rect);
+                        plan[index]=new LayeredCutLayout(rect,scale,horizontal);
+                    }
+                    if(plan[order[0]]==null)break;
+                    if(plan.All(p=>p!=null))return plan;
+                }
+            }
+            return null;
+        }
+    }
+}

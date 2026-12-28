@@ -17,11 +17,24 @@ namespace SWOffline {
             try{
                 if(views!=null)Require(Math.Abs(views.Main.ScaleDecimal-views.Side.ScaleDecimal)<1e-7,
                     "G54 已有主视与侧视比例不同，请先核对。");
-                return LayeredSheet.Choose(p.Width,p.Height,p.Thickness,p.NeedsBack,
+                var plan=LayeredSheet.Choose(p.Width,p.Height,p.Thickness,p.NeedsBack,
                     profile.widthMm,profile.heightMm,profile.Zones(),profile.autoScale,
                     views?.Main.ScaleDecimal??profile.scaleNumerator/profile.scaleDenominator,
                     Center(views?.Main),Center(views?.Side),Center(views?.Iso),views?.Iso?.ScaleDecimal??1,
                     Center(views?.Back),views?.Back?.ScaleDecimal??1);
+                plan.Cuts=LayeredCutLayout.Plan(p,plan,profile.widthMm,profile.heightMm,profile.Zones());
+                if(plan.Cuts==null && views==null && profile.autoScale){
+                    foreach(double scale in new[]{.75,2d/3,.5}){
+                        if(scale>=plan.Scale || Math.Max(p.Width,p.Height)*scale<55)continue;
+                        LayeredSheet alternate;
+                        try{alternate=LayeredSheet.Choose(p.Width,p.Height,p.Thickness,p.NeedsBack,
+                            profile.widthMm,profile.heightMm,profile.Zones(),false,scale);}
+                        catch(InvalidDataException){continue;}
+                        alternate.Cuts=LayeredCutLayout.Plan(p,alternate,profile.widthMm,profile.heightMm,profile.Zones());
+                        if(alternate.Cuts!=null)return alternate;
+                    }
+                }
+                return plan;
             }catch(InvalidDataException e){ConfirmLayers(p,null,e.Message);return null;}
         }
 
@@ -53,7 +66,10 @@ namespace SWOffline {
             if(d.Layers.NeedsBack && views.Back==null)Add((int)swStandardViews_e.swBackView,plan.Rear,plan.RearScale);
             if(d.Layers.NeedsBack)PlateViews.ShowRearEdges(views.Main);
             doc.ForceRebuild3(false);
-            var layout=new PlateViews(drawing,true);
+            d.LayerCuts=plan.Cuts??Array.Empty<LayeredCutLayout>();
+            AddLayerCuts(doc,views.Main,d.Layers,d.LayerCuts);
+            var layout=new PlateViews(drawing,true,true);
+            CheckLayerCuts(layout,d.Layers,d.LayerCuts);
             Require(layout.Iso!=null && (!d.Layers.NeedsBack || layout.Back!=null) &&
                 !d.Positions.Except(layout.Positions()).Any(),"G57 原视图位置变化或缺少正确的背视投影。");
             var boxes=layout.All.Select(v=>new ViewEnvelope(v).Box).ToArray();
@@ -70,7 +86,7 @@ namespace SWOffline {
         }
 
         void CheckLayers(Draft d){
-            var layout=new PlateViews((IDrawingDoc)d.Document,true);
+            var layout=new PlateViews((IDrawingDoc)d.Document,true,true);
             Require(layout.Iso!=null && layout.Side!=null && layout.Iso.GetDisplayMode2()==d.IsoMode &&
                 (!d.Layers.NeedsBack || layout.Back!=null) && layout.Positions().SequenceEqual(d.Positions) &&
                 !d.Protected.Except(AllSignatures(layout,d.Work)).Any(),"G57 请核对原标注、视图位置和显示模式。");
@@ -82,6 +98,7 @@ namespace SWOffline {
             Require(bodies!=null && bodies.Length==1,"G57 当前模型不是单实体。");
             var current=LayeredReader.Read(application,(IBody2)bodies[0]);
             Require(d.Layers.Matches(current),"G57 槽层、余厚或外形已变化，请重新预览。");
+            CheckLayerCuts(layout,current,d.LayerCuts);
             LayeredMarks.Apply(application,d.Document,layout,current,false,d.Profile.Zones(),d.Profile.clearanceMm);
         }
 
@@ -92,7 +109,7 @@ namespace SWOffline {
                 CheckLayers(d);
                 var check=SheetReview.Read((IDrawingDoc)d.Document,d.Profile.Zones(),d.Profile.clearanceMm);
                 return title+$"已核对外形、板厚、坐标、开口、槽端距及开口槽长引用。共 {check.ViewCount} 个视图、{check.Count} 项尺寸。"+
-                    $"初排时 {d.LayerWarnings} 项未确认避让。请复核斜槽角度、燕尾槽端面和排版。盲槽、阶梯槽等横剖及深度和余厚标注仍待完成。\r\n"+String.Join("\r\n",check.Findings.Take(3));
+                    $"初排时 {d.LayerWarnings} 项未确认避让。请复核斜槽角度、燕尾槽端面和排版。本次核对 {d.LayerCuts.Length} 个原生剖面。深度和余厚标注仍待完成。\r\n"+String.Join("\r\n",check.Findings.Take(3));
             }catch(InvalidDataException e){return title+e.Message;}
             catch(Exception){return title+"G57 无法核对尺寸或投影，请放弃副本后重试。";}
         }

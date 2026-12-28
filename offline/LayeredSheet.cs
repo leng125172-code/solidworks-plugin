@@ -7,6 +7,7 @@ namespace SWOffline.Layout {
     // Centres and dimension clearances in sheet mm. An existing view is an
     // anchor, never a suggestion to move or rescale the engineer's drawing.
     internal sealed class LayeredSheet {
+        internal LayeredCutLayout[] Cuts{get;set;}
         internal readonly Point Main,Side,Rear,Iso;
         internal readonly double Scale,RearScale,IsoScale;
 
