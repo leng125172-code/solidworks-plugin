@@ -60,3 +60,25 @@ function Get-SwMonitorIds {
     Get-CimInstance -ClassName Win32_Process -Filter "Name='sldProcMon.exe'" -Property ProcessId -ErrorAction Stop |
         ForEach-Object { [int]$_.ProcessId }
 }
+
+# The startup average cannot describe a busy loop triggered by WM_CLOSE.
+# Sample only the previously identified monitor. Do not wait for it or hold
+# a process handle across the exit request.
+function Get-MonitorExitSample($Identity) {
+    if(!$Identity){return}
+    $monitor=$null
+    try {
+        $monitor=Get-Process -Id $Identity.pid -ErrorAction Stop
+        if($monitor.ProcessName -ne 'sldProcMon' -or $monitor.StartTime.ToString('o') -ne $Identity.started){return}
+        [pscustomobject]@{pid=$monitor.Id;started=$Identity.started;cpu=$monitor.TotalProcessorTime.TotalSeconds;
+            tick=[Diagnostics.Stopwatch]::GetTimestamp()}
+    }catch{return}finally{if($monitor){$monitor.Dispose()}}
+}
+
+function Measure-MonitorExit($Before,$After) {
+    if(!$Before -or !$After -or $Before.pid -ne $After.pid -or $Before.started -ne $After.started -or
+       $After.tick -le $Before.tick -or $After.cpu -lt $Before.cpu){return}
+    $seconds=($After.tick-$Before.tick)/[double][Diagnostics.Stopwatch]::Frequency
+    $cpu=$After.cpu-$Before.cpu
+    [pscustomobject]@{pid=$Before.pid;seconds=$seconds;cpuSeconds=$cpu;corePercent=[Math]::Round(100*$cpu/$seconds,3)}
+}

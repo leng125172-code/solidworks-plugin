@@ -61,3 +61,27 @@ $rejected=$false
 try {Get-SwMonitorIds} catch {$rejected=$true}
 if(!$rejected){throw 'Unavailable inventory accepted'}
 'PASS empty, residual and unavailable performance monitor inventory'
+
+$sample=@{pid=123;started='A';tick=10;cpu=1.25}
+$later=@{pid=123;started='A';tick=(10+2*[Diagnostics.Stopwatch]::Frequency);cpu=3.25}
+$observed=Measure-MonitorExit $sample $later
+if($observed.corePercent -ne 100 -or $observed.cpuSeconds -ne 2 -or $observed.seconds -ne 2){throw 'Exit rate'}
+foreach($key in 'started','pid','tick','cpu'){
+    $bad=$later.Clone()
+    $bad[$key]=0
+    if($null -ne (Measure-MonitorExit $sample $bad)){throw "Bad monitor pair $key"}
+}
+if($null -ne (Measure-MonitorExit $sample $null)){throw 'Missing process counted as idle'}
+'PASS monitor exit interval, identity, clock and unavailable sample'
+& {
+    $fake=[pscustomobject]@{ProcessName='sldProcMon';Id=42;StartTime=[datetime]::Now;TotalProcessorTime=[timespan]::FromSeconds(3);Disposed=$false}
+    $fake | Add-Member ScriptMethod Dispose {$this.Disposed=$true}
+    function Get-Process($Id){if($Id -ne 42){throw 'missing'}; $fake}
+    $identities=@(@{pid=42;started=$fake.StartTime.ToString('o')})
+    $actual=Get-MonitorExitSample $identities[-1]
+    if(!$fake.Disposed -or $actual.cpu -ne 3 -or $actual.pid -ne 42){throw 'Close sample'}
+    $fake.Disposed=$false
+    $fake.StartTime=$fake.StartTime.AddSeconds(1)
+    if($null -ne (Get-MonitorExitSample $actual) -or !$fake.Disposed){throw 'Reused monitor'}
+}
+'PASS close sampler capture and release'

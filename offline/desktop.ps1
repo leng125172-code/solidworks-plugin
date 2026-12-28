@@ -271,6 +271,7 @@ try {
             $r.detachedAt=[DateTimeOffset]::Now.ToString('o')
           }
           if(!$started.HasExited -and ![ExitMonitor]::Seen){
+            if($r.monitorSamples.Count){$monitorBeforeClose=Get-MonitorExitSample $r.monitorSamples[-1]}
             $r.closeRequestedAt=[DateTimeOffset]::Now.ToString('o')
             $r.exitRequested=[ExitMonitor]::CloseFrame($started.Id)
           }
@@ -291,6 +292,11 @@ try {
     if($started -and $r.closed){
         $r.observationSeconds=10
         Start-Sleep -Seconds $r.observationSeconds
+    }
+    # Includes the post-exit observation if only the child survives.
+    if($monitorBeforeClose){
+        $after=Get-MonitorExitSample $monitorBeforeClose
+        $r.monitorDuringClose=Measure-MonitorExit $monitorBeforeClose $after
     }
     if($Mode -eq 'stepexit' -and $r.hostUnload){
         if(Test-Path disconnected.txt){
