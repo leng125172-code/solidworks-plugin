@@ -46,6 +46,18 @@ namespace SWOffline.Layout {
             return pieces.OrderBy(p=>Length(p.Trim.Mid-expected.Mid)).ThenBy(p=>p.Trim.Mid.Y)
                 .ThenBy(p=>p.Trim.Mid.X).Select(p=>p.Entity).ToArray();
         }
+        internal IEdge Datum(int axis){
+            // A dovetail interrupts the left edge. Use only the segment that
+            // actually meets the engineer-confirmed lower left stock corner.
+            bool Starts(Point a,Point b)=>Length(a)<1e-6 && (axis==0?
+                Math.Abs(b.X)<1e-6 && b.Y>1e-6:Math.Abs(b.Y)<1e-6 && b.X>1e-6);
+            var hits=lines.Where(e=>{
+                var a=XY(Pos(e.GetStartVertex()));var b=XY(Pos(e.GetEndVertex()));
+                return Starts(a,b) || Starts(b,a);
+            }).ToArray();
+            if(hits.Length!=1)throw new InvalidDataException("G59 无法唯一确认毛坯零点处的基准边。");
+            return hits[0];
+        }
         internal IEdge Right(double width,double top){
             var hits=lines.Where(e=>{
                 var a=XY(Pos(e.GetStartVertex()));var b=XY(Pos(e.GetEndVertex()));

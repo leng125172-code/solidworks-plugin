@@ -69,10 +69,51 @@ internal static class LayeredPlateCases {
             Check(9,true,'X',24,32,125,60);
             Check(9,false,'X',22,38,125,60);
         }
+        void VerifyLocations(LayeredPlate plate){
+            var locations=LayeredLocations.Read(plate);
+            assert(locations.Length==22 && locations.Count(d=>d.Back)==6,"six rear and sixteen front locations");
+            void Group(bool rear,int axis,params double[] expected){
+                var values=locations.Where(item=>item.Back==rear && item.Axis==axis)
+                    .Select(item=>Math.Round(item.Value,6)).Distinct().OrderBy(x=>x).ToArray();
+                assert(values.SequenceEqual(expected),"shared coordinates must stay within face and axis");
+            }
+            Group(false,0,13,25,57,63,64.607695,114);
+            Group(false,1,14,49,60,89,94,140);
+            Group(true,0,13,113);
+            Group(true,1,60,100);
+            void End(int site,bool back,double x,double y,bool open=false){
+                var dims=locations.Where(d=>d.Site==site-1 && d.Back==back).OrderBy(d=>d.Axis).ToArray();
+                string label="B"+site+(back?" rear":" front");
+                assert(dims.Length==(open?1:2) && dims.Last().Axis==1 && Near(dims.Last().Value,y)
+                    && (open || (dims[0].Axis==0 && Near(dims[0].Value,x))),label+" stock datum");
+                var layer=back?plate.Sites[site-1].Layers.First():plate.Sites[site-1].Layers.Last();
+                var edge=layer.Boundary.Single(e=>Near(e.Sweep,Math.PI) && Near(e.Center.X,x) && Near(e.Center.Y,y));
+                assert(dims.All(d=>edge.Same(d.Edge)),label+" same physical first arc");
+            }
+            // Expected first arc centres from the STEP wall sections, in physical XY even for rear views.
+            End(1,false,13,140);
+            End(2,false,63,140);
+            End(3,false,122,140,true);
+            End(4,false,25,89);
+            End(5,false,64.60769515,94);
+            End(6,true,113,100);
+            End(7,false,13,60);
+            End(7,true,13,60);
+            End(9,false,114,60);
+            End(9,true,113,60);
+            void Straight(int site,int axis,double value,Point a,Point b){
+                var dim=locations.Single(d=>d.Site==site-1 && d.Axis==axis && !d.Back);
+                assert(Near(dim.Value,value) && dim.Edge.Same(new Edge(a,b)),"B"+site+" physical straight datum");
+            }
+            Straight(8,0,57,new Point(57,53),new Point(57,67));
+            Straight(8,1,49,new Point(61,49),new Point(89,49));
+            Straight(10,1,14,new Point(0,14),new Point(150,14));
+        }
         void Verify(Cut[] cuts){
             var plate=new LayeredPlate(width,height,thickness,solid,cuts);
             assert(plate.Sites.Length==10,"ten sites from eleven removed solids");
             VerifyLengths(plate);
+            VerifyLocations(plate);
             SlotProfile Site(double x,double y)=>plate.Sites.Single(s=>
                 Near(s.Layers[0].Center.X,x) && Near(s.Layers[0].Center.Y,y));
             var horizontal=Site(25,140);
@@ -177,7 +218,35 @@ internal static class LayeredPlateCases {
         assert(mirrored.Axis=='A' && Near(mirrored.Angle,150) && Near(mirrored.Value,24) &&
             mirrored.First.Center.X<mirrored.Second.Center.X && mirrored.First.Center.Y>mirrored.Second.Center.Y,
             "negative slope uses lower X first and angle modulo 180");
+        void CheckMoved(Layer layer,bool back,double x,double y,string label){
+            var dims=LayeredLocations.Read(Simple(layer)).OrderBy(d=>d.Axis).ToArray();
+            assert(dims.Length==2 && dims.All(d=>d.Site==0 && d.Back==back) &&
+                dims[0].Axis==0 && Near(dims[0].Value,x) && dims[1].Axis==1 && Near(dims[1].Value,y),label);
+        }
+        CheckMoved(Slice(6,high:3.75,dx:-4.5,dy:2.25),true,108.5,102.25,"rear datum remains physical after move");
+        CheckMoved(Slice(8,dx:-7.25,dy:1.5),false,49.75,50.5,"moved window lower edges");
+        CheckMoved(new Layer(0,16,stretched,width),false,9.5,140,"new pitch updates first arc");
+        CheckMoved(new Layer(7.5,16,sloped,width),false,64.60769515,106,"inclined slot chooses smaller X even at higher Y");
+        var movedExit=LayeredLocations.Read(Simple(Slice(3,dy:-11.25))).Single();
+        assert(!movedExit.Back && movedExit.Axis==1 && Near(movedExit.Value,128.75) &&
+            Near(movedExit.Edge.Center.Y,128.75),"moved open slot only needs Y location");
+        var movedDove=new LayeredPlate(width,height,thickness,stock-Volume(10),new[]{
+            new Cut(Volume(10),Enumerable.Range(0,5).Reverse().Select(i=>Slice(10,i,dy:7)).ToArray())});
+        var mouth=LayeredLocations.Read(movedDove).Single();
+        assert(mouth.Axis==1 && !mouth.Back && Near(mouth.Value,21) &&
+            mouth.Edge.Same(new Edge(new Point(0,21),new Point(150,21))),"moved dovetail uses opening, not floor");
         // Invalidate the references after classification to exercise readback independently.
+        void BadLocation(bool duplicate){
+            var item=Simple(Slice(8));
+            var edges=item.Sites[0].Layers[0].Boundary;
+            int left=Array.FindIndex(edges,e=>e.Sweep==0 && e.A.X==57 && e.B.X==57);
+            if(duplicate)edges[Array.FindIndex(edges,e=>e.Sweep!=0)]=edges[left];
+            else edges[left]=default(Edge);
+            try{LayeredLocations.Read(item);}
+            catch(InvalidDataException e){assert(e.Message.StartsWith("G59 ",StringComparison.Ordinal),"window datum guard");return;}
+            assert(false,"accepted missing or duplicate window location");
+        }
+        BadLocation(false);BadLocation(true);
         void BadArc(int site,Func<Edge,Edge> damage,string label){
             var item=Simple(Slice(site));
             var edges=item.Sites[0].Layers[0].Boundary;

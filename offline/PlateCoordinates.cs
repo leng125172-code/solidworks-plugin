@@ -5,8 +5,8 @@ using SolidWorks.Interop.sldworks;
 using SolidWorks.Interop.swconst;
 
 namespace SWOffline.Layout {
-    // Caller supplies the engineer-confirmed datum and through-hole edges in an
-    // unrotated front view. Work on a disposable copy only.
+    // Caller supplies the engineer-confirmed datum and location edges in an
+    // unrotated front or rear view. Work on a disposable copy only.
     internal static class PlateCoordinates {
         public static List<IDisplayDimension> All(IView view){
             var items=new List<IDisplayDimension>();
@@ -30,7 +30,7 @@ namespace SWOffline.Layout {
         public static bool MatchesAxis(ISldWorks app,IView view,int axis,IEdge datum,IEnumerable<IEdge> holes,IEdge[] datumEdges,IEdge[] farEdges)=>
             Fill(app,null,view,axis,datum,holes,0,0,0,checkOnly:true,datumEdges:datumEdges,farEdges:farEdges)=="present";
         public static string Fill(ISldWorks app,IModelDoc2 doc,IView view,int axis,IEdge datum,
-            IEnumerable<IEdge> holes,double x,double y,double limit,double gap=.75,bool checkOnly=false,IEdge[] datumEdges=null,IEdge[] farEdges=null,bool explainExisting=false){
+            IEnumerable<IEdge> holes,double x,double y,double limit,double gap=.75,bool checkOnly=false,IEdge[] datumEdges=null,IEdge[] farEdges=null,bool explainExisting=false,bool reversed=false,bool strictEdges=false){
             var origin=((double[])((IVertex)datum.GetStartVertex()).GetPoint())[axis];
             var ordered=holes.Select(e=>{
                 var curve=(ICurve)e.GetCurve();
@@ -77,7 +77,7 @@ namespace SWOffline.Layout {
                     if(i==0)continue;
                     var candidates=ordered.Where(p=>Math.Abs(p.Offset-targets[i])<1e-9).ToArray();
                     if(candidates.Any(p=>attached.Any(e=>app.IsSame(e,p.Edge)==1)))continue;
-                    if(candidates.Any(p=>((ICurve)p.Edge.GetCurve()).IsLine()))return false;
+                    if(strictEdges || candidates.Any(p=>((ICurve)p.Edge.GetCurve()).IsLine()))return false;
                     // With automatic centre marks SW 2021 references an external
                     // sketch segment. Its two reference points straddle the hole centre.
                     var types=((IAnnotation)rows[i].GetAnnotation()).GetAttachedEntityTypes() as int[];
@@ -128,7 +128,7 @@ namespace SWOffline.Layout {
             doc.ForceRebuild3(false);
             var created=Axis(view,axis);
             if(!Matches(created,expected))return "discard";
-            string result=OrdinateLayout.Spread(doc,created,axis,limit,gap);
+            string result=OrdinateLayout.Spread(doc,created,axis,limit,gap,reversed);
             return result=="adjusted" || result=="unchanged"?"created":"discard";
         }
     }

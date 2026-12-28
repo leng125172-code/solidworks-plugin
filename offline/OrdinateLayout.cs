@@ -21,7 +21,7 @@ namespace SWOffline.Layout {
         }
 
         public static string Spread(IModelDoc2 doc,IList<IDisplayDimension> group,
-                                   int axis,double limitMm,double gap){
+                                   int axis,double limitMm,double gap,bool reversed=false){
             if(axis<0||axis>1||group.Count<2||!Point.Finite(gap)||gap<0)return "review";
             var origins=group.Select(Position).ToArray();
             var values=group.Select(d=>d.GetDimension2(0).SystemValue).ToArray();
@@ -41,9 +41,10 @@ namespace SWOffline.Layout {
             var anchors=origins.Select(p=>p[axis]*1000).ToArray();
             // Poppler word boxes for the GB test font are about 1.27 times
             // nominal height. Require the reserved pitch even after AutoJog.
-            if(anchors.Last()<=limitMm && anchors.Skip(1).Select((a,i)=>a-anchors[i])
+            double sign=reversed?-1:1;
+            if(sign*anchors.Last()<=sign*limitMm && anchors.Skip(1).Select((a,i)=>sign*(a-anchors[i]))
                 .All(distance=>distance>=pitch-1e-6) && IsClear(group,gap))return "unchanged";
-            var desired=OrdinateSpacing.Solve(anchors,pitch,limitMm);
+            var desired=OrdinateSpacing.Solve(anchors,pitch,limitMm,reversed);
             if(desired==null)return "review";
             for(int i=1;i<group.Count;i++){
                 if(Math.Abs(anchors[i]-desired[i])<.001)continue;

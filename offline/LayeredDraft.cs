@@ -91,8 +91,8 @@ namespace SWOffline {
                 Require(d.Ready,"G57 预览未完成，请放弃后重试。");
                 CheckLayers(d);
                 var check=SheetReview.Read((IDrawingDoc)d.Document,d.Profile.Zones(),d.Profile.clearanceMm);
-                return title+$"已核对外形、板厚、开口、槽端距及开口槽长引用。共 {check.ViewCount} 个视图、{check.Count} 项尺寸。"+
-                    $"初排时 {d.LayerWarnings} 项未确认避让。仍需定位、深度、余厚和剖视复核。\r\n"+String.Join("\r\n",check.Findings.Take(3));
+                return title+$"已核对外形、板厚、坐标、开口、槽端距及开口槽长引用。共 {check.ViewCount} 个视图、{check.Count} 项尺寸。"+
+                    $"初排时 {d.LayerWarnings} 项未确认避让。仍需斜槽角度、深度、余厚和剖视复核。\r\n"+String.Join("\r\n",check.Findings.Take(3));
             }catch(InvalidDataException e){return title+e.Message;}
             catch(Exception){return title+"G57 无法核对尺寸或投影，请放弃副本后重试。";}
         }

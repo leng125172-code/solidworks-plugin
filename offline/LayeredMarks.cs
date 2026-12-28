@@ -109,6 +109,28 @@ namespace SWOffline.Layout {
             Place(views.Main,'X',plate.Width,(box.Left+box.Right)/2,box.Top+13,new Point(0,1),Stock(plate.Height));
             Place(views.Main,'Y',plate.Height,box.Left-14,(box.Bottom+box.Top)/2,new Point(1,0),Stock(0),Stock(plate.Height));
             views.Thickness(doc,create);
+            var mainRims=new LayeredRims(views.Main,origin,plate.Thickness);
+            var backRims=plate.NeedsBack?new LayeredRims(views.Back,origin,0):null;
+            foreach(var group in LayeredLocations.Read(plate).GroupBy(t=>new{t.Back,t.Axis})){
+                bool rear=group.Key.Back;
+                int axis=group.Key.Axis;
+                var v=rear?views.Back:views.Main;
+                var rims=rear?backRims:mainRims;
+                var frame=rear?new ViewEnvelope(v):box;
+                var datum=rims.Datum(axis);
+                var targets=group.SelectMany(t=>t.Edge.Sweep==0?
+                    new[]{Find(t.Edge,rear)}:rims.Arc(t.Edge)).ToArray();
+                bool reverse=rear && axis==0;
+                double x=axis==0?(frame.Left+frame.Right)/2:frame.Right+11;
+                double y=axis==0?frame.Bottom-11:(frame.Bottom+frame.Top)/2;
+                // Keep jogs inside the reserved margin of this view, including
+                // the reversed X direction on the rear face.
+                double limit=axis==1?frame.Top+8:reverse?frame.Left-8:frame.Right+8;
+                var result=PlateCoordinates.Fill(app,doc,v,axis,datum,targets,x*.001,y*.001,limit,gap,
+                    checkOnly:!create,explainExisting:true,reversed:reverse,strictEdges:true);
+                Need(result=="present" || (create && result=="created"),
+                    v.Name+(axis==0?" X":" Y")+" 坐标引用、数值或间距无法确认。");
+            }
             var widths=LayeredWidths.Read(plate);
             foreach(var width in widths){
                 var v=width.Back?views.Back:views.Main;
@@ -128,8 +150,6 @@ namespace SWOffline.Layout {
                 Place(v,width.Axis,width.Value,x+m[0]*along.X/length*run,y+along.Y/length*run,
                     new Point(m[0]*along.X/length,along.Y/length),Find(width.A,width.Back),Find(width.B,width.Back));
             }
-            var mainRims=new LayeredRims(views.Main,origin,plate.Thickness);
-            var backRims=plate.NeedsBack?new LayeredRims(views.Back,origin,0):null;
             foreach(var span in LayeredLengths.Read(plate)){
                 var v=span.Back?views.Back:views.Main;
                 var rims=span.Back?backRims:mainRims;

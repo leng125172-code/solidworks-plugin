@@ -4,10 +4,14 @@ namespace SWOffline.Layout {
     // Input is in dimension order. Keep the datum fixed and minimise the sum
     // of squared displacements subject to spacing and the far sheet boundary.
     internal static class OrdinateSpacing {
-        public static double[] Solve(double[] anchors,double pitch,double limit){
+        public static double[] Solve(double[] anchors,double pitch,double limit,bool reversed=false){
             if(anchors==null || anchors.Length==0 || !Point.Finite(pitch) || pitch<=0 ||
                !Point.Finite(limit) || Array.Exists(anchors,a=>!Point.Finite(a)))
                 throw new ArgumentException("Invalid ordinate geometry");
+            if(reversed){
+                var result=Solve(Array.ConvertAll(anchors,x=>-x),pitch,-limit);
+                return result==null?null:Array.ConvertAll(result,x=>-x);
+            }
             int n=anchors.Length;
             double ceiling=limit-(n-1)*pitch;
             if(ceiling<anchors[0])return null;
