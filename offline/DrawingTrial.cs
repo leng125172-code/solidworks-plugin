@@ -162,6 +162,23 @@ namespace SWOffline {
                 }
                 part=(IModelDoc2)app.NewDocument(Path.Combine(templates,"gb_part.prtdot"),0,0,0);
                 Check(part!=null,"part");
+                if(ChannelMode(mode)){
+                    bool cross=mode.Contains("cross");
+                    BuildChannel(part,cross);
+                    Save(part,partPath);
+                    if(mode.StartsWith("part")){
+                        DraftTrial(part,null,partPath,folder,false,false,control:mode);
+                        Check(!File.Exists(drawingPath),"channelNoDrawing");
+                    }else{
+                        doc=(IModelDoc2)app.NewDocument(drawing,0,0,0);
+                        Check(doc!=null,"channelDrawing");
+                        var main=SeedChannel(doc,part,format,cross);
+                        Save(doc,drawingPath);
+                        DraftTrial(doc,main,drawingPath,folder,false,false,control:mode);
+                    }
+                    Check(!part.GetSaveFlag(),"channelCleanPart");
+                    facts["stage"]="passed";return facts;
+                }
                 var plane=(IFeature)part.FirstFeature();
                 while(plane!=null && plane.GetTypeName2()!="RefPlane") plane=(IFeature)plane.GetNextFeature();
                 Check(plane!=null && plane.Select2(false,0),"plane");

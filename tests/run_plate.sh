@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 if (( $# == 0 )); then set -- panel window slotguard closeslot tripleslot parallelslot offsetslot dualslot slotmix slots views holes mixed stepped; fi
 for mode in "$@"; do
     case "$mode" in
-        coordgap|titlerestart|restart|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|views|a4part|precision|largepart|frompart|holes|draftonly|mixed|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped) ;;
+        coordgap|titlerestart|restart|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|views|a4part|precision|largepart|frompart|holes|deepchannel|partdeepchannel|crosschannel|partcrosschannel|draftonly|mixed|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped) ;;
         *) echo "Unknown test: $mode" >&2; exit 2 ;;
     esac
 done
@@ -36,6 +36,7 @@ for mode in "$@"; do
         views|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped) python3 tests/check_views.py "$mode" ;;
         a4part|precision|largepart|frompart|holes) python3 tests/check_holes.py "$mode" ;;
         coordgap) python3 tests/check_coordgap.py ;;
+        deepchannel|partdeepchannel|crosschannel|partcrosschannel) python3 tests/check_channel.py "$mode" ;;
         draftonly|mixed) python3 tests/fetch_mixed.py "$mode" ;;
     esac
 done

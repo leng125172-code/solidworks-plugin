@@ -49,7 +49,8 @@ namespace SWOffline {
                             EnumChildWindows(dialog,(child,state)=>{
                                 var text=new System.Text.StringBuilder(1024);
                                 if(IsWindowVisible(child) && SendMessageTimeout(child,13,new IntPtr(1024),text,2,500,out var length)!=IntPtr.Zero &&
-                                    text.ToString().Contains("无法交付") && text.ToString().Contains(expectH21?"H21 ":missingTrial?"D01 ":"S16 ") && (!missingTrial || (text.ToString().Contains(missingLabel) && text.ToString().Contains("原标注位置"))))blocked=true;
+                                    (ChannelMode(control)?text.ToString().Contains("通道剖视预览") && text.ToString().Contains("尚未开放交付"):
+                                    text.ToString().Contains("无法交付") && text.ToString().Contains(expectH21?"H21 ":missingTrial?"D01 ":"S16 ")) && (!missingTrial || (text.ToString().Contains(missingLabel) && text.ToString().Contains("原标注位置"))))blocked=true;
                                 return true;
                             },IntPtr.Zero);
                             Check(blocked,"blockedMessage");
@@ -111,6 +112,25 @@ namespace SWOffline {
             }
             facts["fixtureId"]=Path.GetFileName(folder);
             var before=ReadDrawing();
+            if(ChannelMode(control)){
+                var documents=app.GetDocumentCount();
+                var files=Directory.GetFiles(folder).OrderBy(path=>path).ToArray();
+                var old=view==null?null:new PlateViews((IDrawingDoc)original).Positions();
+                Run("确认基准并预览");WaitDone();
+                CheckChannelPreview(original,folder,control.Contains("cross"));
+                expectDelivery=false;
+                Run("继续调整");WaitDone();
+                expectDelivery=false;
+                Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                Check(app.GetDocumentCount()==documents && !original.GetSaveFlag() &&
+                    original.GetPathName()==source && ReadDrawing().SequenceEqual(before) &&
+                    (old==null || old.SequenceEqual(new PlateViews((IDrawingDoc)original).Positions())) &&
+                    files.SequenceEqual(Directory.GetFiles(folder).OrderBy(path=>path)),"channelOriginal");
+                facts["entryPoint"]=view==null?"SLDPRT":"SLDDRW";
+                facts["channelDiscard"]="clean";
+                facts["delivery"]="blocked";
+                return;
+            }
             bool precise=control=="precision" || control=="profileload",large=control=="largepart",a4=control=="a4part",fromPart=control=="bundlepart" || control=="engtemplate" || control=="titleblock" || a4 || control=="partwindow" || control=="partpanel" || control=="partslots" || precise || large || control=="frompart";
             double factor=large?4:1;
             var signature=fromPart?"":Signature(view);

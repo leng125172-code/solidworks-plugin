@@ -194,7 +194,8 @@ def check():
 def cases(modes):
     index={row['类型'].split('·')[-1]:(n,row) for n,(_,group) in enumerate(plan(),9)
            for row in group if row['ID'].startswith('N')}
-    extras={'draftonly':['V18','V19'],'mixed':['V18']}
+    extras={'draftonly':['V18','V19'],'mixed':['V18'],
+            'deepchannel':['P05'],'partdeepchannel':['P05'],'crosschannel':['P06'],'partcrosschannel':['P06']}
     by_id={row['ID']:(n,row) for n,(_,group) in enumerate(plan(),9) for row in group}
     for mode in modes:
         if mode in by_id:
