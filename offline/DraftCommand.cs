@@ -288,10 +288,9 @@ namespace SWOffline {
         // The old RCW can be disconnected after a manual close or Save As.
         // Compare identities without calling into the old document.
         void ResumeDraft(Draft d){
-            if(IsCurrent(d) && d.Axial!=null){ResumeAxial(d);return;}
             if(IsCurrent(d) && d.Shaft!=null){ResumeShaft(d);return;}
-            if(IsCurrent(d) && d.Layers!=null){
-                FinishLayers(d);
+            if(IsCurrent(d) && (d.Layers!=null || d.Axial!=null)){
+                FinishSections(d);
                 return;
             }
             if(IsCurrent(d) && d.Groove!=null){

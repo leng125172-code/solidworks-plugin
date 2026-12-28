@@ -8,9 +8,9 @@ namespace SWOffline.Layout {
         internal readonly Point Cut;
         AxialLayout(LayeredSheet sheet,Point cut){Sheet=sheet;Cut=cut;}
         internal static AxialLayout Choose(SealProfile p,KeywayProfile key,double w,double h,SheetZones zones,bool auto,double scale,
-            Point? main=null,Point? side=null,Point? iso=null,double isoScale=1,Point? back=null,double backScale=1,ReliefProfile relief=null,RaisedProfile raised=null){
-            if((p==null?0:1)+(key==null?0:1)+(relief==null?0:1)+(raised==null?0:1)!=1)throw new InvalidDataException("J11 剖面类型不唯一。");
-            double d=raised?.Length??relief?.Length??key?.Length??p.Stock, height=raised?.Width??relief?.Width??key?.Diameter??p.Stock, t=raised?.Height??relief?.Thickness??key?.Diameter??p.Thickness;
+            Point? main=null,Point? side=null,Point? iso=null,double isoScale=1,Point? back=null,double backScale=1,ReliefProfile relief=null,RaisedProfile raised=null,PocketProfile pocket=null){
+            if((p==null?0:1)+(key==null?0:1)+(relief==null?0:1)+(raised==null?0:1)+(pocket==null?0:1)!=1)throw new InvalidDataException("J11 剖面类型不唯一。");
+            double d=pocket?.Length??raised?.Length??relief?.Length??key?.Length??p.Stock, height=pocket?.Width??raised?.Width??relief?.Width??key?.Diameter??p.Stock, t=pocket?.Thickness??raised?.Height??relief?.Thickness??key?.Diameter??p.Thickness;
             bool Fits(Footprint b)=>b.Inside(w,h,5) && zones.Conflict(new[]{b},5)==null;
             double[] Axis(bool x,double size)=>zones.Centres(x,size,5);
             Point[] Options(Point? pin,double x,double y){
@@ -25,6 +25,11 @@ namespace SWOffline.Layout {
             foreach(double k in auto && !main.HasValue?scales:new[]{scale}){
                 if(auto && !main.HasValue && k*d<55)continue;
                 double size=d*k,fw=size+44,fh=height*k+(relief==null?24:44),cH=t*k+(key==null?28:36),sw=t*k+(key==null?8:16);
+                if(pocket!=null){
+                    fw=size+46+16*Math.Max(0,(pocket.Sites.Length-1)/2);
+                    fh=height*k+44;
+                    cH=t*k+28;
+                }
                 if(raised!=null){
                     fw=size+(raised.Boss?24:10);fh=height*k+40;
                     cH=height*k+26;sw=t*k+6;

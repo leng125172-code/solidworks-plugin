@@ -117,51 +117,56 @@ namespace SWOffline {
         }
 
         // A fresh read allows manual positioning but never a missing or substituted dimension.
-        string[] ReviewLayers(Draft d,out string summary){
+        string[] ReviewSections(Draft d,out string summary){
             Require(d.Ready && d.ExpectedLabels!=null && d.Count>0,"G57 预览未完成，请放弃后重试。");
-            CheckLayers(d);
+            if(d.Axial!=null)CheckAxial(d);else CheckLayers(d);
             var drawing=(IDrawingDoc)d.Document;
             var zones=MatchZones(drawing,d.Profile);
             Require(zones!=null,"G57 请核对当前纸幅和图框。");
             var views=new PlateViews(drawing,true,true);
             var model=(IModelDoc2)views.Main.ReferencedDocument;
-            if(!d.Profile.fourCorners && d.Profile.fields.Count>0)
+            if(d.Axial==null && !d.Profile.fourCorners && d.Profile.fields.Count>0)
                 TitleFields.Bind(d.Document,model,d.PartConfiguration,d.Profile,false);
             var check=SheetReview.Read(drawing,zones,d.Profile.clearanceMm,d.ExpectedLabels,layered:true);
-            Require(check.Count==d.Count,"G57 综合板尺寸数量已变化，请核对新增或缺失项。");
-            var plate=d.Layers;
-            string depth=d.LayerCuts.Length>0?$"已复核 {d.LayerCuts.Length} 个剖面的深度引用。括号内余厚仅供参考。":
-                "当前结构未规划剖视，请核对剖面需求。";
-            summary=$"综合板尺寸复核　{check.ViewCount} 个视图，{check.Count} 项尺寸，{plate.Bores.Length} 条独立孔注。初排待调 {d.LayerWarnings} 项。\r\n{depth}\r\n";
+            Require(check.Count==d.Count,"G57 尺寸数量已变化，请核对新增或缺失项。");
+            if(d.Axial!=null){
+                summary=$"{d.Axial.Name}复核　{check.ViewCount} 个视图，{check.Count} 项尺寸。已核对设计记录、剖切位置及尺寸引用。\r\n"+
+                    $"请复核设计版本 {d.Axial.Record.Split('|')[2]}，主视比例 {SheetPlan.Ratio(views.Main.ScaleDecimal)}。\r\n";
+            }else{
+                var plate=d.Layers;
+                string depth=d.LayerCuts.Length>0?$"已复核 {d.LayerCuts.Length} 个剖面的深度引用。括号内余厚仅供参考。":
+                    "当前结构未规划剖视，请核对剖面需求。";
+                summary=$"综合板尺寸复核　{check.ViewCount} 个视图，{check.Count} 项尺寸，{plate.Bores.Length} 条独立孔注。初排待调 {d.LayerWarnings} 项。\r\n{depth}\r\n";
+            }
             if(Directory.Exists(d.Output) || File.Exists(d.Output))
                 throw new InvalidDataException(summary+"G71 目标已存在，未覆盖。"+d.Output);
             if(check.Findings.Count>0)
                 throw new InvalidDataException(summary+$"有 {check.Findings.Count} 项需处理，无法交付。请使用“复核当前图纸”定位。\r\n"+
                     String.Join("\r\n",check.Findings.Take(3)));
             Require(Point.Finite(check.MinTextMm) && check.MinTextMm>0,"G57 标注字高无法核对。");
-            double scale=views.Main.ScaleDecimal;
+            var front=new ViewEnvelope(views.Main);var side=new ViewEnvelope(views.Side);
             summary+=PrintFit.Summary(d.Profile.widthMm,d.Profile.heightMm,check.MinTextMm,
-                plate.Width*scale,plate.Height*scale,plate.Thickness*views.Side.ScaleDecimal);
+                front.Right-front.Left,front.Top-front.Bottom,side.Right-side.Left);
             return AllSignatures(views,d.Work);
         }
 
-        void FinishLayers(Draft d){
+        void FinishSections(Draft d){
             string message;
             string[] approved=null;
             try{
-                approved=ReviewLayers(d,out message);
+                approved=ReviewSections(d,out message);
                 message+="\r\n请按设计资料核对加工面、基准、孔槽用途、公差、遗漏、遮挡和标题栏。信息不足请返回。"+
                     "\r\n确认后另存 SLDDRW 与 PDF，并关闭副本。\r\n"+d.Output;
             }catch(InvalidDataException e){message=e.Message;}
             catch(Exception){message="G57 无法核对尺寸或投影，请放弃副本后重试。";}
             var answer=Ask(message,approved==null?null:"已复核，另存两份","继续调整",true);
             if(answer==DialogResult.Abort){
-                if(Ask("删除综合板预览及其修改？原件保留。","确认放弃")==DialogResult.OK)CloseDraft(d);
+                if(Ask("删除本次剖视预览及其修改？原件保留。","确认放弃")==DialogResult.OK)CloseDraft(d);
                 return;
             }
             if(answer!=DialogResult.OK || approved==null)return;
             void Verify(){
-                Require(IsCurrent(d) && approved.SequenceEqual(ReviewLayers(d,out _)),
+                Require(IsCurrent(d) && approved.SequenceEqual(ReviewSections(d,out _)),
                     "G72 复核后尺寸、位置或副本已变化，请重新确认。");
             }
             Verify();

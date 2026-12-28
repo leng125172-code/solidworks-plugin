@@ -140,15 +140,15 @@ namespace SWOffline {
                     catch(InvalidDataException ex){drillIssue=ex.Message;}
                 }
                 var data=SheetReview.Read(drawing,zones,profile.clearanceMm,expected,drill ||
-                    (pending?.Layers!=null && IsCurrent(pending)),refs,profile.decimals);
+                    ((pending?.Layers!=null || pending?.Axial!=null) && IsCurrent(pending)),refs,profile.decimals);
                 if(drillIssue!=null)data.Add(drillIssue);
                 if(profile.fourCorners && zones==null)data.Add("四角模板与当前纸幅或图纸格式不匹配，无法复核四区。");
-                if(pending!=null && IsCurrent(pending) && pending.Layers!=null){
+                if(pending!=null && IsCurrent(pending) && (pending.Layers!=null || pending.Axial!=null)){
                     try{
-                        if(!pending.Ready)data.Add("G57 综合板预览未完成。");
+                        if(!pending.Ready)data.Add("G57 预览未完成。");
                         else{
-                            CheckLayers(pending);
-                            if(data.Count!=pending.Count)data.Add("G57 综合板尺寸数量已变化，请核对新增或缺失项。");
+                            if(pending.Axial!=null)CheckAxial(pending);else CheckLayers(pending);
+                            if(data.Count!=pending.Count)data.Add("G57 尺寸数量已变化，请核对新增或缺失项。");
                         }
                     }catch(InvalidDataException e){data.Add(e.Message);}
                 }

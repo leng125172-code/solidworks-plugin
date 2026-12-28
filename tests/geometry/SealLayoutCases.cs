@@ -14,6 +14,17 @@ internal static class SealLayoutCases {
             var zones=template.Zones();
             var w=template.widthMm;var h=template.heightMm;
             if(!back){
+                foreach(var pocket in new[]{
+                    new PocketProfile(66,40,16,32640,new[]{new PocketProfile.Site(13,8,40,24,6)}),
+                    new PocketProfile(66,40,16,23520,new[]{new PocketProfile.Site(5,5,26,30,4),new PocketProfile.Site(35,5,26,30,4)}),
+                    new PocketProfile(66,40,16,10992,new[]{new PocketProfile.Site(2,2,62,36,2)})}){
+                    var result=AxialLayout.Choose(null,null,w,h,zones,true,1,pocket:pocket);
+                    var v=result.Sheet;
+                    var again=AxialLayout.Choose(null,null,w,h,zones,false,v.Scale,v.Main,v.Side,v.Iso,v.IsoScale,pocket:pocket);
+                    assert(result.Cut.X==v.Main.X && result.Cut.Equals(again.Cut) && v.Scale*66>=55 &&
+                        zones.Conflict(new[]{new Footprint(result.Cut,66*v.Scale+46,16*v.Scale+28,0)},5)==null,
+                        "pocket pinned cross section");
+                }
                 foreach(var shape in new[]{
                     new RaisedProfile("STEP",66,40,16,0,20,20,12,58080),
                     new RaisedProfile("RIB",66,40,16,0,18,4,14,45936),

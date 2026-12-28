@@ -27,7 +27,7 @@ namespace SWOffline.Layout {
             var face=(IFace2)((IFaceHatch)hatches[0]).Face;
             Need(face!=null && face.GetLoopCount()==1 && ((ISurface)face.GetSurface()).IsPlane(),"剖面材料面异常。");
             var edges=((object[])face.GetEdges()).Cast<IEdge>().ToArray();
-            Need((edges.Length==8 || vertical && edges.Length==6) && edges.All(e=>((ICurve)e.GetCurve()).IsLine() &&
+            Need((vertical?edges.Length==8 || edges.Length==6:edges.Length>=8 && edges.Length%4==0) && edges.All(e=>((ICurve)e.GetCurve()).IsLine() &&
                 e.GetStartVertex()!=null && e.GetEndVertex()!=null),"剖面边界不完整。");
             var map=match(face.GetArea()*1e6,edges.Select(e=>new Edge(Local(e.GetStartVertex()),Local(e.GetEndVertex()))).ToArray());
             return new[]{edges[map[i]],edges[map[j]]};
