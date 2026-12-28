@@ -107,6 +107,12 @@ def check(name):
         r = 12 if name == "boss" else 2
         if name == "boss":
             axes.add(("z", 33, 0, r))
+            # A displaced cut must not be accepted as a diametral section.
+            half_chord = sqrt(r*r - 6*6)
+            for offset in (27, 39):
+                section(solid, "x", offset, 640 + 2*half_chord*(height-16),
+                        corners + [(-20, 16), (20, 16)]
+                        + list(product((-half_chord, half_chord), (16, height))))
         section(solid, "x", 33, 640 + 2*r*(height-16), corners + [(-20, 16), (20, 16)]
                 + list(product((-r, r), (16, height))))
         volume = BASE + (pi*r*r if name == "boss" else 66*4) * (height-16)

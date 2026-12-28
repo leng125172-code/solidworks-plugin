@@ -51,6 +51,7 @@
     <Compile Include="../../offline/SealProfile.cs" />
     <Compile Include="../../offline/KeywayProfile.cs" />
     <Compile Include="../../offline/ReliefProfile.cs" />
+    <Compile Include="../../offline/RaisedProfile.cs" />
     <Compile Include="../../offline/SealLayout.cs" />
     <None Update="shaft-bands.csv" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../offline/ChannelSheet.cs" />

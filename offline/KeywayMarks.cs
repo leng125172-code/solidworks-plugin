@@ -14,12 +14,12 @@ namespace SWOffline.Layout {
         static IEdge[] Visible(IView v)=>((object[])v.GetVisibleEntities2(v.RootDrawingComponent.Component,
             (int)swViewEntityType_e.swViewEntityType_Edge)).Cast<IEdge>().ToArray();
         internal static IEdge[] SectionPair(IView section,double x0,double cy,double cz,
-            Func<double,Edge[],int[]> match,int i,int j){
+            Func<double,Edge[],int[]> match,int i,int j,bool vertical=false){
             double[] XYZ(object vertex)=>(double[])((IVertex)vertex).GetPoint();
             Point Local(object vertex){
                 var v=XYZ(vertex);
-                Need(Near(v[1]*1000,cy),"剖面偏离剖切中心。");
-                return new Point(v[0]*1000-x0,v[2]*1000-cz);
+                Need(Near(v[vertical?0:1]*1000,cy),"剖面偏离剖切中心。");
+                return new Point(v[vertical?1:0]*1000-x0,v[2]*1000-cz);
             }
             // Rebuild replaces the hatch edges, so reacquire them for every pair.
             var hatches=section.GetFaceHatches() as object[];
@@ -27,7 +27,7 @@ namespace SWOffline.Layout {
             var face=(IFace2)((IFaceHatch)hatches[0]).Face;
             Need(face!=null && face.GetLoopCount()==1 && ((ISurface)face.GetSurface()).IsPlane(),"剖面材料面异常。");
             var edges=((object[])face.GetEdges()).Cast<IEdge>().ToArray();
-            Need(edges.Length==8 && edges.All(e=>((ICurve)e.GetCurve()).IsLine() &&
+            Need((edges.Length==8 || vertical && edges.Length==6) && edges.All(e=>((ICurve)e.GetCurve()).IsLine() &&
                 e.GetStartVertex()!=null && e.GetEndVertex()!=null),"剖面边界不完整。");
             var map=match(face.GetArea()*1e6,edges.Select(e=>new Edge(Local(e.GetStartVertex()),Local(e.GetEndVertex()))).ToArray());
             return new[]{edges[map[i]],edges[map[j]]};

@@ -14,6 +14,17 @@ internal static class SealLayoutCases {
             var zones=template.Zones();
             var w=template.widthMm;var h=template.heightMm;
             if(!back){
+                foreach(var shape in new[]{
+                    new RaisedProfile("STEP",66,40,16,0,20,20,12,58080),
+                    new RaisedProfile("RIB",66,40,16,0,18,4,14,45936),
+                    new RaisedProfile("BOSS",66,40,16,33,20,24,12,47668.672105403166)}){
+                    var result=AxialLayout.Choose(null,null,w,h,zones,true,1,raised:shape);
+                    var v=result.Sheet;
+                    var again=AxialLayout.Choose(null,null,w,h,zones,false,v.Scale,v.Main,v.Side,v.Iso,v.IsoScale,raised:shape);
+                    assert(result.Cut.Y==v.Main.Y && result.Cut.Equals(again.Cut) && v.Scale*66>=55 &&
+                        zones.Conflict(new[]{new Footprint(result.Cut,shape.Height*v.Scale+26,shape.Width*v.Scale+26,0)},5)==null,
+                        "vertical section for "+shape.Kind);
+                }
                 var relief=new ReliefProfile(66,40,16,13,8,40,24,3,10,31791.769983530754);
                 var cavity=AxialLayout.Choose(null,null,w,h,zones,true,1,relief:relief);
                 var a=cavity.Sheet;

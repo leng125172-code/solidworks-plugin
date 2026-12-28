@@ -14,7 +14,8 @@ namespace SWOffline {
             internal SealProfile Geometry;
             internal KeywayProfile Key;
             internal ReliefProfile Relief;
-            internal string Name=>Relief!=null?"清角避让槽":Key==null?"密封槽":"轴上键槽";
+            internal RaisedProfile Raised;
+            internal string Name=>Raised?.Name??(Relief!=null?"清角避让槽":Key==null?"密封槽":"轴上键槽");
             internal string Source,Config,Record;
             internal static AxialJob Read(IModelDoc2 model,IBody2 body){
                 var p=SealReader.Read(body);
@@ -22,7 +23,8 @@ namespace SWOffline {
                 var props=model.Extension.get_CustomPropertyManager(config);
                 var keyway=p==null?KeywayReader.Read(body):null;
                 var relief=p==null && keyway==null?ReliefReader.Read(body):null;
-                string key=relief!=null?"SWP_Relief":keyway==null?"SWP_Seal":"SWP_Keyway";
+                var raised=p==null && keyway==null && relief==null?RaisedReader.Read(body):null;
+                string key=raised!=null?"SWP_Raised":relief!=null?"SWP_Relief":keyway==null?"SWP_Seal":"SWP_Keyway";
                 string[] Names(ICustomPropertyManager m){
                     var keys=m.GetNames() as object[];
                     Require(keys!=null || m.Count==0,"J12 无法确认加工设计属性。");
@@ -30,12 +32,13 @@ namespace SWOffline {
                 }
                 var local=Names(props);
                 var global=Names(model.Extension.get_CustomPropertyManager(""));
-                bool Design(string n)=>n.Equals("SWP_Relief",StringComparison.OrdinalIgnoreCase) ||
+                bool Design(string n)=>n.Equals("SWP_Raised",StringComparison.OrdinalIgnoreCase) ||
+                    n.Equals("SWP_Relief",StringComparison.OrdinalIgnoreCase) ||
                     n.Equals("SWP_Seal",StringComparison.OrdinalIgnoreCase) ||
                     n.Equals("SWP_Keyway",StringComparison.OrdinalIgnoreCase);
                 Require(!global.Any(Design),"J12 剖面设计须保存在零件配置。");
-                if(p==null && keyway==null && relief==null && !local.Any(Design))return null;
-                Require((p!=null || keyway!=null || relief!=null) && !model.GetSaveFlag() &&
+                if(p==null && keyway==null && relief==null && raised==null && !local.Any(Design))return null;
+                Require((p!=null || keyway!=null || relief!=null || raised!=null) && !model.GetSaveFlag() &&
                     local.Count(Design)==1 && local.Contains(key,StringComparer.OrdinalIgnoreCase) &&
                     !local.Concat(global).Any(n=>n.Equals("SWP_Shaft",StringComparison.OrdinalIgnoreCase) ||
                     n.Equals("SWP_Holes",StringComparison.OrdinalIgnoreCase) ||
@@ -44,11 +47,15 @@ namespace SWOffline {
                 int result=props.Get6(key,false,out var raw,out var text,out var resolved,out var linked);
                 Require(result==(int)swCustomInfoGetResult_e.swCustomInfoGetResult_ResolvedValue &&
                     resolved && !linked && raw==text,$"J12 请提供当前配置的 {key} 设计记录。");
-                if(relief!=null)relief.Bind(config,text);else if(keyway!=null)keyway.Bind(config,text);else p.Bind(config,text);
-                return new AxialJob{Geometry=p,Key=keyway,Relief=relief,Source=model.GetPathName(),Config=config,Record=text};
+                if(raised!=null)raised.Bind(config,text);else if(relief!=null)relief.Bind(config,text);else if(keyway!=null)keyway.Bind(config,text);else p.Bind(config,text);
+                return new AxialJob{Geometry=p,Key=keyway,Relief=relief,Raised=raised,Source=model.GetPathName(),Config=config,Record=text};
             }
         }
         bool ConfirmAxial(AxialJob job){
+            if(job.Raised is RaisedProfile b)
+                return Ask($"{b.Name}，基板 {b.Length:0.###} × {b.Width:0.###} × {b.Thickness:0.###} mm，"+
+                    $"{(b.Boss?"直径":"宽")} {b.Span:0.###}，凸起高 {b.Rise:0.###} mm。\r\n"+
+                    $"设计版本 {job.Record.Split('|')[2]}。确认左下为基准，正面凸起，X = {b.CutX:0.###} mm 横剖。仅预览。","确认并预览")==DialogResult.OK;
             if(job.Relief is ReliefProfile r)
                 return Ask($"正面清角腔 {r.SpanX:0.###} × {r.SpanY:0.###}，4-R{r.Radius:0.###}，深 {r.Depth:0.###}，余厚 {r.Thickness-r.Depth:0.###} mm。"+
                     $"\r\n版本 {job.Record.Split('|')[2]}。确认左下角为基准，腔壁定位 ({r.Left:0.###}, {r.Bottom:0.###})，过腔中心横剖。仅预览。","确认清角并预览")==DialogResult.OK;
@@ -71,7 +78,7 @@ namespace SWOffline {
             }
             var plan=AxialLayout.Choose(job.Geometry,job.Key,profile.widthMm,profile.heightMm,zones,false,views.Main.ScaleDecimal,
                 Center(views.Main),Center(views.Side),Center(views.Iso),views.Iso?.ScaleDecimal??1,
-                Center(views.Back),views.Back?.ScaleDecimal??1,job.Relief);
+                Center(views.Back),views.Back?.ScaleDecimal??1,job.Relief,job.Raised);
             OpenPreviewCopy(doc,source,views,profile,null,()=>ConfirmAxial(job),
                 (d,v)=>PopulateAxial(d,v,plan,zones),axial:job);
         }
@@ -88,10 +95,11 @@ namespace SWOffline {
             Require(current!=null && current.Record==job.Record && current.Config==job.Config,"J13 剖面规格已变化。");
             var p=current.Geometry;
             var min=LayeredReader.Bounds(body,-1);
-            double cx=min[0]*1000+(current.Relief?.Length??current.Key?.Length??p.Stock)/2;
-            double cy=min[1]*1000+(current.Relief is ReliefProfile r?r.Bottom+r.SpanY/2:(current.Key?.Diameter??p.Stock)/2);
+            bool vertical=current.Raised!=null;
+            double cx=min[0]*1000+(current.Raised?.CutX??(current.Relief?.Length??current.Key?.Length??p.Stock)/2);
+            double cy=min[1]*1000+(current.Relief is ReliefProfile r?r.Bottom+r.SpanY/2:(current.Raised?.Width??current.Key?.Diameter??p.Stock)/2);
             var m=(double[])original.Main.ModelToViewTransform.ArrayData;
-            double at=m[10]*1000+cy*m[12];
+            double at=vertical?m[9]*1000+cx*m[0]*m[12]:m[10]*1000+cy*m[12];
             if(plan!=null){
                 var names=(string[])model.GetModelViewNames();
                 IView Add(int index,Point pos,double scale){
@@ -106,7 +114,7 @@ namespace SWOffline {
                 if(p?.Back==true && original.Back==null)Add((int)swStandardViews_e.swBackView,plan.Sheet.Rear,plan.Sheet.RearScale);
                 if(p?.Back==true)PlateViews.ShowRearEdges(original.Main);
                 doc.ForceRebuild3(false);
-                CutStraight(doc,original.Main,plan.Cut,plan.Sheet.Scale,false,at,1);
+                CutStraight(doc,original.Main,plan.Cut,plan.Sheet.Scale,vertical,at,vertical?0:1);
             }
             var views=new PlateViews(drawing,true,true);
             var sections=views.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView).ToArray();
@@ -115,15 +123,16 @@ namespace SWOffline {
             var cut=sections[0];
             var transform=(double[])cut.ModelToViewTransform.ArrayData;
             Require(ReferenceEquals(cut.GetBaseView(),views.Main) && cut.GetSection() is IDrSection &&
-                Math.Abs(Math.Abs(transform[5])-1)<1e-7 && Math.Abs(Math.Abs(transform[7])-1)<1e-7 &&
+                Math.Abs(Math.Abs(transform[vertical?2:5])-1)<1e-7 && Math.Abs(Math.Abs(transform[vertical?6:7])-1)<1e-7 &&
                 Math.Abs(cut.ScaleDecimal-views.Main.ScaleDecimal)<1e-7,"J14 剖面位置或方向不符。");
             var box=new ViewEnvelope(views.Main);
-            ChannelSheet.CheckCutLine(views.Main.GetSectionLineInfo2() as double[],false,at,box.Left,box.Right);
+            ChannelSheet.CheckCutLine(views.Main.GetSectionLineInfo2() as double[],vertical,at,vertical?box.Bottom:box.Left,vertical?box.Top:box.Right);
             var boxes=views.All.Select(v=>new ViewEnvelope(v).Box).ToArray();
             for(int i=0;i<boxes.Length;i++)
                 Require(boxes[i].Inside(d.Profile.widthMm,d.Profile.heightMm,5) && zones.Conflict(new[]{boxes[i]},5)==null &&
                     !boxes.Skip(i+1).Any(b=>boxes[i].Conflicts(b,5)),"J14 剖面或投影越界、重叠。");
-            if(current.Relief!=null)ReliefMarks.Apply(application,doc,views,cut,current.Relief,min,zones,d.Profile.clearanceMm,plan!=null);
+            if(vertical)RaisedMarks.Apply(doc,views,cut,current.Raised,min,plan!=null);
+            else if(current.Relief!=null)ReliefMarks.Apply(application,doc,views,cut,current.Relief,min,zones,d.Profile.clearanceMm,plan!=null);
             else if(current.Key!=null)KeywayMarks.Apply(doc,views,cut,current.Key,min[0]*1000,cy,min[2]*1000+current.Key.Diameter/2,plan!=null);
             else SealMarks.Apply(doc,views,cut,p,cx,cy,min[2]*1000,plan!=null);
             Require(!d.Protected.Except(AllSignatures(views,d.Work)).Any(),"J14 原有尺寸发生变化。");
