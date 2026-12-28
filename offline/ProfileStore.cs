@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
+using System.Security.Cryptography;
 
 namespace SWOffline.Profiles {
     [DataContract]
@@ -14,7 +15,27 @@ namespace SWOffline.Profiles {
         [DataMember] public int decimals;
         [DataMember] public double frameMm;
         [DataMember] public List<ReservedArea> reserved;
-        internal SheetZones Zones()=>new SheetZones(widthMm,heightMm,frameMm,reserved,fourCorners);
+        [DataMember(EmitDefaultValue=false)] public string formatSha256;
+        internal static string FormatDigest(string path){
+            try{
+                using(var file=File.OpenRead(path))
+                using(var hash=SHA256.Create()){
+                    if(file.Length==0)throw new InvalidDataException("图纸格式文件为空。");
+                    return BitConverter.ToString(hash.ComputeHash(file)).Replace("-","");
+                }
+            }catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException){
+                throw new InvalidDataException("无法读取图纸格式，请检查权限或文件占用。",ex);
+            }
+        }
+        internal void CheckFormat(string path){
+            if(formatSha256!=null && !string.Equals(formatSha256,FormatDigest(path),StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("图纸格式与锁定版本不符，请恢复原文件或在模板配置中核对后重新锁定。");
+        }
+        SheetZones ConfiguredZones()=>new SheetZones(widthMm,heightMm,frameMm,reserved,fourCorners);
+        internal SheetZones Zones(){
+            if(formatSha256!=null)CheckFormat(Resolve(format,true));
+            return ConfiguredZones();
+        }
         [DataMember] public bool isoHiddenLines,applyIsoToExisting,autoScale;
         [DataMember(EmitDefaultValue=false)] public bool fourCorners;
         [DataMember] public string font;
@@ -57,7 +78,8 @@ namespace SWOffline.Profiles {
                !(textHeightMm>=.1 && textHeightMm<=100) ||
                !(clearanceMm>=0 && clearanceMm<=100) || decimals<0 || decimals>8)
                 throw new InvalidDataException("请检查纸幅、比例、字高、净距和精度");
-            Zones();
+            // Keep the editor accessible when the pinned file is missing or replaced.
+            ConfiguredZones();
             var targets=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if(fields==null||fields.Any(f=>f==null||String.IsNullOrWhiteSpace(f.target)||String.IsNullOrWhiteSpace(f.property)||
                 f.target.Any(char.IsControl)||f.property.Any(char.IsControl)||f.property.Contains("\"")||
@@ -71,7 +93,7 @@ namespace SWOffline.Profiles {
         }
         public void Validate(){
             CheckEditable();
-            Resolve(drawing,false);Resolve(format,true);
+            Resolve(drawing,false);CheckFormat(Resolve(format,true));
         }
     }
     [DataContract]

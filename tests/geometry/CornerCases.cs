@@ -10,6 +10,29 @@ internal static class CornerCases {
         foreach(var source in set.profiles){
             var p=CornerProfile.Create(source,"new");
             assert(p.fourCorners && p.fields.Count==2 && p.reserved.Count==4,"four corners");
+            assert(p.formatSha256==null,"legacy profile unpinned");
+            var file=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".slddrt");
+            try{
+                File.WriteAllBytes(file,new byte[]{1,2,3});
+                var pinned=p.Copy("locked");
+                pinned.formatSha256=DrawingProfile.FormatDigest(file);
+                pinned.CheckFormat(file);
+                var codec=new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(DrawingProfile));
+                using(var stream=new MemoryStream()){
+                    codec.WriteObject(stream,pinned);
+                    stream.Position=0;
+                    var loaded=(DrawingProfile)codec.ReadObject(stream);
+                    assert(loaded.formatSha256==pinned.formatSha256 && loaded.formatSha256.Length==64,"pin survives reopen");
+                    File.WriteAllBytes(file,new byte[]{3,2,1});
+                    loaded.CheckEditable();
+                    try{loaded.CheckFormat(file);throw new Exception("same-length replacement accepted");}
+                    catch(InvalidDataException ex){assert(ex.Message.Contains("锁定版本"),"replacement rejected");}
+                    var unlocked=loaded.Copy("unlocked");
+                    unlocked.formatSha256=null;
+                    unlocked.CheckFormat(file);
+                    assert(loaded.formatSha256!=null && p.formatSha256==null,"pin copy isolated");
+                }
+            }finally{File.Delete(file);}
             var free=new[]{new Footprint(new Point(110,160),9,4,0)};
             var lineZones=p.Zones();
             foreach(var area in p.reserved){

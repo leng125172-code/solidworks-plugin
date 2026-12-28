@@ -127,6 +127,11 @@ try {
         if($Stage -eq 'CornerEdit'){
             Invoke-Button '复制为四角模板'
             Assert-Corners '图号'
+            $fixture=Join-Path $dir 'proof.slddrt'
+            [IO.File]::WriteAllText($fixture,'test-1')
+            (Get-Field format).Text=$fixture
+            Invoke-Button '锁定图纸格式版本'
+            Assert-Editor ((Get-Field format).ReadOnly -and !(Get-Field formatBrowse).Enabled) 'format locked'
             $map.Parent.Parent.SelectedTab=$map.Parent
             Edit-MappingCell 1 1 'DrawingCode'
             Invoke-Button '保存配置'
@@ -139,6 +144,15 @@ try {
             $before=(Get-FileHash $file).Hash
             $list.SelectedIndex=2
             Assert-Corners 'DrawingCode'
+            $fixture=Join-Path $dir 'proof.slddrt'
+            Assert-Editor ((Get-Field format).ReadOnly -and (Get-Field format).Text -eq $fixture) 'reopen pinned file'
+            [IO.File]::WriteAllText($fixture,'test-2')
+            Invoke-Button '保存配置'
+            Assert-Editor ($form.DialogResult -eq 'None' -and (Get-Field status).Text.Contains('锁定版本') -and
+                (Get-FileHash $file).Hash -eq $before) 'reject changed format'
+            Invoke-Button '解除图纸格式锁定'
+            Assert-Editor (!(Get-Field format).ReadOnly -and (Get-Field formatBrowse).Enabled) 'unlock'
+            Invoke-Button '锁定图纸格式版本'
             $map.Parent.Parent.SelectedTab=$map.Parent
             Edit-MappingCell 0 1 'DifferentCode'
             Invoke-Button '保存配置'

@@ -23,7 +23,28 @@ namespace SWOffline.Profiles {
         readonly NumericUpDown frame=Number(0,5000);
         readonly DataGridView zones=new DataGridView{Dock=DockStyle.Fill,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,
             AllowUserToAddRows=true,AllowUserToDeleteRows=true,RowHeadersWidth=30};
+        readonly Button formatLock,formatBrowse;
         DrawingProfile current,preferred;
+        void ShowFormatLock(){
+            bool locked=current.formatSha256!=null;
+            formatLock.Enabled=current.fourCorners || locked;
+            formatLock.Text=locked?"解除图纸格式锁定":"锁定图纸格式版本";
+            format.ReadOnly=locked;
+            formatBrowse.Enabled=!locked;
+        }
+        void ToggleFormatLock(){
+            try{
+                if(current.formatSha256==null){
+                    current.formatSha256=DrawingProfile.FormatDigest(DrawingProfile.Resolve(format.Text.Trim(),true));
+                    status.Text="已记录完整 SHA-256，开头为 "+current.formatSha256.Substring(0,12)+"。保存后将核对整个文件，请先复核偏差表、粗糙度及技术要求。";
+                }else{
+                    current.formatSha256=null;
+                    status.Text="已解除版本锁定，保存后生效。更换图纸格式后请复核四区再锁定。";
+                }
+                ShowFormatLock();
+            }catch(InvalidDataException ex){status.Text=ex.Message;}
+            catch{status.Text="无法锁定图纸格式，请检查文件路径和读取权限。";}
+        }
         bool refreshing;
 
         static NumericUpDown Number(decimal min,decimal max,int precision=2)=>
@@ -75,7 +96,7 @@ namespace SWOffline.Profiles {
                 names.Items.Clear();
                 foreach(var p in data.profiles)names.Items.Add((p==preferred?"★  ":"    ")+p.name);
                 names.SelectedIndex=data.profiles.IndexOf(profile);
-                name.Text=profile.name;drawing.Text=profile.drawing;format.Text=profile.format;
+                name.Text=profile.name;drawing.Text=profile.drawing;format.Text=profile.format;ShowFormatLock();
                 w.Value=(decimal)profile.widthMm;h.Value=(decimal)profile.heightMm;
                 automatic.Checked=profile.autoScale;
                 num.Value=(decimal)profile.scaleNumerator;den.Value=(decimal)profile.scaleDenominator;
@@ -146,12 +167,14 @@ namespace SWOffline.Profiles {
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             root.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute,48));
-            var side=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=5,ColumnCount=1};
-            foreach(int height in new[]{30,0,40,40,40})side.RowStyles.Add(height==0?new RowStyle(SizeType.Percent,100):new RowStyle(SizeType.Absolute,height));
+            var side=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=6,ColumnCount=1};
+            foreach(int height in new[]{30,0,40,40,40,40})side.RowStyles.Add(height==0?new RowStyle(SizeType.Percent,100):new RowStyle(SizeType.Absolute,height));
             side.Controls.Add(Caption("模板列表    ★ 默认"),0,0);side.Controls.Add(names,0,1);
             side.Controls.Add(Row(ActionButton("复制",Duplicate),ActionButton("移除",Remove)),0,2);
             side.Controls.Add(Row(ActionButton("设为默认",()=>{CaptureFields();preferred=current;ShowProfile(current);},162)),0,3);
             side.Controls.Add(Row(ActionButton("复制为四角模板",CopyCorners,162)),0,4);
+            formatLock=ActionButton("",ToggleFormatLock,162);
+            side.Controls.Add(Row(formatLock),0,5);
             root.Controls.Add(side,0,0);
             var grid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=10};
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,102));
@@ -168,7 +191,8 @@ namespace SWOffline.Profiles {
             }
             Field("配置名称",name);
             Field("工程图模板",drawing,ActionButton("选择…",()=>Pick(drawing,"drwdot")));
-            Field("图纸格式",format,ActionButton("选择…",()=>Pick(format,"slddrt")));
+            formatBrowse=ActionButton("选择…",()=>Pick(format,"slddrt"));
+            Field("图纸格式",format,formatBrowse);
             Field("纸幅（mm）",Row(Caption("宽"),w,Caption("高"),h));
             automatic.CheckedChanged+=(s,e)=>num.Enabled=den.Enabled=!automatic.Checked;
             Field("视图比例",Row(num,Caption("∶"),den,automatic));

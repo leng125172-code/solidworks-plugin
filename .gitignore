@@ -37,3 +37,4 @@ tests/geometry/obj/
 /examples/slot-slices.json
 
 !/docs/V1Atlas.pdf
+!/docs/CornerProof.pdf
