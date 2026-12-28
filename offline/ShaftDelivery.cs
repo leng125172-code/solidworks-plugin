@@ -25,15 +25,23 @@ namespace SWOffline {
                 iso.ScaleDecimal=layout.IsoScale;
                 PlateViews.SetIsoLines(iso,d.Profile.isoHiddenLines);
                 doc.ForceRebuild3(false);
-                views=new PlateViews(drawing,allowSections:true);
+                views=new PlateViews(drawing,allowSections:true,allowDetails:true);
             }
             Require(views.Side!=null && views.Iso!=null && !d.Positions.Except(views.Positions()).Any(),
                 "J06 端视或轴测缺失，或原视图发生变化。");
-            ShaftMarks(doc,d.Shaft,views,true);
+            var needed=ShaftDetail.Required(p,views.Main.ScaleDecimal);
+            ReadDetails(views,needed,true);
+            ShaftMarks(doc,d.Shaft,views,true,needed,null);
             doc.ForceRebuild3(false);
             AddSingleCut(d,views,zones,LayeredSections.Shaft(p),stock);
-            var complete=new PlateViews(drawing,allowSections:true);
+            var sectioned=new PlateViews(drawing,allowSections:true,allowDetails:true);
+            var retained=sectioned.Positions();
+            AddShaftDetails(d,sectioned,zones,needed);
+            var complete=new PlateViews(drawing,allowSections:true,allowDetails:true);
             Require(!views.Positions().Except(complete.Positions()).Any(),"J06 添加轴剖后原视图变化。");
+            Require(!retained.Except(complete.Positions()).Any(),"J18 放大后原有视图变化。");
+            var details=ReadDetails(complete,needed,false);
+            ShaftMarks(doc,d.Shaft,complete,true,needed,details);
             d.Positions=complete.Positions();
             d.IsoMode=complete.Iso.GetDisplayMode2();
             d.ExpectedLabels=new System.Collections.Generic.Dictionary<string,string>(StringComparer.Ordinal);
@@ -45,11 +53,11 @@ namespace SWOffline {
 
         string[] CheckShaft(IModelDoc2 doc,Draft d,out string message){
             var drawing=(IDrawingDoc)doc;
-            var views=new PlateViews(drawing,allowSections:true);
+            var views=new PlateViews(drawing,allowSections:true,allowDetails:true);
             var part=(IModelDoc2)views.Main.ReferencedDocument;
             SectionRoute(part,views.Main.ReferencedConfiguration,doc,d==null);
             var bodies=((IPartDoc)part).GetBodies2(0,false) as object[];
-            Require(views.Side!=null && views.Iso!=null && views.All.Count==4 &&
+            Require(views.Side!=null && views.Iso!=null && views.All.Count==4+views.Details.Count &&
                 bodies!=null && bodies.Length==1 && File.Exists(part.GetPathName()) &&
                 DesignValue(doc,"",ChannelKey)==null && DesignValue(doc,"",GrooveKey)==null,
                 "J06 请核对轴件、端视、轴测、轴剖和图纸类型。");
@@ -63,12 +71,13 @@ namespace SWOffline {
                     !d.Protected.Except(AllSignatures(views,d.Work)).Any(),"J06 轴件、设计、视图或原有标注变化。");
                 if(d.Profile.fourCorners || d.Profile.fields.Count>0)TitleFields.Bind(doc,part,job.Config,d.Profile,false);
             }
-            ShaftMarks(doc,job,views,false);
             var p=job.Profile;
+            var needed=ShaftDetail.Required(p,views.Main.ScaleDecimal);
+            ShaftMarks(doc,job,views,false,needed,ReadDetails(views,needed,false));
             double area=VerifySingleCut(views,LayeredSections.Shaft(p),p.Bands.Max(b=>b.Diameter));
             var signatures=AllSignatures(views,doc.GetPathName());
             Require(signatures.Length==p.Dimensions().Count(),"J06 轴槽尺寸存在缺项或额外标注。");
-            message=$"{job.Use} {p.Grooves.Length} 处，{signatures.Length} 项尺寸，轴剖材料面积 {area:0.###} mm²。";
+            message=$"{job.Use} {p.Grooves.Length} 处，{signatures.Length} 项尺寸，{needed.Length} 幅局部图，轴剖材料面积 {area:0.###} mm²。";
             if(d==null)return null;
             var zones=MatchZones(drawing,d.Profile);
             Require(zones!=null,"J06 图框已变化。");
@@ -77,7 +86,7 @@ namespace SWOffline {
                 Require(boxes[i].Inside(d.Profile.widthMm,d.Profile.heightMm,5) && zones.Conflict(new[]{boxes[i]},5)==null &&
                     !boxes.Skip(i+1).Any(b=>boxes[i].Conflicts(b,5)),"J06 轴件视图越界、重叠或侵入图框禁放区。");
             var report=SheetReview.Read(drawing,zones,d.Profile.clearanceMm,d.ExpectedLabels);
-            Require(report.Count==d.Count && report.ViewCount==4,"J06 视图或尺寸数量变化。");
+            Require(report.Count==d.Count && report.ViewCount==4+needed.Length,"J06 视图或尺寸数量变化。");
             message+=$"\r\n{report.Findings.Count} 项待核对。\r\n"+String.Join("\r\n",report.Findings.Take(4));
             return report.Findings.Count==0?signatures:null;
         }

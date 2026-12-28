@@ -121,7 +121,7 @@ namespace SWOffline {
             var source=doc.GetPathName();
             Require(!doc.GetSaveFlag() && File.Exists(source) && !Path.GetFileName(source).StartsWith("SWDraft-",StringComparison.OrdinalIgnoreCase),
                 "请先保存原工程图，不能从临时副本开始。");
-            var views=new PlateViews((IDrawingDoc)doc,true,true,allowTop:true);
+            var views=new PlateViews((IDrawingDoc)doc,true,true,allowTop:true,allowDetails:true);
             ModelHoleSchedule.CheckSeal(doc);
             bool sectioned=views.All.Any(candidateView=>candidateView.Type==(int)swDrawingViewTypes_e.swDrawingSectionView);
             var view=views.Main;
@@ -132,6 +132,7 @@ namespace SWOffline {
             var solids=(object[])((IPartDoc)model).GetBodies2(0,false);
             Require(solids!=null && solids.Length==1,"请使用单实体安装板。");
             var declared=SectionRoute(model,view.ReferencedConfiguration,doc);
+            Require(views.Details.Count==0 || declared==ShaftKey,"J18 请人工核对当前结构的局部视图，原图已保留。");
             bool sealedShaft=DesignValue(doc,"",ShaftKey)!=null;
             bool sealedAxial=DesignValue(doc,"",AxialKey)!=null;
             if(sealedAxial)Require(!sealedShaft && views.Top==null && DesignValue(doc,"",GrooveKey)==null &&

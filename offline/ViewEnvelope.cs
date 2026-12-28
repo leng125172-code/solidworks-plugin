@@ -29,7 +29,14 @@ namespace SWOffline.Layout {
                     throw new InvalidDataException("无法读取实体投影　"+Name);
                 return (m[axis+9]+m[12]*(a*x+b*y+c*z))*1000;
             }
-            Left=Limit(0,-1);Right=Limit(0,1);Bottom=Limit(1,-1);Top=Limit(1,1);
+            if(view.Type==(int)swDrawingViewTypes_e.swDrawingDetailView){
+                // Projecting the complete body at detail scale would consume the whole sheet.
+                var outline=view.GetOutline() as double[];
+                if(outline==null || outline.Length!=4)throw new InvalidDataException("局部视图范围不可读 "+Name);
+                Left=outline[0]*1000;Bottom=outline[1]*1000;Right=outline[2]*1000;Top=outline[3]*1000;
+            }else{
+                Left=Limit(0,-1);Right=Limit(0,1);Bottom=Limit(1,-1);Top=Limit(1,1);
+            }
             if(!(Right>Left && Top>Bottom) || !new[]{Left,Right,Bottom,Top}.All(Point.Finite))
                 throw new InvalidDataException("投影尺寸无效　"+Name);
             Box=new Footprint(new Point((Left+Right)/2,(Bottom+Top)/2),Right-Left,Top-Bottom,0);

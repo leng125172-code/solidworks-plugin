@@ -52,6 +52,8 @@
     <Compile Include="../../offline/ChannelProfile.cs" />
     <Compile Include="../../offline/ChannelDesign.cs" />
     <Compile Include="../../offline/ShaftProfile.cs" />
+    <Compile Include="../../offline/ShaftDetail.cs" />
+    <Compile Include="../../offline/DetailLayout.cs" />
     <Compile Include="../../offline/SealProfile.cs" />
     <Compile Include="../../offline/KeywayProfile.cs" />
     <Compile Include="../../offline/ReliefProfile.cs" />

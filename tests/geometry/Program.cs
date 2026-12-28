@@ -35,6 +35,8 @@ foreach(var parts in new[]{new[]{"10"},new[]{"(1","0)"},new[]{"(10"},new[]{"10)"
 CornerCases.Run(Assert);
 InlineSlotCases.Run(Assert);
 ShaftCases.Run(Assert);
+ShaftDetailCases.Run(Assert);
+DetailLayoutCases.Run(Assert);
 SealCases.Run(Assert);
 SealLayoutCases.Run(Assert);
 AxialSectionCases.Run(Assert);

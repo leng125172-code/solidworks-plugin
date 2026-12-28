@@ -52,9 +52,9 @@ namespace SWOffline {
             AddNativeCuts(doc,main,cuts,plan);
         }
 
-        void AddNativeCuts(IModelDoc2 doc,IView main,LayeredSections[] cuts,LayeredCutLayout[] plan){
+        void AddNativeCuts(IModelDoc2 doc,IView main,LayeredSections[] cuts,LayeredCutLayout[] plan,string singleLabel=null){
             if(cuts.Length==0)return;
-            Require(cuts.Length==plan.Length && cuts.Length<=26,"G63 横剖布局与切面数不符。");
+            Require(cuts.Length==plan.Length && cuts.Length<=26 && (singleLabel==null || cuts.Length==1),"G63 横剖布局与切面数不符。");
             var drawing=(IDrawingDoc)doc;
             var origin=LayerOrigin(main);
             var math=(IMathUtility)application.GetMathUtility();
@@ -80,7 +80,7 @@ namespace SWOffline {
                     finally{sm.AddToDB=old;}
                     doc.ClearSelection2(true);
                     Require(line!=null && line.Select4(false,null),"G63 不能选择剖切线。");
-                    var v=drawing.CreateSectionViewAt5(target.Center.X*.001,target.Center.Y*.001,0,LayeredCutCheck.Label(plan,i),0,null,0);
+                    var v=drawing.CreateSectionViewAt5(target.Center.X*.001,target.Center.Y*.001,0,singleLabel??LayeredCutCheck.Label(plan,i),0,null,0);
                     Require(v!=null && v.GetSection() is IDrSection && ReferenceEquals(v.GetBaseView(),main),
                         "G63 原生剖视创建或母视图关联失败。");
                     v.RemoveAlignment();

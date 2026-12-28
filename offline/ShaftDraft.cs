@@ -48,7 +48,8 @@ namespace SWOffline {
                 $"\r\n设计版本 {job.Record.Split('|')[2]}。请确认轴线沿 X，左端为原点，复核端面定位及公差。仅修改临时副本，复核后可另存。","确认轴槽并预览")==DialogResult.OK;
         }
 
-        void ShaftMarks(IModelDoc2 doc,ShaftJob job,PlateViews views,bool create){
+        void ShaftMarks(IModelDoc2 doc,ShaftJob job,PlateViews views,bool create,ShaftDetail[] needed,
+                        System.Collections.Generic.Dictionary<int,IView> details){
             var view=views.Main;
             var part=(IModelDoc2)view.ReferencedDocument;
             var bodies=((IPartDoc)part).GetBodies2(0,false) as object[];
@@ -81,7 +82,17 @@ namespace SWOffline {
                         targets.All(e=>refs.OfType<IEdge>().Any(r=>application.IsSame(e,r)==1 || ChannelMarks.Same(e,r) ||
                             (alternate!=null && (application.IsSame(alternate,r)==1 || ChannelMarks.Same(alternate,r)))));
                 }
+                var owner=view;
                 var old=PlateCoordinates.All(view).Where(Same).ToArray();
+                var detail=needed.SingleOrDefault(t=>{
+                    var g=current.Profile.Grooves[t.Index];
+                    return !spec.Radial && spec.X==g.Start && spec.End==g.End;
+                });
+                if(detail!=null && old.Length==0){
+                    if(details==null)continue; // Reserve space for all other marks before placing the details.
+                    owner=details[detail.Index];
+                    old=PlateCoordinates.All(owner).Where(Same).ToArray();
+                }
                 string reason="J05 "+spec.Role+" 的圆边、尺寸类型或数值不匹配。";
                 Require(old.Length==1 || create && old.Length==0,reason);
                 double scale=view.ScaleDecimal;
@@ -92,15 +103,20 @@ namespace SWOffline {
                     y=(box.Top+box.Bottom)*.5;
                     radial++;
                 }
+                if(owner!=view){
+                    var outline=new ViewEnvelope(owner);
+                    x=(outline.Left+outline.Right)/2;
+                    y=outline.Top+8;
+                }
                 if(old.Length==0){
                     doc.ClearSelection2(true);
                     try{
-                        for(int i=0;i<targets.Length;i++)Require(view.SelectEntity(targets[i],i>0),reason);
+                        for(int i=0;i<targets.Length;i++)Require(owner.SelectEntity(targets[i],i>0),reason);
                         var added=(IDisplayDimension)(spec.Radial?doc.AddDiameterDimension2(x*.001,y*.001,0):
                             doc.AddHorizontalDimension2(x*.001,y*.001,0));
                         Require(added!=null,reason);
                         doc.ForceRebuild3(false);
-                        old=PlateCoordinates.All(view).Where(Same).ToArray();
+                        old=PlateCoordinates.All(owner).Where(Same).ToArray();
                     }finally{doc.ClearSelection2(true);}
                 }
                 Require(old.Length==1,reason);

@@ -58,7 +58,9 @@ namespace SWOffline {
             var plan=DrillLayout.Plan(cuts,thickness,occupied.ToArray(),
                 d.Profile.widthMm,d.Profile.heightMm,zones,d.Profile.clearanceMm);
             Require(plan!=null,"G45 剖视没有可用空间，请调整视图位置或纸幅。");
-            AddNativeCuts(d.Document,views.Main,cuts,plan);
+            var label=views.Details.Count==0?null:DetailLayout.NextLabel(
+                views.Details.Select(v=>((IDetailCircle)v.GetDetail()).GetLabel()));
+            AddNativeCuts(d.Document,views.Main,cuts,plan,label);
         }
 
         static string[] CheckGroove(IModelDoc2 doc,Draft d,out string message){

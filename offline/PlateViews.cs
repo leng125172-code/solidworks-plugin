@@ -8,16 +8,25 @@ using SolidWorks.Interop.swconst;
 namespace SWOffline.Layout {
     internal sealed class PlateViews {
         internal readonly IView Main,Side,Iso,Back,Top;
+        internal readonly List<IView> Details=new List<IView>();
         internal readonly List<IView> All=new List<IView>();
         static void Check(bool ok,string message){
             if(!ok)throw new InvalidDataException(message);
         }
-        internal PlateViews(IDrawingDoc drawing,bool allowBack=false,bool allowSections=false,bool allowTop=false){
+        internal PlateViews(IDrawingDoc drawing,bool allowBack=false,bool allowSections=false,bool allowTop=false,bool allowDetails=false){
             Check(drawing.GetSheetCount()==1,"V01 请复核多页工程图。");
             var sheet=(IView)drawing.GetFirstView();
             for(var v=(IView)sheet.GetNextView();v!=null;v=(IView)v.GetNextView()){
                 var m=(double[])v.ModelToViewTransform.ArrayData;
-                Check(m[9]>0 && v.ReferencedDocument is IPartDoc,"V02 需已解析的零件视图。");
+                // In a cropped detail the full model origin can lie off the sheet.
+                Check(m!=null && m.Length>=13 && m.Take(13).All(Point.Finite) && m[12]>0 &&
+                    (m[9]>0 || v.Type==(int)swDrawingViewTypes_e.swDrawingDetailView) && v.ReferencedDocument is IPartDoc,"V02 需已解析的零件视图。");
+                if(v.Type==(int)swDrawingViewTypes_e.swDrawingDetailView){
+                    Check(allowDetails && v.GetDetail() is IDetailCircle,"V03 请核对已有局部视图与母视图。");
+                    Details.Add(v);
+                    All.Add(v);
+                    continue;
+                }
                 if(v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView){
                     Check(allowSections && v.GetSection() is IDrSection,"V03 请核对已有剖视及母视图。");
                     All.Add(v);
@@ -35,7 +44,8 @@ namespace SWOffline.Layout {
             Check(Main!=null && All.All(v=>ReferenceEquals(v.ReferencedDocument,Main.ReferencedDocument) &&
                 v.ReferencedConfiguration==Main.ReferencedConfiguration),"V04 主视图缺失或模型配置不同。");
         }
-        internal string[] Positions()=>All.Select(v=>v.Name+"|"+String.Join(",",((double[])v.ModelToViewTransform.ArrayData)
+        internal string[] Positions()=>All.Select(v=>v.Name+"|"+
+            (Details.Contains(v)?((IDetailCircle)v.GetDetail()).GetLabel()+"|":"")+String.Join(",",((double[])v.ModelToViewTransform.ArrayData)
             .Take(13).Select(n=>Math.Round(n,8)))).OrderBy(x=>x).ToArray();
 
         internal static void ShowSideEdges(IView side){
