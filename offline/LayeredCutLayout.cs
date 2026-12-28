@@ -66,8 +66,17 @@ namespace SWOffline.Layout {
             }).ToArray();
             // Two included angles extend 26 mm beyond the entrance.
             // Reserve both sides for opposing machining directions.
-            double Across(int i,double scale)=>z*scale+
-                (sections[i].MixedAxialBores.Any(id=>StepWitness.IsShoulder(sections[i],id))?72:14);
+            double Across(int i,double scale){
+                var cut=sections[i];
+                double margin=7;
+                foreach(int id in cut.MixedAxialBores){
+                    if(StepWitness.IsShoulder(cut,id))margin=Math.Max(margin,36);
+                    else if(StepWitness.IsTaper(cut,id))margin=Math.Max(margin,18);
+                    else if(StepWitness.IsStep(cut,id))
+                        margin=Math.Max(margin,18+6*(cut.Voids.Count(b=>b.Site==~id)-2));
+                }
+                return z*scale+2*margin;
+            }
             // Rebuild reservation boxes from verified scale and actual centre.
             // Never move or rescale a section inherited from the source drawing.
             var saved=new LayeredCutLayout[sections.Length];

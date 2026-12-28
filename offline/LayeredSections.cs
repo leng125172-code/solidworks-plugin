@@ -99,10 +99,14 @@ namespace SWOffline.Layout {
         }
 
         // Wall depths are measured from the opening, band elevations from the rear.
-        internal static Band[] ShoulderBands(int site,double t,BoreGeometry.Spec spec,double stock){
+        internal static Band[] AxialBands(int site,double t,BoreGeometry.Spec spec,double stock){
             bool rear=spec.Face==BoreGeometry.Side.Rear;
-            var point=new HoleProfile.Section(spec.Depth,spec.Depth+spec.TipHeight,spec.Pilot,0);
-            return spec.Steps.Concat(new[]{point}).Select(w=>{
+            IEnumerable<HoleProfile.Section> walls=spec.Steps;
+            if(spec.Type==BoreGeometry.Kind.Taper)
+                walls=new[]{new HoleProfile.Section(0,stock,spec.Outer,spec.Pilot)};
+            if(spec.Type==BoreGeometry.Kind.Shoulder)
+                walls=walls.Concat(new[]{new HoleProfile.Section(spec.Depth,spec.Depth+spec.TipHeight,spec.Pilot,0)});
+            return walls.Select(w=>{
                 double lo=rear?w.Start:stock-w.End,hi=rear?w.End:stock-w.Start;
                 double lower=(rear?w.A:w.B)/2,upper=(rear?w.B:w.A)/2;
                 return new Band(site,lo,hi,t-lower,t+lower,t-upper,t+upper);
@@ -127,10 +131,18 @@ namespace SWOffline.Layout {
                     Need(t-half>Tol && t+half<Length-Tol);
                     voids.Add(new Band(~i,low,high,t-half,t+half,t-half,t+half));
                 }
-                if(spec.Type==BoreGeometry.Kind.Shoulder){
+                if(spec.SectionOnly){
                     if(Half(spec.Outer)==0)continue;
-                    Need(offset<1e-9);
-                    voids.AddRange(ShoulderBands(~i,t,spec,plate.Thickness));
+                    var spans=AxialBands(~i,t,spec,plate.Thickness);
+                    if(offset<1e-9)voids.AddRange(spans);
+                    else{
+                        // A cylindrical land has a straight chord. Never approximate
+                        // an oblique intersection with a cone by a trapezoid.
+                        Need(spec.Type==BoreGeometry.Kind.Stepped);
+                        foreach(var band in spans)Add(Half(band.Right-band.Left),band.Low,band.High);
+                    }
+                    double opening=Half(spec.Pilot);
+                    if(spec.Type!=BoreGeometry.Kind.Shoulder && opening>0)gaps.Add((t-opening,t+opening));
                     continue;
                 }
                 double pilot=Half(spec.Pilot);
@@ -331,8 +343,7 @@ namespace SWOffline.Layout {
             Crossings=Voids.Select(v=>v.Site).Distinct().ToArray();
             Sites=Crossings.Where(i=>i>=0).ToArray();
             Targets=targets;
-            MixedAxialBores=targets.Where(id=>id<0 && (plate.Bores[~id].Size.TipHeight>0 ||
-                plate.Bores[~id].Size.Type==BoreGeometry.Kind.Countersink))
+            MixedAxialBores=targets.Where(id=>id<0 && plate.Bores[~id].Size.NeedsSection)
                 .Select(id=>~id).ToArray();
             Need(Targets.All(t=>Crossings.Contains(t)));
             Area=Length*plate.Thickness-Voids.Sum(v=>v.Area);
@@ -345,7 +356,7 @@ namespace SWOffline.Layout {
             // A pilot chord or shoulder chord off the axis is useful context,
             // but cannot serve as the dimensioned section of that bore.
             var pending=Enumerable.Range(0,plate.Bores.Length)
-                .Where(i=>plate.Bores[i].Size.Type==BoreGeometry.Kind.Shoulder ||
+                .Where(i=>plate.Bores[i].Size.SectionOnly ||
                     plate.Bores[i].Size.Type==BoreGeometry.Kind.Counterbore ||
                     plate.Bores[i].Size.Type==BoreGeometry.Kind.Countersink ||
                     plate.Bores[i].Size.Type==BoreGeometry.Kind.Blind).ToList();

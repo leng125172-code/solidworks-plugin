@@ -76,9 +76,10 @@ namespace SWOffline.Layout {
                         Near(band.TopLeft,band.Left) && Near(band.TopRight,band.Right);
                     Need((rear || spec.Face==BoreGeometry.Side.Front) &&
                         Math.Abs(delta.X*axis.Y-delta.Y*axis.X)<=1e-6);
-                    if(spec.Type==BoreGeometry.Kind.Shoulder){
-                        Need(cut.MixedAxialBores.Contains(~id) && bands.Length==4 &&
-                            bands.Zip(LayeredSections.ShoulderBands(id,center,spec,stock),(a,b)=>
+                    if(spec.SectionOnly){
+                        var expected=LayeredSections.AxialBands(id,center,spec,stock);
+                        Need(cut.MixedAxialBores.Contains(~id) && bands.Length==expected.Length &&
+                            bands.Zip(expected,(a,b)=>
                                 Near(a.Low,b.Low) && Near(a.High,b.High) && Near(a.Left,b.Left) &&
                                 Near(a.Right,b.Right) && Near(a.TopLeft,b.TopLeft) &&
                                 Near(a.TopRight,b.TopRight)).All(ok=>ok));

@@ -83,9 +83,9 @@ namespace SWOffline.Layout {
                 if(existing.Length==1 && Correct(existing[0]))continue;
                 Check(create && existing.Length==0,"已有剖面深度或直径缺失、重复、被覆盖或引用不符。");
                 double scale=layout.Scale;
-                bool mixedDepth=shoulder && cut.MixedAxialBores.Contains(id) && !item.Diameter && !item.Angular;
-                var lanes=mixedDepth?LayeredDepthPlacement.Plan(cut,~id,item.Index==0?"land":"pilot",scale):null;
-                Check(!mixedDepth || lanes.Length>0,"组合板锥肩深度标注无可用位置。");
+                bool mixedDepth=cut.MixedAxialBores.Contains(id) && !item.Diameter && !item.Angular;
+                var lanes=mixedDepth?LayeredDepthPlacement.Plan(cut,~id,shoulder?(item.Index==0?"land":"pilot"):LayeredDepthPlacement.StepRole(item.Index),scale):null;
+                Check(!mixedDepth || lanes.Length>0,"组合板台肩深度标注无可用位置。");
                 Point Position(double extra){
                     if(item.Angular){
                         // The included angles open towards the entry face.

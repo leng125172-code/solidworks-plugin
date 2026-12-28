@@ -24,9 +24,41 @@ namespace SWOffline.Layout {
                 Need(s.Face==Side.Both && s.Outer==0 && s.Depth==0,"分层板通孔数据不符。");
                 return new HoleProfile(thickness,new[]{new Section(0,thickness,s.Pilot,s.Pilot)});
             }
-            Need((s.Face==Side.Front || s.Face==Side.Rear) && s.Depth>0 && s.Depth<thickness,
-                "分层板加工面或孔深不符。");
+            Need(s.Face==Side.Front || s.Face==Side.Rear,"分层板孔加工面不符。");
             bool rear=s.Face==Side.Rear;
+            Section Orient(Section wall)=>rear?
+                new Section(thickness-wall.End,thickness-wall.Start,wall.B,wall.A):wall;
+            if(s.Type==Kind.Taper){
+                Need(s.Outer>s.Pilot && Point.Finite(s.Outer) && System.Math.Abs(s.Depth-thickness)<1e-9,
+                    "贯穿锥孔大小端直径或轴向长度不符。");
+                var profile=new HoleProfile(thickness,new[]{Orient(new Section(0,thickness,s.Outer,s.Pilot))});
+                Need(profile.Type==HoleProfile.Shape.Taper && profile.Through && profile.Rear==rear &&
+                    Point.Finite(profile.Taper) && profile.Taper>0,"贯穿锥孔方向或锥度无效。");
+                return profile;
+            }
+            Need(s.Depth>0 && s.Depth<thickness,"分层板孔深不符。");
+            if(s.Type==Kind.Stepped){
+                var w=s.Steps;
+                Need(w!=null && w.Length>=3 && w[0].A==s.Outer && w[0].End==s.Depth &&
+                    w[w.Length-1].A==s.Pilot && System.Math.Abs(w[w.Length-1].End-thickness)<1e-9,
+                    "阶梯孔级数、孔口、末级直径或贯穿深度不符。");
+                var chain=new Section[w.Length];
+                for(int i=0;i<w.Length;i++){
+                    var wall=w[i];
+                    // Only the final stock face may differ by floating-point noise.
+                    double end=i==w.Length-1?thickness:wall.End;
+                    Need(wall.A==wall.B && Point.Finite(wall.A) && wall.A>0 &&
+                        wall.Start==(i==0?0:w[i-1].End) && (i==0 || wall.A<w[i-1].A) &&
+                        wall.Start<wall.End && wall.Start<end && end<=thickness,
+                        "阶梯孔各级直径须递减，直壁须连续且累计深度递增。");
+                    chain[i]=Orient(new Section(wall.Start,end,wall.A,wall.B));
+                    Need(chain[i].Start<chain[i].End,"阶梯孔直段深度无法表示。");
+                }
+                var profile=new HoleProfile(thickness,chain);
+                Need(profile.Type==HoleProfile.Shape.Stepped && profile.Through && profile.Rear==rear,
+                    "阶梯孔方向或贯穿状态不符。");
+                return profile;
+            }
             double split=rear?thickness-s.Depth:s.Depth;
             Need(split>0 && split<thickness,"分层板孔深或余厚无法表示。");
             if(s.Type==Kind.Shoulder){
@@ -40,8 +72,6 @@ namespace SWOffline.Layout {
                     w[0].A==s.Outer && w[0].B==s.Outer && w[1].A==s.Outer &&
                     w[1].B==s.Pilot && w[2].A==s.Pilot && w[2].B==s.Pilot,
                     "锥底台肩孔的直壁、锥段或钻尖数据不完整。");
-                Section Orient(Section wall)=>rear?
-                    new Section(thickness-wall.End,thickness-wall.Start,wall.B,wall.A):wall;
                 HoleProfile profile;
                 try{
                     profile=new HoleProfile(thickness,new[]{Orient(w[0]),Orient(w[1]),Orient(w[2]),

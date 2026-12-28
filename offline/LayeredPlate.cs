@@ -24,10 +24,10 @@ namespace SWOffline.Layout {
         }).ToArray();
         internal readonly double Width,Height,Thickness;
         internal bool NeedsBack=>Bores.Any(b=>b.Size.Face==BoreGeometry.Side.Rear) || Sites.Any(s=>s.Type==Kind.RearBlind || s.Type==Kind.Opposed || s.Type==Kind.Stepped);
-        // Re-reading a shoulder allocates a fresh wall array. Compare its
+        // Re-reading a multi-land bore allocates a fresh wall array. Compare its
         // physical spans instead of the runtime identity of that array.
         static bool SameSize(BoreGeometry.Spec a,BoreGeometry.Spec b){
-            if(a.Type!=BoreGeometry.Kind.Shoulder)return a.Equals(b);
+            if(a.Type!=BoreGeometry.Kind.Shoulder && a.Type!=BoreGeometry.Kind.Stepped)return a.Equals(b);
             return a.Type==b.Type && a.Face==b.Face && a.Pilot==b.Pilot && a.Outer==b.Outer &&
                 a.Depth==b.Depth && a.TipHeight==b.TipHeight && a.Steps.SequenceEqual(b.Steps);
         }
@@ -155,16 +155,22 @@ namespace SWOffline.Layout {
             double Radius(BoreGeometry b)=>Math.Max(b.Size.Pilot,b.Size.Outer)/2;
             for(int i=0;i<Bores.Length;i++){
                 var b=Bores[i];var s=b.Size;double r=Radius(b);
-                bool shoulder=s.Type==BoreGeometry.Kind.Shoulder;
-                if(shoulder)LayeredHoleSchedule.Measured(s,thickness);
-                bool tip=(shoulder || s.Type==BoreGeometry.Kind.Blind) && s.TipHeight>1e-5 &&
-                    s.Depth+s.TipHeight<thickness-1e-5;
-                Require(s.Pilot>Tol && (s.TipHeight==0 || tip) && ((s.Type==BoreGeometry.Kind.Through && s.Face==BoreGeometry.Side.Both &&
-                    s.Outer==0 && s.Depth==0) || ((((shoulder || s.Type==BoreGeometry.Kind.Counterbore || s.Type==BoreGeometry.Kind.Countersink) &&
-                    s.Outer>s.Pilot+Tol) ||
-                    (s.Type==BoreGeometry.Kind.Blind && s.Outer==0)) &&
-                    (s.Face==BoreGeometry.Side.Front || s.Face==BoreGeometry.Side.Rear) &&
-                    s.Depth>Tol && s.Depth<thickness-Tol)),"请核对通孔、盲孔、圆柱沉孔、锥形沉头孔或锥底台肩孔的直径、深度及加工面。");
+                if(s.SectionOnly){
+                    var profile=LayeredHoleSchedule.Measured(s,thickness);
+                    Require(s.Pilot>Tol && s.Outer>s.Pilot+Tol &&
+                        (profile.Through || s.TipHeight>1e-5 && profile.Remaining>1e-5),
+                        "请核对阶梯孔、锥孔或锥底台肩的孔径、深度及加工面。");
+                }else{
+                    bool through=s.Type==BoreGeometry.Kind.Through && s.Face==BoreGeometry.Side.Both &&
+                        s.Outer==0 && s.Depth==0 && s.TipHeight==0;
+                    bool blind=s.Type==BoreGeometry.Kind.Blind && s.Outer==0 &&
+                        (s.TipHeight==0 || s.TipHeight>1e-5 && s.Depth+s.TipHeight<thickness-1e-5);
+                    bool recess=(s.Type==BoreGeometry.Kind.Counterbore || s.Type==BoreGeometry.Kind.Countersink) &&
+                        s.Outer>s.Pilot+Tol && s.TipHeight==0;
+                    Require(s.Pilot>Tol && (through || (blind || recess) && s.Depth>Tol && s.Depth<thickness-Tol &&
+                        (s.Face==BoreGeometry.Side.Front || s.Face==BoreGeometry.Side.Rear)),
+                        "请核对通孔、盲孔、圆柱沉孔或锥形沉头孔的直径、深度及加工面。");
+                }
                 Require(b.X>r+Tol && b.Y>r+Tol && width-b.X>r+Tol && height-b.Y>r+Tol &&
                     Bores.Take(i).All(a=>Math.Pow(a.X-b.X,2)+Math.Pow(a.Y-b.Y,2)>Math.Pow(Radius(a)+r+Tol,2)),
                     "孔口与板边或其他孔相交，请核对 H"+(i+1));

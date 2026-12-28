@@ -19,7 +19,8 @@ namespace SWOffline.Layout {
             internal readonly Side Face;
             internal readonly double Pilot,Outer,Depth,TipHeight,TipAngle,Stock,EntryAngle;
             internal readonly HoleProfile.Section[] Steps;
-            internal bool NeedsSection=>Type==Kind.Shoulder || Type==Kind.Taper || TipHeight>0 || Type==Kind.Countersink || Type==Kind.Stepped;
+            internal bool SectionOnly=>Type==Kind.Shoulder || Type==Kind.Taper || Type==Kind.Stepped;
+            internal bool NeedsSection=>SectionOnly || TipHeight>0 || Type==Kind.Countersink;
             internal int SectionMarks=>Type==Kind.Shoulder?7:Type==Kind.Taper?2:Type==Kind.Stepped?2*Steps.Length-1:NeedsSection?1:0;
             internal bool HasDiameter(double d)=>d==Pilot || d==Outer || (Steps!=null && Steps.Any(w=>w.A==d));
             internal bool HasMouth=>Type==Kind.Shoulder || Type==Kind.Taper || Type==Kind.Stepped || Type==Kind.Counterbore || Type==Kind.Countersink;
@@ -103,7 +104,7 @@ namespace SWOffline.Layout {
                 lower.Contains("<hw-csang>") && !lower.Contains("<HOLE-SPOT>");
         }
         internal static IGrouping<Spec,BoreGeometry>[] NoteGroups(BoreGeometry[] all)=>
-            all.Where(b=>b.Size.Type!=Kind.Stepped && b.Size.Type!=Kind.Taper && b.Size.Type!=Kind.Shoulder)
+            all.Where(b=>!b.Size.SectionOnly)
                 .GroupBy(b=>b.Size).ToArray();
         internal static string Expected(Spec s,int count){
             if(s.Type==Kind.Shoulder)throw new InvalidDataException("H40 锥底台肩须分段关联轴剖尺寸。");

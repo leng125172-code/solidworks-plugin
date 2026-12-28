@@ -8,16 +8,16 @@ namespace SWOffline.Layout {
     // Equal diameters are not evidence of a design pattern. Bind by actual mouth.
     internal static class LayeredBoreNotes {
         internal static bool OnBack(BoreGeometry b)=>
-            (b.Size.Type==BoreGeometry.Kind.Blind || b.Size.Type==BoreGeometry.Kind.Shoulder) &&
+            (b.Size.Type==BoreGeometry.Kind.Blind || b.Size.SectionOnly) &&
             b.Size.Face==BoreGeometry.Side.Rear;
         internal static int Apply(IModelDoc2 doc,PlateViews views,IBody2 body,BoreGeometry[] holes,
                                   bool create,SheetZones zones,double gap){
             IView DrawingView(BoreGeometry b)=>OnBack(b)?views.Back:views.Main;
             var z=holes.Select(b=>BoreNotes.FaceZ(body,b.Size)).ToArray();
             bool[] Inspect(){
-                // Section-only bores are proved by the seven axial marks.
+                // Section-only bores are proved by their axial marks.
                 // Treat an extra hole callout on one of them as a duplicate.
-                var seen=holes.Select(b=>b.Size.Type==BoreGeometry.Kind.Shoulder).ToArray();
+                var seen=holes.Select(b=>b.Size.SectionOnly).ToArray();
                 foreach(var v in views.All)
                 foreach(var d in PlateCoordinates.All(v)){
                     if(!d.IsHoleCallout()){

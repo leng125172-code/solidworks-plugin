@@ -110,8 +110,11 @@ namespace SWOffline {
                 if(dim.ShowParenthesis){
                     var refs=((IAnnotation)dim.GetAnnotation()).GetAttachedEntities3() as object[];
                     if(refs==null || !refs.Any(r=>r is IVertex))continue;
-                }else if(!StepWitness.DiameterText(DisplayReader.Read(dim).Text.Select(t=>t.Text).ToArray(),
-                    dim.GetDimension2(0).SystemValue,false))continue;
+                }else{
+                    var text=DisplayReader.Read(dim).Text.Select(t=>t.Text).ToArray();
+                    var value=dim.GetDimension2(0).SystemValue;
+                    if(!StepWitness.DiameterText(text,value,false) && !StepWitness.DiameterText(text,value,true))continue;
+                }
                 string label=SheetReview.Label(v,dim.GetNameForSelection());
                 Require(!values.ContainsKey(label),"G67 轴剖尺寸标识重复。");
                 values.Add(label,dim.GetDimension2(0).SystemValue);
@@ -161,9 +164,9 @@ namespace SWOffline {
                     $"请复核设计版本 {d.Axial.Record.Split('|')[2]}，主视比例 {SheetPlan.Ratio(views.Main.ScaleDecimal)}。\r\n";
             }else{
                 var plate=d.Layers;
-                string depth=d.LayerCuts.Length>0?$"已复核 {d.LayerCuts.Length} 个剖面的深度引用。括号内余厚、盲孔及沉孔深度仅供参考，孔深以孔注为准。":
+                string depth=d.LayerCuts.Length>0?$"已复核 {d.LayerCuts.Length} 个剖面的深度引用。括号内尺寸仅供参考。阶梯孔深度从大端面起算，锥孔核对两端直径。":
                     "当前结构未规划剖视，请核对剖面需求。";
-                summary=$"综合板尺寸复核　{check.ViewCount} 个视图，{check.Count} 项尺寸，{plate.Bores.Count(b=>b.Size.Type!=BoreGeometry.Kind.Shoulder)} 条独立孔注，{plate.Bores.Count(b=>b.Size.Type==BoreGeometry.Kind.Shoulder)} 个锥底台肩孔由轴剖标注。初排待调 {d.LayerWarnings} 项。\r\n{depth}\r\n";
+                summary=$"综合板尺寸复核　{check.ViewCount} 个视图，{check.Count} 项尺寸，{plate.Bores.Count(b=>!b.Size.SectionOnly)} 条独立孔注，{plate.Bores.Count(b=>b.Size.SectionOnly)} 个复杂孔由轴剖标注。初排待调 {d.LayerWarnings} 项。\r\n{depth}\r\n";
             }
             if(d.Layers!=null && d.Layers.Bores.Length>0)
                 summary+=d.HoleStamp==null?"孔用途按预览时人工确认的普通孔复核。\r\n":

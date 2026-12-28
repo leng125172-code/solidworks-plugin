@@ -46,6 +46,16 @@ namespace SWOffline {
                     var record=design?.Records?[i];
                     bool tap=spec.Purpose==HoleDesign.Use.Thread,pin=spec.Purpose==HoleDesign.Use.Pin;
                     string source=record==null?"":$"\r\n{record.Site.Id} · 依据 {record.Basis}";
+                    if(spec.Type==BoreGeometry.Kind.Stepped || spec.Type==BoreGeometry.Kind.Taper){
+                        bool taper=spec.Type==BoreGeometry.Kind.Taper;
+                        string shape=taper?$"大端 Ø{spec.Outer:0.######}，小端 Ø{spec.Pilot:0.######}，锥度 1:{plate.Thickness/(spec.Outer-spec.Pilot):0.######}":
+                            String.Join("，",spec.Steps.Select((w,k)=>k==spec.Steps.Length-1?
+                                $"Ø{w.A:0.######} 贯穿":$"Ø{w.A:0.######} 至深 {w.End:0.######}"));
+                        grid.Rows.Add("H"+(i+1),taper?"贯穿锥孔":"多级阶梯孔",$"中心 {hole.X:0.######} / {hole.Y:0.######}",
+                            shape+source,spec.Face==BoreGeometry.Side.Rear?"反面大端":"正面大端","—",
+                            $"轴剖 {spec.SectionMarks} 项"+(spec.Face==BoreGeometry.Side.Rear?"、背视":"、主视"));
+                        continue;
+                    }
                     if(spec.Type==BoreGeometry.Kind.Shoulder){
                         var profile=LayeredHoleSchedule.Measured(spec,plate.Thickness);
                         var flank=spec.Steps[1];
@@ -86,7 +96,7 @@ namespace SWOffline {
                     dialog.Controls.Add(preview);
                     if(plate.Bores.Length>0){
                         var verified=new CheckBox{Text=design?.Records!=null?
-                            $"已核对逐孔清单修订 {design.Records[0].Revision} 的孔口、用途、规格及设计依据。锥底台肩孔单独在轴剖标注。":
+                            $"已核对逐孔清单修订 {design.Records[0].Revision} 的孔口、用途、规格及设计依据。锥底台肩孔、阶梯孔和贯穿锥孔在轴剖标注。":
                             "已按设计资料逐孔核对，均为普通通孔、平底盲孔或圆柱沉孔，无螺纹、配合或其他特殊要求。逐孔标注。",
                             Dock=DockStyle.Bottom,Height=44};
                         preview.Enabled=false;

@@ -273,5 +273,65 @@ internal static class LayeredHoleScheduleCases {
             malformed[3].Size=new Spec(Kind.Shoulder,face,8,14,12,2.403442);
             Reject("missing measured shoulder walls",design,malformed);
         }
+        foreach(var face in new[]{Side.Front,Side.Rear}){
+            string side=face==Side.Front?"front":"back";
+            string opposite=face==Side.Front?"back":"front";
+            string prefix="H4|40|10|16|"+side+"|through|6|16|plain|0|0|0||D4|0|0|0|";
+            string steps=prefix+"15@3/12@6.5/9@11|-|-|-";
+            string taper=prefix+"-|8@8|-|-";
+            BoreGeometry[] Last(Spec spec){
+                var bores=Model();
+                bores[3].Size=spec;
+                return bores;
+            }
+            Section[] Walls()=>new[]{new Section(0,3,15,15),new Section(3,6.5,12,12),
+                new Section(6.5,11,9,9),new Section(11,16,6,6)};
+            var stepped=new Spec(face,Walls());
+            var conical=new Spec(Kind.Taper,face,6,8,16);
+            var profile=LayeredHoleSchedule.Measured(stepped,16);
+            assert(profile.Type==HoleProfile.Shape.Stepped && profile.Through &&
+                profile.Rear==(face==Side.Rear) && profile.Walls.SequenceEqual(Walls()),
+                side+" cumulative step depths from largest rim");
+            var cone=LayeredHoleSchedule.Measured(conical,16);
+            assert(cone.Type==HoleProfile.Shape.Taper && cone.Through && cone.Rear==(face==Side.Rear) &&
+                cone.Taper==.125 && cone.Walls.Single().A==8 && cone.Walls.Single().B==6,
+                side+" taper by diameter change over thickness");
+            foreach(var spec in new[]{stepped,conical}){
+                var bores=Last(spec);
+                var row=spec.Type==Kind.Stepped?steps:taper;
+                var design=Read(row);
+                LayeredHoleSchedule.Apply(bores,16+1e-14,design,"Plate");
+                var size=bores[3].Size;
+                assert(size.Type==spec.Type && size.Face==face && size.Stock==16 && size.NeedsSection &&
+                    size.Pilot==6 && size.Outer==spec.Outer && size.Depth==spec.Depth && size.Steps==spec.Steps,
+                    side+" keep measured through profile");
+                LayeredHoleSchedule.Apply(bores,16,design,"Plate");
+                assert(size.Equals(bores[3].Size),side+" through profile rebind");
+                Reject("wrong large opening face",Read(row.Replace(side,opposite)),Last(spec));
+            }
+            foreach(var bad in new[]{steps.Replace("12@6.5","12.1@6.5"),steps.Replace("12@6.5","12@6.500001"),
+                steps.Replace("12@6.5/",""),steps.Replace("15@3","15@2"),taper})
+                Reject("stale step design",Read(bad),Last(stepped));
+            var stepDesign=Read(steps);
+            foreach(var bad in new[]{new Section(3.1,6.5,12,12),new Section(2.9,6.5,12,12),
+                new Section(3,6.5,12,11),new Section(3,6.5,15,15),new Section(3,6.5,8,8),
+                new Section(3,3,12,12),new Section(3,6.5,double.NaN,double.NaN)}){
+                var walls=Walls();
+                walls[1]=bad;
+                Reject("non-cylindrical or discontinuous step",stepDesign,Last(new Spec(face,walls)));
+            }
+            var shortChain=Walls();
+            shortChain[3]=new Section(11,15.99,6,6);
+            Reject("incomplete final wall",stepDesign,Last(new Spec(face,shortChain)));
+            Reject("missing step data",stepDesign,Last(new Spec(Kind.Stepped,face,6,15,3)));
+            Reject("ambiguous step face",stepDesign,Last(new Spec(Side.Both,Walls())));
+            var taperDesign=Read(taper);
+            Reject("different taper ratio",Read(taper.Replace("8@8","10@4")),Last(conical));
+            Reject("same taper, shifted diameters",taperDesign,Last(new Spec(Kind.Taper,face,7,9,16)));
+            Reject("taper does not span stock",taperDesign,Last(new Spec(Kind.Taper,face,6,8,15)));
+            Reject("inverted taper",taperDesign,Last(new Spec(Kind.Taper,face,8,6,16)));
+            Reject("ambiguous taper face",taperDesign,Last(new Spec(Kind.Taper,Side.Both,6,8,16)));
+            Reject("conical transition with pilot",taperDesign,Last(new Spec(Kind.Countersink,face,6,8,1)));
+        }
     }
 }

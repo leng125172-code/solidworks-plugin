@@ -72,6 +72,7 @@
     <None Include="../../examples/mixed-tip.properties" Link="mixed-tip.properties" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/mixed-sink.properties" Link="mixed-sink.properties" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/mixed-shoulder.properties" Link="mixed-shoulder.properties" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/mixed-steps.properties" Link="mixed-steps.properties" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../offline/OrdinateSpacing.cs" />
   </ItemGroup>
 </Project>

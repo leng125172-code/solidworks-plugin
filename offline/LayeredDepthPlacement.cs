@@ -8,6 +8,7 @@ namespace SWOffline.Layout {
     internal static class LayeredDepthPlacement {
         const double Margin=3,Pitch=6,Reach=30,Tol=1e-6;
 
+        internal static string StepRole(int index)=>"step"+index;
         sealed class Mouth {
             internal readonly int Site;
             internal readonly double Left,Right;
@@ -16,7 +17,11 @@ namespace SWOffline.Layout {
                 Site=site;
                 Left=bands.Min(b=>Math.Min(b.Left,b.TopLeft))*scale;
                 Right=bands.Max(b=>Math.Max(b.Right,b.TopRight))*scale;
-                if(site<0 && bands.Length==4)
+                if(site<0 && bands.Length>=3 && bands.All(b=>b.Left==b.TopLeft))
+                    Roles=Enumerable.Range(0,bands.Length-1).Select(StepRole).ToArray();
+                else if(site<0 && bands.Length==1 && bands[0].Left!=bands[0].TopLeft)
+                    Roles=Array.Empty<string>(); // two end diameters, no depth
+                else if(site<0 && bands.Length==4)
                     Roles=new[]{"land","pilot","web"};
                 else if(site<0 && bands.Length==2 && (bands[0].Left==bands[0].Right ||
                     bands[1].TopLeft==bands[1].TopRight))
@@ -44,7 +49,7 @@ namespace SWOffline.Layout {
                 else if(other.Left>=target.Right)hi=Math.Min(hi,other.Left);
                 else yield break;
             }
-            bool fixedSide=role=="sink" || role=="land" || role=="pilot";
+            bool fixedSide=role.StartsWith("step",StringComparison.Ordinal) || role=="sink" || role=="land" || role=="pilot";
             bool right=(fixedSide && target.Left+target.Right>end) || role=="rear" || role=="neck" || (role=="web" && target.Roles[0]=="front" && target.Roles.Length==2);
             for(double offset=Margin;offset<=Reach;offset+=Pitch){
                 double a=target.Left-offset,b=target.Right+offset;
@@ -72,7 +77,23 @@ namespace SWOffline.Layout {
         }
 
         internal static bool Fits(LayeredSections cut,double scale){
-            foreach(int i in cut.MixedAxialBores.Where(i=>StepWitness.IsShoulder(cut,i))){
+            if(!(scale>0 && Point.Finite(scale)))return false;
+            foreach(int i in cut.MixedAxialBores){
+                if(StepWitness.IsTaper(cut,i)){
+                    var b=cut.Voids.Single(v=>v.Site==~i);
+                    double a=b.Right-b.Left,d=b.TopRight-b.TopLeft;
+                    if(Math.Min(a,d)*scale<3 || Math.Abs(a-d)*scale<1)return false;
+                }
+                if(StepWitness.IsStep(cut,i)){
+                    var steps=cut.Voids.Where(v=>v.Site==~i).OrderByDescending(v=>v.Right-v.Left).ToArray();
+                    double previous=double.PositiveInfinity;
+                    foreach(var b in steps){
+                        double diameter=b.Right-b.Left;
+                        if((previous-diameter)*scale<2 || diameter*scale<3 || (b.High-b.Low)*scale<1)return false;
+                        previous=diameter;
+                    }
+                }
+                if(!StepWitness.IsShoulder(cut,i))continue;
                 var walls=cut.Voids.Where(v=>v.Site==~i).ToArray();
                 if(walls.Any(v=>(v.High-v.Low)*scale<1) ||
                     walls.Where(v=>v.Left==v.TopLeft).Any(v=>(v.Right-v.Left)*scale<3))return false;
