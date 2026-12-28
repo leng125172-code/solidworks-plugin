@@ -6,7 +6,7 @@ namespace SWOffline.Layout {
     // Existing views and marks stay fixed. Reserve the complete printed section,
     // including depth rails at both ends and label space above and below.
     internal static class DrillLayout {
-        const double EndPad=18,SidePad=12;
+        const double EndPad=18,SidePad=12,RailPitch=6;
         static IEnumerable<double> Centers(double extent,double size,bool x,SheetZones zones,double clearance){
             double low=clearance+size/2,high=extent-low;
             if(high<low)yield break;
@@ -25,9 +25,24 @@ namespace SWOffline.Layout {
                 thickness<=0 || w<=0 || h<=0 || gap<0 || zones!=null && !zones.Fits(w,h))return null;
             if(cuts.Length==0)return Array.Empty<LayeredCutLayout>();
             double clearance=Math.Max(5,gap);
-            var order=Enumerable.Range(0,cuts.Length).OrderByDescending(i=>cuts[i].Length).ToArray();
+            // Multiple stepped holes in one section have separate shoulder
+            // depths at the ends, but diameter rails at different X can align.
+            var steps=cuts.Select(c=>c.Voids.GroupBy(b=>b.Site).Where(g=>g.Count()>=3)
+                .Select(g=>g.OrderByDescending(b=>b.Right-b.Left).ToArray()).ToArray()).ToArray();
+            var ends=steps.Select(groups=>EndPad+RailPitch*groups.Sum(g=>g.Length-1)).ToArray();
+            var sides=steps.Select(groups=>SidePad+RailPitch*groups.Select(g=>g.Length).DefaultIfEmpty().Max()).ToArray();
+            var order=Enumerable.Range(0,cuts.Length).OrderByDescending(i=>cuts[i].Length+2*ends[i]).ToArray();
             bool Readable(double scale){
                 if(thickness*scale<6 || cuts.Any(c=>c.Length*scale<30))return false;
+                foreach(var group in steps.SelectMany(groups=>groups)){
+                    double previous=double.PositiveInfinity;
+                    foreach(var band in group){
+                        double diameter=band.Right-band.Left;
+                        if((band.High-band.Low)*scale<1 || diameter*scale<3 ||
+                            (previous-diameter)*scale/2<1)return false;
+                        previous=diameter;
+                    }
+                }
                 foreach(var b in cuts.SelectMany(c=>c.Voids)){
                     double low=b.Right-b.Left,high=b.TopRight-b.TopLeft;
                     if(b.Left==b.TopLeft && b.Right==b.TopRight)continue;
@@ -44,8 +59,8 @@ namespace SWOffline.Layout {
                 }
                 return true;
             }
-            LayeredCutLayout Find(double length,double scale,bool horizontal,List<Footprint> taken){
-                double a=length*scale+2*EndPad,b=thickness*scale+2*SidePad;
+            LayeredCutLayout Find(int index,double scale,bool horizontal,List<Footprint> taken){
+                double a=cuts[index].Length*scale+2*ends[index],b=thickness*scale+2*sides[index];
                 double width=horizontal?a:b,height=horizontal?b:a;
                 if(width+2*clearance>w || height+2*clearance>h)return null;
                 var xs=Centers(w,width,true,zones,clearance).ToArray();
@@ -67,8 +82,8 @@ namespace SWOffline.Layout {
                     var plan=new LayeredCutLayout[cuts.Length];
                     var taken=new List<Footprint>(occupied);
                     foreach(int i in order){
-                        var slot=Find(cuts[i].Length,scale,preferHorizontal,taken)??
-                            Find(cuts[i].Length,scale,!preferHorizontal,taken);
+                        var slot=Find(i,scale,preferHorizontal,taken)??
+                            Find(i,scale,!preferHorizontal,taken);
                         if(slot==null)break;
                         plan[i]=slot;
                         taken.Add(slot.Box);

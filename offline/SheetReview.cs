@@ -81,10 +81,11 @@ namespace SWOffline.Layout {
                         type==swDimensionType_e.swHorLinearDimension || type==swDimensionType_e.swVertLinearDimension)){
                         var dim=d.GetDimension2(0);
                         var fragments=snapshot.Text.Select(f=>f.Text).ToArray();
-                        bool drill=dim!=null && drillRefs!=null && d.ShowParenthesis &&
+                        bool drill=dim!=null && drillRefs!=null &&
                             view.Type==(int)swDrawingViewTypes_e.swDrawingSectionView &&
                             drillRefs.TryGetValue(label,out double verified) && Math.Abs(verified-dim.SystemValue)<1e-12 &&
-                            NominalText.DrillReference(fragments,verified,drillDigits);
+                            (d.ShowParenthesis?NominalText.DrillReference(fragments,verified,drillDigits):
+                                StepWitness.DiameterText(fragments,verified,true) || StepWitness.DiameterText(fragments,verified,false));
                         if(dim==null || d.GetOverride() ||
                             (!drill && !NominalText.Matches(fragments,dim.SystemValue,d.ShowParenthesis) &&
                              !(d.ShowParenthesis && type!=swDimensionType_e.swOrdinateDimension &&

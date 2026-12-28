@@ -72,8 +72,16 @@ namespace SWOffline.Layout {
 
             return note;
         }
+        static IGrouping<Spec,BoreGeometry>[] Groups(IView view,SlotDimensions opening,BoreGeometry[] scheduled){
+            var all=scheduled??opening?.Bores??BoreReader.Read(view);
+            // Only the scheduled path owns creation and verification of the
+            // separate section dimensions for a multi-shoulder bore.
+            if(scheduled==null && all.Any(b=>b.Size.NeedsSection))
+                throw new InvalidDataException("H37 轴剖孔缺少逐孔设计依据。");
+            return all.Where(b=>b.Size.Type!=Kind.Stepped).GroupBy(b=>b.Size).ToArray();
+        }
         internal static int Fill(IModelDoc2 doc,IView view,double[] bounds,double w,double h,double gap,SheetZones zones=null,SlotDimensions opening=null,BoreGeometry[] scheduled=null){
-            var groups=(scheduled??opening?.Bores??BoreReader.Read(view)).GroupBy(b=>b.Size).ToArray();
+            var groups=Groups(view,opening,scheduled);
             var existing=PlateCoordinates.All(view);
             var matched=Inspect(view,groups,existing,false);
             if(existing.Any(d=>!d.IsHoleCallout() && d.Type2==(int)swDimensionType_e.swDiameterDimension))
@@ -125,7 +133,7 @@ namespace SWOffline.Layout {
             return added;
         }
         internal static void Verify(IView view,bool complete=true,SlotDimensions opening=null,BoreGeometry[] scheduled=null){
-            Inspect(view,(scheduled??opening?.Bores??BoreReader.Read(view)).GroupBy(b=>b.Size),PlateCoordinates.All(view),complete);
+            Inspect(view,Groups(view,opening,scheduled),PlateCoordinates.All(view),complete);
         }
         static HashSet<Spec> Inspect(IView view,IEnumerable<IGrouping<Spec,BoreGeometry>> groups,
                                      IEnumerable<IDisplayDimension> dimensions,bool complete){

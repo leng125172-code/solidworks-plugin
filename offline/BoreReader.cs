@@ -15,7 +15,7 @@ namespace SWOffline.Layout {
             bool Matches(IEdge e,BoreGeometry b){
                 var c=Circle(e);
                 var d=Mm(2*c[6]);
-                return Mm(c[0])==b.X && Mm(c[1])==b.Y && (d==b.Size.Pilot || d==b.Size.Outer);
+                return Mm(c[0])==b.X && Mm(c[1])==b.Y && b.Size.HasDiameter(d);
             }
             Require(visible.All(e=>bores.Any(b=>Matches(e,b))),"B20 可见边与模型孔位不一致。");
             return bores.Select(b=>{

@@ -1,0 +1,61 @@
+using System;
+using System.IO;
+using System.Linq;
+using SWOffline.Layout;
+using static SWOffline.Layout.BoreGeometry;
+using Face=SWOffline.Layout.LayeredHatchCheck.Face;
+using Ring=SWOffline.Layout.AxialProfiles.Ring;
+using Wall=SWOffline.Layout.AxialProfiles.Wall;
+
+internal static class StepWitnessCases {
+    internal static void Run(Action<bool,string> assert){
+        void Block(Action action,string code){
+            try{action();assert(false,"expected "+code);}
+            catch(InvalidDataException e){assert(e.Message.StartsWith(code),code+" actual "+e.Message);}
+        }
+        foreach(bool back in new[]{false,true})foreach(bool right in new[]{false,true}){
+            double x=right?75:45;
+            Ring At(double depth,double d)=>new Ring(x,45,back?depth:20-depth,d);
+            var walls=new[]{new Wall(At(0,15),At(4,15)),new Wall(At(4,10),At(10,10)),new Wall(At(10,6),At(20,6))};
+            var actual=AxialProfiles.Classify(20,0,walls.Reverse()).Single();
+            var b=ForCallout(actual,true);
+            var r=HoleSchedule.Read(k=>k=="SWP_Holes"?"4|A|R1|1":
+                $"H07|{x}|45|20|{(back?"back":"front")}|through|6|20|plain|0|0|0||D7|0|0|0|15@4/10@10","A",1).Single();
+            HoleDesign.Group(new[]{new HoleDesign.Site("H07",x,45,actual.Profile)},new[]{r},"A","R1");
+            b.Size=new Spec(b.Size,r);
+            assert(b.Size.Type==Kind.Stepped && b.Size.NeedsSection && b.Size.HasMouth && b.Size.SectionMarks==5 &&
+                b.Size.HasDiameter(10) && !b.Size.HasDiameter(11) && b.Size.Face==(back?Side.Rear:Side.Front),"middle rim and orientation");
+            assert(Math.Abs(b.Size.RemovedVolume(20)-actual.RemovedVolume)<1e-7,"all three stages retain volume");
+            assert(b.TipReview().Contains("Ø15 深 4（余 16），Ø10 深 10（余 10），Ø6 贯穿"),"cumulative shoulder review");
+            Block(()=>Expected(b.Size,1),"H37");
+            var cut=LayeredSections.DrillCuts(120,90,20,new[]{b},false).Single();
+            assert(cut.Area==2220 && cut.Faces==2 && StepWitness.Count(cut)==5,"H07 area and marks");
+            Point P(double x0,double depth)=>new Point(x0,back?depth:20-depth);
+            Point[] Loop(int s){
+                double border=s<0?0:120;
+                return new[]{P(border,0),P(x+s*7.5,0),P(x+s*7.5,4),P(x+s*5,4),P(x+s*5,10),
+                    P(x+s*3,10),P(x+s*3,20),P(border,20)};
+            }
+            var loops=new[]{Loop(-1),Loop(1)};
+            var faces=loops.Select(l=>new Face(20*Math.Abs(l[0].X-x)-90,new[]{l})).ToArray();
+            LayeredHatchCheck.Check(cut,20,faces);
+            var edges=loops.SelectMany(l=>l.Select((p,i)=>new[]{l[(i+1)%l.Length],p})).Reverse().ToArray();
+            var marks=StepWitness.Read(cut,0,20,edges);
+            assert(marks.Where(m=>m.Diameter).Select(m=>m.Value).SequenceEqual(new[]{15d,10,6}) &&
+                marks.Single(m=>m.Through).Value==6,"through only on smallest diameter");
+            var depths=marks.Where(m=>!m.Diameter).ToArray();
+            assert(depths[0].First==depths[1].First && depths[0].Second!=depths[1].Second &&
+                depths[0].Value==4 && depths[1].Value==10 && edges[depths[0].First][0].Y==(back?0:20),"one real datum");
+            int middle=marks.Single(m=>m.Diameter && m.Index==1).First;
+            Block(()=>StepWitness.Read(cut,0,20,edges.Where((e,i)=>i!=middle).ToArray()),"H37");
+            Block(()=>StepWitness.Read(cut,0,20,edges.Append(edges[middle]).ToArray()),"H37");
+            var target=DrillLayout.Plan(new[]{cut},20,Array.Empty<Footprint>(),420,297,null,.75).Single();
+            assert(target.Scale==1 && target.Box.Inside(target.Center,180,80,0) &&
+                !target.Box.Inside(target.Center,179,80,0),"section reserves H07 dimension rails");
+        }
+        assert(StepWitness.DiameterText(new[]{"<MOD-DIAM>","6","贯穿"},.006,true),"linked through display");
+        foreach(var text in new[]{"6贯穿","<MOD-DIAM>6","<MOD-DIAM>60贯穿","<MOD-DIAM>6贯穿贯穿"})
+            assert(!StepWitness.DiameterText(new[]{text},.006,true),"incorrect step text "+text);
+        assert(!StepWitness.DiameterText(new[]{"<MOD-DIAM>1","0"},.010,false),"split diameter");
+    }
+}

@@ -1,0 +1,88 @@
+using System;
+using System.IO;
+using System.Linq;
+using SolidWorks.Interop.sldworks;
+using SolidWorks.Interop.swconst;
+
+namespace SWOffline.Layout {
+    internal static class StepNativeMarks {
+        internal static int Apply(IModelDoc2 doc,PlateViews views,IView v,LayeredSections cut,int id,
+            LayeredCutLayout layout,double[] origin,double thickness,bool create,SheetZones zones,double gap){
+            void Check(bool valid,string reason){
+                if(!valid)throw new InvalidDataException($"H38 {v.Name} 第 {id+1} 孔 "+reason);
+            }
+            var axis=new LayeredDepthAxis(cut,(double[])v.ModelToViewTransform.ArrayData,origin,layout.Scale,layout.Horizontal);
+            var owner=new ViewEnvelope(v);
+            var others=ViewEnvelope.Others(views,v);
+            var rims=LayeredHatches.Verify(v,cut,thickness,origin);
+            StepWitness[] Read()=>StepWitness.Read(cut,id,thickness,rims.Select(r=>r.Ends).ToArray());
+            int warnings=0;
+            int prior=cut.Targets.TakeWhile(i=>i!=id).Where(i=>StepWitness.IsStep(cut,i))
+                .Sum(i=>cut.Voids.Count(b=>b.Site==~i)-1);
+            var expected=Read();
+            int shoulders=(expected.Length-1)/2;
+            foreach(var key in expected){
+                var item=Read().Single(m=>m.Index==key.Index && m.Diameter==key.Diameter);
+                var first=rims[item.First];var second=rims[item.Second];
+                bool horizontal=item.Diameter?layout.Horizontal:!layout.Horizontal;
+                Point Local(IVertex vertex)=>LayeredCutCheck.Local(cut,(double[])vertex.GetPoint(),origin);
+                bool Edge(IEdge e,Point[] pair)=>((ICurve)e.GetCurve()).IsLine() &&
+                    e.GetStartVertex() is IVertex a && e.GetEndVertex() is IVertex b &&
+                    LayeredDepthMarks.SameEdge(Local(a),Local(b),pair);
+                bool Attached(IDisplayDimension d){
+                    var refs=((IAnnotation)d.GetAnnotation()).GetAttachedEntities3() as object[];
+                    return refs!=null && refs.Length==2 && refs[0] is IEdge a && refs[1] is IEdge b &&
+                        ((Edge(a,first.Ends) && Edge(b,second.Ends)) || (Edge(b,first.Ends) && Edge(a,second.Ends)));
+                }
+                bool Correct(IDisplayDimension d){
+                    if(d.IsHoleCallout() || d.GetOverride() || d.ShowParenthesis ||
+                        ((IAnnotation)d.GetAnnotation()).IsDangling() ||
+                        (d.Type2!=(int)swDimensionType_e.swLinearDimension &&
+                         d.Type2!=(int)(horizontal?swDimensionType_e.swHorLinearDimension:swDimensionType_e.swVertLinearDimension)))
+                        return false;
+                    var dim=d.GetDimension2(0);
+                    if(dim==null || Math.Abs(dim.SystemValue*1000-item.Value)>1e-6)return false;
+                    var parts=DisplayReader.Read(d).Text.Select(t=>t.Text).ToArray();
+                    return item.Diameter?StepWitness.DiameterText(parts,dim.SystemValue,item.Through):
+                        parts.Length==1 && NominalText.Matches(parts[0],dim.SystemValue);
+                }
+                var existing=PlateCoordinates.All(v).Where(Attached).ToArray();
+                if(existing.Length==1 && Correct(existing[0]))continue;
+                Check(create && existing.Length==0,"已有台肩深度或直径缺失、重复、被覆盖或引用不符。");
+                double scale=layout.Scale;
+                Point Position(double extra){
+                    if(item.Diameter){
+                        double offset=8+6*(item.Through?0:shoulders-1-item.Index)+extra;
+                        bool low=item.Rear!=item.Through;
+                        return axis.Paper(item.Center*scale,low?-offset/scale:thickness+offset/scale);
+                    }
+                    double rail=8+6*(prior+item.Index)+extra;
+                    return axis.Paper(item.Center>cut.Length/2?cut.Length*scale+rail:-rail,
+                        item.Rear?item.Value/2:thickness-item.Value/2);
+                }
+                var pos=Position(0);
+                var fixedMarks=views.All.SelectMany(view=>PlateCoordinates.All(view))
+                    .Select(d=>new Mark(d,DisplayReader.Read(d))).ToArray();
+                doc.ClearSelection2(true);
+                try{
+                    Check(v.SelectEntity(first.Entity,false) && v.SelectEntity(second.Entity,true),"无法选择剖面实体边。");
+                    var mark=(IDisplayDimension)(horizontal?doc.AddHorizontalDimension2(pos.X*.001,pos.Y*.001,0):
+                        doc.AddVerticalDimension2(pos.X*.001,pos.Y*.001,0));
+                    Check(mark!=null && Attached(mark),"新增尺寸未关联指定台阶。");
+                    doc.ClearSelection2(true);
+                    if(item.Diameter){
+                        mark.SetText((int)swDimensionTextParts_e.swDimensionTextPrefix,"<MOD-DIAM>");
+                        if(item.Through)mark.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix," 贯穿");
+                    }
+                    doc.ForceRebuild3(false);
+                    Check(Attached(mark) && Correct(mark),"台阶尺寸、直径符号或贯穿状态不符，请检查模板精度。");
+                    if(!LayeredMarks.Arrange(doc,mark,fixedMarks,others,zones,gap,Position(1)-pos,
+                        new[]{2d,4,-2},owner))warnings++;
+                    Check(Attached(mark) && Correct(mark),"移动后尺寸或实体引用已变化。");
+                }finally{doc.ClearSelection2(true);}
+                rims=LayeredHatches.Verify(v,cut,thickness,origin);
+            }
+            return warnings;
+        }
+    }
+}

@@ -146,11 +146,11 @@ namespace SWOffline.Layout {
             for(int i=0;i<bores.Length;i++){
                 var b=bores[i];var s=b.Size;
                 double t=vertical?b.Y:b.X,offset=Math.Abs((vertical?b.X:b.Y)-y);
-                bool sink=s.Type==BoreGeometry.Kind.Countersink;
+                bool sink=s.Type==BoreGeometry.Kind.Countersink,stepped=s.Type==BoreGeometry.Kind.Stepped;
                 double pilot=s.Pilot/2,r=Math.Max(pilot,s.Outer/2);
                 Check(pilot>Tol && Point.Finite(r) && Point.Finite(offset) && Math.Abs(offset-r)>Tol);
                 if(offset>r)continue;
-                Check(sink || (s.Outer==0 && (s.Type==BoreGeometry.Kind.Through || s.Type==BoreGeometry.Kind.Blind)));
+                Check(sink || stepped || (s.Outer==0 && (s.Type==BoreGeometry.Kind.Through || s.Type==BoreGeometry.Kind.Blind)));
                 double half=Math.Sqrt((r-offset)*(r+offset)),a=t-half,d=t+half;
                 Check(a>Tol && d<length-Tol && voids.All(v=>Math.Max(v.Right,v.TopRight)<a-Tol ||
                     Math.Min(v.Left,v.TopLeft)>d+Tol));
@@ -159,6 +159,29 @@ namespace SWOffline.Layout {
                     voids.Add(new Band(~i,0,thickness,a,d,a,d));islands++;continue;
                 }
                 bool rear=s.Face==BoreGeometry.Side.Rear;
+                if(stepped){
+                    // Every depth is measured from the same entry face. A
+                    // through pilot divides the material once, not per land.
+                    var steps=s.Steps;
+                    Check(offset<1e-9 && (rear || s.Face==BoreGeometry.Side.Front) &&
+                        s.TipHeight==0 && steps!=null && steps.Length>=3 &&
+                        steps[0].A==s.Outer && steps[steps.Length-1].A==s.Pilot);
+                    double previous=0,diameter=double.PositiveInfinity;
+                    foreach(var step in steps){
+                        Check(Math.Abs(step.Start-previous)<1e-9 && step.End-step.Start>Tol &&
+                            step.End<=thickness+1e-9 && step.A==step.B && step.A>2*Tol &&
+                            diameter-step.A>2*Tol);
+                        double low=rear?step.Start:thickness-step.End;
+                        double high=rear?step.End:thickness-step.Start;
+                        double l=t-step.A/2,h=t+step.A/2;
+                        voids.Add(new Band(~i,low,high,l,h,l,h));
+                        previous=step.End;diameter=step.A;
+                    }
+                    Check(Math.Abs(previous-thickness)<1e-9);
+                    targets.Add(i);
+                    islands++;
+                    continue;
+                }
                 Check((rear || s.Face==BoreGeometry.Side.Front) && s.Depth>Tol && s.TipHeight>=0 &&
                     s.Depth+s.TipHeight<thickness-Tol);
                 double z=rear?s.Depth:thickness-s.Depth;

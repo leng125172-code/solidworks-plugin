@@ -26,7 +26,7 @@ namespace SWOffline.Layout {
             var props=doc.Extension.get_CustomPropertyManager(config);
             var names=Names(props);
             if(names.Length==0){
-                Need(bores==null || !bores.Any(b=>b.Size.NeedsSection),"钻尖或锥形沉头须提供相应的逐孔设计清单。");
+                Need(bores==null || !bores.Any(b=>b.Size.NeedsSection),"钻尖、锥形沉头或多级孔须提供相应的逐孔设计清单。");
                 return null;
             }
             Need(bores!=null && bores.Length>0,"此结构尚不能核对逐孔设计，不能按普通孔交付。");

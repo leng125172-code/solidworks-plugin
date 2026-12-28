@@ -430,6 +430,8 @@ AxialCases.Run(Assert);
 DrillLayoutCases.Run(Assert);
 DrillSectionCases.Run(Assert);
 SinkCases.Run(Assert);
+StepScheduleCases.Run(Assert);
+StepWitnessCases.Run(Assert);
 ChannelCases.Run(Assert);
 ChannelSheetCases.Run(Assert);
 UndercutCases.Run(Assert);

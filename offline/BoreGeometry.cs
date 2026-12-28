@@ -6,7 +6,7 @@ using System.Linq;
 namespace SWOffline.Layout {
     // Coordinates and diameters in mm. In the unrotated front view +Z faces the viewer.
     internal sealed class BoreGeometry {
-        internal enum Kind { Through, Blind, Counterbore, Countersink }
+        internal enum Kind { Through, Blind, Counterbore, Countersink, Stepped }
         internal enum Side { Both, Front, Rear }
         internal readonly struct Wall {
             internal readonly double X,Y,D,Low,High;
@@ -18,23 +18,32 @@ namespace SWOffline.Layout {
             internal readonly Kind Type;
             internal readonly Side Face;
             internal readonly double Pilot,Outer,Depth,TipHeight,TipAngle,Stock,EntryAngle;
-            internal bool NeedsSection=>TipHeight>0 || Type==Kind.Countersink;
-            internal bool HasMouth=>Type==Kind.Counterbore || Type==Kind.Countersink;
+            internal readonly HoleProfile.Section[] Steps;
+            internal bool NeedsSection=>TipHeight>0 || Type==Kind.Countersink || Type==Kind.Stepped;
+            internal int SectionMarks=>Type==Kind.Stepped?2*Steps.Length-1:NeedsSection?1:0;
+            internal bool HasDiameter(double d)=>d==Pilot || d==Outer || (Steps!=null && Steps.Any(w=>w.A==d));
+            internal bool HasMouth=>Type==Kind.Stepped || Type==Kind.Counterbore || Type==Kind.Countersink;
             internal readonly HoleDesign.Use Purpose;
             internal readonly string Tolerance;
             internal readonly double Nominal,Pitch,ThreadDepth;
             internal Spec(Spec size,HoleDesign.Record r):this(size.Type,size.Face,size.Pilot,size.Outer,size.Depth){
+                Steps=size.Steps;
                 EntryAngle=Math.Round(r.Site.Profile.EntryAngle,6);
                 TipHeight=size.TipHeight;Stock=r.Site.Profile.Thickness;
                 TipAngle=Math.Round(r.Site.Profile.TipAngle,6);
                 Purpose=r.Purpose;Tolerance=r.Tolerance;Nominal=r.Nominal;Pitch=r.Pitch;ThreadDepth=r.ThreadDepth;
             }
             internal double RemovedVolume(double thickness){
+                if(Type==Kind.Stepped)return Math.PI/4*Steps.Sum(s=>s.A*s.A*(s.End-s.Start));
                 var volume=Pilot*Pilot*(Type==Kind.Blind?Depth:thickness);
                 volume+=Pilot*Pilot*TipHeight/3;
                 if(Type==Kind.Counterbore)volume+=(Outer*Outer-Pilot*Pilot)*Depth;
                 if(Type==Kind.Countersink)volume+=(Outer-Pilot)*(Outer+2*Pilot)*Depth/3;
                 return Math.PI*volume/4;
+            }
+            internal Spec(Side face,HoleProfile.Section[] steps):this(){
+                Type=Kind.Stepped;Face=face;Steps=steps;
+                Pilot=steps.Last().A;Outer=steps[0].A;Depth=steps[0].End;
             }
             internal Spec(Kind kind,Side side,double pilot,double outer,double depth,double tipHeight=0):this(){
                 TipHeight=tipHeight;
@@ -51,6 +60,10 @@ namespace SWOffline.Layout {
                 (s.TipAngle>0?"钻尖"+Num(s.TipAngle)+"°":"");
         }
         internal string TipReview(){
+            if(Size.Type==Kind.Stepped)
+                return (Size.Face==Side.Rear?"反面":"正面")+" X="+Num(X)+" Y="+Num(Y)+"，"+
+                    String.Join("，",Size.Steps.Take(Size.Steps.Length-1).Select(s=>
+                        "Ø"+Num(s.A)+" 深 "+Num(s.End)+"（余 "+Num(Size.Stock-s.End)+"）"))+"，Ø"+Num(Size.Pilot)+" 贯穿";
             if(Size.Type==Kind.Countersink)
                 return (Size.Face==Side.Rear?"反面":"正面")+" X="+Num(X)+" Y="+Num(Y)+
                     "，贯穿 Ø"+Num(Size.Pilot)+"，沉头 Ø"+Num(Size.Outer)+" × "+Num(Size.EntryAngle)+
@@ -70,6 +83,7 @@ namespace SWOffline.Layout {
                 lower.Contains("<hw-csang>") && !lower.Contains("<HOLE-SPOT>");
         }
         internal static string Expected(Spec s,int count){
+            if(s.Type==Kind.Stepped)throw new InvalidDataException("H37 多级孔必须逐级关联剖面尺寸。");
             var fit=Supplement(s);
             var side=s.Face==Side.Rear?"反面":"";
             if(s.Purpose==HoleDesign.Use.Thread){
@@ -97,6 +111,8 @@ namespace SWOffline.Layout {
             if(p.Type==HoleProfile.Shape.Straight && (p.TipAngle==0 || allowScheduledSection)){
                 size=p.Through?new Spec(Kind.Through,Side.Both,first.A,0,0):
                     new Spec(Kind.Blind,face,first.A,0,Math.Round(p.Depth,6),Math.Round(p.FullDepth-p.Depth,6));
+            }else if(allowScheduledSection && p.Type==HoleProfile.Shape.Stepped && p.Through){
+                size=new Spec(face,p.Walls);
             }else if(allowScheduledSection && p.Type==HoleProfile.Shape.Countersink && p.Through){
                 size=new Spec(Kind.Countersink,face,p.Walls[1].A,first.A,Math.Round(first.End,6));
             }else if(p.Type==HoleProfile.Shape.Counterbore && p.Through){

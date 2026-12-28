@@ -11,7 +11,7 @@ namespace SWOffline {
         sealed class DrillPlan {
             internal bool Vertical;
             internal LayeredCutLayout[] Layout;
-            internal int Count,Warnings;
+            internal int Count,Marks,Warnings;
         }
 
         static LayeredSections[] DrillPlanes(IView main,BoreGeometry[] bores,bool vertical,out double thickness){
@@ -32,7 +32,7 @@ namespace SWOffline {
             var cuts=DrillPlanes(main,bores,plan.Vertical,out var thickness);
             var actual=views.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView).ToArray();
             Require(actual.Length==cuts.Length && plan.Layout.Length==cuts.Length &&
-                plan.Count==cuts.Sum(c=>c.Targets.Length),"H33 轴剖孔数或轴剖面数量已改变。");
+                plan.Count==cuts.Sum(c=>c.Targets.Length) && plan.Marks==cuts.Sum(StepWitness.Count),"H33 轴剖孔数或轴剖面数量已改变。");
             var origin=LayerOrigin(main);
             int warnings=0;
             for(int i=0;i<cuts.Length;i++){
@@ -62,10 +62,10 @@ namespace SWOffline {
             foreach(var view in views.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView))
                 foreach(var dim in PlateCoordinates.All(view)){
                     string label=SheetReview.Label(view,dim.GetNameForSelection());
-                    Require(d.ExpectedLabels.ContainsKey(label) && !values.ContainsKey(label),"H35 轴剖参考尺寸已改名或重复。");
+                    Require(d.ExpectedLabels.ContainsKey(label) && !values.ContainsKey(label),"H35 轴剖尺寸已改名或重复。");
                     values.Add(label,dim.GetDimension2(0).SystemValue);
                 }
-            Require(values.Count==d.Drills.Count,"H35 轴剖参考尺寸数量不符。");
+            Require(values.Count==d.Drills.Marks,"H35 轴剖尺寸数量不符。");
             return values;
         }
 
@@ -87,7 +87,7 @@ namespace SWOffline {
                 if(layout==null)continue;
                 if(chosen!=null && chosen.Length<=cuts.Length)continue;
                 chosen=cuts;
-                d.Drills=new DrillPlan{Vertical=vertical,Layout=layout,Count=cuts.Sum(c=>c.Targets.Length)};
+                d.Drills=new DrillPlan{Vertical=vertical,Layout=layout,Count=cuts.Sum(c=>c.Targets.Length),Marks=bores.Sum(b=>b.Size.SectionMarks)};
             }
             Require(chosen!=null,"H34 无可用轴剖面，请核对剖切方向、比例及图框净距。"+reason);
             AddNativeCuts(d.Document,views.Main,chosen,d.Drills.Layout);

@@ -28,30 +28,58 @@ namespace SWOffline.Layout {
                     CultureInfo.InvariantCulture,out result) && Point.Finite(result),key,"尺寸超出范围。");
             return result;
         }
+        static HoleProfile.Section[] Steps(string key,string text,double thickness,double pilot,bool back){
+            var items=text.Split('/');
+            Require(items.Length>=2,key,"多级阶梯孔至少需要两级台肩。");
+            var sections=new HoleProfile.Section[items.Length+1];
+            double priorDepth=0,priorDiameter=double.PositiveInfinity;
+            for(int i=0;i<=items.Length;i++){
+                double diameter=pilot,depth=thickness;
+                if(i<items.Length){
+                    var pair=items[i].Split('@');
+                    Require(pair.Length==2,key,"每级台肩须提供直径和距加工面的累计深度。");
+                    diameter=Number(key,pair[0]);
+                    depth=Number(key,pair[1]);
+                    Require(diameter<priorDiameter && diameter>pilot && depth>priorDepth && depth<thickness,
+                        key,"台肩直径须递减至贯穿孔，累计深度须递增且小于板厚。");
+                }
+                // The input is ordered from the machining face. Store all
+                // sections in model front-to-back order for HoleProfile.
+                sections[back?items.Length-i:i]=back?
+                    new HoleProfile.Section(thickness-depth,thickness-priorDepth,diameter,diameter):
+                    new HoleProfile.Section(priorDepth,depth,diameter,diameter);
+                priorDepth=depth;priorDiameter=diameter;
+            }
+            return sections;
+        }
         internal static HoleDesign.Record[] Read(Func<string,string> get,string config,int count){
             const string header="SWP_Holes";
             Require(get!=null && !String.IsNullOrWhiteSpace(config) && count>0,header,"缺少当前配置或实际孔位。");
             var h=Fields(get,header,4);
-            bool hasSink=h[0]=="3",hasAngle=hasSink || h[0]=="2";
+            bool hasSteps=h[0]=="4",hasSink=hasSteps || h[0]=="3",hasAngle=hasSink || h[0]=="2";
             Require((h[0]=="1" || hasAngle) && h[1]==config && h[2].Length>0 &&
                     h[3]==count.ToString(CultureInfo.InvariantCulture),header,"版本、配置、修订或实际孔数不符。");
             var records=Enumerable.Range(1,count).Select(i=>{
                 var key="SWP_Hole_"+i.ToString(CultureInfo.InvariantCulture);
-                var f=Fields(get,key,hasSink?17:hasAngle?15:14);
+                var f=Fields(get,key,hasSteps?18:hasSink?17:hasAngle?15:14);
                 double N(int j)=>Number(key,f[j]);
                 bool back=f[4]=="back",through=f[5]=="through";
                 double t=N(3),d=N(6),depth=N(7),threadDepth=N(11);
                 double angle=hasAngle?N(14):0,outer=hasSink?N(15):0,included=hasSink?N(16):0;
-                bool sink=outer!=0 || included!=0;
+                bool sink=outer!=0 || included!=0,stepped=hasSteps && f[17]!="-";
                 Require((back || f[4]=="front") && (through || f[5]=="blind") &&
-                        d>0 && depth>0 && (through?(!back || sink) && depth==t:depth<t),key,"加工面、贯穿状态、直径或深度不符。");
+                        d>0 && depth>0 && (through?(!back || sink || stepped) && depth==t:depth<t),key,"加工面、贯穿状态、直径或深度不符。");
                 Require(f[8]=="plain" || f[8]=="pin" || f[8]=="thread",key,"缺少明确的孔用途。");
                 var use=f[8]=="thread"?HoleDesign.Use.Thread:f[8]=="pin"?HoleDesign.Use.Pin:HoleDesign.Use.Plain;
                 Require(!through || use!=HoleDesign.Use.Thread || threadDepth==t,key,"贯穿螺纹必须覆盖全厚。");
                 var cut=new HoleProfile.Section(back?t-depth:0,back?t:depth,d,d);
-                Require(!back || sink || (cut.Start>0 && cut.Start<t),key,"反面深度无法表示。");
+                Require(!back || sink || stepped || (cut.Start>0 && cut.Start<t),key,"反面深度无法表示。");
                 var sections=new[]{cut};
-                if(sink){
+                if(stepped){
+                    Require(through && use==HoleDesign.Use.Plain && !sink && angle==0,key,
+                        "多级阶梯孔须为普通通孔，钻尖及锥形沉头字段须为零。");
+                    sections=Steps(key,f[17],t,d,back);
+                }else if(sink){
                     Require(through && use==HoleDesign.Use.Plain && angle==0 &&
                             outer>d && included>0 && included<180,key,"锥形沉头须为普通通孔，且大径、夹角和钻尖字段一致。");
                     double height=(outer-d)/(2*Math.Tan(included*Math.PI/360));
@@ -73,6 +101,8 @@ namespace SWOffline.Layout {
                 HoleProfile profile;
                 try{profile=new HoleProfile(t,sections);}
                 catch(InvalidDataException e){throw new InvalidDataException("H20 "+key+" 孔剖面无法解析。",e);}
+                Require(!stepped || (profile.Type==HoleProfile.Shape.Stepped && profile.Through &&
+                    profile.Rear==back),key,"多级阶梯孔加工面或孔型不符。");
                 Require(!sink || (profile.Type==HoleProfile.Shape.Countersink && profile.Rear==back &&
                     Math.Abs(profile.EntryAngle-included)<1e-7),key,"沉头夹角无法准确表示。");
                 var site=new HoleDesign.Site(f[0],N(1),N(2),profile);

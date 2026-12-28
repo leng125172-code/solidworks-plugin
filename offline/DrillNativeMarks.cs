@@ -28,6 +28,11 @@ namespace SWOffline.Layout {
             Point Local(IVertex vertex)=>LayeredCutCheck.Local(cut,(double[])vertex.GetPoint(),origin);
             var rims=LayeredHatches.Verify(v,cut,thickness,origin);
             foreach(int id in cut.Targets){
+                if(StepWitness.IsStep(cut,id)){
+                    warnings+=StepNativeMarks.Apply(doc,views,v,cut,id,layout,origin,thickness,create,zones,gap);
+                    rims=LayeredHatches.Verify(v,cut,thickness,origin);
+                    continue;
+                }
                 string where=v.Name+" 第 "+(id+1)+" 孔";
                 var witness=new AxialWitness(cut,id,thickness,rims.Select(r=>r.Ends).ToArray());
                 double x=witness.Vertex.X,z=witness.Vertex.Y,stock=witness.Stock,remaining=Math.Abs(z-stock);
@@ -84,7 +89,7 @@ namespace SWOffline.Layout {
                 }finally{doc.ClearSelection2(true);}
                 rims=LayeredHatches.Verify(v,cut,thickness,origin);
             }
-            Need(PlateCoordinates.All(v).Count==cut.Targets.Length,v.Name+" 存在未核实的剖面尺寸。");
+            Need(PlateCoordinates.All(v).Count==StepWitness.Count(cut),v.Name+" 存在未核实的剖面尺寸。");
             return warnings;
         }
     }
