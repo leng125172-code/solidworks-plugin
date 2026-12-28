@@ -17,6 +17,7 @@ namespace SWOffline {
             internal IModelDoc2 Document;
             internal DrawingProfile Profile;
             internal bool Ready,ChannelPreview;
+            internal UndercutProfile Groove;
             internal string[] Protected,Positions;
             internal Dictionary<string,string> ExpectedLabels;
             internal int OpeningCount,Count,AddedNotes,AddedThickness,AddedSlot,IsoMode;
@@ -115,6 +116,12 @@ namespace SWOffline {
             if(channel!=null){
                 var profiles=new ProfileStore(ProfilePath()).Load(TemplateSeed());
                 ExistingChannel(doc,source,views,channel,profiles.profiles.Single(f=>f.name==profiles.Default));
+                return;
+            }
+            var groove=UndercutReader.Read((IBody2)solids[0]);
+            if(groove!=null){
+                var settings=new ProfileStore(ProfilePath()).Load(TemplateSeed());
+                ExistingUndercut(doc,source,views,groove,settings.profiles.Single(f=>f.name==settings.Default));
                 return;
             }
             string sideInfo="在侧视图检查并补标板厚。";
@@ -233,6 +240,11 @@ namespace SWOffline {
         // The old RCW can be disconnected after a manual close or Save As.
         // Compare identities without calling into the old document.
         void ResumeDraft(Draft d){
+            if(IsCurrent(d) && d.Groove!=null){
+                if(Ask(ReviewUndercut(d),null,"继续调整",true)==DialogResult.Abort &&
+                   Ask("删除本次槽预览副本及其修改？原件保留。","确认放弃")==DialogResult.OK)CloseDraft(d);
+                return;
+            }
             if(IsCurrent(d) && d.ChannelPreview){
                 var msg="通道剖视预览，尚未开放交付。\r\n"+ReviewChannel(d);
                 if(Ask(msg,null,"继续调整",true)==DialogResult.Abort &&

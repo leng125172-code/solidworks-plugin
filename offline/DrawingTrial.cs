@@ -162,9 +162,10 @@ namespace SWOffline {
                 }
                 part=(IModelDoc2)app.NewDocument(Path.Combine(templates,"gb_part.prtdot"),0,0,0);
                 Check(part!=null,"part");
-                if(ChannelMode(mode)){
+                if(ChannelMode(mode) || GrooveMode(mode)){
                     bool cross=mode.Contains("cross");
-                    BuildChannel(part,cross);
+                    if(GrooveMode(mode))BuildUndercut(part,mode.Contains("tee"));
+                    else BuildChannel(part,cross);
                     Save(part,partPath);
                     if(mode.StartsWith("part")){
                         DraftTrial(part,null,partPath,folder,false,false,control:mode);

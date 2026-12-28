@@ -13,7 +13,7 @@ namespace SWOffline.Layout {
         static IEdge[] Edges(IView view)=>((object[])view.GetVisibleEntities2(view.RootDrawingComponent.Component,
             (int)swViewEntityType_e.swViewEntityType_Edge)).Cast<IEdge>().ToArray();
         static double[] Vertex(IEdge e,bool end)=>(double[])((IVertex)(end?e.GetEndVertex():e.GetStartVertex())).GetPoint();
-        static bool Same(IEdge a,IEdge b){
+        internal static bool Same(IEdge a,IEdge b){
             var ca=(ICurve)a.GetCurve();var cb=(ICurve)b.GetCurve();
             bool Matches(double[] u,double[] v)=>Enumerable.Range(0,3).All(i=>Near(u[i]*1000,v[i]*1000));
             if(ca.IsCircle() && cb.IsCircle()){

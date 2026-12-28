@@ -20,23 +20,29 @@ namespace SWOffline {
             double scale=original.Main.ScaleDecimal;
             Require(Math.Abs(original.Side.ScaleDecimal-scale)<1e-7,"C37 请核对主侧视比例。");
             var plan=ChannelSheet.Choose(profile,settings.widthMm,settings.heightMm,zones,false,scale);
+            OpenPreviewCopy(doc,source,original,settings,null,()=>ConfirmChannel(profile),
+                (draft,views)=>PopulateChannel(draft,views,profile,plan,zones));
+        }
+
+        void OpenPreviewCopy(IModelDoc2 doc,string source,PlateViews original,DrawingProfile settings,
+                             UndercutProfile groove,Func<bool> confirm,Action<Draft,PlateViews> populate){
             var positions=original.Positions();
             var marks=AllSignatures(original,source);
-            if(!ConfirmChannel(profile))return;
+            if(!confirm())return;
             Require(ReferenceEquals(application.IActiveDoc2,doc) && !doc.GetSaveFlag() && doc.GetPathName()==source,
                 "原工程图已变化。");
             string path=Path.Combine(Path.GetDirectoryName(source),"SWDraft-"+Guid.NewGuid().ToString("N")+".SLDDRW");
             CopyOpenFile(source,path);
-            var draft=pending=new Draft{Work=path,Profile=settings,Protected=marks,Positions=positions,ChannelPreview=true};
+            var draft=pending=new Draft{Work=path,Profile=settings,Protected=marks,Positions=positions,ChannelPreview=groove==null,Groove=groove};
             int err=0,warn=0;
             var copy=draft.Document=application.OpenDoc6(path,3,1,"",ref err,ref warn);
-            Require(copy!=null && err==0 && warn==0 && IsCurrent(draft),"C38 通道预览副本打开失败。");
+            Require(copy!=null && err==0 && warn==0 && IsCurrent(draft),"C38 预览副本打开失败。");
             var views=new PlateViews((IDrawingDoc)copy);
             Require(ReferenceEquals(original.Main.ReferencedDocument,views.Main.ReferencedDocument) &&
                 original.Main.ReferencedConfiguration==views.Main.ReferencedConfiguration &&
                 positions.SequenceEqual(views.Positions()) && marks.SequenceEqual(AllSignatures(views,path)),
                 "C38 工程图副本的引用、位置或标注变化。");
-            PopulateChannel(draft,views,profile,plan,zones);
+            populate(draft,views);
         }
 
         void PopulateChannel(Draft draft,PlateViews views,ChannelProfile profile,ChannelSheet plan,SheetZones zones){

@@ -49,7 +49,8 @@ namespace SWOffline {
                             EnumChildWindows(dialog,(child,state)=>{
                                 var text=new System.Text.StringBuilder(1024);
                                 if(IsWindowVisible(child) && SendMessageTimeout(child,13,new IntPtr(1024),text,2,500,out var length)!=IntPtr.Zero &&
-                                    (ChannelMode(control)?text.ToString().Contains("通道剖视预览") && text.ToString().Contains("尚未开放交付") && text.ToString().Contains("剖切线已核对"):
+                                    (GrooveMode(control)?text.ToString().Contains("双端槽预览") && text.ToString().Contains("尚未开放交付") && text.ToString().Contains("槽边关联已核对"):
+                                    ChannelMode(control)?text.ToString().Contains("通道剖视预览") && text.ToString().Contains("尚未开放交付") && text.ToString().Contains("剖切线已核对"):
                                     text.ToString().Contains("无法交付") && text.ToString().Contains(expectH21?"H21 ":missingTrial?"D01 ":"S16 ")) && (!missingTrial || (text.ToString().Contains(missingLabel) && text.ToString().Contains("原标注位置"))))blocked=true;
                                 return true;
                             },IntPtr.Zero);
@@ -112,12 +113,13 @@ namespace SWOffline {
             }
             facts["fixtureId"]=Path.GetFileName(folder);
             var before=ReadDrawing();
-            if(ChannelMode(control)){
+            if(ChannelMode(control) || GrooveMode(control)){
                 var documents=app.GetDocumentCount();
                 var files=Directory.GetFiles(folder).OrderBy(path=>path).ToArray();
                 var old=view==null?null:new PlateViews((IDrawingDoc)original).Positions();
                 Run("确认基准并预览");WaitDone();
-                CheckChannelPreview(original,folder,control.Contains("cross"));
+                if(GrooveMode(control))CheckUndercutPreview(original,folder,control.Contains("tee"));
+                else CheckChannelPreview(original,folder,control.Contains("cross"));
                 expectDelivery=false;
                 Run("继续调整");WaitDone();
                 expectDelivery=false;
@@ -127,7 +129,7 @@ namespace SWOffline {
                     (old==null || old.SequenceEqual(new PlateViews((IDrawingDoc)original).Positions())) &&
                     files.SequenceEqual(Directory.GetFiles(folder).OrderBy(path=>path)),"channelOriginal");
                 facts["entryPoint"]=view==null?"SLDPRT":"SLDDRW";
-                facts["channelDiscard"]="clean";
+                facts[GrooveMode(control)?"grooveDiscard":"channelDiscard"]="clean";
                 facts["delivery"]="blocked";
                 return;
             }
