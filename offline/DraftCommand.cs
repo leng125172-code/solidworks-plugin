@@ -131,6 +131,9 @@ namespace SWOffline {
                 "B03 请先解析当前零件配置。");
             var solids=(object[])((IPartDoc)model).GetBodies2(0,false);
             Require(solids!=null && solids.Length==1,"请使用单实体安装板。");
+            bool sealedShaft=DesignValue(doc,"",ShaftKey)!=null;
+            if(sealedShaft)Require(views.Top==null && views.Back==null && DesignValue(doc,"",GrooveKey)==null &&
+                DesignValue(doc,"",ChannelKey)==null,"J07 轴槽图纸类型不一致。");
             if(DesignValue(doc,"",GrooveKey)!=null){
                 Require(views.Top==null && views.Back==null && DesignValue(doc,"",ChannelKey)==null,"G46 双端槽图纸类型不符。");
                 var measured=UndercutReader.Read((IBody2)solids[0]);
@@ -147,21 +150,25 @@ namespace SWOffline {
                 return;
             }
             var axial=AxialJob.Read(model,(IBody2)solids[0]);
+            Require(!sealedShaft || axial==null,"J07 已交付轴件类型发生变化。");
             if(axial!=null){
                 Require(!sectioned,"V03 请核对已有剖视及母视图。");
                 ExistingAxial(doc,source,views,axial);
                 return;
             }
             var shaft=ShaftJob.Read(model,(IBody2)solids[0]);
+            if(sealedShaft){
+                Require(shaft!=null,"J07 轴件设计或实体缺失。");
+                VerifyDesignDigest(doc,ShaftKey,shaft.Record,false,"J07");
+            }
             if(shaft!=null){
-                Require(!sectioned,"V03 请核对已有剖视及母视图。");
                 Require(views.Back==null,"J03 请核对轴件视图方向。");
                 var shaftSet=new ProfileStore(ProfilePath()).Load(TemplateSeed());
                 var selected=shaftSet.profiles.Single(f=>f.name==shaftSet.Default);
                 var shaftZones=MatchZones((IDrawingDoc)doc,selected);
                 Require(shaftZones!=null,"J03 请匹配原图纸幅及禁放区。");
                 OpenPreviewCopy(doc,source,views,selected,null,()=>ConfirmShaft(shaft),
-                    (sd,sv)=>ShaftPreview(sd,sv,shaftZones,true),shaft:shaft);
+                    (sd,sv)=>PopulateShaft(sd,sv,shaftZones),shaft:shaft);
                 return;
             }
             var channel=ChannelReader.Read((IBody2)solids[0]);

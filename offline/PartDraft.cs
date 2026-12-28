@@ -130,7 +130,7 @@ namespace SWOffline {
                         Output=Path.Combine(dir,Path.GetFileNameWithoutExtension(source)+"-复核"),ChannelPreview=channel!=null,Groove=groove,GrooveRecord=grooveRecord,Layers=layers,HoleStamp=layerDesign?.Stamp,
                         Positions=views.Positions(),Protected=AllSignatures(views,work)};
                     if(axial!=null)PopulateAxial(preview,views,axialPlan,zones);
-                    else if(shaft!=null)ShaftPreview(preview,views,zones,true);
+                    else if(shaft!=null)PopulateShaft(preview,views,zones);
                     else if(layers!=null)PopulateLayers(preview,views,layerPlan,zones);
                     else if(groove!=null)PopulateUndercut(preview,views,zones);
                     else PopulateChannel(preview,views,channel,channelPlan,zones,channelRecord);

@@ -43,7 +43,7 @@ namespace SWOffline.Layout {
 
         internal static bool Printable(LayeredSections cut,double thickness,double scale){
             if(!Point.Finite(scale) || !Point.Finite(thickness))return false;
-            if(thickness*scale<6 || cut.Length*scale<30)return false;
+            if(thickness*scale<6 || cut.Length*scale<30 || scale<cut.MinimumShaftScale)return false;
             foreach(var group in Steps(cut)){
                 double previous=double.PositiveInfinity;
                 foreach(var band in group){
@@ -128,6 +128,8 @@ namespace SWOffline.Layout {
             }
             // Enlarge only when a full-size section would hide the tip or web.
             var scales=Readable(1)?new[]{1d,.5,.4,1d/3,.25}:new[]{2d,5};
+            if(Readable(1) && order.Any(i=>cuts[i].MinimumShaftScale>0))
+                scales=new[]{1d,.75,2d/3,.5,.4,1d/3,.25};
             foreach(var scale in scales){
                 if(!Readable(scale))continue;
                 // A long first cut may consume the only band tall enough for

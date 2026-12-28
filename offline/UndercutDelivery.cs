@@ -20,27 +20,32 @@ namespace SWOffline {
             return record;
         }
 
-        internal static double VerifyGrooveCut(PlateViews views,UndercutProfile p){
+        internal static double VerifyGrooveCut(PlateViews views,UndercutProfile p)=>
+            VerifySingleCut(views,LayeredSections.Undercut(p),p.Z1-p.Z0);
+
+        static double VerifySingleCut(PlateViews views,LayeredSections cut,double thickness){
             var sections=views.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView).ToArray();
             Require(sections.Length==1 && ReferenceEquals(sections[0].GetBaseView(),views.Main),
-                "G45 需要唯一的主视图中部横剖。");
+                "G45 需要唯一的主视图指定剖视。");
             var view=sections[0];
             var section=(IDrSection)view.GetSection();
-            var cut=LayeredSections.Undercut(p);
             var origin=LayerOrigin(views.Main);
-            Require(!string.IsNullOrWhiteSpace(section.GetLabel()) && DrillLayout.Printable(cut,p.Z1-p.Z0,view.ScaleDecimal),
-                "G45 横剖标识缺失或比例过小。");
+            Require(!string.IsNullOrWhiteSpace(section.GetLabel()) && DrillLayout.Printable(cut,thickness,view.ScaleDecimal),
+                "G45 剖视标识缺失或比例过小。");
             LayeredCutCheck.Line(section.GetLineInfo() as double[],LayerProject(views.Main,origin,cut.Start),
                 LayerProject(views.Main,origin,cut.End));
             var m=view.ModelToViewTransform.ArrayData as double[];
             LayeredCutCheck.Orientation(cut,m,m!=null && m.Length>7 && Math.Abs(m[7])>.5,view.ScaleDecimal);
-            LayeredHatches.Verify(view,cut,p.Z1-p.Z0,origin);
+            LayeredHatches.Verify(view,cut,thickness,origin);
             return cut.Area;
         }
 
-        void AddGrooveSection(Draft d,PlateViews views,SheetZones zones){
+        void AddGrooveSection(Draft d,PlateViews views,SheetZones zones)=>
+            AddSingleCut(d,views,zones,LayeredSections.Undercut(d.Groove),d.Groove.Z1-d.Groove.Z0);
+
+        void AddSingleCut(Draft d,PlateViews views,SheetZones zones,LayeredSections cut,double thickness){
             if(views.All.Any(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView)){
-                VerifyGrooveCut(views,d.Groove);
+                VerifySingleCut(views,cut,thickness);
                 return;
             }
             var occupied=views.All.Select(v=>new ViewEnvelope(v).Box).ToList();
@@ -49,10 +54,10 @@ namespace SWOffline {
                 Require(mark.Review.Count==0,"G45 无法确认已有尺寸范围。");
                 occupied.AddRange(mark.Text);occupied.AddRange(mark.Lines);
             }
-            var cuts=new[]{LayeredSections.Undercut(d.Groove)};
-            var plan=DrillLayout.Plan(cuts,d.Groove.Z1-d.Groove.Z0,occupied.ToArray(),
+            var cuts=new[]{cut};
+            var plan=DrillLayout.Plan(cuts,thickness,occupied.ToArray(),
                 d.Profile.widthMm,d.Profile.heightMm,zones,d.Profile.clearanceMm);
-            Require(plan!=null,"G45 横剖没有可用空间，请调整视图位置或纸幅。");
+            Require(plan!=null,"G45 剖视没有可用空间，请调整视图位置或纸幅。");
             AddNativeCuts(d.Document,views.Main,cuts,plan);
         }
 

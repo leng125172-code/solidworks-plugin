@@ -182,7 +182,9 @@ namespace SWOffline {
                 bool layered=current && (pending.Layers!=null || pending.Axial!=null);
                 try{
                     ModelHoleSchedule.CheckSeal(doc,current?pending.HoleStamp:null);
-                    if(current && pending.Groove!=null){
+                    if(current && pending.Shaft!=null)CheckShaft(doc,pending,out _);
+                    else if(!current && DesignValue(doc,"",ShaftKey)!=null)CheckShaft(doc,null,out _);
+                    else if(current && pending.Groove!=null){
                         CheckGroove(doc,pending,out _);
                         Require(pending.GrooveRecord!=null,"G46 缺少双端槽设计记录。");
                     }else if(!current && DesignValue(doc,"",GrooveKey)!=null)CheckGroove(doc,null,out _);

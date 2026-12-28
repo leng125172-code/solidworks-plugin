@@ -29,6 +29,44 @@ internal static class ShaftCases {
             string record="V1|A|R2|"+sample.purpose+"|"+sample.stations;
             assert(shaft.Bind("A",record)==sample.label,"verified design purpose "+sample.id);
             bool clip=sample.id=="clip",oil=sample.id=="oil",relief=sample.id=="relief";
+            var cut=LayeredSections.Shaft(shaft);
+            double stock=relief?40:32,area=clip?2106:relief?2072:2076;
+            int sites=clip?1:relief?2:4;
+            assert(cut.Length==66 && cut.Start.X==0 && cut.End.X==66 &&
+                cut.Start.Y==stock/2 && cut.End.Y==stock/2 && cut.Faces==1 &&
+                cut.Area==area && cut.Targets.Length==0 && cut.Voids.Length==2*sites &&
+                cut.Sites.SequenceEqual(Enumerable.Range(0,sites)) && cut.Crossings.SequenceEqual(cut.Sites) &&
+                cut.Sites.All(i=>cut.Voids.Count(v=>v.Site==i)==2),"axial cut "+sample.id);
+            double limit=clip?.75:relief?.5:2d/3;
+            assert(cut.MinimumShaftScale==limit && DrillLayout.Printable(cut,stock,limit) &&
+                !DrillLayout.Printable(cut,stock,limit-.001),"printed groove threshold "+sample.id);
+            if(relief){
+                var opposite=new ShaftProfile(66,volume,bands.Select(b=>new Band(66-b.End,66-b.Start,b.Diameter)).ToArray());
+                assert(LayeredSections.Shaft(opposite).MinimumShaftScale==limit,"smaller left shoulder controls print scale");
+            }
+            LayeredCutLayout[] Plan(double w,double h,double? scale=null)=>DrillLayout.Plan(
+                new[]{cut},stock,Array.Empty<Footprint>(),w,h,null,1,scale.HasValue?
+                new[]{LayeredCutLayout.Pinned(new Point(w/2,h/2),scale.Value,true,"A")}:null);
+            assert(Plan(420,297,limit).Single().Scale==limit && Plan(420,297,limit-.001)==null,
+                "existing shaft view readability "+sample.id);
+            assert(Plan(96,70).Single().Scale==.75,"shaft fits three-quarter scale "+sample.id);
+            var small=Plan(90,70);
+            assert(Plan(420,297).Single().Scale==1 && (clip?small==null:small.Single().Scale==2d/3),
+                "only readable planned shaft sections "+sample.id);
+            // Independent STEP station outlines, including the relief's reduced end.
+            Point[] Edge(int sign,double shift)=>bands.SelectMany((b,i)=>{
+                double height=(stock+sign*b.Diameter)/2+(i==1?shift:0);
+                return new[]{new Point(b.Start,height),new Point(b.End,height)};
+            }).ToArray();
+            void Hatch(double shift){
+                var loop=Edge(-1,shift).Concat(Edge(1,shift).Reverse()).ToArray();
+                LayeredHatchCheck.Check(cut,stock,new[]{new LayeredHatchCheck.Face(area,new[]{loop})});
+            }
+            Hatch(0);
+            bool rejected=false;
+            try{Hatch(.25);}
+            catch(InvalidDataException ex) when(ex.Message.StartsWith("G65 ",StringComparison.Ordinal)){rejected=true;}
+            assert(rejected,"reject eccentric groove of equal area "+sample.id);
             assert(shaft.Length==66 && shaft.Grooves.Length==(oil?4:1) && shaft.Pitch==(oil?13:0),"groove count and pitch");
             var dims=shaft.Dimensions().ToArray();
             assert(dims.Length==(clip?5:relief?6:14),"complete dimensions "+sample.id);

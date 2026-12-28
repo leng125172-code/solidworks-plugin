@@ -12,6 +12,7 @@ namespace SWOffline.Layout {
         const double Tol=1e-6;
         internal readonly Point Start,End;
         internal readonly double Length,Area;
+        internal double MinimumShaftScale {get;}
         internal readonly int Faces;
         internal readonly int[] Sites,Targets,Crossings;
         internal readonly Band[] Voids;
@@ -297,6 +298,40 @@ namespace SWOffline.Layout {
             Area=Length*thickness-Voids.Sum(v=>v.Area);
             Faces=islands;
             Check(Area>Tol && Point.Finite(Area));
+        }
+
+        // A diametral plane through the validated common X axis. Keep the
+        // smaller shaft end beside a relief as its own pair of removed strips.
+        internal static LayeredSections Shaft(ShaftProfile p)=>new LayeredSections(p);
+        LayeredSections(ShaftProfile p){
+            Need(p!=null);
+            double stock=p.Bands.Max(b=>b.Diameter);
+            // Reserve 1.5 mm of printed width and 1 mm at each radial step.
+            // On a shoulder the smaller neighbour governs the visible depth.
+            for(int i=1;i<p.Bands.Length;i+=2){
+                var groove=p.Bands[i];
+                double land=Math.Min(p.Bands[i-1].Diameter,p.Bands[i+1].Diameter);
+                double depth=(land-groove.Diameter)/2;
+                MinimumShaftScale=Math.Max(MinimumShaftScale,Math.Max(1.5/groove.Width,1/depth));
+            }
+            Length=p.Length;
+            Start=new Point(0,stock/2);
+            End=new Point(Length,stock/2);
+            var strips=new List<Band>();
+            foreach(var b in p.Bands){
+                double depth=(stock-b.Diameter)/2;
+                if(depth<=Tol/2)continue;
+                int site=strips.Count/2;
+                strips.Add(new Band(site,0,depth,b.Start,b.End,b.Start,b.End));
+                strips.Add(new Band(site,stock-depth,stock,b.Start,b.End,b.Start,b.End));
+            }
+            Voids=strips.ToArray();
+            Sites=Enumerable.Range(0,Voids.Length/2).ToArray();
+            Crossings=Sites.ToArray();
+            Targets=Array.Empty<int>();
+            Faces=1;
+            Area=p.Bands.Sum(b=>b.Width*b.Diameter);
+            Need(Area>Tol && Point.Finite(Area));
         }
 
         // G02/G03 are constant extrusions. Slice normal to X halfway between

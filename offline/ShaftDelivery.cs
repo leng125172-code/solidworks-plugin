@@ -1,0 +1,107 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+using SolidWorks.Interop.sldworks;
+using SWOffline.Layout;
+using SWOffline.Profiles;
+
+namespace SWOffline {
+    public sealed partial class Probe {
+        const string ShaftKey="SWPlate_ShaftDigest";
+
+        void PopulateShaft(Draft d,PlateViews views,SheetZones zones){
+            var doc=d.Document;
+            var drawing=(IDrawingDoc)doc;
+            var p=d.Shaft.Profile;
+            double stock=p.Bands.Max(b=>b.Diameter);
+            if(views.Iso==null){
+                var part=(IModelDoc2)views.Main.ReferencedDocument;
+                var names=(string[])part.GetModelViewNames();
+                var layout=SheetPlan.Choose(p.Length,stock,stock,d.Profile.widthMm,d.Profile.heightMm,
+                    zones,false,views.Main.ScaleDecimal);
+                var iso=drawing.CreateDrawViewFromModelView3(part.GetPathName(),names[7],layout.IsoX*.001,layout.IsoY*.001,0);
+                Require(iso!=null,"J06 无法生成轴测图。");
+                iso.ScaleDecimal=layout.IsoScale;
+                PlateViews.SetIsoLines(iso,d.Profile.isoHiddenLines);
+                doc.ForceRebuild3(false);
+                views=new PlateViews(drawing,allowSections:true);
+            }
+            Require(views.Side!=null && views.Iso!=null && !d.Positions.Except(views.Positions()).Any(),
+                "J06 端视或轴测缺失，或原视图发生变化。");
+            ShaftMarks(doc,d.Shaft,views,true);
+            doc.ForceRebuild3(false);
+            AddSingleCut(d,views,zones,LayeredSections.Shaft(p),stock);
+            var complete=new PlateViews(drawing,allowSections:true);
+            Require(!views.Positions().Except(complete.Positions()).Any(),"J06 添加轴剖后原视图变化。");
+            d.Positions=complete.Positions();
+            d.IsoMode=complete.Iso.GetDisplayMode2();
+            d.ExpectedLabels=new System.Collections.Generic.Dictionary<string,string>(StringComparer.Ordinal);
+            d.Count=AllSignatures(complete,d.Work,d.ExpectedLabels).Length;
+            d.Ready=true;
+            CheckShaft(doc,d,out var summary);
+            Ask(summary+"\r\n调整副本后再次执行出图命令复核。",null,"继续调整");
+        }
+
+        string[] CheckShaft(IModelDoc2 doc,Draft d,out string message){
+            var drawing=(IDrawingDoc)doc;
+            var views=new PlateViews(drawing,allowSections:true);
+            var part=(IModelDoc2)views.Main.ReferencedDocument;
+            var bodies=((IPartDoc)part).GetBodies2(0,false) as object[];
+            Require(views.Side!=null && views.Iso!=null && views.All.Count==4 &&
+                bodies!=null && bodies.Length==1 && File.Exists(part.GetPathName()) &&
+                DesignValue(doc,"",ChannelKey)==null && DesignValue(doc,"",GrooveKey)==null,
+                "J06 请核对轴件、端视、轴测、轴剖和图纸类型。");
+            var job=ShaftJob.Read(part,(IBody2)bodies[0]);
+            Require(job!=null && views.Main.ReferencedConfiguration==job.Config,"J03 轴件或引用配置已变化。");
+            if(d==null || DesignValue(doc,"",ShaftKey)!=null)
+                VerifyDesignDigest(doc,ShaftKey,job.Record,false,"J07");
+            if(d!=null){
+                Require(d.Ready && d.Shaft.Source==job.Source && d.Shaft.Config==job.Config && d.Shaft.Record==job.Record &&
+                    views.Iso.GetDisplayMode2()==d.IsoMode && d.Positions.SequenceEqual(views.Positions()) &&
+                    !d.Protected.Except(AllSignatures(views,d.Work)).Any(),"J06 轴件、设计、视图或原有标注变化。");
+                if(d.Profile.fourCorners || d.Profile.fields.Count>0)TitleFields.Bind(doc,part,job.Config,d.Profile,false);
+            }
+            ShaftMarks(doc,job,views,false);
+            var p=job.Profile;
+            double area=VerifySingleCut(views,LayeredSections.Shaft(p),p.Bands.Max(b=>b.Diameter));
+            var signatures=AllSignatures(views,doc.GetPathName());
+            Require(signatures.Length==p.Dimensions().Count(),"J06 轴槽尺寸存在缺项或额外标注。");
+            message=$"{job.Use} {p.Grooves.Length} 处，{signatures.Length} 项尺寸，轴剖材料面积 {area:0.###} mm²。";
+            if(d==null)return null;
+            var zones=MatchZones(drawing,d.Profile);
+            Require(zones!=null,"J06 图框已变化。");
+            var boxes=views.All.Select(v=>new ViewEnvelope(v).Box).ToArray();
+            for(int i=0;i<boxes.Length;i++)
+                Require(boxes[i].Inside(d.Profile.widthMm,d.Profile.heightMm,5) && zones.Conflict(new[]{boxes[i]},5)==null &&
+                    !boxes.Skip(i+1).Any(b=>boxes[i].Conflicts(b,5)),"J06 轴件视图越界、重叠或侵入图框禁放区。");
+            var report=SheetReview.Read(drawing,zones,d.Profile.clearanceMm,d.ExpectedLabels);
+            Require(report.Count==d.Count && report.ViewCount==4,"J06 视图或尺寸数量变化。");
+            message+=$"\r\n{report.Findings.Count} 项待核对。\r\n"+String.Join("\r\n",report.Findings.Take(4));
+            return report.Findings.Count==0?signatures:null;
+        }
+
+        void ResumeShaft(Draft d){
+            string[] approved=null;
+            string message;
+            try{approved=CheckShaft(d.Document,d,out message);}
+            catch(InvalidDataException ex){message=ex.Message;}
+            catch(Exception){message="J06 读取轴件失败，请核对或放弃副本。";}
+            var choice=Ask(message+(approved==null?"\r\n无法交付。":"\r\n请复核槽用途、公差、端面定位和排版。\r\n"+d.Output),
+                approved==null?null:"已复核，另存两份","继续调整",true);
+            if(choice==DialogResult.Abort){
+                if(Ask("删除本次轴槽预览副本及其修改？原件保留。","确认放弃")==DialogResult.OK)CloseDraft(d);
+                return;
+            }
+            if(approved==null || choice!=DialogResult.OK)return;
+            void Verify(){
+                Require(IsCurrent(d),"J06 请切回轴槽副本。");
+                var current=CheckShaft(d.Document,d,out _);
+                Require(current!=null && approved.SequenceEqual(current),"J06 确认后轴槽图纸发生变化。");
+            }
+            Verify();
+            VerifyDesignDigest(d.Document,ShaftKey,d.Shaft.Record,true,"J07");
+            SavePair(d,()=>{Verify();VerifyDesignDigest(d.Document,ShaftKey,d.Shaft.Record,false,"J07");});
+        }
+    }
+}
