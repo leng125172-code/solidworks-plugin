@@ -76,6 +76,9 @@ namespace SWOffline.Layout {
                 if(horizontal && double.IsNegativeInfinity(before))candidates.Add(low-5.5*i);
                 if(!horizontal && double.IsPositiveInfinity(after))candidates.Add(high+5.5*i);
             }
+            // A solitary width may change sides. Keep parallel sets on their shared rail.
+            if(all.Count(c=>(c.Right-c.Left>c.Top-c.Bottom)==horizontal)==1)
+                for(int i=0;i<5;i++)candidates.Add(horizontal?high+5.5*i:low-5.5*i);
             if(candidates.Count==0){
                 if(double.IsNegativeInfinity(before) || double.IsPositiveInfinity(after)){
                     for(int i=0;i<5;i++)candidates.Add(horizontal?high+5.5*i:low-5.5*i);

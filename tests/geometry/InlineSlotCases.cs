@@ -41,6 +41,32 @@ internal static class InlineSlotCases {
         foreach(bool vertical in new[]{false,true}){
             var first=Slot(vertical,0,0);
             Separate(first,Slot(vertical,27,0));
+            var single=new WindowContour(first);
+            var moves=single.WidthOffsets(new[]{single},1,-41,55,.75);
+            assert(moves.Length==10 && moves[0]==(vertical?55:-41) &&
+                moves[5]==(vertical?-41:55),"only change side after original rail exhausted");
+            var mixed=new[]{single,new WindowContour(Slot(!vertical,0,50))};
+            assert(moves.SequenceEqual(single.WidthOffsets(mixed,1,-41,55,.75)),"mixed with unique direction");
+            Point At(double offset)=>vertical?new Point(100,100+offset):new Point(100+offset,100);
+            var obstacle=new Footprint(At(vertical?66:-52),32,32,0);
+            bool Fits(SlotSpace space,double d)=>space.Fits(
+                new[]{new Footprint(At(d),12,3,vertical?0:Math.PI/2)},
+                new[]{Footprint.Segment(At(0),At(d))});
+            var oneSide=new SlotSpace(210,210,.75,null,new[]{obstacle});
+            assert(moves.First(d=>Fits(oneSide,d))==moves[5],"neighbor forces opposite side");
+            var blocked=new SlotSpace(210,210,.75,null,new[]{obstacle,
+                new Footprint(At(vertical?-52:66),32,32,0)});
+            assert(!moves.Any(d=>Fits(blocked,d)),"both rails occupied");
+            var forbidden=At(vertical?25:-20);
+            var zones=new SheetZones(210,210,5,new[]{new ReservedArea{
+                name="fixed",x=forbidden.X-2,y=forbidden.Y-2,width=4,height=4}});
+            var framed=new SlotSpace(210,210,.75,zones,Array.Empty<Footprint>());
+            assert(moves.First(d=>Fits(framed,d))==moves[5],"witness through protected area");
+            var neighbor=new SlotSpace(210,210,.75,null,new[]{new Footprint(forbidden,4,4,0)});
+            assert(!Fits(neighbor,moves[0]),"witness through neighbor");
+            assert(!Fits(new SlotSpace(420,297,.75,zones,Array.Empty<Footprint>()),moves[5]),"wrong sheet");
+            assert(!Fits(framed,115),"outside frame");
+            assert(!framed.Fits(new[]{obstacle},Array.Empty<Footprint>()),"missing width lines");
             foreach(double scale in new[]{.5,1,2,3}){
                 foreach(int count in new[]{2,4,5,7}){
                     var row=Enumerable.Range(0,count).Select(i=>new WindowContour(Slot(vertical,27*i,0))).ToArray();
@@ -56,7 +82,7 @@ internal static class InlineSlotCases {
                 }
             }
             var parallel=new[]{new WindowContour(first),new WindowContour(Slot(vertical,0,20))};
-            assert(parallel.All(c=>c.WidthOffsets(parallel,1,-41,55,.75).First()==(vertical?55:-41)),
+            assert(parallel.All(c=>c.WidthOffsets(parallel,1,-41,55,.75).Length==5 && c.WidthOffsets(parallel,1,-41,55,.75).First()==(vertical?55:-41)),
                    "ordinary parallel layout unchanged");
             Separate(first,Slot(vertical,27,0,4,19));
             foreach(int count in new[]{4,5,7}){

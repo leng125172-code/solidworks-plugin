@@ -19,6 +19,7 @@
     <Compile Include="../../offline/BoreGeometry.cs" />
     <Compile Include="../../offline/TapDefinitions.cs" />
     <Compile Include="../../offline/WindowContour.cs" />
+    <Compile Include="../../offline/SlotSpace.cs" />
     <Compile Include="../../offline/WindowCorners.cs" />
     <Compile Include="../../offline/WindowEntrances.cs" />
     <Compile Include="../../offline/SlotProfile.cs" />

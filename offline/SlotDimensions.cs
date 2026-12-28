@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using SolidWorks.Interop.sldworks;
 using SolidWorks.Interop.swconst;
@@ -134,8 +135,42 @@ namespace SWOffline.Layout {
             removed-=layers.Skip(1).Sum(other=>other.Area)*layer.High;
             Check(new SlotProfile(layer.High,removed,layer).Type==SlotProfile.Kind.Through,"S10 槽未贯穿。");
         }
-        bool Radius(ISldWorks app,IModelDoc2 doc,bool create,double gap){
-            bool found=false;
+        SlotSpace Context(IModelDoc2 doc,double gap,SheetZones zones,out Mark[] fixedMarks,IDisplayDimension skip=null){
+            var drawing=(IDrawingDoc)doc;
+            double w=0,h=0;
+            ((ISheet)drawing.GetCurrentSheet()).GetSize(ref w,ref h);
+            var neighbors=new List<Footprint>();
+            var marks=new List<Mark>();
+            var sheet=(IView)drawing.GetFirstView();
+            bool found=false,skipped=false;
+            var skipName=skip?.GetNameForSelection();
+            Check(skip==null || !string.IsNullOrWhiteSpace(skipName),"S17 标注名称无法核对。");
+            for(var v=(IView)sheet.GetNextView();v!=null;v=(IView)v.GetNextView()){
+                bool own=v.Name==view.Name;
+                if(own)found=true;
+                else neighbors.Add(new ViewEnvelope(v).Box);
+                foreach(var d in PlateCoordinates.All(v)){
+                    if(own && skip!=null && d.GetNameForSelection()==skipName){
+                        Check(!skipped,"S17 当前视图中有同名标注。");
+                        skipped=true;
+                        continue;
+                    }
+                    marks.Add(new Mark(d,DisplayReader.Read(d)));
+                }
+            }
+            Check(found && (skip==null || skipped),"S17 找不到槽或开窗所属视图或标注。");
+            fixedMarks=marks.ToArray();
+            return new SlotSpace(w*1000,h*1000,gap,zones,neighbors.ToArray());
+        }
+        static bool Clear(Mark mark,SlotSpace space,Mark[] others,double gap,bool? vertical){
+            return mark.Review.Count==0 && space.Fits(mark.Text,mark.Lines) &&
+                others.All(m=>m.Review.Count==0 && !mark.TextHits(m,gap) &&
+                    !mark.Crosses(m,gap) && !m.Crosses(mark,gap) &&
+                    (!vertical.HasValue || (!mark.WidthLineHits(m,vertical.Value,gap) &&
+                                            !mark.LeaderHitsDimension(m,gap))));
+        }
+        bool Radius(ISldWorks app,IModelDoc2 doc,bool create,double gap,SheetZones zones){
+            IDisplayDimension prior=null;
             foreach(var d in PlateCoordinates.All(view)){
                 var ann=(IAnnotation)d.GetAnnotation();
                 var refs=(ann.GetAttachedEntities3() as object[])?.OfType<IEdge>().ToArray()??Array.Empty<IEdge>();
@@ -146,22 +181,27 @@ namespace SWOffline.Layout {
                         "W07 开窗已有独立尺寸，请人工复核。");
                     continue;
                 }
-                Check(!found && d.Type2==(int)swDimensionType_e.swRadialDimension && !ann.IsDangling() &&
+                Check(prior==null && d.Type2==(int)swDimensionType_e.swRadialDimension && !ann.IsDangling() &&
                     !d.GetOverride() && Near(d.GetDimension2(0).SystemValue,outline.Radius*.001),"W08 圆角尺寸重复、失效或被覆盖。");
                 var shot=DisplayReader.Read(d);
                 var label=string.Concat(shot.Text.Select(t=>t.Text)).Replace(" ","");
                 Check(shot.Issues.Count==0 && label=="4-R"+(outline.Radius).ToString("0.########",System.Globalization.CultureInfo.InvariantCulture)+"贯穿",
                     "W09 需核对四处等半径及贯穿说明。");
-                found=true;
+                prior=d;
             }
-            if(found)return false;
+            if(prior!=null){
+                var existingSpace=Context(doc,gap,zones,out var others,prior);
+                Check(Clear(new Mark(prior,DisplayReader.Read(prior)),existingSpace,others,gap,null),
+                    "W13 已有开窗圆角标注冲突或无法核对，请人工检查。");
+                return false;
+            }
             Check(create,"W10 缺少关联圆角半径。");
             var corner=Ends.OrderBy(e=>((double[])((ICurve)e.GetCurve()).CircleParams)[0])
                 .ThenByDescending(e=>((double[])((ICurve)e.GetCurve()).CircleParams)[1]).First();
             var math=(IMathUtility)app.GetMathUtility();
             var point=(IMathPoint)math.CreatePoint(new[]{(outline.Left+outline.Right)*.0005,(outline.Bottom+outline.Top)*.0005,0.0});
             var pos=(double[])((IMathPoint)point.MultiplyTransform(view.ModelToViewTransform)).ArrayData;
-            var fixedMarks=PlateCoordinates.All(view).Select(d=>new Mark(DisplayReader.Read(d))).ToArray();
+            var space=Context(doc,gap,zones,out var fixedMarks);
             IDisplayDimension dim;
             doc.ClearSelection2(true);
             try{
@@ -188,10 +228,8 @@ namespace SWOffline.Layout {
                     doc.ForceRebuild3(false);
                 }
                 var mark=new Mark(DisplayReader.Read(dim));
-                if(mark.Review.Count==0 && mark.Text.All(t=>t.Inside(center,w,h,gap)) &&
-                   fixedMarks.All(m=>m.Review.Count==0 && !mark.TextHits(m,gap) &&
-                       !mark.Crosses(m,gap) && !m.Crosses(mark,gap))){
-                    Radius(app,doc,false,gap);
+                if(mark.Text.All(t=>t.Inside(center,w,h,gap)) && Clear(mark,space,fixedMarks,gap,null)){
+                    Radius(app,doc,false,gap,zones);
                     return true;
                 }
             }
@@ -201,7 +239,7 @@ namespace SWOffline.Layout {
             return ApplyWidths(app,doc,create,gap)>0;
         }
         internal int ApplyWidths(ISldWorks app,IModelDoc2 doc,bool create,double gap,SheetZones zones=null){
-            if(IsWindow)return Radius(app,doc,create,gap)?1:0;
+            if(IsWindow)return Radius(app,doc,create,gap,zones)?1:0;
             int added=0;
             for(int i=0;i<Count;i++)
                 if(OneWidth(app,doc,create,contours[i],rails[i],gap,zones))added++;
@@ -225,29 +263,21 @@ namespace SWOffline.Layout {
                     (width*1000).ToString("0.########",System.Globalization.CultureInfo.InvariantCulture)+"贯穿","S12 槽宽缺少贯穿说明。");
                 current=d;found=true;
             }
-            bool parallel=contours.Count(c=>(c.Right-c.Left>c.Top-c.Bottom)==horizontal)>1;
+            var space=Context(doc,gap,zones,out var fixedMarks,current);
             if(found){
-                if(parallel){
-                    var mark=new Mark(DisplayReader.Read(current));
-                    foreach(var other in existing.Where(o=>!ReferenceEquals(o,current))){
-                        var fixedMark=new Mark(other,DisplayReader.Read(other));
-                        Check(!mark.WidthLineHits(fixedMark,horizontal,gap),"S16 已有槽宽尺寸线重叠，请人工错开后重试。");
-                    }
-                }
+                var mark=new Mark(current,DisplayReader.Read(current));
+                Check(Clear(mark,space,fixedMarks,gap,horizontal),"S16 已有槽宽标注冲突或无法核对，请人工检查。");
                 return false;
             }
             Check(create,"S13 未找到关联槽宽。");
-            var bounds=(double[])view.GetOutline();
-            var pos=(double[])view.Position;
+            var bounds=new ViewEnvelope(view);
             var math=(IMathUtility)app.GetMathUtility();
             var center=(IMathPoint)math.CreatePoint(new[]{(shape.Left+shape.Right)*.0005,(shape.Top+shape.Bottom)*.0005,0.0});
             var at=(double[])((IMathPoint)center.MultiplyTransform(view.ModelToViewTransform)).ArrayData;
-            double top=P(Datum[0].GetStartVertex())[1]-P(Datum[0].GetEndVertex())[1];
             int axis=horizontal?0:1;
-            double low=(horizontal?bounds[0]-.018:pos[1]-Math.Abs(top)*view.ScaleDecimal/2-.010)-at[axis];
-            double high=(horizontal?bounds[2]+.018:pos[1]+Math.Abs(top)*view.ScaleDecimal/2+.010)-at[axis];
-            var offsets=parallel?shape.WidthOffsets(contours,view.ScaleDecimal,low*1000,high*1000,gap):
-                new[]{(horizontal?low:high)*1000};
+            double low=(horizontal?bounds.Left-24:bounds.Bottom-10)-at[axis]*1000;
+            double high=(horizontal?bounds.Right+24:bounds.Top+10)-at[axis]*1000;
+            var offsets=shape.WidthOffsets(contours,view.ScaleDecimal,low,high,gap);
             Check(offsets.Length>0,"S17 并排槽宽无法避让，请增加首尾槽之间的图面空间。");
             double first=at[axis]+offsets[0]*.001;
             doc.ClearSelection2(true);
@@ -259,31 +289,21 @@ namespace SWOffline.Layout {
                 d.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix," 贯穿");
             }finally{doc.ClearSelection2(true);}
             doc.ForceRebuild3(false);
-            if(parallel){
-                var fixedMarks=existing.Select(o=>new Mark(o,DisplayReader.Read(o))).ToArray();
-                var anchor=(IAnnotation)current.GetAnnotation();
-                var origin=(double[])anchor.GetPosition();
-                double w=0,h=0;
-                ((ISheet)((IDrawingDoc)doc).GetCurrentSheet()).GetSize(ref w,ref h);
-                bool clear=false;
-                // Leave space for the PDF font box below the overall dimension.
-                foreach(double offset in offsets){
-                    double delta=(offset-offsets[0])*.001;
-                    if(delta!=0){
-                        if(!anchor.SetPosition2(origin[0]+(horizontal?delta:0),origin[1]+(horizontal?0:delta),origin[2]))continue;
-                        doc.ForceRebuild3(false);
-                    }
-                    var mark=new Mark(current,DisplayReader.Read(current));
-                    if(mark.Review.Count!=0 || mark.Text.Concat(mark.Lines).Any(t=>!t.Inside(w*1000,h*1000,gap)) ||
-                       zones?.Conflict(mark.Text.Concat(mark.Lines),gap)!=null)continue;
-                    if(fixedMarks.All(m=>m.Review.Count==0 && !mark.WidthLineHits(m,horizontal,gap) &&
-                        !mark.TextHits(m,gap) && !mark.Crosses(m,gap) && !m.Crosses(mark,gap) &&
-                        !mark.LeaderHitsDimension(m,gap))){
-                        clear=true;break;
-                    }
+            var anchor=(IAnnotation)current.GetAnnotation();
+            var origin=(double[])anchor.GetPosition();
+            bool clear=false;
+            foreach(double offset in offsets){
+                double delta=(offset-offsets[0])*.001;
+                if(delta!=0){
+                    if(!anchor.SetPosition2(origin[0]+(horizontal?delta:0),origin[1]+(horizontal?0:delta),origin[2]))continue;
+                    doc.ForceRebuild3(false);
                 }
-                Check(clear,"S17 并排槽宽无法避让，请人工调整尺寸或增加视图外侧空间。");
+                var mark=new Mark(current,DisplayReader.Read(current));
+                if(Clear(mark,space,fixedMarks,gap,horizontal)){
+                    clear=true;break;
+                }
             }
+            Check(clear,Count==1?"S17 槽宽无法避让，请调整视图或保留区。":"S17 并排槽宽无法避让，请人工调整尺寸或增加视图外侧空间。");
             OneWidth(app,doc,false,shape,pair,gap,zones);
             return true;
         }
