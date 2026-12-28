@@ -28,7 +28,8 @@ namespace SWOffline {
             internal int OpeningCount,Count,AddedNotes,AddedThickness,AddedSlot,IsoMode;
             internal string HoleStamp,DrillReview,ChannelRecord,GrooveRecord,AxialLabel;
             internal DrillPlan Drills;
-            internal bool IncludeNotes,HasWindow,CoordinatesOnly;
+            internal bool HasWindow;
+            internal PlateConsent Consent;
         }
         Draft pending;
         static void Require(bool condition,string reason){
@@ -125,7 +126,7 @@ namespace SWOffline {
             ModelHoleSchedule.CheckSeal(doc);
             bool sectioned=views.All.Any(candidateView=>candidateView.Type==(int)swDrawingViewTypes_e.swDrawingSectionView);
             var view=views.Main;
-            Require(views.Side!=null,$"V17 视图 {view.Name} 缺少表达板厚的侧视图。请补充投影视图并保存后重试，未修改原图。");
+            PlateConsent.Side(views.Side!=null,view.Name);
             var model=(IModelDoc2)view.ReferencedDocument;
             Require(model.ConfigurationManager.ActiveConfiguration.Name==view.ReferencedConfiguration,
                 "B03 请先解析当前零件配置。");
@@ -224,6 +225,8 @@ namespace SWOffline {
             sideInfo+=zones==null?"未匹配禁放区，请人工核对图框与标题栏。":$"已启用 {profile.name} 图框及禁放区检查。";
             if(views.Iso!=null && profile.applyIsoToExisting)
                 sideInfo+=profile.isoHiddenLines?"副本轴测图将显示隐藏线。":"副本轴测图将移除隐藏线。";
+            var originalPath=model.GetPathName();
+            var originalConfig=view.ReferencedConfiguration;
             var answer=pattern.Slot?.IsWindow==true?
                 Ask($"视图 {view.Name}，一处四圆角矩形通窗、{pattern.Holes.Length} 个圆孔。请确认板左边为 X 零点、下边为 Y 零点。\r\n将标注窗边坐标、四处相同圆角及贯穿。{sideInfo}补孔注前请核对加工方向、螺纹、配合和特殊公差。仅在副本中补标。","确认基准并预览",offerNotes:pattern.Holes.Length>0):
                 pattern.Slot!=null?
@@ -232,7 +235,10 @@ namespace SWOffline {
             if(answer!=DialogResult.OK && answer!=DialogResult.Yes)return;
             Require(ReferenceEquals(doc,application.IActiveDoc2) && !doc.GetSaveFlag(),"原图状态已变更。");
             var dir=Path.GetDirectoryName(source);
-            var draft=new Draft{HoleStamp=pattern.HoleStamp,Profile=profile,OpeningCount=pattern.Slot?.Count??0,HasWindow=pattern.Slot?.IsWindow==true,IncludeNotes=answer==DialogResult.Yes,Positions=views.Positions(),Protected=AllSignatures(views,source),
+            var consent=new PlateConsent(originalPath,originalConfig,pattern.Holes.Length,answer==DialogResult.Yes);
+            consent.Check(model.GetPathName(),view.ReferencedConfiguration,model.ConfigurationManager.ActiveConfiguration.Name,
+                model.GetSaveFlag(),pattern.Holes.Length,false);
+            var draft=new Draft{HoleStamp=pattern.HoleStamp,Profile=profile,OpeningCount=pattern.Slot?.Count??0,HasWindow=pattern.Slot?.IsWindow==true,Consent=consent,Positions=views.Positions(),Protected=AllSignatures(views,source),
                 Work=Path.Combine(dir,"SWDraft-"+Guid.NewGuid().ToString("N")+".SLDDRW"),
                 Output=Path.Combine(dir,Path.GetFileNameWithoutExtension(source)+"-复核")};
             var part=(IModelDoc2)view.ReferencedDocument;
@@ -266,7 +272,9 @@ namespace SWOffline {
                 PlateViews.ShowRearEdges(v);
                 copy.ForceRebuild3(false);
             }
+            PlateConsent.Side(layout.Side!=null,v.Name);
             var plan=new Pattern(v);
+            VerifyPlateSource(draft,v,plan,false);
             Require(plan.HoleStamp==draft.HoleStamp,"H20 逐孔设计已变更，请重新预览。");
             double w=0,h=0;
             ((ISheet)drawing.GetCurrentSheet()).GetSize(ref w,ref h);
@@ -310,12 +318,11 @@ namespace SWOffline {
             if(tips!=null && tips.Length>0)
                 draft.DrillReview="H31 有 "+tips.Length+" 处孔需轴剖。以下为预览时读数。\r\n"+
                     String.Join("\r\n",tips.OrderByDescending(b=>b.Y).ThenBy(b=>b.X).Select(b=>b.TipReview()));
-            draft.CoordinatesOnly=!draft.IncludeNotes && plan.Holes.Length>0;
-            if(draft.IncludeNotes)
+            if(draft.Consent.Notes)
                 draft.AddedNotes=plan.Stepped?BoreNotes.Fill(copy,v,bounds,w,h,gap,zones,plan.Slot,plan.Scheduled):
                     new ThroughHoles(v,plan.Holes,plan.Slot).Fill(copy,bounds,w,h,gap,zones,compact:draft.PartSource!=null && w<h);
             draft.AddedThickness=layout.Thickness(copy,true)?1:0;
-            if(draft.DrillReview!=null && draft.IncludeNotes)
+            if(draft.DrillReview!=null && draft.Consent.Notes)
                 layout=AddDrillCuts(draft,layout,plan.Scheduled,w*1000,h*1000,zones);
             // Capture only strings, without retaining COM references or locking manual layout.
             draft.ExpectedLabels=new Dictionary<string,string>(StringComparer.Ordinal);
@@ -371,13 +378,27 @@ namespace SWOffline {
             var review=SheetReview.Read(drawing,zones,d.Profile.clearanceMm,d.ExpectedLabels,d.Drills!=null,refs,d.Profile.decimals);
             if(drillIssue!=null)review.Add(drillIssue);
             if(d.Profile.fourCorners && zones==null)review.Add("四角模板与当前纸幅或图纸格式不匹配。");
-            var ok=d.Ready && (d.DrillReview==null || d.Drills!=null) && !d.CoordinatesOnly && review.Count>=d.Count && review.Findings.Count==0;
+            string[] approved=null;
+            string viewIssue=null;
+            if(!d.Consent.CoordinatesOnly && review.Findings.Count>0){
+                try{
+                    var present=new PlateViews(drawing,allowSections:d.Drills!=null);
+                    PlateConsent.Side(present.Side!=null,present.Main.Name);
+                }catch(InvalidDataException ex){viewIssue=ex.Message;}
+            }
+            if(d.Ready && (d.DrillReview==null || d.Drills!=null) && !d.Consent.CoordinatesOnly && review.Count>=d.Count && review.Findings.Count==0){
+                try{approved=VerifyPlate(d,zones);}
+                catch(InvalidDataException ex){review.Add(ex.Message);}
+                catch(Exception){review.Add("无法读取当前标注或模型引用，请核对副本。");}
+            }
+            bool ok=approved!=null;
             var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length-d.AddedNotes-d.AddedThickness-d.AddedSlot-(d.Drills?.Marks??0)+(d.Drills?.Retained??0)} 项，孔注 {d.AddedNotes} 项，{(d.HasWindow?"开窗圆角":"槽宽")} {d.AddedSlot} 项，板厚 {d.AddedThickness} 项。请人工确认孔位、遗漏、加工要求和遮挡。{(zones==null?"未匹配禁放区，请人工核对图框和标题栏。":"已检查所配禁放区，请核对实际图框及标题栏内容。")}\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
                 "无法交付。请使用“复核当前图纸”查看详情或放弃副本。\r\n"+String.Join("\r\n",review.Findings.Take(3));
+            if(viewIssue!=null)message=viewIssue+"\r\n"+message;
             if(d.DrillReview!=null)message=d.DrillReview+"\r\n"+
                 (d.Drills==null?"":$"轴剖面 {d.Drills.Layout.Length} 张、尺寸 {d.Drills.Marks} 项，括号内余厚或锥段深度为参考值。初排待复核 {d.Drills.Warnings} 项。\r\n")+message;
-            if(d.CoordinatesOnly)
-                message="H21 当前为含孔图纸的坐标预览，未确认全部孔注，无法交付。请放弃副本，核对每个孔的设计要求后重新出图。螺纹、配合等特殊要求未解析时请停止交付。\r\n"+String.Join("\r\n",review.Findings.Take(3));
+            if(d.Consent.CoordinatesOnly)
+                message=PlateConsent.PreviewReason+"\r\n"+String.Join("\r\n",review.Findings.Take(3));
             if(ok){
                 double width=0,height=0;
                 ((ISheet)drawing.GetCurrentSheet()).GetSize(ref width,ref height);
@@ -398,37 +419,50 @@ namespace SWOffline {
             }
             if(!ok || answer!=DialogResult.OK)return;
             Require(IsCurrent(d) && !Directory.Exists(d.Output) && !File.Exists(d.Output),"目标已存在或副本已切换，未覆盖。");
+            PlateConsent.Unchanged(approved,VerifyPlate(d,zones));
+            SavePair(d,()=>{
+                var current=MatchZones(drawing,d.Profile);
+                Require((current==null)==(zones==null),"V12 图纸格式发生变化，未发布。");
+                PlateConsent.Unchanged(approved,VerifyPlate(d,current));
+                var final=SheetReview.Read(drawing,current,d.Profile.clearanceMm,d.ExpectedLabels,
+                    d.Drills!=null,refs,d.Profile.decimals);
+                Require(final.Count==review.Count && final.Findings.Count==0,"V19 保存后尺寸显示变化，未发布。");
+            });
+        }
+
+        static void VerifyPlateSource(Draft d,IView view,Pattern plan,bool delivery){
+            var model=(IModelDoc2)view.ReferencedDocument;
+            d.Consent.Check(model.GetPathName(),view.ReferencedConfiguration,model.ConfigurationManager.ActiveConfiguration.Name,
+                model.GetSaveFlag(),plan.Holes.Length,delivery);
+        }
+
+        string[] VerifyPlate(Draft d,SheetZones zones){
+            Require(IsCurrent(d) && d.Ready,"请切回已完成的预览副本。");
+            var drawing=(IDrawingDoc)d.Document;
             var layout=new PlateViews(drawing,allowSections:d.Drills!=null);
+            PlateConsent.Side(layout.Side!=null,layout.Main.Name);
             Require(layout.Positions().SequenceEqual(d.Positions),"V12 原有视图发生变化，请核对。");
             Require(layout.Iso==null || layout.Iso.GetDisplayMode2()==d.IsoMode,"请复核轴测图显示模式。");
-            Require(layout.Side!=null,"V17 缺少板厚侧视图，无法交付。");
             layout.Thickness(d.Document,false);
             var view=layout.Main;
-            if(d.PartSource!=null){
-                var model=(IModelDoc2)view.ReferencedDocument;
-                Require(!model.GetSaveFlag() && model.GetPathName()==d.PartSource &&
-                    view.ReferencedConfiguration==d.PartConfiguration,"零件或配置已变化，请重新出图。");
-                TitleFields.Bind(d.Document,model,d.PartConfiguration,d.Profile,false);
-            }else if(d.Profile.fourCorners){
-                // Validate links on the working copy only. Never retag the source drawing.
-                TitleFields.Bind(d.Document,(IModelDoc2)view.ReferencedDocument,view.ReferencedConfiguration,d.Profile,false);
-            }
             var plan=new Pattern(view);
+            VerifyPlateSource(d,view,plan,true);
+            if(d.PartSource!=null || d.Profile.fourCorners || d.Profile.fields.Count>0)
+                TitleFields.Bind(d.Document,(IModelDoc2)view.ReferencedDocument,view.ReferencedConfiguration,d.Profile,false);
             Require(plan.HoleStamp==d.HoleStamp,"H20 逐孔设计已变更，请重新预览。");
             if(plan.Rear)PlateViews.CheckRearEdges(view);
             Require(!d.Protected.Except(AllSignatures(layout,d.Work)).Any(),"已有尺寸被改动，请核对。");
             for(int k=0;k<2;k++)Require(PlateCoordinates.MatchesAxis(application,view,k,plan.Datum[k],plan.Locations(k),plan.Datum,plan.Far),"坐标与模型不一致。");
             Require(d.OpeningCount==(plan.Slot?.Count??0) && d.HasWindow==(plan.Slot?.IsWindow==true),"槽特征发生变化，请重新开始。");
             if(plan.Slot!=null)plan.Slot.Width(application,d.Document,false,d.Profile.clearanceMm);
-            Require(plan.Holes.Length==0 || d.IncludeNotes,"H21 含孔图纸缺少孔注确认，无法交付。");
-            if(d.IncludeNotes || PlateCoordinates.All(view).Any(dim=>dim.IsHoleCallout()))
+            if(d.Consent.Notes || PlateCoordinates.All(view).Any(dim=>dim.IsHoleCallout()))
             {
                 if(plan.Stepped)BoreNotes.Verify(view,true,plan.Slot,plan.Scheduled);
                 else new ThroughHoles(view,plan.Holes,plan.Slot).Verify(true);
             }
             Require((plan.Scheduled?.Any(b=>b.Size.NeedsSection)==true)==(d.Drills!=null),"H31 轴剖面缺失或已失效。");
             if(d.Drills!=null)CheckDrillCuts(d,layout,plan.Scheduled,zones,false);
-            SavePair(d,()=>Require(IsCurrent(d),"副本已切换，未发布。"));
+            return AllSignatures(layout,d.Work);
         }
         void SavePair(Draft d,Action verify){
             Require(IsCurrent(d),"请先切换到本次预览副本。");

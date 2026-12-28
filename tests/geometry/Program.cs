@@ -470,6 +470,7 @@ LayeredHoleScheduleCases.Run(Assert);
 InclinedThroughCases.Run(Assert);
 WindowCornersCases.Run(Assert);
 DraftPairCases.Run(Assert);
+PlateConsentCases.Run(Assert);
 MixedSectionCases.Run(Assert);
 SquareWindowCases.Run(Assert);
 LayeredSheetCases.Run(Assert);

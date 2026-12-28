@@ -197,7 +197,11 @@ namespace SWOffline {
                         CheckChannelDrawing(doc,pending,out _);
                         Require(pending.ChannelRecord!=null,"C46 缺少通道设计记录。");
                     }else if(!current && DesignValue(doc,"",ChannelKey)!=null)CheckChannelDrawing(doc,null,out _);
-                    else if(drill)refs=ReviewDrills(pending,zones);
+                    else if(current && pending.Consent!=null){
+                        if(pending.Consent.CoordinatesOnly)throw new InvalidDataException(PlateConsent.PreviewReason);
+                        VerifyPlate(pending,zones);
+                        if(drill)refs=DrillReferences(pending,new PlateViews(drawing,allowSections:true));
+                    }
                     else if(!current)refs=ReviewScheduledNotes(doc,drawing,zones,profile);
                     else if(layered){
                         Require(pending.Ready,"G57 预览未完成。");

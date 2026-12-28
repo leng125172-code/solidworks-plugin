@@ -155,7 +155,7 @@ namespace SWOffline {
                     Output=Path.Combine(dir,Path.GetFileNameWithoutExtension(source)+"-复核"),
                     Positions=views.Positions(),Protected=AllSignatures(views,work),IsoMode=iso.GetDisplayMode2(),
                     OpeningCount=pattern.Slot?.Count??0,HasWindow=pattern.Slot?.IsWindow==true,
-                    IncludeNotes=answer==DialogResult.Yes};
+                    Consent=new PlateConsent(source,config,pattern.Holes.Length,answer==DialogResult.Yes)};
                 pending=draft;
                 Populate(draft,views,pattern.Rear,zones);
             }catch{

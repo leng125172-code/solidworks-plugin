@@ -7,6 +7,7 @@
   <ItemGroup>
     <Compile Include="../../offline/SheetGeometry.cs" />
     <Compile Include="../../offline/DraftPair.cs" />
+    <Compile Include="../../offline/PlateConsent.cs" />
     <Compile Include="../../offline/ScheduleSeal.cs" />
     <Compile Include="../../offline/SheetZones.cs" />
     <Compile Include="../../offline/NominalText.cs" />

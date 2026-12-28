@@ -75,7 +75,7 @@ namespace SWOffline.Layout {
 
         // Only use a real, projected model edge spanning the full plate thickness.
         internal bool Thickness(IModelDoc2 doc,bool create,List<Func<IDisplayDimension,bool>> verifiedPairs=null){
-            if(Side==null)return false;
+            PlateConsent.Side(Side!=null,Main.Name);
             var part=(IPartDoc)Main.ReferencedDocument;
             var bodies=(object[])part.GetBodies2((int)swBodyType_e.swSolidBody,false);
             Check(bodies.Length==1 && ((IModelDoc2)part).ConfigurationManager.ActiveConfiguration.Name==Main.ReferencedConfiguration,
@@ -101,8 +101,8 @@ namespace SWOffline.Layout {
                 var d=current.Single();
                 var ann=(IAnnotation)d.GetAnnotation();
                 var targets=ann.GetAttachedEntities3() as object[];
-                Check((verifiedPairs==null || verifiedPairs.Count==0 || (!d.GetOverride() && !d.IsHoleCallout() &&
-                    (d.Type2==(int)swDimensionType_e.swLinearDimension || d.Type2==(int)swDimensionType_e.swHorLinearDimension))) &&
+                Check(!d.GetOverride() && !d.IsHoleCallout() &&
+                    (d.Type2==(int)swDimensionType_e.swLinearDimension || d.Type2==(int)swDimensionType_e.swHorLinearDimension) &&
                     !ann.IsDangling() && targets!=null && targets.OfType<IEdge>().Any(Full) &&
                     Math.Abs(d.GetDimension2(0).SystemValue-(high-low))<1e-8,"V07 已有板厚关联不明确。");
                 return false;
