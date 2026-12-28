@@ -12,7 +12,7 @@ namespace SWOffline.Layout {
         static bool Near(double a,double b)=>Math.Abs(a-b)<1e-5;
         static IEdge[] Visible(IView view)=>((object[])view.GetVisibleEntities2(view.RootDrawingComponent.Component,
             (int)swViewEntityType_e.swViewEntityType_Edge)).Cast<IEdge>().ToArray();
-        static IEdge Edge(IEdge[] edges,double x,double y,double z,double a,double b,double c){
+        internal static IEdge Edge(IEdge[] edges,double x,double y,double z,double a,double b,double c){
             bool At(object v,double i,double j,double k){
                 var q=(double[])((IVertex)v).GetPoint();
                 return Near(q[0]*1000,i) && Near(q[1]*1000,j) && Near(q[2]*1000,k);

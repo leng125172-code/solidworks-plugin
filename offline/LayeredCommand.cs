@@ -29,9 +29,14 @@ namespace SWOffline {
                     grid.Columns[n].Width=widths[i];
                     grid.Columns[n].SortMode=DataGridViewColumnSortMode.NotSortable;
                 }
+                var cuts=LayeredDepths.Read(plate);
                 for(int i=0;i<plate.Sites.Length;i++){
                     var r=new LayeredReview(plate.Sites[i]);
-                    grid.Rows.Add(i+1,r.Form,r.Location,r.Size,r.Faces,r.Web,r.Section);
+                    var cut=cuts.SingleOrDefault(d=>d.Site==i);
+                    string section=r.Section;
+                    if(cut!=null && cut.Type!=SlotProfile.Kind.Dovetail)
+                        section+=$"\r\n建议剖线 {cut.Angle:0.###}°（相对 X）";
+                    grid.Rows.Add(i+1,r.Form,r.Location,r.Size,r.Faces,r.Web,section);
                 }
                 var close=new Button{Text="关闭复核",DialogResult=DialogResult.Cancel,Dock=DockStyle.Bottom,Height=42};
                 dialog.Controls.Add(grid);dialog.Controls.Add(title);dialog.Controls.Add(close);

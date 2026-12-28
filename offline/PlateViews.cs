@@ -58,7 +58,7 @@ namespace SWOffline.Layout {
         }
 
         // Only use a real, projected model edge spanning the full plate thickness.
-        internal bool Thickness(IModelDoc2 doc,bool create){
+        internal bool Thickness(IModelDoc2 doc,bool create,List<Func<IDisplayDimension,bool>> verifiedPairs=null){
             if(Side==null)return false;
             var part=(IPartDoc)Main.ReferencedDocument;
             var bodies=(object[])part.GetBodies2((int)swBodyType_e.swSolidBody,false);
@@ -74,12 +74,20 @@ namespace SWOffline.Layout {
                     Math.Abs(Math.Min(a[2],b[2])-low)<1e-8 && Math.Abs(Math.Max(a[2],b[2])-high)<1e-8;
             }
             var current=PlateCoordinates.All(Side);
+            if(verifiedPairs?.Count>0){
+                // Exclude only the exact model references and values that
+                // passed the layered checks. Any other side dimension stays.
+                foreach(var verified in verifiedPairs)
+                    Check(current.RemoveAll(d=>verified(d))==1,"V06 未能唯一核对侧视图槽尺寸。");
+            }
             if(current.Count>0){
                 Check(current.Count==1,"V06 侧视图存在多项尺寸，请手工核对板厚。");
                 var d=current.Single();
                 var ann=(IAnnotation)d.GetAnnotation();
                 var targets=ann.GetAttachedEntities3() as object[];
-                Check(!ann.IsDangling() && targets!=null && targets.OfType<IEdge>().Any(Full) &&
+                Check((verifiedPairs==null || verifiedPairs.Count==0 || (!d.GetOverride() && !d.IsHoleCallout() &&
+                    (d.Type2==(int)swDimensionType_e.swLinearDimension || d.Type2==(int)swDimensionType_e.swHorLinearDimension))) &&
+                    !ann.IsDangling() && targets!=null && targets.OfType<IEdge>().Any(Full) &&
                     Math.Abs(d.GetDimension2(0).SystemValue-(high-low))<1e-8,"V07 已有板厚关联不明确。");
                 return false;
             }
@@ -88,6 +96,10 @@ namespace SWOffline.Layout {
                 (int)swViewEntityType_e.swViewEntityType_Edge)).Cast<IEdge>().Where(Full)
                 .OrderByDescending(e=>((double[])((IVertex)e.GetStartVertex()).GetPoint())[1]).ToList();
             var box=(double[])Side.GetOutline();
+            if(verifiedPairs?.Count>0){
+                var frame=new ViewEnvelope(Side);
+                box=new[]{frame.Left*.001,frame.Bottom*.001,frame.Right*.001,frame.Top*.001};
+            }
             double w=0,h=0;
             ((ISheet)((IDrawingDoc)doc).GetCurrentSheet()).GetSize(ref w,ref h);
             Check(edges.Count>0 && box[3]+.025<h,"V09 侧视图缺少厚度边或上方空间不足。");
@@ -97,7 +109,7 @@ namespace SWOffline.Layout {
                     "V10 板厚尺寸创建失败。");
             }finally{doc.ClearSelection2(true);}
             doc.ForceRebuild3(false);
-            Thickness(doc,false);
+            Thickness(doc,false,verifiedPairs);
             return true;
         }
     }

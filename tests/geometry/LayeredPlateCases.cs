@@ -145,6 +145,7 @@ internal static class LayeredPlateCases {
         assert(original.Length==11 && Near(Amount(Slice(7))+Amount(Slice(7,1)),Volume(7)),"two B07 voids");
         Verify(original);
         var baseline=new LayeredPlate(width,height,thickness,solid,original);
+        LayeredDepthCases.Run(assert,baseline);
         var table=new LayeredPlate(width,height,thickness,solid,original).Sites.Select(s=>new LayeredReview(s)).ToArray();
         assert(table[0].Location=="中心 25 / 140" && table[0].Size.Contains("圆心距 24"),"pitch not length");
         assert(table[2].Location=="圆心 122 / 140" && table[2].Size=="向内 33，宽 10","edge opening datum");
@@ -218,6 +219,29 @@ internal static class LayeredPlateCases {
         assert(mirrored.Axis=='A' && Near(mirrored.Angle,150) && Near(mirrored.Value,24) &&
             mirrored.First.Center.X<mirrored.Second.Center.X && mirrored.First.Center.Y>mirrored.Second.Center.Y,
             "negative slope uses lower X first and angle modulo 180");
+        void CheckAngle(LayeredPlate p,bool negative,bool back,bool upper){
+            var span=LayeredLengths.Read(p).Single(d=>d.Axis=='A');
+            var rail=LayeredWidths.Read(p).Single(d=>d.Axis=='A');
+            var a=new LayeredAngles(p,span,rail);
+            assert(Near(a.Degrees,30) && span.Back==back && a.Rail.Sweep==0,"acute inclined angle");
+            double y=upper?height:0;
+            assert(a.Reference.Same(new Edge(new Point(0,y),new Point(width,y))),"nearest horizontal reference");
+            var u=a.Rail.B-a.Rail.A;
+            var vertex=new Point(a.Rail.A.X+(y-a.Rail.A.Y)*u.X/u.Y,y);
+            var ray=a.Anchor-vertex;
+            assert((ray.Y<0)==upper && (u.Y/u.X<0)==negative && ray.Dot(a.Slide)>0,
+                "selector faces slot and retains slope");
+            assert(Math.Sign(ray.X)==Math.Sign(ray.Y*u.Y/u.X) && Math.Abs(ray.Y/ray.X)<Math.Abs(u.Y/u.X),
+                "acute sector, not supplement");
+        }
+        CheckAngle(baseline,false,false,true);
+        CheckAngle(Simple(new Layer(7.5,16,sloped,width)),true,false,true);
+        CheckAngle(Simple(Slice(5,low:0,high:7,dy:-55)),false,true,false);
+        CheckAngle(Simple(new Layer(0,7,sloped,width)),true,true,true);
+        try{
+            new LayeredAngles(baseline,LayeredLengths.Read(baseline).Single(s=>s.Axis=='A'),marks.First(w=>w.Axis!='A'));
+            throw new Exception("wrong rail accepted");
+        }catch(InvalidDataException e){assert(e.Message.StartsWith("G61"),"inconsistent angle target");}
         void CheckMoved(Layer layer,bool back,double x,double y,string label){
             var dims=LayeredLocations.Read(Simple(layer)).OrderBy(d=>d.Axis).ToArray();
             assert(dims.Length==2 && dims.All(d=>d.Site==0 && d.Back==back) &&

@@ -61,6 +61,7 @@ namespace SWOffline.Layout {
                 Need(matches.Length==1,"无法唯一找到"+(rear?"背面":"正面")+"槽板边。");
                 return matches[0];
             }
+            var sidePairs=new System.Collections.Generic.List<Func<IDisplayDimension,bool>>();
             void Place(IView v,char axis,double value,double x,double y,Point slide,params IEdge[] edges){
                 Measure(v,axis,value,x,y,slide,false,edges.Select(e=>new[]{e}).ToArray());
             }
@@ -76,12 +77,15 @@ namespace SWOffline.Layout {
                     int t=d.Type2;
                     var native=d.GetDimension2(0);
                     if(open && native.GetArcEndCondition(1)!=(int)swArcEndCondition_e.swArcEndConditionMax)return false;
-                    return (t==(int)swDimensionType_e.swLinearDimension ||
+                    bool angular=axis=='D';
+                    return (angular?t==(int)swDimensionType_e.swAngularDimension:
+                        t==(int)swDimensionType_e.swLinearDimension ||
                         (axis=='X' && t==(int)swDimensionType_e.swHorLinearDimension) ||
                         (axis=='Y' && t==(int)swDimensionType_e.swVertLinearDimension)) &&
                         !d.IsHoleCallout() && !d.GetOverride() && !((IAnnotation)d.GetAnnotation()).IsDangling() &&
-                        Math.Abs(d.GetDimension2(0).SystemValue*1000-value)<1e-5;
+                        Math.Abs(native.SystemValue*(angular?180/Math.PI:1000)-value)<1e-5;
                 }
+                if(ReferenceEquals(v,views.Side))sidePairs.Add(d=>Targets(d) && Correct(d));
                 var existing=PlateCoordinates.All(v).Where(Targets).ToArray();
                 if(existing.Length==1 && Correct(existing[0]))return;
                 Need(create && existing.Length==0,"尺寸缺失、重复或已覆盖，请检查 "+v.Name);
@@ -108,7 +112,40 @@ namespace SWOffline.Layout {
             IEdge Stock(double y)=>Find(new Edge(new Point(0,y),new Point(plate.Width,y)),false);
             Place(views.Main,'X',plate.Width,(box.Left+box.Right)/2,box.Top+13,new Point(0,1),Stock(plate.Height));
             Place(views.Main,'Y',plate.Height,box.Left-14,(box.Bottom+box.Top)/2,new Point(1,0),Stock(0),Stock(plate.Height));
-            views.Thickness(doc,create);
+            // A through dovetail opens at both stock ends. Its floor and
+            // flank are real, visible side edges, unlike hidden pocket floors.
+            var depths=LayeredDepths.Read(plate);
+            foreach(var cut in depths.Where(c=>c.Type==SlotProfile.Kind.Dovetail)){
+                var side=views.Side;
+                var frame=new ViewEnvelope(side);
+                var edges=Visible(side);
+                var m=(double[])side.ModelToViewTransform.ArrayData;
+                double endX=origin[0]*1000+(m[2]>0?plate.Width:0);
+                double y0=origin[1]*1000,z0=origin[2]*1000;
+                IEdge End(double startY,double z,double b,double c)=>UndercutMarks.Edge(edges,
+                    endX,y0+startY,z0+z,endX,y0+b,z0+c);
+                var layer=cut.Layers.Single();
+                double floorY=cut.Center.Y-layer.LowWidth/2,lipY=cut.Center.Y-layer.HighWidth/2;
+                var bottom=End(floorY,layer.Low,floorY+layer.LowWidth,layer.Low);
+                var flank=End(floorY,layer.Low,lipY,layer.High);
+                // The next opening can shorten the upright stock edge.
+                bool Lip(IEdge e,bool reverse){
+                    var a=(double[])((IVertex)(reverse?e.GetEndVertex():e.GetStartVertex())).GetPoint();
+                    var b=(double[])((IVertex)(reverse?e.GetStartVertex():e.GetEndVertex())).GetPoint();
+                    bool On(double[] p)=>Math.Abs(p[0]*1000-endX)<1e-5 && Math.Abs(p[2]*1000-z0-layer.High)<1e-5;
+                    return On(a) && On(b) && Math.Abs(a[1]*1000-y0-lipY)<1e-5 && b[1]<a[1];
+                }
+                var lips=edges.Where(e=>Lip(e,false) || Lip(e,true)).ToArray();
+                Need(lips.Length==1,"燕尾槽端口基准边不唯一。");
+                Place(side,'X',cut.FrontDepth,(frame.Left+frame.Right)/2,frame.Bottom-11,
+                    new Point(0,1),lips[0],bottom);
+                var radians=cut.FlankAngle*Math.PI/360;
+                var ray=new Point(Math.Sign(m[6])*Math.Sin(radians),Math.Cos(radians));
+                double x=m[9]*1000+(z0+layer.Low)*m[6]*m[12];
+                double y=m[10]*1000+(y0+floorY)*m[4]*m[12];
+                Place(side,'D',cut.FlankAngle,x+ray.X*13,y+ray.Y*13,ray,bottom,flank);
+            }
+            views.Thickness(doc,create,sidePairs);
             var mainRims=new LayeredRims(views.Main,origin,plate.Thickness);
             var backRims=plate.NeedsBack?new LayeredRims(views.Back,origin,0):null;
             foreach(var group in LayeredLocations.Read(plate).GroupBy(t=>new{t.Back,t.Axis})){
@@ -165,7 +202,15 @@ namespace SWOffline.Layout {
                 var offset=(w.Value*m[12]/2+7)*(span.Axis=='Y' || center.Y>=plate.Height/2?1:-1);
                 x+=normal.X*offset;y+=normal.Y*offset;
                 // A stadium's straight tangent is its true pitch even at an incline.
-                if(span.Axis=='A')Place(v,'A',span.Value,x,y,normal,Find(w.A,span.Back));
+                if(span.Axis=='A'){
+                    Place(v,'A',span.Value,x,y,normal,Find(w.A,span.Back));
+                    var angle=new LayeredAngles(plate,span,w);
+                    var anchor=angle.Anchor;
+                    double ax=m[9]*1000+(origin[0]*1000+anchor.X)*m[0]*m[12];
+                    double ay=m[10]*1000+(origin[1]*1000+anchor.Y)*m[4]*m[12];
+                    Place(v,'D',angle.Degrees,ax,ay,new Point(angle.Slide.X*m[0],angle.Slide.Y*m[4]),
+                        Find(angle.Rail,span.Back),Find(angle.Reference,span.Back));
+                }
                 else Measure(v,span.Axis,span.Value,x,y,normal,span.Open,a,b);
             }
             return unresolved;

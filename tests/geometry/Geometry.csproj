@@ -17,6 +17,8 @@
     <Compile Include="../../offline/LayeredSheet.cs" />
     <Compile Include="../../offline/LayeredWidths.cs" />
     <Compile Include="../../offline/LayeredLengths.cs" />
+    <Compile Include="../../offline/LayeredAngles.cs" />
+    <Compile Include="../../offline/LayeredDepths.cs" />
     <Compile Include="../../offline/LayeredLocations.cs" />
     <Compile Include="../../offline/SlotFragments.cs" />
     <None Include="../../examples/slot-fragments.csv" Link="slot-fragments.csv" CopyToOutputDirectory="PreserveNewest" />
