@@ -10,6 +10,7 @@ namespace SWOffline {
     public sealed partial class Probe {
         sealed class ShaftJob {
             internal ShaftProfile Profile;
+            internal ShaftProfile.EndThread Thread;
             internal string Config,Record,Source,Use;
             internal static ShaftJob Read(IModelDoc2 part,IBody2 body){
                 var profile=ShaftReader.Read(body);
@@ -35,7 +36,8 @@ namespace SWOffline {
                 int result=local.Get6(name,false,out var raw,out var value,out var resolved,out var linked);
                 Require(result==(int)swCustomInfoGetResult_e.swCustomInfoGetResult_ResolvedValue &&
                     resolved && !linked && value==raw,"J02 请在当前配置提供已核准的 SWP_Shaft 设计记录。");
-                return new ShaftJob{Profile=profile,Use=profile.Bind(config,value),Config=config,
+                var use=profile.Bind(config,value,out var thread);
+                return new ShaftJob{Profile=profile,Use=use,Thread=thread,Config=config,
                     Source=part.GetPathName(),Record=value};
             }
         }
@@ -45,7 +47,8 @@ namespace SWOffline {
             var g=p.Grooves[0];
             return Ask($"{job.Use}，共 {p.Grooves.Length} 处，宽 {g.Width:0.###}，底径 Ø{g.Diameter:0.###} mm。"+
                 (p.Grooves.Length>1?$"节距 {p.Pitch:0.###} mm。":"")+
-                $"\r\n设计版本 {job.Record.Split('|')[2]}。请确认轴线沿 X，左端为原点，复核端面定位及公差。仅修改临时副本，复核后可另存。","确认轴槽并预览")==DialogResult.OK;
+                $"\r\n设计版本 {job.Record.Split('|')[2]}。请确认轴线沿 X，左端为原点，复核端面定位及公差。"+
+                (job.Thread==null?"仅修改临时副本，复核后可另存。":"仅预览轴端关联尺寸，尚未核实螺纹线，禁止另存交付。"),"确认轴槽并预览")==DialogResult.OK;
         }
 
         void ShaftMarks(IModelDoc2 doc,ShaftJob job,PlateViews views,bool create,ShaftDetail[] needed,
@@ -70,7 +73,8 @@ namespace SWOffline {
                 return hits[0];
             }
             int radial=0;
-            foreach(var spec in current.Profile.Dimensions()){
+            foreach(var spec in current.Profile.Dimensions(current.Thread)){
+                var thread=spec.Role=="外螺纹公称直径"?current.Thread:null;
                 var a=Ring(spec.X,spec.D);
                 var targets=spec.Radial?new[]{a}:new[]{a,Ring(spec.End,spec.EndD)};
                 var witness=current.Profile.Witness<IEdge>(spec,Ring,
@@ -116,6 +120,11 @@ namespace SWOffline {
                         var added=(IDisplayDimension)(spec.Radial?doc.AddDiameterDimension2(x*.001,y*.001,0):
                             doc.AddHorizontalDimension2(x*.001,y*.001,0));
                         Require(added!=null,reason);
+                        if(thread!=null){
+                            // Keep the measured value linked to the selected rim.
+                            added.SetText((int)swDimensionTextParts_e.swDimensionTextPrefix,"M");
+                            added.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix,thread.Suffix);
+                        }
                         doc.ForceRebuild3(false);
                         old=PlateCoordinates.All(owner).Where(Same).ToArray();
                     }finally{doc.ClearSelection2(true);}
@@ -126,8 +135,16 @@ namespace SWOffline {
                     (spec.Radial?mark.Type2==(int)swDimensionType_e.swDiameterDimension:
                         mark.Type2==(int)swDimensionType_e.swHorLinearDimension || mark.Type2==(int)swDimensionType_e.swLinearDimension) &&
                     Math.Abs(mark.GetDimension2(0).SystemValue*1000-spec.Value)<1e-6,reason);
-                Require(NominalText.PlainStock(DisplayReader.Read(mark).Text.Select(t=>t.Text).ToArray(),
-                    mark.GetDimension2(0).SystemValue,spec.Radial),"J05 "+spec.Role+" 显示值、直径符号或附加文字不符。");
+                var shot=DisplayReader.Read(mark);
+                var parts=shot.Text.Select(t=>t.Text).ToArray();
+                if(thread!=null){
+                    Require(!shot.Issues.Any() && thread.Matches(parts) &&
+                        mark.GetText((int)swDimensionTextParts_e.swDimensionTextPrefix)=="M" &&
+                        mark.GetText((int)swDimensionTextParts_e.swDimensionTextSuffix)==thread.Suffix,
+                        "J19 外螺纹端径、螺距或等级不符，原有尺寸不自动改写。");
+                    continue;
+                }
+                Require(NominalText.PlainStock(parts,mark.GetDimension2(0).SystemValue,spec.Radial),"J05 "+spec.Role+" 显示值、直径符号或附加文字不符。");
             }
         }
     }

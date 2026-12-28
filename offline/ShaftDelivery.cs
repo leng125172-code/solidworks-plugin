@@ -77,8 +77,13 @@ namespace SWOffline {
             ShaftMarks(doc,job,views,false,needed,ReadDetails(views,needed,false,indices));
             double area=VerifySingleCut(views,LayeredSections.Shaft(p),p.Bands.Max(b=>b.Diameter));
             var signatures=AllSignatures(views,doc.GetPathName());
-            Require(signatures.Length==p.Dimensions().Count(),"J06 轴槽尺寸存在缺项或额外标注。");
+            Require(signatures.Length==p.Dimensions(job.Thread).Count(),"J06 轴槽尺寸存在缺项或额外标注。");
             message=$"{job.Use} {p.Grooves.Length} 处，{signatures.Length} 项尺寸，{needed.Length} 幅局部图，轴剖材料面积 {area:0.###} mm²。";
+            if(job.Thread!=null){
+                const string warning="J19 尚未核实外螺纹线及终止位置，仅供预览，禁止交付。";
+                if(d==null)throw new InvalidDataException(warning);
+                message+="\r\n"+warning;
+            }
             if(d==null)return null;
             var zones=MatchZones(drawing,d.Profile);
             Require(zones!=null,"J06 图框已变化。");
@@ -89,7 +94,7 @@ namespace SWOffline {
             var report=SheetReview.Read(drawing,zones,d.Profile.clearanceMm,d.ExpectedLabels,indices:indices);
             Require(report.Count==d.Count && report.ViewCount==4+needed.Length,"J06 视图或尺寸数量变化。");
             message+=$"\r\n{report.Findings.Count} 项待核对。\r\n"+String.Join("\r\n",report.Findings.Take(4));
-            return report.Findings.Count==0?signatures:null;
+            return job.Thread==null && report.Findings.Count==0?signatures:null;
         }
 
         void ResumeShaft(Draft d){
