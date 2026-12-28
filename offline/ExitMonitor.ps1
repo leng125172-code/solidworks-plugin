@@ -36,6 +36,19 @@ public static class ExitMonitor {
         },IntPtr.Zero);
         return count==1 ? target : IntPtr.Zero;
     }
+    [StructLayout(LayoutKind.Sequential)] struct InputInfo { public uint size, tick; }
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref InputInfo info);
+    public static uint LastInput() {
+        var info=new InputInfo {size=(uint)Marshal.SizeOf(typeof(InputInfo))};
+        if(!GetLastInputInfo(ref info)) throw new InvalidOperationException("Input state unavailable");
+        return info.tick;
+    }
+    // A separate empty-session control. Never fall back to another close method.
+    public static bool CloseSystemMenu(int pid,uint inputAtLaunch) {
+        IntPtr h=Frame(pid);
+        return !Seen && Ready(h,pid) && LastInput()==inputAtLaunch &&
+            PostMessage(h,0x0112,new IntPtr(0xF060),IntPtr.Zero);
+    }
     public static bool CloseFrame(int pid) {
         IntPtr h=Frame(pid);
         return !Seen && Ready(h,pid) && PostMessage(h,0x10,IntPtr.Zero,IntPtr.Zero);

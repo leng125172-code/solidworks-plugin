@@ -1,4 +1,4 @@
-param([ValidateSet('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing','baseline','com','test')]$Mode='test',[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')),[ValidatePattern('^[a-f0-9]{32}$')][string]$SavedId,[ValidatePattern('^[a-f0-9]{64}$')][string]$SavedHash)
+param([ValidateSet('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing','baseline','sysclose','com','test')]$Mode='test',[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')),[ValidatePattern('^[a-f0-9]{32}$')][string]$SavedId,[ValidatePattern('^[a-f0-9]{64}$')][string]$SavedHash)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 . "$PSScriptRoot\ExitCheck.ps1"
@@ -12,6 +12,7 @@ function Save-State($phase){
 }
 $owned=$false
 $r.mode=$Mode
+$control=$Mode -in 'baseline','sysclose'
 $engineer=$Mode -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload'
 $r.probeHash=(Get-FileHash -Algorithm SHA256 -LiteralPath $dll).Hash
 $r.startedAt=[DateTimeOffset]::Now.ToString('o')
@@ -51,7 +52,7 @@ try {
     Save-State 'start'
     $exe='C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\SLDWORKS.exe'
     if((Get-Item $exe).VersionInfo.ProductVersion -ne '29.5.1.0001'){throw 'Wrong executable'}
-    if($Mode -ne "baseline"){[void][Reflection.Assembly]::LoadFrom($dll)}
+    if(!$control){[void][Reflection.Assembly]::LoadFrom($dll)}
     if($Mode -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed'){$env:SWPLATE_TEST_PROFILE=[guid]::NewGuid().ToString('N')}
     if($Mode -in 'engtitlesave','engtitleload','titlesave','titleload','profilesave','profileload'){
         if($Mode -in 'engtitleload','titleload','profileload'){
@@ -73,6 +74,7 @@ try {
         $r.editorHash=(Get-FileHash -LiteralPath (Join-Path $PSScriptRoot ("fixtures\"+$r.profileId+".editor\profiles.json"))).Hash
         if((Get-Process SLDWORKS,sldProcMon -ea 0) -or (Test-Path "$env:LOCALAPPDATA\SWPlateAssistant\profiles.json")){throw 'Desktop changed during editor test'}
     }
+    if($control){$inputAtLaunch=[ExitMonitor]::LastInput()}
     $started=Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
     $null=$started.Handle
     $r.process=$started.Id
@@ -98,7 +100,7 @@ try {
         if($i -eq 100 -or $started.SessionId -ne $session){throw 'No ready desktop'}
         $owned=$true
     $r.frameReady=$true
-    if($Mode -ne 'baseline'){
+    if(!$control){
     $owned=$false
     Save-State 'attach'
     for($i=0;$i -lt 45;$i++){
@@ -151,7 +153,7 @@ try {
         $r.preloaded=$r.loadCode -eq 2
         if(!$r.installModule -or $r.loadCode -notin 0,2){throw 'Inconsistent installed product state'}
         $r.loaded=$true
-    }elseif($Mode -notin 'baseline','com','stepcontrol'){
+    }elseif($Mode -notin 'baseline','sysclose','com','stepcontrol'){
     $r.beforeRegister=$sw.GetDocumentCount()
     if($r.beforeRegister -ne 0){throw 'Document opened before registration'}
     $request=Join-Path $PSScriptRoot "$RunId.request"
@@ -191,7 +193,7 @@ try {
     if(Test-Path entry.txt){$r.entry=[string](Get-Content entry.txt -Raw)}
     if(!$r.loaded -or (Test-Path disconnected.txt)){throw 'Load callback check failed'}
     }
-    if($Mode -notin 'baseline','com'){
+    if($Mode -notin 'baseline','sysclose','com'){
     if($Mode -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing'){
         Save-State 'drawing'
         $trialMode=if($Mode -eq 'stepexit'){'stepped'}else{$Mode}
@@ -263,7 +265,7 @@ try {
     Save-State 'close'
     try {
         if($owned -and !$started.HasExited -and ![ExitMonitor]::Seen){
-          if($Mode -ne 'baseline'){
+          if(!$control){
             $r.beforeClose=$sw.GetDocumentCount()
             if($r.beforeClose -ne 0 -or $sw.GetProcessID() -ne $started.Id){throw 'Busy or wrong process'}
             $sw.Dispose()
@@ -271,16 +273,33 @@ try {
             $r.detachedAt=[DateTimeOffset]::Now.ToString('o')
           }
           if(!$started.HasExited -and ![ExitMonitor]::Seen){
+            if($control){
+                $r.inputChanged=([ExitMonitor]::LastInput() -ne $inputAtLaunch)
+                if($r.inputChanged){
+                    $r.exitRequested=$false
+                    if(!$r.failedAt){$r.failedAt='desktopInput'}
+                    throw 'Interaction during control run'
+                }
+            }
             if($r.monitorSamples.Count){$monitorBeforeClose=Get-MonitorExitSample $r.monitorSamples[-1]}
             $r.closeRequestedAt=[DateTimeOffset]::Now.ToString('o')
-            $r.exitRequested=[ExitMonitor]::CloseFrame($started.Id)
+            if($Mode -eq 'sysclose'){
+                $r.closeMethod='SC_CLOSE'
+                $r.exitRequested=[ExitMonitor]::CloseSystemMenu($started.Id,$inputAtLaunch)
+            }else{
+                $r.closeMethod='WM_CLOSE'
+                $r.exitRequested=[ExitMonitor]::CloseFrame($started.Id)
+            }
           }
         }
     } catch {
         $r.closeError=$_.Exception.GetBaseException().HResult
     } finally {
         if($sw){try{$sw.Dispose()}catch{$r.releaseError=$_.Exception.GetBaseException().HResult}}
-        if($started){
+        if($control -and !$r.exitRequested){
+            if(!$r.failedAt){$r.failedAt='closeNotSent'}
+            $r.status='failed'
+        }elseif($started){
             $observed=Get-ExitEvidence $started
             $r.observedAt=[DateTimeOffset]::Now.ToString('o')
             $r.closed=$observed.closed
@@ -294,7 +313,7 @@ try {
         Start-Sleep -Seconds $r.observationSeconds
     }
     # Includes the post-exit observation if only the child survives.
-    if($monitorBeforeClose){
+    if($monitorBeforeClose -and $r.exitRequested){
         $after=Get-MonitorExitSample $monitorBeforeClose
         $r.monitorDuringClose=Measure-MonitorExit $monitorBeforeClose $after
     }

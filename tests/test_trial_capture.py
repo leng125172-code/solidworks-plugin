@@ -34,9 +34,9 @@ print(json.dumps(r))
         self.previous=b'previous evidence\r\n'
         self.latest.write_bytes(self.previous)
 
-    def sample(self,case):
+    def sample(self,case,mode='mixed'):
         env=dict(os.environ,CASE=case,PATH=str(self.root)+os.pathsep+os.environ['PATH'])
-        return subprocess.run(['./sw.sh','mixed'],cwd=self.root,env=env,capture_output=True)
+        return subprocess.run(['./sw.sh',mode],cwd=self.root,env=env,capture_output=True)
 
     def test_publish_only_matching_success(self):
         result=self.sample('{}')
@@ -63,3 +63,16 @@ print(json.dumps(r))
             with self.subTest(change=change):
                 self.assertNotEqual(self.sample(json.dumps(change)).returncode,0)
                 self.assertFalse(self.latest.exists())
+
+    def test_control_exit_paths_are_distinct(self):
+        for mode,method in [('baseline','WM_CLOSE'),('sysclose','SC_CLOSE')]:
+            report=dict(mode=mode,closeMethod=method,inputChanged=False,loaded=False)
+            good=self.sample(json.dumps(report),mode)
+            self.assertEqual(good.returncode,0,good.stderr)
+            other='WM_CLOSE' if method=='SC_CLOSE' else 'SC_CLOSE'
+            for change in (dict(closeMethod=other),dict(inputChanged=True),
+                           dict(inputChanged=None),dict(loaded=True),dict(loaded=None)):
+                with self.subTest(mode=mode,change=change):
+                    bad=self.sample(json.dumps(dict(report,**change)),mode)
+                    self.assertNotEqual(bad.returncode,0)
+                    self.assertFalse((self.reports/(mode+'.log')).exists())
