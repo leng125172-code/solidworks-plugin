@@ -19,8 +19,6 @@ namespace SWOffline.Layout {
             var rims=LayeredHatches.Verify(v,cut,thickness,origin);
             StepWitness[] Read()=>StepWitness.Read(cut,id,thickness,rims.Select(r=>r.Ends).ToArray());
             int warnings=0;
-            int prior=cut.Targets.TakeWhile(i=>i!=id).Where(i=>StepWitness.IsStep(cut,i) || StepWitness.IsShoulder(cut,i))
-                .Sum(i=>cut.Voids.Count(b=>b.Site==~i)-1);
             var expected=Read();
             int shoulders=(expected.Length-1)/2;
             foreach(var key in expected){
@@ -96,8 +94,8 @@ namespace SWOffline.Layout {
                         bool low=taper || shoulder?item.BottomEnd:item.Rear!=item.Through;
                         return axis.Paper(item.Center*scale,low?-offset/scale:thickness+offset/scale);
                     }
-                    double rail=8+6*(prior+item.Index+(shoulder?1:0))+extra;
-                    return axis.Paper(item.Center>cut.Length/2?cut.Length*scale+rail:-rail,
+                    double rail=DrillLayout.Rail(cut,id,item.Index+(shoulder?1:0),scale);
+                    return axis.Paper(rail+(rail<0?-extra:extra),
                         item.Rear?item.Value/2:thickness-item.Value/2);
                 }
                 var pos=Position(0);

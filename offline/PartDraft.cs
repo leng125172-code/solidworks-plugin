@@ -46,8 +46,24 @@ namespace SWOffline {
             double Span(int axis)=>Limit(axis,1)-Limit(axis,-1);
             var channelPlan=channel==null?null:ChannelSheet.Choose(channel,p.widthMm,p.heightMm,p.Zones(),
                 p.autoScale,p.scaleNumerator/p.scaleDenominator);
+            SheetPlan packed=null;
+            if(p.fourCorners && channel==null && layers==null && groove==null &&
+                ((object[])body.GetFaces()).Cast<IFace2>().Any(f=>((ISurface)f.GetSurface()).IsCone())){
+                var lower=LayeredReader.Bounds(body,-1);
+                var upper=LayeredReader.Bounds(body,1);
+                double Size(int i)=>BoreGeometry.Mm(upper[i])-BoreGeometry.Mm(lower[i]);
+                var local=BoreReader.ReadProfiles(body).Select(axis=>{
+                    var b=BoreGeometry.ForCallout(axis,true);
+                    b.X=Math.Round(b.X-BoreGeometry.Mm(lower[0]),6);
+                    b.Y=Math.Round(b.Y-BoreGeometry.Mm(lower[1]),6);
+                    return b;
+                }).ToArray();
+                if(local.Count(b=>b.Size.NeedsSection)>1)
+                    packed=SheetPlan.WithCuts(Size(0),Size(1),Size(2),p.widthMm,p.heightMm,
+                        p.Zones(),p.autoScale,p.scaleNumerator/p.scaleDenominator,local,p.clearanceMm);
+            }
             var plan=layerPlan!=null?SheetPlan.FromLayered(layerPlan):
-                channelPlan!=null?SheetPlan.FromChannel(channelPlan):SheetPlan.Choose(Span(0),Span(1),Span(2),p.widthMm,p.heightMm,p.Zones(),
+                channelPlan!=null?SheetPlan.FromChannel(channelPlan):packed??SheetPlan.Choose(Span(0),Span(1),Span(2),p.widthMm,p.heightMm,p.Zones(),
                 p.autoScale,p.scaleNumerator/p.scaleDenominator);
             var scale=plan.Scale;
             var ratioText=SheetPlan.Ratio(scale);

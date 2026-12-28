@@ -7,6 +7,26 @@ namespace SWOffline.Layout {
     // including depth rails at both ends and label space above and below.
     internal static class DrillLayout {
         const double EndPad=18,SidePad=12,RailPitch=6;
+        // Allocate in physical order, independently at each end. The hole
+        // nearest an end gets its innermost lane even if COM enumerates it last.
+        internal static int DepthCount(LayeredSections cut,int id)=>
+            StepWitness.IsTaper(cut,id)?0:StepWitness.IsShoulder(cut,id)?3:
+            StepWitness.IsStep(cut,id)?cut.Voids.Count(b=>b.Site==~id)-1:1;
+        static double Axis(LayeredSections cut,int id){
+            var b=cut.Voids.First(v=>v.Site==~id);
+            return (b.Left+b.Right)/2;
+        }
+        static int LaneCount(LayeredSections cut,bool right)=>cut.Targets
+            .Where(i=>(Axis(cut,i)>cut.Length/2)==right).Sum(i=>DepthCount(cut,i));
+        internal static double Rail(LayeredSections cut,int id,int slot,double scale){
+            if(!cut.Targets.Contains(id) || slot<0 || slot>=DepthCount(cut,id) || !(scale>0 && Point.Finite(scale)))
+                throw new System.IO.InvalidDataException("H34 轴剖尺寸位置超出预留范围。");
+            double x=Axis(cut,id);
+            bool right=x>cut.Length/2;
+            int prior=cut.Targets.Where(i=>right?Axis(cut,i)>x:Axis(cut,i)<x).Sum(i=>DepthCount(cut,i));
+            double offset=RailPitch*(1+prior+slot);
+            return right?cut.Length*scale+offset:-offset;
+        }
         static IEnumerable<double> Centers(double extent,double size,bool x,SheetZones zones,double clearance){
             double low=clearance+size/2,high=extent-low;
             if(high<low)yield break;
@@ -31,7 +51,8 @@ namespace SWOffline.Layout {
             // remaining stock) and room for two diameters and two angles.
             var steps=cuts.Select(c=>c.Voids.GroupBy(b=>b.Site).Where(g=>g.Count()>=3)
                 .Select(g=>g.OrderByDescending(b=>b.Right-b.Left).ToArray()).ToArray()).ToArray();
-            var ends=steps.Select(groups=>EndPad+RailPitch*groups.Sum(g=>g.Length-1)).ToArray();
+            var ends=steps.Select((groups,i)=>Math.Max(EndPad+RailPitch*groups.Sum(g=>g.Length-1),
+                6+RailPitch*Math.Max(LaneCount(cuts[i],false),LaneCount(cuts[i],true)))).ToArray();
             // A full taper has one diameter rail on each side of the cut.
             var sides=steps.Select((groups,i)=>SidePad+RailPitch*groups.Select(g=>g.Length)
                 .DefaultIfEmpty(cuts[i].Voids.Any(b=>b.FullTaper(thickness))?1:0).Max()).ToArray();
@@ -84,10 +105,13 @@ namespace SWOffline.Layout {
             var scales=Readable(1)?new[]{1d,.5,.4,1d/3,.25}:new[]{2d,5};
             foreach(var scale in scales){
                 if(!Readable(scale))continue;
+                // A long first cut may consume the only band tall enough for
+                // the last short cut above it. Also try the next-longest first.
+                foreach(var sequence in order.Length>=3?new[]{order,new[]{order[1],order[0]}.Concat(order.Skip(2)).ToArray()}:new[]{order})
                 foreach(bool preferHorizontal in new[]{true,false}){
                     var plan=new LayeredCutLayout[cuts.Length];
                     var taken=new List<Footprint>(occupied);
-                    foreach(int i in order){
+                    foreach(int i in sequence){
                         var slot=Find(i,scale,preferHorizontal,taken)??
                             Find(i,scale,!preferHorizontal,taken);
                         if(slot==null)break;
@@ -95,7 +119,7 @@ namespace SWOffline.Layout {
                         taken.Add(slot.Box);
                     }
                     if(plan.All(p=>p!=null))return plan;
-                    if(plan[order[0]]==null)break;
+                    if(plan[sequence[0]]==null)break;
                 }
             }
             return null;

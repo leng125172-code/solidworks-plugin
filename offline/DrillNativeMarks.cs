@@ -67,11 +67,8 @@ namespace SWOffline.Layout {
                 var tip=rims[witness.VertexRim];
                 var apex=(IVertex)(AtVertex(tip.Ends[0])?tip.Entity.GetStartVertex():tip.Entity.GetEndVertex());
                 Need(apex!=null && AtVertex(Local(apex)),where+" 剖面顶点失效。");
-                // Prefer the nearer section end. Try a second rail and the
-                // opposite end without moving any previously placed text.
-                double end=cut.Length*layout.Scale;
-                var rails=x<=cut.Length/2?new[]{-6d,-12d,end+6,end+12}:new[]{end+6,end+12,-6d,-12d};
-                var pos=axis.Paper(rails[0],(stock+z)/2);
+                double lane=DrillLayout.Rail(cut,id,0,layout.Scale);
+                var pos=axis.Paper(lane,(stock+z)/2);
                 var fixedMarks=views.All.SelectMany(view=>PlateCoordinates.All(view))
                     .Select(d=>new Mark(d,DisplayReader.Read(d))).ToArray();
                 doc.ClearSelection2(true);
@@ -88,7 +85,7 @@ namespace SWOffline.Layout {
                     mark.SetPrecision3(digits,keep,keep,keep);
                     doc.ForceRebuild3(false);
                     Need(Targets(mark) && Correct(mark),where+" 剖面参考深度或参考标识不符。");
-                    var offsets=rails.Skip(1).Select(t=>t-rails[0]).ToArray();
+                    var offsets=new[]{2d,-2d,4d}.Select(t=>t*Math.Sign(lane)).ToArray();
                     if(!LayeredMarks.Arrange(doc,mark,fixedMarks,others,zones,gap,axis.Along,offsets,owner))warnings++;
                     Need(Targets(mark) && Correct(mark),where+" 移位后剖面参考深度或引用不符。");
                 }finally{doc.ClearSelection2(true);}

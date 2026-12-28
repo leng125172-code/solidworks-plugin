@@ -102,6 +102,9 @@ namespace SWOffline.Layout {
                 lower.Contains("<HOLE-SINK>") && lower.Contains("<hw-csdia>") &&
                 lower.Contains("<hw-csang>") && !lower.Contains("<HOLE-SPOT>");
         }
+        internal static IGrouping<Spec,BoreGeometry>[] NoteGroups(BoreGeometry[] all)=>
+            all.Where(b=>b.Size.Type!=Kind.Stepped && b.Size.Type!=Kind.Taper && b.Size.Type!=Kind.Shoulder)
+                .GroupBy(b=>b.Size).ToArray();
         internal static string Expected(Spec s,int count){
             if(s.Type==Kind.Shoulder)throw new InvalidDataException("H40 锥底台肩须分段关联轴剖尺寸。");
             if(s.Type==Kind.Taper)throw new InvalidDataException("H39 锥孔必须关联轴剖面两端直径。");

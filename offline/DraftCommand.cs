@@ -44,7 +44,11 @@ namespace SWOffline {
                 if(action!=null)Add(action,DialogResult.OK);
                 if(offerNotes)Add("确认基准并补孔注",DialogResult.Yes);
                 if(discard)Add("放弃并删除副本",DialogResult.Abort);
-                form.Controls.Add(new Label{Dock=DockStyle.Fill,Text=message,Padding=new Padding(16),AutoEllipsis=true});
+                if(message.Length>170 || message.Count(ch=>ch=='\n')>3){
+                    form.Height=Math.Min(560,Screen.FromControl(form).WorkingArea.Height-32);
+                    form.Controls.Add(new TextBox{Dock=DockStyle.Fill,Text=message,Multiline=true,ReadOnly=true,
+                        WordWrap=true,ScrollBars=ScrollBars.Vertical,TabStop=true,HideSelection=true});
+                }else form.Controls.Add(new Label{Dock=DockStyle.Fill,Text=message,Padding=new Padding(16),AutoEllipsis=true});
                 form.Controls.Add(footer);
                 return form.ShowDialog(new Owner(((IFrame)application.Frame()).GetHWndx64()));
             }
@@ -239,7 +243,7 @@ namespace SWOffline {
             var tips=plan.Scheduled?.Where(b=>b.Size.NeedsSection).ToArray();
             if(tips!=null && tips.Length>0)
                 draft.DrillReview="H31 有 "+tips.Length+" 处孔需轴剖。以下为预览时读数。\r\n"+
-                    String.Join("\r\n",tips.Take(3).Select(b=>b.TipReview()))+(tips.Length>3?"\r\n仅列前三处。":"");
+                    String.Join("\r\n",tips.OrderByDescending(b=>b.Y).ThenBy(b=>b.X).Select(b=>b.TipReview()));
             draft.CoordinatesOnly=!draft.IncludeNotes && plan.Holes.Length>0;
             if(draft.IncludeNotes)
                 draft.AddedNotes=plan.Stepped?BoreNotes.Fill(copy,v,bounds,w,h,gap,zones,plan.Slot,plan.Scheduled):

@@ -150,11 +150,12 @@ namespace SWOffline.Layout {
                 var b=bores[i];var s=b.Size;
                 double t=vertical?b.Y:b.X,offset=Math.Abs((vertical?b.X:b.Y)-y);
                 bool sink=s.Type==BoreGeometry.Kind.Countersink,stepped=s.Type==BoreGeometry.Kind.Stepped;
+                bool counter=s.Type==BoreGeometry.Kind.Counterbore;
                 bool taper=s.Type==BoreGeometry.Kind.Taper,shoulder=s.Type==BoreGeometry.Kind.Shoulder;
                 double pilot=s.Pilot/2,r=Math.Max(pilot,s.Outer/2);
                 Check(pilot>Tol && Point.Finite(r) && Point.Finite(offset) && Math.Abs(offset-r)>Tol);
                 if(offset>r)continue;
-                Check(sink || stepped || taper || shoulder || (s.Outer==0 && (s.Type==BoreGeometry.Kind.Through || s.Type==BoreGeometry.Kind.Blind)));
+                Check(sink || counter || stepped || taper || shoulder || (s.Outer==0 && (s.Type==BoreGeometry.Kind.Through || s.Type==BoreGeometry.Kind.Blind)));
                 double half=Math.Sqrt((r-offset)*(r+offset)),a=t-half,d=t+half;
                 Check(a>Tol && d<length-Tol && voids.All(v=>Math.Max(v.Right,v.TopRight)<a-Tol ||
                     Math.Min(v.Left,v.TopLeft)>d+Tol));
@@ -219,15 +220,17 @@ namespace SWOffline.Layout {
                         previous=wall.End;
                     }
                     a=t-pilot;d=t+pilot;
-                }else if(sink){
-                    // Require the centre plane even when only the flare is hit.
-                    // The pilot splits the stock; its entry cone does not add a third island.
+                }else if(sink || counter){
+                    // Require the centre plane even when only the mouth is hit.
+                    // Only the through pilot splits the stock. A cylindrical
+                    // recess keeps its main-view callout without a section mark.
                     Check(offset<1e-9 && r>pilot+Tol && s.TipHeight==0);
                     double left=t-pilot,right=t+pilot;
-                    voids.Add(rear?new Band(~i,0,z,a,d,left,right):
-                        new Band(~i,z,thickness,left,right,a,d));
+                    double innerLeft=counter?a:left,innerRight=counter?d:right;
+                    voids.Add(rear?new Band(~i,0,z,a,d,innerLeft,innerRight):
+                        new Band(~i,z,thickness,innerLeft,innerRight,a,d));
                     voids.Add(new Band(~i,rear?z:0,rear?thickness:z,left,right,left,right));
-                    targets.Add(i);
+                    if(sink)targets.Add(i);
                     islands++;
                     continue;
                 }else voids.Add(new Band(~i,rear?0:z,rear?z:thickness,a,d,a,d));

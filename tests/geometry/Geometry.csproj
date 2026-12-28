@@ -55,6 +55,7 @@
     <Compile Include="../../offline/HoleDesign.cs" />
     <Compile Include="../../offline/HoleSchedule.cs" />
     <None Include="../../examples/sections.csv" Link="sections.csv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/H13.properties" Link="H13.properties" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../offline/OrdinateSpacing.cs" />
   </ItemGroup>
 </Project>

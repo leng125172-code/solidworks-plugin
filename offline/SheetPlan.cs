@@ -22,6 +22,46 @@ namespace SWOffline.Layout {
             new SheetPlan(s.Main.X,s.Main.Y,s.Side.X,s.Iso.X,s.Iso.Y,s.Scale,s.IsoScale);
         internal static SheetPlan FromChannel(ChannelSheet s)=>
             new SheetPlan(s.Main.X,s.Main.Y,s.Side.X,s.Iso.X,s.Iso.Y,s.Scale,s.IsoScale);
+        // Try compact aligned layouts before creating any drawing. Real views
+        // and annotations are measured again by AddDrillCuts after insertion.
+        internal static SheetPlan WithCuts(double width,double height,double thickness,double w,double h,
+            SheetZones zones,bool auto,double fixedScale,BoreGeometry[] bores,double gap){
+            var planes=new System.Collections.Generic.List<LayeredSections[]>();
+            foreach(bool vertical in new[]{true,false}){
+                try{planes.Add(LayeredSections.DrillCuts(width,height,thickness,bores,vertical));}
+                catch(InvalidDataException ex) when(ex.Message.StartsWith("H32 ")){ }
+            }
+            if(planes.Count==0)return null;
+            double iw=(width+thickness)/Math.Sqrt(2),ih=(width+thickness+2*height)/Math.Sqrt(6);
+            bool Available(Footprint f,double margin)=>f.Inside(w,h,margin) && zones.Conflict(new[]{f},margin)==null;
+            int budget=32;
+            foreach(double k in auto?new[]{2d,1.5,1,.75,2d/3,.5,.4,1d/3,.25}:new[]{fixedScale}){
+                if(Math.Max(width,height)*k<55)continue;
+                double fw=width*k+104,fh=height*k+80,sw=Math.Max(30,thickness*k+10),sh=height*k+32;
+                double iso=Math.Min(k,Math.Min(52/ih,48/iw));
+                if(Math.Max(iw,ih)*iso<30)continue;
+                var xs=zones.Centres(true,fw,2);
+                if(xs.Length==0)continue;
+                double x=xs.Min(),mx=x+5;
+                double sx=Math.Max(x+fw/2+sw/2+5.1,mx+width*k/2+60+thickness*k/2);
+                foreach(double y in zones.Centres(false,fh,2).Select(z=>z+7).OrderBy(z=>z)){
+                    var main=new Footprint(new Point(x,y-7),fw,fh,0);
+                    var side=new Footprint(new Point(sx,y+12),sw,sh,0);
+                    if(!Available(main,2) || !Available(side,5))continue;
+                    foreach(double ratio in new[]{iso,30/Math.Max(iw,ih)}.Distinct()){
+                        double cy=y+12-sh/2-5.1-ih*ratio/2;
+                        var axon=new Footprint(new Point(sx,cy),iw*ratio,ih*ratio,0);
+                        if(!Available(axon,5) || axon.Conflicts(main,5) || axon.Conflicts(side,5))continue;
+                        foreach(var cuts in planes){
+                            if(--budget<0)return null;
+                            if(DrillLayout.Plan(cuts,thickness,new[]{main,side,axon},w,h,zones,gap)!=null)
+                                return new SheetPlan(mx,y,sx,sx,cy,k,ratio);
+                        }
+                    }
+                }
+            }
+            return null;
+        }
         internal static SheetPlan Choose(double width,double height,double thickness,double w,double h,
                                          SheetZones zones,bool auto,double fixedScale){
             if(!new[]{width,height,thickness,w,h,fixedScale}.All(v=>Point.Finite(v)&&v>0) || !zones.Fits(w,h))
