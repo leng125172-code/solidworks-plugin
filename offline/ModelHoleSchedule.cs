@@ -7,6 +7,12 @@ using SolidWorks.Interop.swconst;
 
 namespace SWOffline.Layout {
     internal static class ModelHoleSchedule {
+        internal static void CheckThreadViews(PlateViews views,BoreGeometry[] holes){
+            int declared=holes?.Count(b=>b.Size.Purpose==HoleDesign.Use.Thread)??0;
+            foreach(var view in views.All)
+                WizardTap.CheckCount(view.Name,view.GetCThreadCount(),declared);
+        }
+
         static void Need(bool ok,string message){
             if(!ok)throw new InvalidDataException("H20 "+message);
         }
@@ -90,19 +96,46 @@ namespace SWOffline.Layout {
             CheckSeal(drawing);
         }
 
+        // Check the owning feature of a measured cylindrical wall, not its
+        // editable display name. Do not roll back the model or select faces.
+        static void CheckWizardWalls(IBody2 body,HoleDesign.Record[] records){
+            foreach(IFace2 face in (object[])body.GetFaces()){
+                var surface=(ISurface)face.GetSurface();
+                if(!surface.IsCylinder())continue;
+                var feature=face.GetFeature() as IFeature;
+                string type=feature?.GetTypeName2();
+                if(type!="HoleWzd" && type!="AdvHoleWzd")continue;
+                var axis=surface.CylinderParams as double[];
+                Need(axis!=null && axis.Length>=7 && axis.All(Point.Finite) && Math.Abs(Math.Abs(axis[5])-1)<1e-8,
+                    "异型孔轴线无效或不沿板厚方向。");
+                double x=BoreGeometry.Mm(axis[0]),y=BoreGeometry.Mm(axis[1]);
+                var record=records?.SingleOrDefault(r=>r.Site.X==x && r.Site.Y==y);
+                string location=$"{record?.Site.Id} X={x} Y={y} mm";
+                if(type=="AdvHoleWzd" || !(feature.GetDefinition() is IWizardHoleFeatureData2 wizard))
+                    throw new InvalidDataException("H43 "+location+" 无法核对向导定义。");
+                var kind=Enum.GetName(typeof(swWzdHoleTypes_e),wizard.Type);
+                // Non-tapped types do not expose thread-specific properties.
+                bool read=WizardTap.Tap(kind) && record?.Purpose==HoleDesign.Use.Thread;
+                WizardTap.Check(kind,read?wizard.FastenerSize:null,read?wizard.ThreadClass:null,
+                    read?wizard.ThreadDiameter*1000:0,
+                    read && kind!="swTapThruThreadThru"?wizard.ThreadDepth*1000:0,record,location);
+            }
+        }
+
         static string Bind(IModelDoc2 doc,string config,BoreGeometry[] bores,double? thickness,
                            out HoleDesign.Record[] ordered){
             ordered=null;
+            var part=(IPartDoc)doc;
+            var body=(IBody2)((object[])part.GetBodies2((int)swBodyType_e.swSolidBody,false)).Cast<object>().Single();
             var fields=ReadFields(doc,config);
             if(fields.Count==0){
+                CheckWizardWalls(body,null);
                 Need(bores==null || !bores.Any(b=>b.Size.NeedsSection),"钻尖、锥形沉头、锥孔、锥底台肩或多级孔须提供相应的逐孔设计清单。");
                 return null;
             }
             Need(bores!=null && bores.Length>0,"此结构尚不能核对逐孔设计，不能按普通孔交付。");
             Need(fields.Count==bores.Length+1,"属性数量与实际孔数不符，请清除失效记录。");
             var records=HoleSchedule.Read(k=>fields.TryGetValue(k,out var v)?v:null,config,bores.Length);
-            var part=(IPartDoc)doc;
-            var body=(IBody2)((object[])part.GetBodies2((int)swBodyType_e.swSolidBody,false)).Cast<object>().Single();
             var mapped=new HoleDesign.Record[bores.Length];
             foreach(var record in records){
                 var id=record.Site.Id;
@@ -121,6 +154,7 @@ namespace SWOffline.Layout {
                 HoleDesign.Group(sites,mapped,config,mapped[0].Revision);
                 for(int i=0;i<bores.Length;i++)bores[i].Size=new BoreGeometry.Spec(bores[i].Size,mapped[i]);
             }
+            CheckWizardWalls(body,mapped);
             ordered=mapped;
             return Stamp(fields);
         }

@@ -266,6 +266,7 @@ namespace SWOffline {
         // The ordinary plate workflow owns front-view callouts only. A note in
         // another view must not trigger a second insertion or bypass final review.
         static void CheckPlateNotes(PlateViews layout,Pattern plan,bool complete){
+            ModelHoleSchedule.CheckThreadViews(layout,plan.Scheduled);
             foreach(var v in layout.All)
             foreach(var d in PlateCoordinates.All(v)){
                 bool note=d.IsHoleCallout();

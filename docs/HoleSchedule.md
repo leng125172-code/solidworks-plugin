@@ -327,3 +327,18 @@ P05、P06 开发版适用于矩形单实体板上的 X 向普通贯穿孔，以�
 - 读取失败、分段格式不符或不满足样件约定时保留诊断。确认两入口都不会改写原件。仍需核对真实显示数据的坐标系、弧方向、线宽、可见性、模型特征引用和改模重开。J19 继续禁止外螺纹预览交付。
 
 数组字段参考 SOLIDWORKS API 的 [GetLineAtIndex3](https://help.solidworks.com/2021/english/api/sldworksapi/SOLIDWORKS.Interop.sldworks~SOLIDWORKS.Interop.sldworks.IDisplayData~GetLineAtIndex3.html) 和 [GetArcAtIndex2](https://help.solidworks.com/2021/english/api/sldworksapi/SOLIDWORKS.Interop.sldworks~SOLIDWORKS.Interop.sldworks.IDisplayData~GetArcAtIndex2.html)。只在 2021 SP5.1 上验收。
+
+### H43 与 H44 内螺纹对照
+
+在自建 TapPlate 中用原生异型孔向导创建 T1、T2、T3，用普通通孔创建 P1。在已有图补标和零件新建中分别验证。实际模型须匹配逐孔表，尤其注意孔口倒角和底孔深度。四孔表仅用于指定几何，不能直接用于另一种孔型。
+
+|操作|预期|
+|---|---|
+|读取向导攻丝孔但移除整张逐孔清单|H43 指出孔中心，不能作为普通光孔出图|
+|T1 与 T3 交换明确给出的螺距，或把 T2 有效深度改成底孔深度|H43 拦截冲突，检查编号和 XY 坐标|
+|把普通向导孔声明为螺纹孔|H43 拦截用途不符|
+|向导只给出 M12|只核对公称直径，仍须有设计螺距并核对原生孔注|
+|某一视图出现多于清单所列螺纹数的装饰螺纹|H44 指出视图及数量，不跨视图累加|
+|透视遮挡或视图设置隐藏部分螺纹|显示数量较少不能作为设计正确的依据，继续核对孔位、原生变量与关联|
+
+向导检查按圆柱壁所属特征读取 HoleWzd 定义，尺寸使用毫米。明确的全深攻丝按贯穿状态和清单厚度核对，其他直攻丝读取有效深度。管螺纹、组合攻丝及无法解析的高级孔停止自动处理。阵列实例、导入实体、无向导归属的切除面不能由这项检查证明孔用途。H44 是数量上限检查，不能定位同数量下的错孔。原生接口返回格式、镜像阵列、CAD 双入口、改模重开和实印仍待验证。

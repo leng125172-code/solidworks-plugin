@@ -454,6 +454,7 @@ CounterPlaneCases.Run(Assert);
 CounterScheduleCases.Run(Assert);
 MixedHoleCases.Run(Assert);
 TapDefinitionCases.Run(Assert);
+WizardTapCases.Run(Assert);
 ChannelCases.Run(Assert);
 ChannelDesignCases.Run(Assert);
 ChannelSheetCases.Run(Assert);

@@ -47,6 +47,7 @@ namespace SWOffline.Layout {
             var design=new ModelHoleSchedule.LayerDesign((IModelDoc2)views.Main.ReferencedDocument,
                 views.Main.ReferencedConfiguration,plate);
             if(design.Stamp!=stamp)throw new InvalidDataException("H20 逐孔设计或修订已变化，请重新确认。");
+            ModelHoleSchedule.CheckThreadViews(views,design.Bores);
             var part=(IPartDoc)views.Main.ReferencedDocument;
             var body=(IBody2)((object[])part.GetBodies2(0,false)).Single();
             var origin=LayeredReader.Bounds(body,-1);
