@@ -28,6 +28,17 @@ internal static class TapDefinitionCases {
         const string bottomPilot="<MOD-DIAM> <hw-tapdrldia> <HOLE-DEPTH> <hw-tapdrldepth>";
         const string bottomTapLabel="M10X1.5-6H<HOLE-DEPTH>12",bottomPilotLabel="<MOD-DIAM>8.5<HOLE-DEPTH>16";
         const string tip="钻尖118°";
+        var drilled=new Spec(new Spec(Kind.Blind,Side.Front,8,0,12,2.403442),records["H03"]);
+        const string drill="<MOD-DIAM> <hw-diam> <HOLE-DEPTH> <hw-depth>";
+        const string printed="<MOD-DIAM>8<HOLE-DEPTH>12钻尖118°";
+        assert(drilled.NeedsDefinition && LabelMatches(drilled,1,printed,"",drill+" "+tip),"H03 lower row");
+        assert(LabelMatches(drilled,1,printed,drill,tip),"H03 upper row");
+        foreach(var bad in new[]{drill.Replace("<hw-diam>","8")+tip,drill.Replace("<hw-depth>","12")+tip,
+                                  drill,drill+tip+tip,drill+"钻尖120°",tip,null})
+            assert(!LabelMatches(drilled,1,printed,"",bad),"H03 reject unlinked or conflicting drill");
+        foreach(var bad in new[]{printed.Replace("12","14.403442"),"反面"+printed,"2X"+printed})
+            assert(!LabelMatches(drilled,1,bad,"",drill+tip),"H03 total depth, side or count");
+        assert(!LabelMatches(drilled,1,printed,drill,drill+tip),"H03 duplicate native definition");
         var m12=File.ReadLines(Path.Combine(AppContext.BaseDirectory,"M12.properties"))
             .Select(l=>l.Split('=')).ToDictionary(a=>a[0],a=>a[1]);
         var tapped=HoleSchedule.Read(k=>m12[k],"TapPlate",4);
@@ -36,6 +47,16 @@ internal static class TapDefinitionCases {
         var fine=new Spec(new Spec(Kind.Through,Side.Both,10.5,0,0),tapped[2]);
         var plain=new Spec(new Spec(Kind.Through,Side.Both,12,0,0),tapped[3]);
         const string coarseText="M12X1.75-6H贯穿",fineText="M12X1.5-6H贯穿";
+        var drillGroups=NoteGroups(new[]{new BoreGeometry{X=75,Y=75,Size=drilled}});
+        foreach(bool complete in new[]{false,true}){
+            var mark=(75d,75d,20d,8d,printed,"",drill+" "+tip);
+            assert(MatchNotes(drillGroups,new[]{mark},20,0,complete).Count==1,"H03 linked existing callout");
+            mark.Item7=mark.Item7.Replace("<hw-depth>","12");
+            try{
+                MatchNotes(drillGroups,new[]{mark},20,0,complete);
+                assert(false,"H03 literal depth accepted during inspection");
+            }catch(InvalidDataException e){assert(e.Message.StartsWith("B14 "),"H03 unlinked note rejected");}
+        }
         const string bottomText="M12X1.75-6H<HOLE-DEPTH>14<MOD-DIAM>10.2<HOLE-DEPTH>18钻尖118°";
         assert(LabelMatches(coarse,1,coarseText,tap,"") && LabelMatches(fine,1,fineText,tap,""),
             "M12 through pitches read from design");

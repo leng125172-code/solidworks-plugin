@@ -4,7 +4,7 @@ namespace SWOffline.Layout {
     internal sealed partial class BoreGeometry {
         // Strictly match the definition, not just the current rendered numbers.
         // A GB thread may precede its pilot, while ISO presents the pilot first.
-        enum Rows { Invalid, Pin, Thread, ThreadFirst, PilotFirst }
+        enum Rows { Invalid, Pin, Drill, Thread, ThreadFirst, PilotFirst }
         static string Compact(string s)=>(s??"").Replace(" ","").Replace("\t","");
         static Rows Definition(Spec s,string above,string below){
             string a=Compact(above),b=Compact(below);
@@ -14,6 +14,10 @@ namespace SWOffline.Layout {
             if(suffix.Length>0){
                 if(!b.EndsWith(suffix,StringComparison.Ordinal))return Rows.Invalid;
                 b=b.Substring(0,b.Length-suffix.Length);
+            }
+            if(s.PlainDrill){
+                const string drill="<MOD-DIAM><hw-diam><HOLE-DEPTH><hw-depth>";
+                return (a==drill && b=="" || a=="" && b==drill)?Rows.Drill:Rows.Invalid;
             }
             if(s.Purpose==HoleDesign.Use.Pin){
                 string pin="<MOD-DIAM><hw-diam>"+(through?"<hw-thru>":"<HOLE-DEPTH><hw-depth>");
@@ -38,7 +42,8 @@ namespace SWOffline.Layout {
 
         internal static bool LabelMatches(Spec s,int count,string label,string upper,string lower){
             if(count<1 || String.IsNullOrEmpty(label))return false;
-            if(s.Purpose==HoleDesign.Use.Plain)return label==Expected(s,count);
+            if(s.Purpose==HoleDesign.Use.Plain)
+                return label==Expected(s,count) && (!s.PlainDrill || ValidDefinition(s,upper,lower));
             var order=Definition(s,upper,lower);
             if(order==Rows.Invalid)return false;
             if(order==Rows.Pin)return label==Expected(s,count);

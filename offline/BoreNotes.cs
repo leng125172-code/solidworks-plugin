@@ -54,18 +54,18 @@ namespace SWOffline.Layout {
                 int lower=(int)swDimensionTextParts_e.swDimensionTextCalloutBelow;
                 var prefixText="";
                 if(!String.IsNullOrWhiteSpace(note.GetText(lower))){
-                    // Keep the original native pilot/depth variables on a two-line tap.
+                    // Keep native diameter and depth variables when appending design text.
                     var definition=note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition);
-                    if((bore.Size.Purpose!=HoleDesign.Use.Thread && bore.Size.Purpose!=HoleDesign.Use.Pin) ||
+                    if(!bore.Size.NeedsDefinition ||
                         String.IsNullOrWhiteSpace(definition) ||
                         !definition.Contains("<") || definition==note.GetText(lower))
                         throw new InvalidDataException("H20 孔注下行已有内容，无法安全保留原有定义。");
                     prefixText=definition+" ";
                 }
-                if(bore.Size.Purpose==HoleDesign.Use.Pin || bore.Size.Purpose==HoleDesign.Use.Thread){
+                if(bore.Size.NeedsDefinition){
                     var upper=note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition);
                     if(!ValidDefinition(bore.Size,upper,prefixText+supplement))
-                        throw new InvalidDataException("H41 螺纹或销孔缺少关联变量，请核对原生孔定义和模板。");
+                        throw new InvalidDataException("H41 钻尖盲孔、螺纹孔或销孔缺少关联变量，请核对原生孔定义和模板。");
                 }
                 note.SetText(lower,prefixText+supplement);
             }
@@ -147,8 +147,7 @@ namespace SWOffline.Layout {
             // Snapshot labels once per inspection. Only managed keys escape
             // this method. A post-write verification always starts fresh.
             var expectedGroups=groups.ToArray();
-            bool definitions=expectedGroups.Any(g=>g.Key.Purpose!=HoleDesign.Use.Plain ||
-                g.Key.Type==Kind.Countersink);
+            bool definitions=expectedGroups.Any(g=>g.Key.NeedsDefinition);
             var notes=dimensions.Where(d=>d.IsHoleCallout()).Select(d=>{
                 var text=Label(d);
                 var targets=((IAnnotation)d.GetAnnotation()).GetAttachedEntities3() as object[];

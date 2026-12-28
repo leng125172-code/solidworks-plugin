@@ -20,6 +20,8 @@ namespace SWOffline.Layout {
             internal readonly double Pilot,Outer,Depth,TipHeight,TipAngle,Stock,EntryAngle;
             internal readonly HoleProfile.Section[] Steps;
             internal bool SectionOnly=>Type==Kind.Shoulder || Type==Kind.Taper || Type==Kind.Stepped;
+            internal bool PlainDrill=>Type==Kind.Blind && Purpose==HoleDesign.Use.Plain && TipHeight>0;
+            internal bool NeedsDefinition=>Purpose!=HoleDesign.Use.Plain || PlainDrill || Type==Kind.Countersink;
             internal bool NeedsSection=>SectionOnly || TipHeight>0 || Type==Kind.Countersink;
             internal int SectionMarks=>Type==Kind.Shoulder?7:Type==Kind.Taper?2:Type==Kind.Stepped?2*Steps.Length-1:NeedsSection?1:0;
             internal bool HasDiameter(double d)=>d==Pilot || d==Outer || (Steps!=null && Steps.Any(w=>w.A==d));

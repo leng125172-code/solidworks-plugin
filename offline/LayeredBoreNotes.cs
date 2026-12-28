@@ -32,7 +32,7 @@ namespace SWOffline.Layout {
                         edges.Length!=1 || ids.Length!=1 || v!=DrawingView(holes[ids[0]]) || seen[ids[0]])
                         throw new InvalidDataException("H28 组合板孔注重复、合并、改写或加工面关联不明。");
                     var size=holes[ids[0]].Size;
-                    bool special=size.Purpose!=HoleDesign.Use.Plain || size.Type==BoreGeometry.Kind.Countersink;
+                    bool special=size.NeedsDefinition;
                     string Definition(swDimensionTextParts_e part)=>special?d.GetText((int)part):null;
                     if(size.Type==BoreGeometry.Kind.Countersink && !BoreGeometry.SinkDefinitions(
                         Definition(swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition),

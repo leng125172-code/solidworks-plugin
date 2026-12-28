@@ -28,6 +28,22 @@ for($i=0;$i -lt $lines.Length;$i++){
     $line=$lines[$i].Trim()
     if($line -match '^\['){$group=$line}
     if($group -notin '[GB]','[ISO]'){continue}
+    if($line.StartsWith('HOLE-BLIND=')){
+        $shape=$base.Invoke(@([Enum]::Parse($kind,'Blind'),[Enum]::Parse($side,'Front'),8.0,0.0,12.0,2.403442))
+        $s=$bind.Invoke(@($shape,$records[2]))
+        $upper,$lower=($line -split '=',2)[1] -split ';',2
+        $lower+=' 钻尖118°'
+        $text='<MOD-DIAM>8<HOLE-DEPTH>12钻尖118°'
+        if(!$match.Invoke($null,@($s,1,$text,$upper,$lower))){throw "Drill mismatch $group"}
+        foreach($key in '<hw-diam>','<hw-depth>'){
+            $number=if($key -eq '<hw-diam>'){'8'}else{'12'}
+            if($match.Invoke($null,@($s,1,$text,$upper.Replace($key,$number),$lower.Replace($key,$number)))){
+                throw "Unlinked drill accepted $group $key"
+            }
+        }
+        $seen.Add("$group-drill",$true)
+        continue
+    }
     if($line.StartsWith('DOWEL-NOMINAL-THRU=')){
         $shape=$base.Invoke(@([Enum]::Parse($kind,'Through'),[Enum]::Parse($side,'Both'),8.0,0.0,0.0,0.0))
         $s=$bind.Invoke(@($shape,$records[8]))
@@ -67,5 +83,5 @@ for($i=0;$i -lt $lines.Length;$i++){
     }
     $seen.Add("$group-$blind",$true)
 }
-if($seen.Count -ne 6){throw 'Missing GB/ISO definition'}
-Write-Output "PASS: 6 installed GB/ISO pin/tap patterns and 6 fixed-text rejections, engineer=$Engineer"
+if($seen.Count -ne 8){throw 'Missing GB/ISO definition'}
+Write-Output "PASS: 8 installed GB/ISO drill/pin/tap patterns and 10 fixed-text rejections, engineer=$Engineer"
