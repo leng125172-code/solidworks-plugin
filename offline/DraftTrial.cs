@@ -37,7 +37,7 @@ namespace SWOffline {
                             var text=new System.Text.StringBuilder(512);
                             if(IsWindowVisible(child) && SendMessageTimeout(child,13,new IntPtr(512),text,2,500,out var length)!=IntPtr.Zero &&
                                 text.ToString().Contains("共 10 处结构") && text.ToString().Contains("规划 4 个原生剖视") &&
-                                text.ToString().Contains("仅副本预览，禁止交付"))recognized=true;
+                                text.ToString().Contains("在副本预览，复核后另存"))recognized=true;
                             return true;
                         },IntPtr.Zero);
                         Check(recognized,"layeredConfirmPlan");
@@ -62,7 +62,7 @@ namespace SWOffline {
                             EnumChildWindows(dialog,(child,state)=>{
                                 var text=new System.Text.StringBuilder(1024);
                                 if(IsWindowVisible(child) && SendMessageTimeout(child,13,new IntPtr(1024),text,2,500,out var length)!=IntPtr.Zero &&
-                                    (LayeredMode(control)?text.ToString().Contains("综合板尺寸预览，尚未开放交付") &&
+                                    (LayeredMode(control)?text.ToString().Contains("综合板尺寸复核") && text.ToString().Contains("G71 ") &&
                                         text.ToString().Contains("已复核 4 个剖面的深度引用"):
                                     GrooveMode(control)?text.ToString().Contains("双端槽预览") && text.ToString().Contains("尚未开放交付") && text.ToString().Contains("槽边关联已核对"):
                                     ChannelMode(control)?text.ToString().Contains("通道剖视预览") && text.ToString().Contains("尚未开放交付") && text.ToString().Contains("剖切线已核对"):
@@ -138,16 +138,54 @@ namespace SWOffline {
                 if(LayeredMode(control))CheckLayeredPreview(original,folder);
                 else if(GrooveMode(control))CheckUndercutPreview(original,folder,control.Contains("tee"));
                 else CheckChannelPreview(original,folder,control.Contains("cross"));
-                expectDelivery=false;
-                Run("继续调整");WaitDone();
-                expectDelivery=false;
-                Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                string destination=Path.Combine(folder,Path.GetFileNameWithoutExtension(source)+"-复核");
+                if(LayeredMode(control)){
+                    Check(!Directory.Exists(destination) && !File.Exists(destination),"noEarlyPair");
+                    Directory.CreateDirectory(destination);
+                    string guard=Path.Combine(destination,"existing.txt");
+                    File.WriteAllText(guard,"keep");
+                    expectDelivery=false;
+                    Run("继续调整");WaitDone();
+                    Check(File.ReadAllText(guard)=="keep" && Directory.GetFileSystemEntries(destination).Length==1,
+                        "protectLayeredOutput");
+                    facts["layeredCollision"]="protected";
+                    File.Delete(guard);
+                    Directory.Delete(destination,false);
+                }else{
+                    expectDelivery=false;
+                    Run("继续调整");WaitDone();
+                }
+                if(LayeredPairMode(control)){
+                    expectDelivery=true;
+                    Run("已复核，另存两份");WaitDone();
+                    string stem=Path.Combine(destination,Path.GetFileName(destination));
+                    string released=stem+".SLDDRW";
+                    Check(Directory.GetFileSystemEntries(destination).Length==2 && File.Exists(released) &&
+                        new FileInfo(stem+".pdf").Length>0,"layeredPair");
+                    int openError=0,openWarning=0;
+                    var savedPair=app.OpenDoc6(released,3,1,"",ref openError,ref openWarning);
+                    Check(savedPair!=null && openError==0 && openWarning==0 && savedPair.GetPathName()==released,
+                        "layeredPairReopen");
+                    try{CheckLayeredPreview(original,folder,released);}
+                    finally{app.CloseDoc(savedPair.GetTitle());}
+                    facts["draftPair"]="saved";
+                    facts["draftReopen"]="checked";
+                }else{
+                    expectDelivery=false;
+                    if(LayeredMode(control))expectDelivery=null;
+                    Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                    if(LayeredMode(control))Check(!Directory.Exists(destination),"layeredDiscardNoPair");
+                }
                 Check(app.GetDocumentCount()==documents && !original.GetSaveFlag() &&
                     original.GetPathName()==source && ReadDrawing().SequenceEqual(before) &&
                     (old==null || old.SequenceEqual(new PlateViews((IDrawingDoc)original).Positions())) &&
                     files.SequenceEqual(Directory.GetFiles(folder).OrderBy(path=>path)),"channelOriginal");
                 facts["entryPoint"]=view==null?"SLDPRT":"SLDDRW";
                 if(LayeredMode(control))Check(LayeredBytes(modelPath).SequenceEqual(originalModel),"layeredModelUnchanged");
+                if(LayeredPairMode(control)){
+                    facts["delivery"]="published";
+                    return;
+                }
                 facts[LayeredMode(control)?"layeredDiscard":GrooveMode(control)?"grooveDiscard":"channelDiscard"]="clean";
                 facts["delivery"]="blocked";
                 return;

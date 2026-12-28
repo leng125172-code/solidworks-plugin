@@ -101,7 +101,8 @@ namespace SWOffline {
                     Require(ReferenceEquals(application.IActiveDoc2,doc) && !File.Exists(work) &&
                         doc.Extension.SaveAs(work,0,1,null,ref saveError,ref saveWarning) &&
                         saveError==0 && saveWarning==0 && doc.GetPathName()==work,"C38 临时图保存失败。");
-                    var preview=pending=new Draft{Document=doc,Work=work,Profile=p,ChannelPreview=channel!=null,Groove=groove,Layers=layers,
+                    var preview=pending=new Draft{Document=doc,Work=work,Profile=p,
+                        Output=Path.Combine(dir,Path.GetFileNameWithoutExtension(source)+"-复核"),ChannelPreview=channel!=null,Groove=groove,Layers=layers,
                         Positions=views.Positions(),Protected=AllSignatures(views,work)};
                     if(layers!=null)PopulateLayers(preview,views,layerPlan,zones);
                     else if(groove!=null)PopulateUndercut(preview,views,zones);

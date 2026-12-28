@@ -132,7 +132,7 @@ namespace SWOffline {
                 var profile=pending!=null && ReferenceEquals(pending.Document,doc)?pending.Profile:set.profiles.Single(p=>p.name==set.Default);
                 var zones=MatchZones(drawing,profile);
                 var expected=pending!=null && IsCurrent(pending)?pending.ExpectedLabels:null;
-                var data=SheetReview.Read(drawing,zones,profile.clearanceMm,expected);
+                var data=SheetReview.Read(drawing,zones,profile.clearanceMm,expected,pending?.Layers!=null && IsCurrent(pending));
                 if(profile.fourCorners && zones==null)data.Add("四角模板与当前纸幅或图纸格式不匹配，无法复核四区。");
                 if(pending!=null && IsCurrent(pending) && pending.Layers!=null){
                     try{

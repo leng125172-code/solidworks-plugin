@@ -11,17 +11,21 @@ from check_layered import check_log, check_report
 from test_channel_report import sample as session
 
 
-CASES={'layered':'SLDDRW','partlayered':'SLDPRT'}
+CASES={'layered':'SLDDRW','partlayered':'SLDPRT','layeredpair':'SLDDRW','partlayeredpair':'SLDPRT'}
 
 
 def sample(mode):
     data=session(mode)
-    data['trial']=dict(stage='passed',entryPoint=CASES[mode],fixtureId='d'*32,delivery='blocked',
+    data['trial']=dict(stage='passed',entryPoint=CASES[mode],fixtureId='d'*32,layeredCollision='protected',
                        layeredModel='B01-B10',layeredViews='8',layeredCuts='A:2|B:5|C:6,9|D:7',
                        layeredHatches='2,1,3,3',layeredDepths='6,(10)|7,(9)|4,5,(11)|5,6,(5)',
-                       layeredCoordinates='6,6,2,2',layeredAngles='30,60',layeredDiscard='clean',
+                       layeredCoordinates='6,6,2,2',layeredAngles='30,60',
                        layeredWindowRadius='4-R4贯穿',
                        layeredAssociations='checked',layeredScales='1,1,0.5,0.4|0.5,0.5,0.5,0.5')
+    if mode.endswith('pair'):
+        data['trial'].update(delivery='published',draftPair='saved',draftReopen='checked')
+    else:
+        data['trial'].update(delivery='blocked',layeredDiscard='clean')
     return data
 
 
@@ -51,10 +55,21 @@ class LayeredReport(unittest.TestCase):
                             ('layeredWindowRadius','3-R4贯穿'),('layeredWindowRadius','4-R5贯穿'),
                             ('layeredWindowRadius','4-R4'),('layeredWindowRadius','4-R4未贯穿'),
                             ('layeredScales','1,1,0.4,0.5|0.5,0.5,0.5,0.5'),
-                            ('layeredViews',8),('entryPoint',next(v for k,v in CASES.items() if k!=mode)),
-                            ('draftPair','saved'),('draftIssue','G66'),('delivery','saved')]:
+                            ('layeredViews',8),('entryPoint',next(v for v in CASES.values() if v!=CASES[mode])),
+                            ('draftIssue','G66'),('delivery','saved')]:
                 with self.subTest(mode=mode,key=key,bad=bad),self.assertRaises(ValueError):
                     check_report({**data,'trial':{**data['trial'],key:bad}},mode)
+
+    def test_mixed_delivery_evidence(self):
+        for mode in CASES:
+            data=sample(mode)
+            extra={'layeredDiscard':'clean'} if mode.endswith('pair') else {'draftPair':'saved','draftReopen':'checked'}
+            for key,value in extra.items():
+                with self.subTest(mode=mode,key=key),self.assertRaises(ValueError):
+                    check_report({**data,'trial':{**data['trial'],key:value}},mode)
+            other=mode[:-4] if mode.endswith('pair') else mode+'pair'
+            with self.subTest(mode=mode),self.assertRaises(ValueError):
+                check_report({**data,'trial':sample(other)['trial']},mode)
 
     def test_session_errors(self):
         for mode in CASES:
@@ -123,7 +138,8 @@ print(json.dumps(data))
                 for i in range(1,11):
                     page=13 if i<=5 else 14
                     self.assertTrue(any(line.startswith(f'{mode} V1Atlas p.{page} B{i:02} ') for line in result.stdout.splitlines()))
-                self.assertIn('PASS preview only B01-B10 '+mode,result.stdout)
+                status='PASS pair reopened' if mode.endswith('pair') else 'PASS preview only'
+                self.assertIn(status+' B01-B10 '+mode+' ',result.stdout)
                 check_log(root/'reports',mode)
             bad=sample('layered')
             bad['trial']['layeredDepths']='6,(10)|7,(9)|4,5,(11)|5,6,5'
@@ -143,4 +159,4 @@ print(json.dumps(data))
                 result=dispatch([mode])
                 self.assertNotEqual(result.returncode,0)
                 self.assertIn('layeredWindowRadius',result.stderr)
-                self.assertNotIn('PASS preview only B01-B10 '+mode,result.stdout)
+                self.assertNotIn(' B01-B10 '+mode+' ',result.stdout)

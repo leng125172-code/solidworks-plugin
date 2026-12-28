@@ -349,6 +349,7 @@ ChannelSheetCases.Run(Assert);
 UndercutCases.Run(Assert);
 LayeredPlateCases.Run(Assert);
 WindowCornersCases.Run(Assert);
+DraftPairCases.Run(Assert);
 MixedSectionCases.Run(Assert);
 SquareWindowCases.Run(Assert);
 LayeredSheetCases.Run(Assert);

@@ -16,7 +16,7 @@ namespace SWOffline {
                         (plan==null?error:$"主侧比例 {plan.Scale:0.###}，轴测比例 {plan.IsoScale:0.###}。"+
                         (plate.NeedsBack?$"背视比例 {plan.RearScale:0.###}。":"")+
                         $"规划 {plan.Cuts.Length} 个原生剖视。"+
-                        "背视 X 向左递增。仅副本预览，禁止交付。\r\n定位取槽首端圆心、开口槽圆心高度、窗左下边及燕尾槽下口边。表中中心仅供对照。")};
+                        "背视 X 向左递增。在副本预览，复核后另存。\r\n定位取槽首端圆心、开口槽圆心高度、窗左下边及燕尾槽下口边。表中中心仅供对照。")};
                 var grid=new DataGridView{Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,
                     AllowUserToDeleteRows=false,AllowUserToResizeRows=false,RowHeadersVisible=false,
                     SelectionMode=DataGridViewSelectionMode.FullRowSelect,MultiSelect=false,
@@ -60,7 +60,7 @@ namespace SWOffline {
                     var preview=new Button{Text="确认基准并预览",DialogResult=DialogResult.OK,Dock=DockStyle.Bottom,Height=42};
                     dialog.Controls.Add(preview);
                     if(plate.Bores.Length>0){
-                        var verified=new CheckBox{Text="已按设计资料逐孔核对，均为普通通孔或圆柱沉孔，无螺纹、配合或其他特殊要求。仅预览，逐孔标注。",
+                        var verified=new CheckBox{Text="已按设计资料逐孔核对，均为普通通孔或圆柱沉孔，无螺纹、配合或其他特殊要求。逐孔标注。",
                             Dock=DockStyle.Bottom,Height=44};
                         preview.Enabled=false;
                         verified.CheckedChanged+=(sender,args)=>preview.Enabled=verified.Checked;

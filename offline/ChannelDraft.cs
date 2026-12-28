@@ -33,7 +33,8 @@ namespace SWOffline {
                 "原工程图已变化。");
             string path=Path.Combine(Path.GetDirectoryName(source),"SWDraft-"+Guid.NewGuid().ToString("N")+".SLDDRW");
             CopyOpenFile(source,path);
-            var draft=pending=new Draft{Work=path,Profile=settings,Protected=marks,Positions=positions,ChannelPreview=groove==null && layers==null,Groove=groove,Layers=layers};
+            var draft=pending=new Draft{Work=path,Profile=settings,
+                Output=Path.Combine(Path.GetDirectoryName(source),Path.GetFileNameWithoutExtension(source)+"-复核"),Protected=marks,Positions=positions,ChannelPreview=groove==null && layers==null,Groove=groove,Layers=layers};
             int err=0,warn=0;
             var copy=draft.Document=application.OpenDoc6(path,3,1,"",ref err,ref warn);
             Require(copy!=null && err==0 && warn==0 && IsCurrent(draft),"C38 预览副本打开失败。");

@@ -22,7 +22,7 @@ namespace SWOffline.Layout {
 
         internal static string Label(IView view,string id)=>view.Name+" / "+id;
 
-        internal static SheetReview Read(IDrawingDoc drawing,SheetZones zones=null,double gap=0,Dictionary<string,string> expected=null) {
+        internal static SheetReview Read(IDrawingDoc drawing,SheetZones zones=null,double gap=0,Dictionary<string,string> expected=null,bool layered=false) {
             var report=new SheetReview();
             bool unsafeFont=DimensionStyle.UnsafePdfDocument((IModelDoc2)drawing);
             if(unsafeFont)report.Add(DimensionStyle.PdfWarning);
@@ -57,6 +57,7 @@ namespace SWOffline.Layout {
                 }
             }
             foreach(var view in views){
+                var owner=layered?envelopes.FirstOrDefault(e=>e.Name==view.Name):null;
                 var otherViews=envelopes.Where(e=>e.Name!=view.Name).ToArray();
                 report.ViewCount++;
                 var seen=new HashSet<string>();
@@ -89,6 +90,8 @@ namespace SWOffline.Layout {
                     }
                     foreach(var f in snapshot.Text)report.MinTextMm=Math.Min(report.MinTextMm,f.RawHeight*1000);
                     var mark=new Mark(d,snapshot);
+                    if(owner!=null && (d.IsHoleCallout() || view.Type==(int)swDrawingViewTypes_e.swDrawingSectionView) &&
+                        owner.TextHit(mark,gap))report.Add("孔注或剖面尺寸文字进入自身视图　"+label,ann);
                     if(mark.Review.Count!=0)report.Add("显示数据不完整　"+label,ann);
                     if(valid && mark.Text.Any(t=>!t.Inside(width,height,0))){
                         report.OutsideSheet++;
@@ -118,7 +121,7 @@ namespace SWOffline.Layout {
                 foreach(var label in expected.Keys.Except(items.Select(item=>item.Key),StringComparer.Ordinal))
                     report.Add("D01 预览标注缺失或已改名，请撤销修改或放弃副本后重做　"+expected[label]+"　"+label);
             }
-            double clearance=zones?.FourCorners==true?gap:0;
+            double clearance=layered || zones?.FourCorners==true?gap:0;
             report.Count=items.Count;
             for(int i=0;i<items.Count;i++){
                 var a=items[i];

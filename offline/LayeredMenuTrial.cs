@@ -9,7 +9,8 @@ using SWOffline.Layout;
 
 namespace SWOffline {
     public sealed partial class DrawingTrial {
-        static bool LayeredMode(string mode)=>mode=="layered" || mode=="partlayered";
+        static bool LayeredMode(string mode)=>mode=="layered" || mode=="partlayered" || LayeredPairMode(mode);
+        static bool LayeredPairMode(string mode)=>mode=="layeredpair" || mode=="partlayeredpair";
         static byte[] LayeredBytes(string path){
             using(var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite))
             using(var buffer=new MemoryStream()){input.CopyTo(buffer);return buffer.ToArray();}
@@ -46,10 +47,10 @@ namespace SWOffline {
             return main;
         }
 
-        void CheckLayeredPreview(IModelDoc2 original,string folder){
+        void CheckLayeredPreview(IModelDoc2 original,string folder,string delivered=null){
             var doc=app.IActiveDoc2;
             Check(doc is IDrawingDoc && !ReferenceEquals(original,doc) &&
-                Directory.GetFiles(folder,"SWDraft-*.SLDDRW").Single()==doc.GetPathName(),"layeredCopy");
+                (delivered??Directory.GetFiles(folder,"SWDraft-*.SLDDRW").Single())==doc.GetPathName(),"layeredCopy");
             var drawing=(IDrawingDoc)doc;
             var views=new PlateViews(drawing,true,true);
             double w=0,h=0;

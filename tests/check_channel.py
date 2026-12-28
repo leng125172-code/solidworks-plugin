@@ -6,9 +6,9 @@ from pathlib import Path
 from check_mixed import check_shutdown, require
 
 
-def check_preview_session(data, mode):
+def check_native_session(data, mode):
     require(data['mode']==mode and data['revision']=='29.5.1'
-            and data['phase']=='done' and data['status']=='passed','preview session')
+            and data['phase']=='done' and data['status']=='passed','native session')
     check_shutdown(data)
     require(data['probeCleanup'] is True and data['monitorPids']==[] and type(data['monitorsBefore']) is int
             and data['monitorsBefore']==0
@@ -16,9 +16,16 @@ def check_preview_session(data, mode):
     t=data['trial']
     for key,value,n in [('fixture',t['fixtureId'],32),('run',data['runId'],32),('DLL',data['probeHash'],64)]:
         require(re.fullmatch('[a-fA-F0-9]{%d}'%n,value),key)
-    require(t.get('stage')=='passed' and t.get('delivery')=='blocked','preview only')
+    require(t.get('stage')=='passed','native stage')
     require(t.get('entryPoint')==('SLDPRT' if mode.startswith('part') else 'SLDDRW'),'entry point')
-    require(not any(k in t for k in ('error','draftIssue','reason','draftPair','draftReopen')),'preview diagnostics')
+    require(not any(k in t for k in ('error','draftIssue','reason')),'native diagnostics')
+    return t
+
+
+def check_preview_session(data, mode):
+    t=check_native_session(data,mode)
+    require(t.get('delivery')=='blocked','preview only')
+    require('draftPair' not in t and 'draftReopen' not in t,'preview diagnostics')
     return t
 
 

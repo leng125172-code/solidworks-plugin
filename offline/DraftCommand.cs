@@ -252,8 +252,7 @@ namespace SWOffline {
         // Compare identities without calling into the old document.
         void ResumeDraft(Draft d){
             if(IsCurrent(d) && d.Layers!=null){
-                if(Ask(ReviewLayers(d),null,"继续调整",true)==DialogResult.Abort &&
-                   Ask("删除综合板预览及其修改？原件保留。","确认放弃")==DialogResult.OK)CloseDraft(d);
+                FinishLayers(d);
                 return;
             }
             if(IsCurrent(d) && d.Groove!=null){
@@ -334,23 +333,19 @@ namespace SWOffline {
                 if(plan.Stepped)BoreNotes.Verify(view,true,plan.Slot);
                 else new ThroughHoles(view,plan.Holes,plan.Slot).Verify(true);
             }
-            var stage=d.Output+"-"+Guid.NewGuid().ToString("N")+".tmp";
-            var name=Path.Combine(stage,Path.GetFileName(d.Output));
-            Directory.CreateDirectory(stage);
-            try {
+            SavePair(d,()=>Require(IsCurrent(d),"副本已切换，未发布。"));
+        }
+        void SavePair(Draft d,Action verify){
+            Require(IsCurrent(d),"请先切换到本次预览副本。");
+            DraftPair.Publish(d.Output,name=>{
                 d.Document.ClearSelection2(true);
                 int err=0,warn=0;
                 Require(d.Document.Save3(1,ref err,ref warn) && err==0 && warn==0,"副本保存失败或存在警告。");
+                Require(IsCurrent(d) && !d.Document.GetSaveFlag(),"保存后副本状态已变化。");
                 CopyOpenFile(d.Work,name+".SLDDRW");
                 bool exported=d.Document.Extension.SaveAs(name+".pdf",0,1,null,ref err,ref warn);
-                Require(exported && err==0 && warn==0 && File.Exists(name+".pdf") &&
-                    new FileInfo(name+".pdf").Length>0,$"PDF result={exported} error={err} warning={warn}，未交付，请检查导出设置和字体。");
-                Directory.Move(stage,d.Output);
-            } finally {
-                if(Directory.Exists(stage)){
-                    File.Delete(name+".SLDDRW");File.Delete(name+".pdf");Directory.Delete(stage);
-                }
-            }
+                Require(exported && err==0 && warn==0,$"PDF result={exported} error={err} warning={warn}，未交付，请检查导出设置和字体。");
+            },verify);
             CloseDraft(d);
         }
         static partial void TestState(string state);

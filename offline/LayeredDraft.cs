@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using DialogResult=System.Windows.Forms.DialogResult;
 using SolidWorks.Interop.sldworks;
 using SolidWorks.Interop.swconst;
 using SWOffline.Layout;
@@ -115,22 +116,59 @@ namespace SWOffline {
             LayeredMarks.Apply(application,d.Document,layout,current,false,d.Profile.Zones(),d.Profile.clearanceMm);
         }
 
-        string ReviewLayers(Draft d){
-            const string title="综合板尺寸预览，尚未开放交付。\r\n";
+        // A fresh read allows manual positioning but never a missing or substituted dimension.
+        string[] ReviewLayers(Draft d,out string summary){
+            Require(d.Ready && d.ExpectedLabels!=null && d.Count>0,"G57 预览未完成，请放弃后重试。");
+            CheckLayers(d);
+            var drawing=(IDrawingDoc)d.Document;
+            var zones=MatchZones(drawing,d.Profile);
+            Require(zones!=null,"G57 请核对当前纸幅和图框。");
+            var views=new PlateViews(drawing,true,true);
+            var model=(IModelDoc2)views.Main.ReferencedDocument;
+            if(!d.Profile.fourCorners && d.Profile.fields.Count>0)
+                TitleFields.Bind(d.Document,model,d.PartConfiguration,d.Profile,false);
+            var check=SheetReview.Read(drawing,zones,d.Profile.clearanceMm,d.ExpectedLabels,layered:true);
+            Require(check.Count==d.Count,"G57 综合板尺寸数量已变化，请核对新增或缺失项。");
+            var plate=d.Layers;
+            string depth=d.LayerCuts.Length>0?$"已复核 {d.LayerCuts.Length} 个剖面的深度引用。括号内余厚仅供参考。":
+                "当前结构未规划剖视，请核对剖面需求。";
+            summary=$"综合板尺寸复核　{check.ViewCount} 个视图，{check.Count} 项尺寸，{plate.Bores.Length} 条独立孔注。初排待调 {d.LayerWarnings} 项。\r\n{depth}\r\n";
+            if(Directory.Exists(d.Output) || File.Exists(d.Output))
+                throw new InvalidDataException(summary+"G71 目标已存在，未覆盖。"+d.Output);
+            if(check.Findings.Count>0)
+                throw new InvalidDataException(summary+$"有 {check.Findings.Count} 项需处理，无法交付。请使用“复核当前图纸”定位。\r\n"+
+                    String.Join("\r\n",check.Findings.Take(3)));
+            Require(Point.Finite(check.MinTextMm) && check.MinTextMm>0,"G57 标注字高无法核对。");
+            double scale=views.Main.ScaleDecimal;
+            summary+=PrintFit.Summary(d.Profile.widthMm,d.Profile.heightMm,check.MinTextMm,
+                plate.Width*scale,plate.Height*scale,plate.Thickness*views.Side.ScaleDecimal);
+            return AllSignatures(views,d.Work);
+        }
+
+        void FinishLayers(Draft d){
+            string message;
+            string[] approved=null;
             try{
-                Require(d.Ready,"G57 预览未完成，请放弃后重试。");
-                CheckLayers(d);
-                var check=SheetReview.Read((IDrawingDoc)d.Document,d.Profile.Zones(),d.Profile.clearanceMm,d.ExpectedLabels);
-                Require(check.Count==d.Count,"G57 综合板尺寸数量已变化，请核对新增或缺失项。");
-                string depth=d.LayerCuts.Length>0?$"已复核 {d.LayerCuts.Length} 个剖面的深度引用。括号内余厚仅供参考。":
-                    "当前结构未规划剖视，请核对剖面需求。";
-                int windows=d.Layers.Sites.Count(s=>s.Layers.Any(l=>l.Window!=null));
-                if(windows>0)depth+=$" 已核对 {windows} 组矩形开口的四角半径及贯穿状态。";
-                if(d.Layers.Bores.Length>0)depth+=$" 已逐孔核对 {d.Layers.Bores.Length} 条孔注及孔口关联，未合并同径孔。";
-                return title+$"已核对外形、板厚、坐标、开口、槽端距及开口槽长引用。共 {check.ViewCount} 个视图、{check.Count} 项尺寸。"+
-                    $"复核发现 {check.Findings.Count} 项。初排时 {d.LayerWarnings} 项未确认避让。请复核斜槽角度、燕尾槽端面和排版。{depth}\r\n"+String.Join("\r\n",check.Findings.Take(3));
-            }catch(InvalidDataException e){return title+e.Message;}
-            catch(Exception){return title+"G57 无法核对尺寸或投影，请放弃副本后重试。";}
+                approved=ReviewLayers(d,out message);
+                message+="\r\n请按设计资料核对加工面、基准、孔槽用途、公差、遗漏、遮挡和标题栏。信息不足请返回。"+
+                    "\r\n确认后另存 SLDDRW 与 PDF，并关闭副本。\r\n"+d.Output;
+            }catch(InvalidDataException e){message=e.Message;}
+            catch(Exception){message="G57 无法核对尺寸或投影，请放弃副本后重试。";}
+            var answer=Ask(message,approved==null?null:"已复核，另存两份","继续调整",true);
+            if(answer==DialogResult.Abort){
+                if(Ask("删除综合板预览及其修改？原件保留。","确认放弃")==DialogResult.OK)CloseDraft(d);
+                return;
+            }
+            if(answer!=DialogResult.OK || approved==null)return;
+            void Verify(){
+                Require(IsCurrent(d) && approved.SequenceEqual(ReviewLayers(d,out _)),
+                    "G72 复核后尺寸、位置或副本已变化，请重新确认。");
+            }
+            Verify();
+            SavePair(d,()=>{
+                Verify();
+                Require(IsCurrent(d) && !d.Document.GetSaveFlag(),"G72 导出后副本有未保存的更改。");
+            });
         }
     }
 }
