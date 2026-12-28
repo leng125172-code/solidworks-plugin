@@ -9,6 +9,7 @@ for mode in "$@"; do
         *) echo "Unknown test: $mode" >&2; exit 2 ;;
     esac
 done
+python3 tests/v1_atlas.py --cases "$@"
 for mode in "$@"; do
     echo "Running $mode"
     if [[ "$mode" == titlerestart ]]; then

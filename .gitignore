@@ -35,3 +35,5 @@ tests/geometry/obj/
 /examples/grooves.json
 /examples/slot-projection.json
 /examples/slot-slices.json
+
+!/docs/V1Atlas.pdf

@@ -6,6 +6,12 @@ from pathlib import Path
 import holes as g
 root=Path(__file__).parent
 data=json.loads((root/'grooves.json').read_text())
+# Link drawings to the correct solids even when the exported JSON is reordered.
+order='straight tee dovetail key clip seal relief oil corner equal unequal outside inside deep cross step boss pocket light rib wall'.split()
+by_name={part['name']:part for part in data}
+if len(data)!=len(order) or set(by_name)!=set(order):
+    raise ValueError('missing, duplicate or unexpected STEP reference')
+data=[by_name[name] for name in order]
 front,iso=json.loads((root/'slot-projection.json').read_text())
 slices=json.loads((root/"slot-slices.json").read_text())
 g.cairo=cairo
@@ -51,7 +57,7 @@ notes=[
 ('轴肩退刀槽','宽 4   ·   槽底 Ø24   ·   紧靠轴肩'),
 ('环形油槽','4 处   ·   宽 3   ·   槽底 Ø29   ·   节距 13'),
 ('清角避让槽','型腔 40 × 24   ·   深 10   ·   四角各留 R3 避让')]
-for i,(part,(name,label)) in enumerate(zip(data,notes)):
+for i,(part,(name,label)) in enumerate(zip(data[:9],notes,strict=True)):
     x=13+134*(i%3);y=34+83*(i//3)
     text(x,y,f'0{i+1}',4.6,teal,True);text(x+10,y,name,5.3,ink,True)
     text(x+96,y,['横剖','横剖','横剖','横剖','轴向剖面','径向剖面','轴向剖面','轴向剖面','水平剖面'][i],3.65,gray)
@@ -111,7 +117,7 @@ more=[
  ('台阶','台阶宽 20，高 12'),('凸台','Ø24，高 12'),
  ('型腔','40 × 24，深 10'),('减重腔','两处 26 × 30，底厚 4'),
  ('加强筋','筋厚 4，高 14'),('薄壁结构','侧壁和底面均厚 2')]
-for i,(part,(name,label)) in enumerate(zip(data[9:],more)):
+for i,(part,(name,label)) in enumerate(zip(data[9:],more,strict=True)):
     x=12+100*(i%4);y=34+82*(i//4)
     text(x,y,f'{i+1:02}',4.5,teal,True)
     text(x+10,y,name,5.1,ink,True)
