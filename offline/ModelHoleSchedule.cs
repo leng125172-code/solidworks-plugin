@@ -39,19 +39,12 @@ namespace SWOffline.Layout {
             Names(part.Extension.get_CustomPropertyManager("")).Length!=0 ||
             Names(part.Extension.get_CustomPropertyManager(config)).Length!=0;
 
-        static string Bind(IModelDoc2 doc,string config,BoreGeometry[] bores,double? thickness,
-                           out HoleDesign.Record[] ordered){
-            ordered=null;
+        static Dictionary<string,string> ReadFields(IModelDoc2 doc,string config){
             Need(!String.IsNullOrWhiteSpace(config) && doc.ConfigurationManager.ActiveConfiguration.Name==config,
                 "当前配置与工程图引用不符。");
             Need(Names(doc.Extension.get_CustomPropertyManager("")).Length==0,"逐孔清单必须保存在引用配置，不能使用文档级属性。");
             var props=doc.Extension.get_CustomPropertyManager(config);
             var names=Names(props);
-            if(names.Length==0){
-                Need(bores==null || !bores.Any(b=>b.Size.NeedsSection),"钻尖、锥形沉头、锥孔、锥底台肩或多级孔须提供相应的逐孔设计清单。");
-                return null;
-            }
-            Need(bores!=null && bores.Length>0,"此结构尚不能核对逐孔设计，不能按普通孔交付。");
             var fields=new Dictionary<string,string>(StringComparer.Ordinal);
             foreach(var name in names){
                 int result=props.Get6(name,false,out var raw,out var value,out var resolved,out var linked);
@@ -60,6 +53,52 @@ namespace SWOffline.Layout {
                     "孔设计属性未解析或有链接，请核对 "+name);
                 fields.Add(name,value);
             }
+            return fields;
+        }
+        static string Stamp(Dictionary<string,string> fields){
+            if(fields.Count==0)return null;
+            return String.Join("\n",fields.OrderBy(p=>p.Key,StringComparer.Ordinal).Select(p=>p.Key+"="+p.Value));
+        }
+        const string SealKey="SWPlate_HoleScheduleDigest";
+        static string Stored(IModelDoc2 drawing){
+            var props=drawing.Extension.get_CustomPropertyManager("");
+            int result=props.Get6(SealKey,false,out var raw,out var value,out var resolved,out var linked);
+            if(result==(int)swCustomInfoGetResult_e.swCustomInfoGetResult_NotPresent)return null;
+            Need(result==(int)swCustomInfoGetResult_e.swCustomInfoGetResult_ResolvedValue && resolved &&
+                !linked && value==raw && !String.IsNullOrWhiteSpace(value),"工程图逐孔摘要不可读。");
+            return value;
+        }
+        internal static void CheckSeal(IModelDoc2 drawing,string previewStamp=null){
+            var stored=Stored(drawing);
+            if(stored==null && previewStamp==null)return;
+            var main=new PlateViews((IDrawingDoc)drawing,true,true).Main;
+            var current=Stamp(ReadFields((IModelDoc2)main.ReferencedDocument,main.ReferencedConfiguration));
+            ScheduleSeal.Verify(stored,current);
+            Need(previewStamp==null || previewStamp==current,"预览后逐孔设计已变化，请重新预览。");
+        }
+        internal static void SealCopy(IModelDoc2 drawing,string stamp,bool create){
+            var stored=Stored(drawing);
+            ScheduleSeal.Verify(stored,stamp);
+            if(stamp==null)return;
+            if(stored==null && create){
+                var props=drawing.Extension.get_CustomPropertyManager("");
+                Need(props.Add3(SealKey,(int)swCustomInfoType_e.swCustomInfoText,ScheduleSeal.Digest(stamp),0)==0,
+                    "无法保存逐孔设计摘要。");
+                stored=Stored(drawing);
+            }
+            Need(stored==ScheduleSeal.Digest(stamp),"交付副本缺少逐孔设计摘要。");
+            CheckSeal(drawing);
+        }
+
+        static string Bind(IModelDoc2 doc,string config,BoreGeometry[] bores,double? thickness,
+                           out HoleDesign.Record[] ordered){
+            ordered=null;
+            var fields=ReadFields(doc,config);
+            if(fields.Count==0){
+                Need(bores==null || !bores.Any(b=>b.Size.NeedsSection),"钻尖、锥形沉头、锥孔、锥底台肩或多级孔须提供相应的逐孔设计清单。");
+                return null;
+            }
+            Need(bores!=null && bores.Length>0,"此结构尚不能核对逐孔设计，不能按普通孔交付。");
             Need(fields.Count==bores.Length+1,"属性数量与实际孔数不符，请清除失效记录。");
             var records=HoleSchedule.Read(k=>fields.TryGetValue(k,out var v)?v:null,config,bores.Length);
             var part=(IPartDoc)doc;
@@ -83,7 +122,7 @@ namespace SWOffline.Layout {
                 for(int i=0;i<bores.Length;i++)bores[i].Size=new BoreGeometry.Spec(bores[i].Size,mapped[i]);
             }
             ordered=mapped;
-            return String.Join("\n",fields.OrderBy(p=>p.Key,StringComparer.Ordinal).Select(p=>p.Key+"="+p.Value));
+            return Stamp(fields);
         }
     }
 }

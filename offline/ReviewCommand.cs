@@ -176,6 +176,7 @@ namespace SWOffline {
                 bool current=pending!=null && IsCurrent(pending);
                 bool layered=current && (pending.Layers!=null || pending.Axial!=null);
                 try{
+                    ModelHoleSchedule.CheckSeal(doc,current?pending.HoleStamp:null);
                     if(drill)refs=ReviewDrills(pending,zones);
                     else if(!current)refs=ReviewScheduledNotes(doc,drawing,zones,profile);
                     else if(layered){

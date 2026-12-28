@@ -122,6 +122,7 @@ namespace SWOffline {
             Require(!doc.GetSaveFlag() && File.Exists(source) && !Path.GetFileName(source).StartsWith("SWDraft-",StringComparison.OrdinalIgnoreCase),
                 "请先保存原工程图，不能从临时副本开始。");
             var views=new PlateViews((IDrawingDoc)doc,true,true);
+            ModelHoleSchedule.CheckSeal(doc);
             bool sectioned=views.All.Any(candidateView=>candidateView.Type==(int)swDrawingViewTypes_e.swDrawingSectionView);
             var view=views.Main;
             Require(views.Side!=null,$"V17 视图 {view.Name} 缺少表达板厚的侧视图。请补充投影视图并保存后重试，未修改原图。");
@@ -393,13 +394,18 @@ namespace SWOffline {
             Require(IsCurrent(d),"请先切换到本次预览副本。");
             DraftPair.Publish(d.Output,name=>{
                 d.Document.ClearSelection2(true);
+                ModelHoleSchedule.SealCopy(d.Document,d.HoleStamp,true);
                 int err=0,warn=0;
                 Require(d.Document.Save3(1,ref err,ref warn) && err==0 && warn==0,"副本保存失败或存在警告。");
                 Require(IsCurrent(d) && !d.Document.GetSaveFlag(),"保存后副本状态已变化。");
                 CopyOpenFile(d.Work,name+".SLDDRW");
                 bool exported=d.Document.Extension.SaveAs(name+".pdf",0,1,null,ref err,ref warn);
                 Require(exported && err==0 && warn==0,$"PDF result={exported} error={err} warning={warn}，未交付，请检查导出设置和字体。");
-            },verify);
+            },()=>{
+                verify();
+                ModelHoleSchedule.SealCopy(d.Document,d.HoleStamp,false);
+                Require(IsCurrent(d) && !d.Document.GetSaveFlag(),"交付副本已变化，请重新复核。");
+            });
             CloseDraft(d);
         }
         static partial void TestState(string state);
