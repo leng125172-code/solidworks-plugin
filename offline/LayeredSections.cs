@@ -260,8 +260,8 @@ namespace SWOffline.Layout {
             return cuts;
         }
 
-        LayeredSections(LayeredPlate plate,LayeredDepths[] group){
-            Start=group[0].Start;End=group[0].End;Length=Norm(End-Start);
+        LayeredSections(LayeredPlate plate,Point start,Point end,int[] targets){
+            Start=start;End=end;Length=Norm(End-Start);
             Need(Length>Tol);
             var u=(End-Start)*(1/Length);
             var voids=new List<Band>();
@@ -292,8 +292,8 @@ namespace SWOffline.Layout {
             Voids=voids.OrderBy(v=>v.Left).ThenBy(v=>v.Low).ToArray();
             Crossings=Voids.Select(v=>v.Site).Distinct().ToArray();
             Sites=Crossings.Where(i=>i>=0).ToArray();
-            Targets=group.Select(g=>g.Site).ToArray();
-            Need(Targets.All(t=>Sites.Contains(t)));
+            Targets=targets;
+            Need(Targets.All(t=>Crossings.Contains(t)));
             Area=Length*plate.Thickness-Voids.Sum(v=>v.Area);
             Faces=1+gaps.Count(g=>g.Left>Tol && g.Right<Length-Tol);
             Need(Area>Tol && Point.Finite(Area));
@@ -301,11 +301,42 @@ namespace SWOffline.Layout {
         internal static LayeredSections[] Read(LayeredPlate plate){
             var left=LayeredDepths.Read(plate).Where(d=>d.Type!=Kind.Dovetail).ToList();
             var cuts=new List<LayeredSections>();
+            // A pilot chord or shoulder chord off the axis is useful context,
+            // but cannot serve as the dimensioned section of that bore.
+            var pending=Enumerable.Range(0,plate.Bores.Length)
+                .Where(i=>plate.Bores[i].Size.Type==BoreGeometry.Kind.Counterbore).ToList();
+            bool Axial(int i,Point a,Point b){
+                var bore=plate.Bores[i];
+                var u=b-a;
+                var d=new Point(bore.X,bore.Y)-a;
+                return Math.Abs(d.X*u.Y-d.Y*u.X)<1e-9*Norm(u);
+            }
             while(left.Count>0){
                 var first=left[0];
                 var group=left.Where(d=>SameCut(first,d)).ToArray();
                 left.RemoveAll(d=>SameCut(first,d));
-                cuts.Add(new LayeredSections(plate,group));
+                var ids=group.Select(g=>g.Site).Concat(pending.Where(i=>Axial(i,first.Start,first.End))
+                    .Select(i=>~i)).ToArray();
+                cuts.Add(new LayeredSections(plate,first.Start,first.End,ids));
+                pending.RemoveAll(i=>ids.Contains(~i));
+            }
+            // Share the busiest row/column. If one direction grazes another
+            // opening, the perpendicular trace may still be unambiguous.
+            while(pending.Count>0){
+                var bore=plate.Bores[pending[0]];
+                var axes=new[]{
+                    (A:new Point(0,bore.Y),B:new Point(plate.Width,bore.Y)),
+                    (A:new Point(bore.X,0),B:new Point(bore.X,plate.Height))
+                };
+                LayeredSections extra=null;
+                foreach(var axis in axes.OrderByDescending(a=>pending.Count(i=>Axial(i,a.A,a.B)))){
+                    var ids=pending.Where(i=>Axial(i,axis.A,axis.B)).Select(i=>~i).ToArray();
+                    try{extra=new LayeredSections(plate,axis.A,axis.B,ids);break;}
+                    catch(InvalidDataException ex) when(ex.Message.StartsWith("G62 ",StringComparison.Ordinal)){}
+                }
+                if(extra==null)throw new InvalidDataException($"G62 H{pending[0]+1} 两个轴剖方向均与其他轮廓相切或无法确认。");
+                cuts.Add(extra);
+                pending.RemoveAll(i=>extra.Targets.Contains(~i));
             }
             return cuts.ToArray();
         }

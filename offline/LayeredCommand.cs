@@ -47,7 +47,7 @@ namespace SWOffline {
                     bool rear=spec.Face==BoreGeometry.Side.Rear;
                     grid.Rows.Add("H"+(i+1),step?"圆柱沉孔":"通孔",$"中心 {hole.X:0.######} / {hole.Y:0.######}",
                         $"Ø{spec.Pilot:0.######} 贯穿"+(step?$"，沉孔 Ø{spec.Outer:0.######}":""),
-                        step?(rear?"反面":"正面")+$" 深 {spec.Depth:0.######}":"贯穿","—",rear?"主视、背视":"主视");
+                        step?(rear?"反面":"正面")+$" 深 {spec.Depth:0.######}":"贯穿","—",step?(rear?"主视、背视、轴剖":"主视、轴剖"):"主视");
                 }
                 var close=new Button{Text="关闭复核",DialogResult=DialogResult.Cancel,Dock=DockStyle.Bottom,Height=42};
                 var tabs=new TabControl{Dock=DockStyle.Fill};

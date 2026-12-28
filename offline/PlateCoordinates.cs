@@ -30,7 +30,7 @@ namespace SWOffline.Layout {
         public static bool MatchesAxis(ISldWorks app,IView view,int axis,IEdge datum,IEnumerable<IEdge> holes,IEdge[] datumEdges,IEdge[] farEdges)=>
             Fill(app,null,view,axis,datum,holes,0,0,0,checkOnly:true,datumEdges:datumEdges,farEdges:farEdges)=="present";
         public static string Fill(ISldWorks app,IModelDoc2 doc,IView view,int axis,IEdge datum,
-            IEnumerable<IEdge> holes,double x,double y,double limit,double gap=.75,bool checkOnly=false,IEdge[] datumEdges=null,IEdge[] farEdges=null,bool explainExisting=false,bool reversed=false,bool strictEdges=false,LayeredSlotCenter[] centers=null){
+            IEnumerable<IEdge> holes,double x,double y,double limit,double gap=.75,bool checkOnly=false,IEdge[] datumEdges=null,IEdge[] farEdges=null,bool explainExisting=false,bool reversed=false,bool strictEdges=false,LayeredSlotCenter[] centers=null,bool extendExisting=false){
             var origin=((double[])((IVertex)datum.GetStartVertex()).GetPoint())[axis];
             var ordered=holes.Select(e=>{
                 var curve=(ICurve)e.GetCurve();
@@ -40,7 +40,7 @@ namespace SWOffline.Layout {
                 .Concat((centers??Array.Empty<LayeredSlotCenter>()).Select(c=>
                     new {Edge=(IEdge)null,Offset=c.Offset(axis),Center=c}))
                 .OrderBy(p=>p.Offset).ToList();
-            if(ordered.Count==0 || ordered.Any(p=>p.Offset<=0))return "review";
+            if(ordered.Count==0 || ordered.Any(p=>!Point.Finite(p.Offset) || p.Offset<=0))return "review";
             // A full linear dimension can reference either one spanning edge
             // or the two limits. Equal numeric values alone do not prove coverage.
             if(farEdges!=null){
@@ -101,18 +101,45 @@ namespace SWOffline.Layout {
                 }
                 return true;
             }
+            bool SelectTarget(int index){
+                var target=unique[index-1];
+                return target.Center!=null?target.Center.Select():view.SelectEntity(target.Edge,true);
+            }
             var existing=Axis(view,axis);
             if(existing.Count>0){
-                if(Matches(existing,expected))return "present";
+                if(Matches(existing,expected) && OrdinateSubset.Missing(expected,
+                    existing.Select(d=>d.GetDimension2(0).SystemValue).ToArray())?.Length==0)return "present";
                 if(!explainExisting)return "review";
                 var direction=axis==0?"X":"Y";
                 // Report a strict subset only when every remaining item still
                 // references the confirmed datum and its own model feature.
                 if(existing.Count<expected.Length){
                     var values=existing.Select(d=>d.GetDimension2(0).SystemValue).ToArray();
-                    var present=expected.Where(t=>values.Any(n=>Math.Abs(n-t)<1e-8)).ToArray();
-                    if(present.Length>0 && present[0]==0 && Matches(existing,present)){
-                        var missing=expected.Except(present).ToArray();
+                    var indices=OrdinateSubset.Missing(expected,values);
+                    if(indices!=null && indices.Length>0 && Matches(existing,
+                        expected.Where((t,i)=>!indices.Contains(i)).ToArray())){
+                        // EditOrdinate inherits the existing zero, direction and text rail.
+                        // Do not use Spread here: all original labels must stay put.
+                        if(extendExisting && !checkOnly && doc!=null){
+                            var old=existing.Select(d=>d.GetNameForSelection()).ToArray();
+                            if(old.Any(string.IsNullOrWhiteSpace) || old.Distinct().Count()!=old.Length)return "review";
+                            doc.ClearSelection2(true);
+                            try{
+                                if(!((IAnnotation)existing[0].GetAnnotation()).Select3(false,null))return "review";
+                                foreach(int index in indices)
+                                    if(!SelectTarget(index))return "review";
+                                if(((ISelectionMgr)doc.SelectionManager).GetSelectedObjectCount2(-1)!=indices.Length+1)
+                                    return "review";
+                                doc.EditOrdinate();
+                            }finally{doc.SetPickMode();doc.ClearSelection2(true);}
+                            doc.ForceRebuild3(false);
+                            var updated=Axis(view,axis);
+                            if(!Matches(updated,expected) ||
+                                !old.SequenceEqual(updated.Where((d,i)=>!indices.Contains(i)).Select(d=>d.GetNameForSelection())))
+                                return "discard";
+                            return "created";
+                        }
+                        var missing=indices.Select(i=>expected[i]).ToArray();
                         var labels=missing.Take(5).Select(n=>(n*1000).ToString("0.######",System.Globalization.CultureInfo.InvariantCulture));
                         var list=string.Join("、",labels)+(missing.Length>5?"…":"");
                         throw new System.IO.InvalidDataException(
@@ -122,7 +149,7 @@ namespace SWOffline.Layout {
                 throw new System.IO.InvalidDataException(
                     $"C02 视图 {view.Name} 的 {direction} 组与模型不匹配，请核对基准、重复值、替代值和几何关联。");
             }
-            if(checkOnly)return "review";
+            if(checkOnly || OrdinateSubset.Missing(expected,new[]{0d})==null)return "review";
             doc.ClearSelection2(true);
             try {
                 if(!view.SelectEntity(datum,false))return "review";

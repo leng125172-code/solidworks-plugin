@@ -105,6 +105,41 @@ internal static class SquareWindowCases {
             model.All(h=>h.Y==65),"X15 model origin and rear view");
         assert(combo.Matches(Combine(0,rearHole,frontHole,Hole(10))) && !combo.Matches(Combine(0,Hole(11),frontHole,rearHole)) &&
             !combo.Matches(Combine(0,Hole(10),frontHole,Hole(85,55,BoreGeometry.Side.Front))),"X15 order, motion and face");
+        {
+            var axial=LayeredSections.Read(combo).Single();
+            assert(Near(axial.Start.X,0) && Near(axial.Start.Y,55) && Near(axial.End.X,120) && Near(axial.End.Y,55) &&
+                axial.Faces==4 && Near(axial.Area,1568) && axial.Voids.Length==5 &&
+                axial.Crossings.SequenceEqual(new[]{~0,~1,~2}) && axial.Targets.OrderByDescending(i=>i).SequenceEqual(new[]{~1,~2}),
+                "X15 one shared axial cut, through hole splits material but needs no shoulder");
+            Point[] Witness(double x,double end,double z)=>new[]{new Point(x,z),new Point(end,z)};
+            var edges=new[]{Witness(82,80,4),Witness(14,45,16),Witness(53,80,0),Witness(45,47,12)};
+            var refs=LayeredDepthMarks.Read(combo,axial,edges);
+            assert(refs.Length==2 && refs.All(m=>m.Reference && m.Role=="shoulder" && Near(m.Value,4)) &&
+                refs.Any(m=>m.Site==~1 && m.First==1 && m.Second==3 && Near(m.Z,14)) &&
+                refs.Any(m=>m.Site==~2 && m.First==2 && m.Second==0 && Near(m.Z,2)),
+                "X15 equal front and rear reference depths use their own land and shoulder");
+            assert(LayeredDepthPlacement.Fits(axial,1) &&
+                refs.All(m=>LayeredDepthPlacement.Plan(axial,m.Site,m.Role,1).Length>0) &&
+                LayeredDepthPlacement.Plan(axial,~0,"shoulder",1).Length==0,
+                "X15 allocate shoulder columns only to the two counterbores");
+            foreach(var invalid in new[]{edges.Skip(1).ToArray(),edges.Concat(new[]{edges[3]}).ToArray(),
+                new[]{Witness(80,82,12),edges[1],edges[2],edges[3]}}){
+                try{LayeredDepthMarks.Read(combo,axial,invalid);assert(false,"X15 invalid shoulder accepted");}
+                catch(System.IO.InvalidDataException ex){assert(ex.Message.StartsWith("G66 "),"X15 reject missing, duplicate or wrong-side shoulder");}
+            }
+        }
+        // Y55 grazes the lower rim of the through bore at Y59. X60 is
+        // clear between the windows, whereas X50 coincides with a wall.
+        var tangent=Hole(10,59);
+        var alternate=LayeredSections.Read(Combine(0,tangent,Hole(60,55,BoreGeometry.Side.Front))).Single();
+        assert(Near(alternate.Start.X,60) && Near(alternate.End.X,60) &&
+            alternate.Targets.SequenceEqual(new[]{~1}),"X15 use perpendicular section after tangent");
+        try{LayeredSections.Read(Combine(0,tangent,frontHole));assert(false,"X15 accepted two blocked axes");}
+        catch(System.IO.InvalidDataException ex){assert(ex.Message.Contains("G62 H2"),"X15 locate blocked counterbore");}
+        var column=LayeredSections.Read(Combine(0,Hole(60,55,BoreGeometry.Side.Rear),
+            Hole(60,15,BoreGeometry.Side.Front))).Single();
+        assert(column.Targets.Length==2 && Near(column.Start.X,60) && Near(column.End.X,60),
+            "X15 prefer shared column to separate rows");
         void Block(double delta,params BoreGeometry[] holes){
             try{Combine(delta,holes);}catch(System.IO.InvalidDataException){return;}
             assert(false,"X15 invalid hole accepted");

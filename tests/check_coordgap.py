@@ -1,4 +1,4 @@
-"""Check native menu rejection, rollback and zero output on partial coordinate groups."""
+"""Require native repair, stable review, cancellation, and duplicate-span rejection."""
 import json
 from pathlib import Path
 import re
@@ -16,11 +16,17 @@ def verify(report,mode='coordgap'):
             0<=report.get('monitorCorePercent',-1)<50,'coordinate cleanup')
     t=report['trial']
     require(re.fullmatch('[0-9a-f]{32}',t.get('fixtureId','')) and t.get('stage')=='passed' and
-            t.get('gapOutput')=='no-delivery' and t.get('beforeDatum')=='unchanged','coordinate fixture')
-    for key,expected in dict(gapX='C01-30mm',gapY='C01-35mm',gapPair='C01-25-40mm',gapDuplicate='C02-X').items():
-        require(t.get(key)==expected and t.get(key+'Source')=='unchanged-retry',key)
+            t.get('gapOutput')=='3-discarded-1-blocked-no-delivery' and
+            t.get('gapEntry')=='SLDDRW-menu' and t.get('beforeDatum')=='unchanged','coordinate fixture')
+    require(t.get('gapDuplicate')=='C02-X' and t.get('gapDuplicateSource')=='unchanged-retry','duplicate span')
+    for key,expected in dict(gapX='repaired-X-30',gapY='repaired-Y-35',gapPair='repaired-X-25-40').items():
+        require(t.get(key)==expected and t.get(key+'Source')=='unchanged-retry' and
+                t.get(key+'Preserved')==('14' if key=='gapPair' else '15') and
+                t.get(key+'ValuesX')=='0,20,25,30,35,40,45,80' and
+                t.get(key+'ValuesY')=='0,20,25,30,35,40,45,50' and
+                t.get(key+'Review')=='references-checked-stable-discarded',key)
 
 
 if __name__=='__main__':
     verify(json.loads(Path('reports/coordgap.log').read_bytes()))
-    print('PASS: X, Y, double omission and conflicting span rejected without delivery')
+    print('PASS: X, Y and double omission repaired then discarded, conflicting span blocked')

@@ -222,8 +222,10 @@ namespace SWOffline {
             Check(!Directory.Exists(output),"noEarlyExport");
             facts["beforeDatum"]="unchanged";
             if(control=="gapX" || control=="gapY" || control=="gapPair" || control=="gapDuplicate"){
-                GapNotice(control,view,folder,Run,Click,WaitDone,Original);
-                Check(ReferenceEquals(app.IActiveDoc2,original) &&
+                var gapDocuments=app.GetDocumentCount();
+                if(control=="gapDuplicate")GapNotice(control,view,folder,Run,Click,WaitDone,Original);
+                else GapRepair(control,view,folder,signature,originalViews,Run,Click,WaitDone,Original);
+                Check(app.GetDocumentCount()==gapDocuments && ReferenceEquals(app.IActiveDoc2,original) &&
                     originalViews.SequenceEqual(new PlateViews((IDrawingDoc)original).Positions()),"gapActive");
                 Run("返回");WaitDone();Original();
                 Check(!Directory.Exists(output),"gapRetry");

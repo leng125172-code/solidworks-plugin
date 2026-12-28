@@ -11,7 +11,8 @@ namespace SWOffline.Layout {
         internal readonly int Site,First,Second;
         internal readonly double Value,Z;
         internal readonly string Role;
-        internal bool Reference=>Role=="web";
+        // Counterbore depth is already specified by the native hole callout.
+        internal bool Reference=>Role=="web" || Site<0;
         const double Tol=1e-5;
         static bool Near(double a,double b)=>Math.Abs(a-b)<Tol;
         internal static bool SameEdge(Point a,Point b,Point[] target){
@@ -49,10 +50,8 @@ namespace SWOffline.Layout {
                 return hits[0];
             }
             foreach(int id in cut.Targets){
-                var targets=depths.Where(dep=>dep.Site==id).ToArray();
                 var bands=cut.Voids.Where(b=>b.Site==id).OrderBy(b=>b.Low).ToArray();
-                Need(targets.Length==1 && bands.Length==targets[0].Layers.Length);
-                var d=targets[0];
+                Need(bands.Length>0);
                 var top=bands.Last();var low=bands.First();
                 double stock=plate.Thickness;
                 void Add(string role,int first,int second,double value)=>
@@ -61,6 +60,30 @@ namespace SWOffline.Layout {
                 int Rear()=>At(0,low.Left,-1);
                 int Floor()=>At(top.Low,top.Left,1);
                 int Ceiling()=>At(low.High,low.Left,1);
+                if(id<0){
+                    // A chord passing through a nearby counterbore may have
+                    // two tiers as well. Only accept its actual axial plane.
+                    Need(~id<plate.Bores.Length && bands.Length==2);
+                    var bore=plate.Bores[~id];
+                    var spec=bore.Size;
+                    var axis=(cut.End-cut.Start)*(1/cut.Length);
+                    var delta=new Point(bore.X,bore.Y)-cut.Start;
+                    double center=delta.Dot(axis);
+                    bool rear=spec.Face==BoreGeometry.Side.Rear;
+                    double z=rear?spec.Depth:stock-spec.Depth;
+                    bool Full(LayeredSections.Band band,double diameter)=>
+                        Near(band.Left,center-diameter/2) && Near(band.Right,center+diameter/2) &&
+                        Near(band.TopLeft,band.Left) && Near(band.TopRight,band.Right);
+                    Need(spec.Type==BoreGeometry.Kind.Counterbore && (rear || spec.Face==BoreGeometry.Side.Front) &&
+                        Math.Abs(delta.X*axis.Y-delta.Y*axis.X)<=1e-6 &&
+                        Near(low.Low,0) && Near(low.High,z) && Near(top.Low,z) && Near(top.High,stock) &&
+                        Full(rear?low:top,spec.Outer) && Full(rear?top:low,spec.Pilot));
+                    Add("shoulder",rear?Rear():Front(),rear?Ceiling():Floor(),spec.Depth);
+                    continue;
+                }
+                var targets=depths.Where(dep=>dep.Site==id).ToArray();
+                Need(targets.Length==1 && bands.Length==targets[0].Layers.Length);
+                var d=targets[0];
                 switch(d.Type){
                     case Kind.FrontBlind:
                         Add("front",Front(),Floor(),d.FrontDepth);

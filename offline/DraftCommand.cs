@@ -257,7 +257,7 @@ namespace SWOffline {
                     Require(px>.02,"左侧坐标空间不足，请人工调整。");
                 }
                 Require(px<w-.01 && py>.01,"视图外侧空间不足。");
-                var result=PlateCoordinates.Fill(application,copy,v,axis,plan.Datum[axis],plan.Locations(axis),px,py,(axis==0?w:h)*1000-10,gap,datumEdges:plan.Datum,farEdges:plan.Far,explainExisting:true);
+                var result=PlateCoordinates.Fill(application,copy,v,axis,plan.Datum[axis],plan.Locations(axis),px,py,(axis==0?w:h)*1000-10,gap,datumEdges:plan.Datum,farEdges:plan.Far,explainExisting:true,extendExisting:true);
                 Require(result=="created" || result=="present",(axis==0?"X":"Y")+" 组已有标注不匹配或排版无解。");
             }
             Require(draft.OpeningCount==(plan.Slot?.Count??0) && draft.HasWindow==(plan.Slot?.IsWindow==true),"槽特征发生变化，请重新开始。");

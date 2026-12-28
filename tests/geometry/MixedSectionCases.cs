@@ -21,7 +21,19 @@ internal static class MixedSectionCases {
         LayeredSections Section(params BoreGeometry[] holes){
             var volume=100*120*16-8000-holes.Sum(h=>h.Size.RemovedVolume(16));
             var plate=new LayeredPlate(100,120,16,volume,new[]{pocket},holes);
-            return LayeredSections.Read(plate).Single();
+            var cuts=LayeredSections.Read(plate);
+            for(int i=0;i<plate.Bores.Length;i++){
+                var h=plate.Bores[i];
+                var assigned=cuts.Where(cut=>cut.Targets.Contains(~i)).ToArray();
+                if(h.Size.Type==Kind.Through){
+                    assert(assigned.Length==0,"plain bore needs no target");continue;
+                }
+                var axis=assigned.Single();
+                var v=axis.End-axis.Start;
+                assert(Near((h.X-axis.Start.X)*v.Y,(h.Y-axis.Start.Y)*v.X) &&
+                    axis.Voids.Count(band=>band.Site==~i)==2,"unique bore target on axis");
+            }
+            return cuts.Single(section=>section.Targets.Contains(0));
         }
         const double baseline=120*16-20*10;
         var simple=Section(Hole(53));
@@ -37,12 +49,14 @@ internal static class MixedSectionCases {
         foreach(var side in new[]{Side.Front,Side.Rear}){
             bool rear=side==Side.Rear;
             var cut=Section(Hole(50,side));
+            assert(cut.Targets.SequenceEqual(new[]{0,~0}),"share blind pocket and bore plane");
             var outer=cut.Voids.Single(v=>v.Site<0 && Near(v.Left,50));
             var pilot=cut.Voids.Single(v=>v.Site<0 && Near(v.Left,55));
             assert(Near(outer.Low,rear?0:11) && Near(outer.High,rear?5:16) &&
                 Near(pilot.Low,rear?5:0) && Near(pilot.High,rear?16:11) && cut.Faces==2 &&
                 Near(cut.Area,baseline-10*11-20*5),"mixed counterbore orientation and shoulder");
             var off=Section(Hole(56,side));
+            assert(off.Targets.SequenceEqual(new[]{0}),"offset chord is not a depth target");
             var partial=off.Voids.Single(v=>v.Site<0);
             assert(off.Faces==1 && Near(partial.Left,52) && Near(partial.Right,68) &&
                 Near(partial.Low,outer.Low) && Near(off.Area,baseline-16*5),"outer chord without pilot");

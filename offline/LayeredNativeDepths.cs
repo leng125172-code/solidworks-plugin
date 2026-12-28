@@ -47,7 +47,7 @@ namespace SWOffline.Layout {
                         Math.Abs(d.GetDimension2(0).SystemValue*1000-item.Value)<1e-5;
                 }
                 var existing=PlateCoordinates.All(v).Where(Targets).ToArray();
-                string where=v.Name+" 第 "+(item.Site+1)+" 项";
+                string where=v.Name+(item.Site<0?" 沉孔 H"+(-item.Site):" 第 "+(item.Site+1)+" 项");
                 if(existing.Length==1 && Correct(existing[0]))continue;
                 Need(create && existing.Length==0,where+" 深度或余厚缺失、重复、数值或引用不符。");
                 var candidates=LayeredDepthPlacement.Plan(cut,item.Site,item.Role,layout.Scale);

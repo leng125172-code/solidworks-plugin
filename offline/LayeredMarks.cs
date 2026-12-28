@@ -197,7 +197,7 @@ namespace SWOffline.Layout {
                 // the reversed X direction on the rear face.
                 double limit=axis==1?frame.Top+8:reverse?frame.Left-8:frame.Right+8;
                 var result=PlateCoordinates.Fill(app,doc,v,axis,datum,targets,x*.001,y*.001,limit,gap,
-                    checkOnly:!create,explainExisting:true,reversed:reverse,strictEdges:true,centers:centers);
+                    checkOnly:!create,explainExisting:true,extendExisting:create,reversed:reverse,strictEdges:true,centers:centers);
                 Need(result=="present" || (create && result=="created"),
                     v.Name+(axis==0?" X":" Y")+" 坐标引用、数值或间距无法确认。");
             }
