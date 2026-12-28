@@ -27,7 +27,7 @@ namespace SWOffline.Layout {
                 v.Name+" 轴剖目标缺失或重复。");
             Point Local(IVertex vertex)=>LayeredCutCheck.Local(cut,(double[])vertex.GetPoint(),origin);
             var rims=LayeredHatches.Verify(v,cut,thickness,origin);
-            foreach(int id in mixed?cut.MixedTips:cut.Targets){
+            foreach(int id in mixed?cut.MixedAxialBores:cut.Targets){
                 if(StepWitness.IsShoulder(cut,id)){
                     warnings+=StepNativeMarks.Apply(doc,views,v,cut,id,layout,origin,thickness,create,zones,gap);
                     rims=LayeredHatches.Verify(v,cut,thickness,origin);
@@ -67,8 +67,8 @@ namespace SWOffline.Layout {
                 var tip=rims[witness.VertexRim];
                 var apex=(IVertex)(AtVertex(tip.Ends[0])?tip.Entity.GetStartVertex():tip.Entity.GetEndVertex());
                 Need(apex!=null && AtVertex(Local(apex)),where+" 剖面顶点失效。");
-                var lanes=mixed?LayeredDepthPlacement.Plan(cut,~id,"web",layout.Scale):null;
-                Need(!mixed || lanes.Length>0,where+" 钻尖余厚无可用位置。");
+                var lanes=mixed?LayeredDepthPlacement.Plan(cut,~id,witness.Sink?"sink":"web",layout.Scale):null;
+                Need(!mixed || lanes.Length>0,where+" 轴剖参考尺寸无可用位置。");
                 double lane=mixed?lanes[0]:DrillLayout.Rail(cut,id,0,layout.Scale);
                 var pos=axis.Paper(lane,(stock+z)/2);
                 var fixedMarks=views.All.SelectMany(view=>PlateCoordinates.All(view))

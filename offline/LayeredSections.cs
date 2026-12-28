@@ -16,7 +16,7 @@ namespace SWOffline.Layout {
         internal readonly int[] Sites,Targets,Crossings;
         internal readonly Band[] Voids;
         // Positive bore indices for the vertex-to-stock witness path.
-        internal readonly int[] MixedTips=Array.Empty<int>();
+        internal readonly int[] MixedAxialBores=Array.Empty<int>();
 
         internal readonly struct Band {
             internal readonly int Site;
@@ -133,14 +133,23 @@ namespace SWOffline.Layout {
                 }
                 if(spec.Type==BoreGeometry.Kind.Through)Add(pilot,0,plate.Thickness);
                 else{
-                    Need(spec.Type==BoreGeometry.Kind.Counterbore && spec.Outer>spec.Pilot &&
+                    bool sink=spec.Type==BoreGeometry.Kind.Countersink;
+                    Need((sink || spec.Type==BoreGeometry.Kind.Counterbore) && spec.Outer>spec.Pilot &&
                         (spec.Face==BoreGeometry.Side.Front || spec.Face==BoreGeometry.Side.Rear));
                     double outer=Half(spec.Outer);
                     bool rear=spec.Face==BoreGeometry.Side.Rear;
                     double z=rear?spec.Depth:plate.Thickness-spec.Depth;
                     Need(z>Tol && z<plate.Thickness-Tol);
-                    Add(rear?outer:pilot,0,z);
-                    Add(rear?pilot:outer,z,plate.Thickness);
+                    if(sink){
+                        if(outer==0)continue;
+                        Need(offset<1e-9 && t-outer>Tol && t+outer<Length-Tol);
+                        voids.Add(rear?new Band(~i,0,z,t-outer,t+outer,t-pilot,t+pilot):
+                            new Band(~i,z,plate.Thickness,t-pilot,t+pilot,t-outer,t+outer));
+                        Add(pilot,rear?z:0,rear?plate.Thickness:z);
+                    }else{
+                        Add(rear?outer:pilot,0,z);
+                        Add(rear?pilot:outer,z,plate.Thickness);
+                    }
                 }
                 if(pilot>0)gaps.Add((t-pilot,t+pilot));
             }
@@ -307,7 +316,8 @@ namespace SWOffline.Layout {
             Crossings=Voids.Select(v=>v.Site).Distinct().ToArray();
             Sites=Crossings.Where(i=>i>=0).ToArray();
             Targets=targets;
-            MixedTips=targets.Where(id=>id<0 && plate.Bores[~id].Size.TipHeight>0)
+            MixedAxialBores=targets.Where(id=>id<0 && (plate.Bores[~id].Size.TipHeight>0 ||
+                plate.Bores[~id].Size.Type==BoreGeometry.Kind.Countersink))
                 .Select(id=>~id).ToArray();
             Need(Targets.All(t=>Crossings.Contains(t)));
             Area=Length*plate.Thickness-Voids.Sum(v=>v.Area);
@@ -321,6 +331,7 @@ namespace SWOffline.Layout {
             // but cannot serve as the dimensioned section of that bore.
             var pending=Enumerable.Range(0,plate.Bores.Length)
                 .Where(i=>plate.Bores[i].Size.Type==BoreGeometry.Kind.Counterbore ||
+                    plate.Bores[i].Size.Type==BoreGeometry.Kind.Countersink ||
                     plate.Bores[i].Size.Type==BoreGeometry.Kind.Blind).ToList();
             bool Axial(int i,Point a,Point b){
                 var bore=plate.Bores[i];

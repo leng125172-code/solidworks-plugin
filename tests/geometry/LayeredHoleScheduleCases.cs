@@ -193,8 +193,41 @@ internal static class LayeredHoleScheduleCases {
         var missing=Model();
         missing[3]=null;
         Reject("missing measured hole",records,missing);
-        var unsupported=Model();
-        unsupported[3].Size=new Spec(Kind.Countersink,Side.Rear,6.6,11,6.8);
-        Reject("conical recess as cylindrical",records,unsupported);
+        foreach(var face in new[]{Side.Front,Side.Rear}){
+            string side=face==Side.Front?"front":"back";
+            string row="H4|40|10|16|"+side+"|through|6.6|16|plain|0|0|0||D4|0|11|82|-|-|-|-";
+            // Six-place measurement of (11 - 6.6) / (2 tan(41 degrees)).
+            const double depth82=2.530810;
+            BoreGeometry[] Sink(double depth=depth82,double outer=11){
+                var bores=Model();
+                bores[3].Size=new Spec(Kind.Countersink,face,6.6,outer,depth);
+                return bores;
+            }
+            var schedule82=Read(row);
+            var schedule90=Read(row.Replace("|82|","|90|"));
+            foreach(var angle in new[]{82,90}){
+                double depth=angle==82?depth82:2.2;
+                var bores=Sink(depth);
+                var schedule=angle==82?schedule82:schedule90;
+                LayeredHoleSchedule.Apply(bores,16+1e-14,schedule,"Plate");
+                var size=bores[3].Size;
+                assert(size.Type==Kind.Countersink && size.Face==face && size.EntryAngle==angle &&
+                    size.Pilot==6.6 && size.Outer==11 && size.Depth==depth && size.NeedsSection &&
+                    size.Purpose==Use.Plain && size.TipHeight==0,side+" measured countersink angle");
+                LayeredHoleSchedule.Apply(bores,16,schedule,"Plate");
+                assert(bores[3].Size.Equals(size),side+" countersink rebind");
+            }
+            Reject("wrong included angle",schedule90,Sink());
+            Reject("half angle as included angle",Read(row.Replace("|82|","|41|")),Sink());
+            Reject("reversed countersink",Read(row.Replace(side,side=="front"?"back":"front")),Sink());
+            Reject("remaining straight length as cone depth",schedule82,Sink(16-depth82));
+            Reject("missing cylindrical pilot",schedule82,Sink(16));
+            Reject("collapsed countersink",schedule82,Sink(outer:6.6));
+            Reject("changed mouth",schedule82,Sink(outer:11.1));
+            Reject("conical recess as cylindrical",Read(rear.Replace("back",side)),Sink(6.8));
+            var stale=Sink();
+            stale[3].Size=new Spec(stale[3].Size,schedule90[3]);
+            Reject("stale attached countersink angle",schedule82,stale);
+        }
     }
 }

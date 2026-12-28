@@ -19,6 +19,8 @@ namespace SWOffline.Layout {
                 if(site<0 && bands.Length==2 && (bands[0].Left==bands[0].Right ||
                     bands[1].TopLeft==bands[1].TopRight))
                     Roles=new[]{"web"};
+                else if(site<0 && bands.Length==2 && bands.Any(b=>b.Left!=b.TopLeft))
+                    Roles=new[]{"sink"};
                 else if(bands.Length==1)
                     Roles=new[]{bands[0].Low==0?"rear":"front","web"};
                 else if(bands[0].High<bands[1].Low)
@@ -40,15 +42,25 @@ namespace SWOffline.Layout {
                 else if(other.Left>=target.Right)hi=Math.Min(hi,other.Left);
                 else yield break;
             }
-            bool right=role=="rear" || role=="neck" || (role=="web" && target.Roles[0]=="front" && target.Roles.Length==2);
+            bool right=(role=="sink" && target.Left+target.Right>end) || role=="rear" || role=="neck" || (role=="web" && target.Roles[0]=="front" && target.Roles.Length==2);
             for(double offset=Margin;offset<=Reach;offset+=Pitch){
                 double a=target.Left-offset,b=target.Right+offset;
                 if(right && b<=hi-Margin+Tol)yield return b;
+                if(role=="sink"){
+                    // Stay on the side of the selected pilot junction.
+                    if(!right && a>=lo+Margin-Tol)yield return a;
+                    continue;
+                }
                 if(a>=lo+Margin-Tol)yield return a;
                 if(!right && b<=hi-Margin+Tol)yield return b;
             }
             // Keep outside dimensions close to the associated mouth. Only
             // the two endmost features may use their adjacent stock ends.
+            if(role=="sink"){
+                if(right && hi==end && end-target.Right+Margin<=Reach)yield return end+Margin;
+                if(!right && lo==0 && target.Left+Margin<=Reach)yield return -Margin;
+                yield break;
+            }
             bool leftEnd=lo==0 && target.Left+Margin<=Reach;
             bool rightEnd=hi==end && end-target.Right+Margin<=Reach;
             if(rightEnd && (!leftEnd || end-target.Right<target.Left))yield return end+Margin;

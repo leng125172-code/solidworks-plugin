@@ -81,7 +81,7 @@ internal static class MixedBlindCases {
         assert(measured.All(m=>m.Size.TipAngle==118) && measured[0].Size.Face==Side.Rear &&
             measured[1].Size.Face==Side.Front,"bind independent mixed-tip example to model bores");
         var trace=LayeredSections.Read(pointed).Single();
-        assert(trace.MixedTips.SequenceEqual(new[]{0,1}) && trace.Faces==1 && Near(trace.Area,1590-10*h),
+        assert(trace.MixedAxialBores.SequenceEqual(new[]{0,1}) && trace.Faces==1 && Near(trace.Area,1590-10*h),
             "both drill tips share pocket plane and retain a continuous web");
         var loop=new[]{new Point(0,0),new Point(85,0),new Point(85,8),new Point(90,8+h),
             new Point(95,8),new Point(95,0),new Point(120,0),new Point(120,16),new Point(65,16),

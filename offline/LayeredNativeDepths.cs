@@ -73,9 +73,9 @@ namespace SWOffline.Layout {
                 }finally{doc.ClearSelection2(true);}
                 rims=LayeredHatches.Verify(v,cut,plate.Thickness,origin);
             }
-            if(cut.MixedTips.Length>0)
+            if(cut.MixedAxialBores.Length>0)
                 warnings+=DrillNativeMarks.Apply(doc,views,v,cut,layout,origin,plate.Thickness,create,zones,gap,digits,true);
-            Need(PlateCoordinates.All(v).Count==expected.Length+cut.MixedTips.Length,v.Name+" 有未核实的额外尺寸。");
+            Need(PlateCoordinates.All(v).Count==expected.Length+cut.MixedAxialBores.Length,v.Name+" 有未核实的额外尺寸。");
             return warnings;
         }
     }

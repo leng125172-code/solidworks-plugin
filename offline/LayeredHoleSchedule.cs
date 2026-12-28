@@ -9,13 +9,15 @@ namespace SWOffline.Layout {
             if(!ok)throw new InvalidDataException("H20 "+message);
         }
 
-        // Sections use front-to-back coordinates. Blind and counterbore
-        // depths are measured from their respective machining faces.
+        // Sections use front-to-back coordinates. Depths are measured
+        // from their respective machining faces.
         static HoleProfile Measured(BoreGeometry.Spec s,double thickness){
             Need(s.Pilot>0 && Point.Finite(s.Pilot) && Point.Finite(s.TipHeight) &&
                 ((s.TipHeight==0 && s.TipAngle==0) ||
                  (s.Type==Kind.Blind && s.TipHeight>0 && s.TipAngle>=0 && s.TipAngle<180)),
                 "分层板孔径或钻尖数据不符。");
+            Need(s.EntryAngle==0 || (s.Type==Kind.Countersink && s.EntryAngle>0 && s.EntryAngle<180),
+                "沉头夹角与孔型不符。");
             if(s.Type==Kind.Through){
                 Need(s.Face==Side.Both && s.Outer==0 && s.Depth==0,"分层板通孔数据不符。");
                 return new HoleProfile(thickness,new[]{new Section(0,thickness,s.Pilot,s.Pilot)});
@@ -41,8 +43,20 @@ namespace SWOffline.Layout {
                     "钻尖夹角与实测锥高不符。");
                 return profile;
             }
-            Need(s.Type==Kind.Counterbore && s.Outer>s.Pilot && Point.Finite(s.Outer),
-                "分层板仅支持通孔、平底或钻尖盲孔和贯穿圆柱沉孔。");
+            Need((s.Type==Kind.Counterbore || s.Type==Kind.Countersink) &&
+                s.Outer>s.Pilot && Point.Finite(s.Outer),"分层板沉孔类型或大径不符。");
+            if(s.Type==Kind.Countersink){
+                var cone=rear?new Section(split,thickness,s.Pilot,s.Outer):
+                    new Section(0,split,s.Outer,s.Pilot);
+                var pilot=rear?new Section(0,split,s.Pilot,s.Pilot):
+                    new Section(split,thickness,s.Pilot,s.Pilot);
+                var profile=new HoleProfile(thickness,new[]{cone,pilot});
+                Need(profile.Type==HoleProfile.Shape.Countersink && profile.Through && profile.Rear==rear &&
+                    profile.EntryAngle>0 && profile.EntryAngle<180 &&
+                    (s.EntryAngle==0 || System.Math.Abs(profile.EntryAngle-s.EntryAngle)<.0001),
+                    "沉头夹角与实测锥深不符。");
+                return profile;
+            }
             double front=rear?s.Pilot:s.Outer,back=rear?s.Outer:s.Pilot;
             return new HoleProfile(thickness,new[]{
                 new Section(0,split,front,front),new Section(split,thickness,back,back)
