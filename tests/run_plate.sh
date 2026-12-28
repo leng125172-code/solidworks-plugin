@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 if (( $# == 0 )); then set -- panel window slotguard closeslot tripleslot parallelslot offsetslot dualslot slotmix slots views holes mixed stepped; fi
 for mode in "$@"; do
     case "$mode" in
-        coordgap|titlerestart|restart|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|views|a4part|precision|largepart|frompart|holes|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped) ;;
+        coordgap|titlerestart|restart|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|views|bores|a4part|precision|largepart|frompart|holes|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped) ;;
         *) echo "Unknown test: $mode" >&2; exit 2 ;;
     esac
 done
@@ -33,7 +33,7 @@ for mode in "$@"; do
     case "$mode" in
         partpanel|partwindow|panel|window) python3 tests/check_window.py "$mode" ;;
         partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots) python3 tests/check_slots.py "$mode" ;;
-        views|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped) python3 tests/check_views.py "$mode" ;;
+        bores|views|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped) python3 tests/check_views.py "$mode" ;;
         a4part|precision|largepart|frompart|holes) python3 tests/check_holes.py "$mode" ;;
         coordgap) python3 tests/check_coordgap.py ;;
         teeslot|partteeslot|dovetail|partdovetail) python3 tests/check_undercut.py "$mode" ;;

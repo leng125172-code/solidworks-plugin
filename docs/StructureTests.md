@@ -442,3 +442,11 @@ FreeCAD Python 运行 `tests/check_reference_solids.py` 复测原件 Y = 0 mm �
 - 同向并排保持同侧错位，首尾槽向外，中间槽只能用足够的槽间空隙。保留 slotguard 和 engspace 的单侧封锁反例。已有槽宽冲突报 S16，原尺寸位置、数值及引用不变。
 - 等圆角通窗的半径说明需同时满足窗内文字带和整页避让。已有半径冲突报 W13，禁止静默移动。
 - 记录两入口实际输出、原图签名、改模重开后的关联和 PDF 原尺寸实印。InlineSlotCases 只验证几何与候选顺序，无法证明 SOLIDWORKS 重建后的实际排版。
+
+### 孔板专项的原生文件与历史校样
+
+四角校样由 `tests/corner_proof.py` 使用 Cairo 绘制。验收图册由 `tests/v1_atlas.py` 汇编，含槽类参考页。两者用于核对预期版式，不能证明工程师菜单生成了图纸。
+
+在 Win10 测试桌面确认无残留、无用户操作并部署对应测试 DLL 后，执行 `bash tests/run_plate.sh bores`。这个专项由 SOLIDWORKS 测试插件执行。先故意将孔注放在侧视图上，验证无空间时恢复原位，再验证有空间时移动。改模时将左上两孔从 Ø4 改为 Ø5，重开工程图并检查关联。宿主机校验退出记录、八份文件的运行时摘要、PDF 来源、时间和孔轮廓，按运行编号归档至 `reports/runs/bores-<runId>/native`。before 和 after 分别保留零件、工程图和 PDF，冲突对照另存。归档后搬移文件仍须隔离重开，核对实际引用路径与对应模型版本。此专项不能替代工程师双入口或打印验收。
+
+旧日志可用 `python3 tests/check_views.py bores-history` 只读取回相应虚拟机样件，在宿主机写入 historical-incomplete。旧版缺改模前零件、改模后工程图与 PDF，没有运行时文件摘要。禁止将旧图和改后的零件拼成验收对。

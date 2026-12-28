@@ -208,6 +208,20 @@ namespace SWOffline {
             app.ActivateDoc3(model.GetTitle(),false,2,ref err);
             Check(model.GetPathName()==Path.Combine(folder,"demo.SLDPRT") &&
                 app.IActiveDoc2.GetPathName()==model.GetPathName(),"ownedBoreFixture");
+            // Preserve the actual saved part before Save3 changes the pilot pair.
+            // Archive beside the drawing under its original basename on the host.
+            string partPath=model.GetPathName();
+            string before=Path.Combine(folder,"before");
+            Check(!Directory.Exists(before) && !model.GetSaveFlag(),"beforeBoreSnapshot");
+            Directory.CreateDirectory(before);
+            var snapshot=Path.Combine(before,"demo.SLDPRT");
+            File.Copy(partPath,snapshot);
+            facts["beforePartHash"]=LayeredHash(snapshot);
+            Check(LayeredHash(partPath)==facts["beforePartHash"],"beforePartBytes");
+            facts["beforeDrawingHash"]=LayeredHash(path);
+            facts["beforePdfHash"]=LayeredHash(Path.Combine(folder,"bores.pdf"));
+            facts["hitPdfHash"]=LayeredHash(Path.Combine(folder,"neighbor-hit.pdf"));
+            facts["clearPdfHash"]=LayeredHash(Path.Combine(folder,"neighbor-clear.pdf"));
             var feature=(IFeature)model.FirstFeature();
             while(feature!=null && feature.GetTypeName2()!="ProfileFeature")feature=(IFeature)feature.GetNextFeature();
             Check(feature!=null && feature.Select2(false,0),"pilotProfile");
@@ -227,6 +241,17 @@ namespace SWOffline {
             var notes=PlateCoordinates.All(changed.Main).Select(BoreNotes.Label).ToList();
             Check(notes.Count(n=>n.StartsWith("2X<MOD-DIAM>5贯穿",StringComparison.Ordinal))==1,"linkedPilot");
             BoreNotes.Verify(changed.Main);
+            Check(ReferenceEquals(changed.Main.ReferencedDocument,model) &&
+                SheetReview.Read((IDrawingDoc)doc).Findings.Count==0,"changedBoreReview");
+            Save(doc,Path.Combine(folder,"updated.SLDDRW"));
+            Save(doc,Path.Combine(folder,"updated.pdf"));
+            facts["afterPartHash"]=LayeredHash(partPath);
+            facts["afterDrawingHash"]=LayeredHash(Path.Combine(folder,"updated.SLDDRW"));
+            facts["afterPdfHash"]=LayeredHash(Path.Combine(folder,"updated.pdf"));
+            Check(facts["afterPartHash"]!=facts["beforePartHash"] &&
+                facts["afterDrawingHash"]!=facts["beforeDrawingHash"] &&
+                facts["afterPdfHash"]!=facts["beforePdfHash"] &&
+                LayeredHash(path)==facts["beforeDrawingHash"],"changedBoreBytes");
             facts["changedPair"]="4->5";
             app.CloseDoc(doc.GetTitle());doc=null;
             app.ActivateDoc3(model.GetTitle(),false,2,ref err);

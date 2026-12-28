@@ -121,13 +121,14 @@ def verify(data,mode):
     return t['fixtureId']
 
 
-def rim_lengths(svg,enlarged=False,rings=None):
+def rim_lengths(svg,enlarged=False,rings=None,changed=False):
     ox,oy,scale=(166,192,2) if enlarged else (134.4,166.32,1)
     # Known A3, front view 1:1. Transform each line segment into sheet mm.
     # A dashed path describes the full underlying arc, including its gaps.
     if rings is None:
+        pilot=2.5 if changed else 2
         rings=[(-27,13,4),(-10,13,4),(10,13,4),(27,13,4),(-27,-13,5),
-           (-27,13,2),(-10,13,2),(10,13,2),(27,13,2),(-27,-13,2)]
+           (-27,13,pilot),(-10,13,pilot),(10,13,2),(27,13,2),(-27,-13,2)]
     length={key:Counter() for key in rings}
     for p in ET.parse(svg).iterfind('.//{*}path'):
         m=re.fullmatch(r'matrix[(]([^)]*)[)]',p.get('transform',''))
@@ -151,8 +152,8 @@ def rim_lengths(svg,enlarged=False,rings=None):
     return length
 
 
-def check_rims(svg,enlarged=False):
-    length=rim_lengths(svg,enlarged)
+def check_rims(svg,enlarged=False,changed=False):
+    length=rim_lengths(svg,enlarged,changed=changed)
     for key,styles in length.items():
         style='hidden' if key==(10,13,4) else 'visible'
         other='visible' if style=='hidden' else 'hidden'
@@ -178,8 +179,8 @@ def check_hidden(path,mode):
     with tempfile.TemporaryDirectory() as folder:
         svg=Path(folder)/'sheet.svg'
         subprocess.run(['pdftocairo','-svg',str(path),str(svg)],check=True)
-        if mode in ('bores','stepped'):
-            check_rims(svg,mode=="stepped")
+        if mode in ('bores','bores5','stepped'):
+            check_rims(svg,mode=='stepped',mode=='bores5')
         counts=Counter()
         limits=[]
         for p in ET.parse(svg).iterfind('.//{*}path'):
@@ -212,6 +213,9 @@ def check_hidden(path,mode):
 
 def fetch(mode):
     folder=Path(__file__).resolve().parents[1]/'reports'
+    if mode in ('bores','bores-history'):
+        from bore_archive import capture
+        return capture(folder,json.loads((folder/'bores.log').read_text(encoding='utf-8-sig')),mode=='bores-history')
     fixture=verify(json.loads((folder/(mode+'.log')).read_text(encoding='utf-8-sig')),mode)
     prefix=mode
     if mode=='engstepped':
@@ -222,10 +226,8 @@ def fetch(mode):
     if mode in PREVIEWS:
         print('PASS',mode,'preview without export and shutdown')
         return
-    name='bores.pdf' if mode=='bores' else 'demo-复核/demo-复核.pdf'
+    name='demo-复核/demo-复核.pdf'
     variants=[(name,prefix+'.pdf','8')]
-    if mode=='bores':
-        variants.extend((name,name,'8') for name in ('neighbor-hit.pdf','neighbor-clear.pdf'))
     if mode in ('stepexit','stepped'):
         variants.append(('thicker.pdf',prefix+'-12mm.pdf','12'))
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
@@ -233,9 +235,6 @@ def fetch(mode):
             dest=Path(tmp)/file
             source=f'{host_alias()}:AppData/Local/SWOffline/fixtures/{fixture}/{name}'
             subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(dest)],check=True)
-            if file.startswith('neighbor-'):
-                check_neighbor(words(dest),file=='neighbor-hit.pdf')
-                continue
             check_sheet(dest,'stepped' if mode in ('stepreopen','stepexit') else mode,thickness)
             if mode in STEP_MODES:
                 check_gb_frame(words(dest))
