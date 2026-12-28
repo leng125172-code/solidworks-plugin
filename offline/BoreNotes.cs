@@ -149,29 +149,20 @@ namespace SWOffline.Layout {
             var expectedGroups=groups.ToArray();
             bool definitions=expectedGroups.Any(g=>g.Key.Purpose!=HoleDesign.Use.Plain ||
                 g.Key.Type==Kind.Countersink);
-            var notes=dimensions.Where(d=>d.IsHoleCallout()).Select(d=>new {
-                Dimension=d,Text=Label(d),
-                Above=definitions?d.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition):null,
-                Below=definitions?d.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition):null
-            }).ToList();
-            var matched=new HashSet<Spec>();
-            foreach(var group in expectedGroups){
-                var found=notes.Where(n=>LabelMatches(group.Key,group.Count(),n.Text,n.Above,n.Below)).ToArray();
-                if(!complete && found.Length==0)continue;
-                if(found.Length!=1)throw new InvalidDataException("B14 孔注与孔型或数量不匹配。");
-                if(group.Key.Type==Kind.Countersink){
-                    if(!SinkDefinitions(found[0].Above,found[0].Below))
-                        throw new InvalidDataException("H36 锥形沉头的孔径、大径或夹角未保留原生变量。");
-                }
-                var z=FaceZ(body,group.Key);
-                var targets=((IAnnotation)found[0].Dimension.GetAnnotation()).GetAttachedEntities3() as object[];
-                if(targets==null || targets.Length!=1 || !(targets[0] is IEdge edge) || !group.Any(b=>IsOpening(edge,b,z)))
-                    throw new InvalidDataException("B15 孔注未关联到正确加工面的孔口。");
-                notes.Remove(found[0]);
-                matched.Add(group.Key);
-            }
-            if(notes.Count>0)throw new InvalidDataException("B16 孔注重复或无匹配。");
-            return matched;
+            var notes=dimensions.Where(d=>d.IsHoleCallout()).Select(d=>{
+                var text=Label(d);
+                var targets=((IAnnotation)d.GetAnnotation()).GetAttachedEntities3() as object[];
+                if(targets==null || targets.Length!=1 || !(targets[0] is IEdge edge) ||
+                    edge.GetStartVertex()!=null || !(edge.GetCurve() is ICurve curve) || !curve.IsCircle())
+                    throw new InvalidDataException("B15 孔注未关联到完整孔口圆边。");
+                var c=(double[])curve.CircleParams;
+                return (Mm(c[0]),Mm(c[1]),Mm(c[2]),Mm(c[6]*2),text,
+                    definitions?d.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition):null,
+                    definitions?d.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition):null);
+            }).ToArray();
+            if(notes.Length==0 && (!complete || expectedGroups.Length==0))return new HashSet<Spec>();
+            var z=((object[])body.GetVertices()).Cast<IVertex>().Select(v=>Mm(((double[])v.GetPoint())[2])).ToArray();
+            return MatchNotes(expectedGroups,notes,z.Max(),z.Min(),complete);
         }
     }
 }

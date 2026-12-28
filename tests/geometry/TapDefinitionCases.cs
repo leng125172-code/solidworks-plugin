@@ -28,6 +28,33 @@ internal static class TapDefinitionCases {
         const string bottomPilot="<MOD-DIAM> <hw-tapdrldia> <HOLE-DEPTH> <hw-tapdrldepth>";
         const string bottomTapLabel="M10X1.5-6H<HOLE-DEPTH>12",bottomPilotLabel="<MOD-DIAM>8.5<HOLE-DEPTH>16";
         const string tip="钻尖118°";
+        var m12=File.ReadLines(Path.Combine(AppContext.BaseDirectory,"M12.properties"))
+            .Select(l=>l.Split('=')).ToDictionary(a=>a[0],a=>a[1]);
+        var tapped=HoleSchedule.Read(k=>m12[k],"TapPlate",4);
+        var coarse=new Spec(new Spec(Kind.Through,Side.Both,10.2,0,0),tapped[0]);
+        var bottom=new Spec(new Spec(Kind.Blind,Side.Front,10.2,0,18,5.1/Math.Tan(59*Math.PI/180)),tapped[1]);
+        var fine=new Spec(new Spec(Kind.Through,Side.Both,10.5,0,0),tapped[2]);
+        var plain=new Spec(new Spec(Kind.Through,Side.Both,12,0,0),tapped[3]);
+        const string coarseText="M12X1.75-6H贯穿",fineText="M12X1.5-6H贯穿";
+        const string bottomText="M12X1.75-6H<HOLE-DEPTH>14<MOD-DIAM>10.2<HOLE-DEPTH>18钻尖118°";
+        assert(LabelMatches(coarse,1,coarseText,tap,"") && LabelMatches(fine,1,fineText,tap,""),
+            "M12 through pitches read from design");
+        assert(!LabelMatches(coarse,1,fineText,tap,"") && !LabelMatches(fine,1,coarseText,tap,""),
+            "M12 pitches cannot be swapped");
+        assert(LabelMatches(bottom,1,bottomText,bottomTap,bottomPilot+tip) &&
+            !LabelMatches(bottom,1,bottomText.Replace("14","18"),bottomTap,bottomPilot+tip),
+            "M12 blind thread depth independent from pilot");
+        assert(!LabelMatches(coarse,1,coarseText.Replace("6H","6g"),tap,"") &&
+            !LabelMatches(coarse,1,coarseText,"M12X1.75-6H<hw-thru>",""),
+            "external class and literal thread blocked");
+        assert(LabelMatches(plain,1,"<MOD-DIAM>12贯穿",straight,"") &&
+            !LabelMatches(plain,1,coarseText,tap,""),"plain diameter 12 is not an M12 thread");
+        foreach(string invalid in new[]{"6g","6h",""}){
+            try{
+                HoleSchedule.Read(k=>m12[k].Replace("|6H|","|"+invalid+"|"),"TapPlate",4);
+                assert(false,"external or missing class accepted for hole");
+            }catch(InvalidDataException){assert(true,"M12 class rejected");}
+        }
         assert(ValidDefinition(through,tap,"") && LabelMatches(through,1,tapLabel,tap,""),"H10 single thread line");
         assert(!ValidDefinition(through,pilot,""),"H10 pilot alone");
         assert(!ValidDefinition(blind,bottomTap,tip),"H11 missing pilot");

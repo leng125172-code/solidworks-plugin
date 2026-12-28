@@ -25,14 +25,15 @@ namespace SWOffline.Layout {
             internal bool HasDiameter(double d)=>d==Pilot || d==Outer || (Steps!=null && Steps.Any(w=>w.A==d));
             internal bool HasMouth=>Type==Kind.Shoulder || Type==Kind.Taper || Type==Kind.Stepped || Type==Kind.Counterbore || Type==Kind.Countersink;
             internal readonly HoleDesign.Use Purpose;
-            internal readonly string Tolerance;
+            // Included in Spec equality, never printed as part of the callout.
+            internal readonly string Tolerance,Basis;
             internal readonly double Nominal,Pitch,ThreadDepth;
             internal Spec(Spec size,HoleDesign.Record r):this(size.Type,size.Face,size.Pilot,size.Outer,size.Depth){
                 Steps=size.Steps;
                 EntryAngle=Math.Round(r.Site.Profile.EntryAngle,6);
                 TipHeight=size.TipHeight;Stock=r.Site.Profile.Thickness;
                 TipAngle=Math.Round(r.Site.Profile.TipAngle,6);
-                Purpose=r.Purpose;Tolerance=r.Tolerance;Nominal=r.Nominal;Pitch=r.Pitch;ThreadDepth=r.ThreadDepth;
+                Basis=r.Basis;Purpose=r.Purpose;Tolerance=r.Tolerance;Nominal=r.Nominal;Pitch=r.Pitch;ThreadDepth=r.ThreadDepth;
             }
             internal double RemovedVolume(double thickness){
                 if(Type==Kind.Shoulder)return Math.PI/12*(Pilot*Pilot*TipHeight+
@@ -106,6 +107,27 @@ namespace SWOffline.Layout {
         internal static IGrouping<Spec,BoreGeometry>[] NoteGroups(BoreGeometry[] all)=>
             all.Where(b=>!b.Size.SectionOnly)
                 .GroupBy(b=>b.Size).ToArray();
+        // Two groups can have identical visible text. Resolve the physical
+        // attachment first, then validate the label against that group only.
+        internal static HashSet<Spec> MatchNotes(IGrouping<Spec,BoreGeometry>[] groups,
+                IEnumerable<(double x,double y,double z,double diameter,string text,string upper,string lower)> notes,
+                double front,double back,bool complete){
+            var matched=new HashSet<Spec>();
+            foreach(var n in notes){
+                var hits=groups.Where(g=>n.z==(g.Key.Face==Side.Rear?back:front) &&
+                    n.diameter==(g.Key.HasMouth?g.Key.Outer:g.Key.Pilot) &&
+                    g.Any(b=>b.X==n.x && b.Y==n.y)).ToArray();
+                if(hits.Length!=1)throw new InvalidDataException("B15 孔注未关联到唯一加工面的孔口。");
+                var group=hits[0];
+                if(!matched.Add(group.Key))throw new InvalidDataException("B16 同一孔组存在重复孔注。");
+                if(!LabelMatches(group.Key,group.Count(),n.text,n.upper,n.lower))
+                    throw new InvalidDataException("B14 孔注与孔型或数量不匹配。");
+                if(group.Key.Type==Kind.Countersink && !SinkDefinitions(n.upper,n.lower))
+                    throw new InvalidDataException("H36 锥形沉头的孔径、大径或夹角未保留原生变量。");
+            }
+            if(complete && matched.Count!=groups.Length)throw new InvalidDataException("B14 缺少孔组标注。");
+            return matched;
+        }
         internal static string Expected(Spec s,int count){
             if(s.Type==Kind.Shoulder)throw new InvalidDataException("H40 锥底台肩须分段关联轴剖尺寸。");
             if(s.Type==Kind.Taper)throw new InvalidDataException("H39 锥孔必须关联轴剖面两端直径。");

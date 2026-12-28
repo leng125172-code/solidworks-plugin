@@ -108,7 +108,7 @@ namespace SWOffline.Layout {
                 var r=byId[s.Id];
                 byId.Remove(s.Id);
                 Validate(s,r);
-                int index=keys.FindIndex(k=>k.Purpose==r.Purpose && k.Tolerance==r.Tolerance &&
+                int index=keys.FindIndex(k=>k.Basis==r.Basis && k.Purpose==r.Purpose && k.Tolerance==r.Tolerance &&
                     k.Nominal==r.Nominal && k.Pitch==r.Pitch && k.ThreadDepth==r.ThreadDepth &&
                     Math.Abs(k.Site.Profile.EntryAngle-r.Site.Profile.EntryAngle)<1e-7 &&
                     Math.Abs(k.Site.Profile.ShoulderAngle-r.Site.Profile.ShoulderAngle)<1e-7 &&

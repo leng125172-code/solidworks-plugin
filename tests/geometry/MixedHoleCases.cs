@@ -33,6 +33,38 @@ internal static class MixedHoleCases {
         assert(notes.Contains("<MOD-DIAM>8贯穿") && notes.Contains("<MOD-DIAM>8贯穿销孔配合H7") &&
             notes.Contains("<MOD-DIAM>7贯穿反面<HOLE-SPOT><MOD-DIAM>13<HOLE-DEPTH>5") &&
             notes.Contains("<MOD-DIAM>7贯穿<HOLE-SPOT><MOD-DIAM>13<HOLE-DEPTH>5"),"H13 separate face and fit");
+        // Turn H09 into a second plain Ø8. Equal rendering must not merge
+        // different design references or let two notes point at one group.
+        var basisPair=new[]{bores[0],new BoreGeometry{X=bores[8].X,Y=bores[8].Y}};
+        void SetSecond(string basis){
+            var second=new HoleDesign.Record(sites[8],"Plate","R1",HoleDesign.Use.Plain,basis);
+            basisPair[1].Size=new Spec(bores[0].Size,second);
+            var intent=HoleDesign.Group(new[]{sites[0],sites[8]},new[]{second,records[0]},"Plate","R1");
+            assert(intent.Length==NoteGroups(basisPair).Length,"scheduled and native groups agree");
+        }
+        SetSecond(records[0].Basis+"-other");
+        var separate=NoteGroups(basisPair);
+        assert(separate.Length==2,"separate design references");
+        const string label="<MOD-DIAM>8贯穿";
+        (double,double,double,double,string,string,string) Mark(int n,double z=20,double dia=8,string text=label)=>
+            (basisPair[n].X,basisPair[n].Y,z,dia,text,null,null);
+        assert(MatchNotes(separate,new[]{Mark(1),Mark(0)},20,0,true).Count==2,"same text reverse order");
+        assert(MatchNotes(separate,new[]{Mark(1)},20,0,false).SetEquals(new[]{basisPair[1].Size}),
+            "supplement only unmarked design group");
+        void Reject(string code,Action test){
+            try{test();assert(false,"accepted "+code);}
+            catch(InvalidDataException ex){assert(ex.Message.StartsWith(code+" "),code);}
+        }
+        Reject("B14",()=>MatchNotes(separate,new[]{Mark(0)},20,0,true));
+        Reject("B14",()=>MatchNotes(separate,new[]{Mark(0,text:"2X"+label)},20,0,false));
+        Reject("B15",()=>MatchNotes(separate,new[]{Mark(1,z:0)},20,0,false));
+        Reject("B15",()=>MatchNotes(separate,new[]{Mark(0,dia:9)},20,0,false));
+        Reject("B16",()=>MatchNotes(separate,new[]{Mark(0),Mark(0)},20,0,true));
+        SetSecond(records[0].Basis);
+        var together=NoteGroups(basisPair);
+        assert(together.Length==1 && MatchNotes(together,new[]{Mark(1,text:"2X"+label)},20,0,true).Count==1,
+            "same design group accepts either physical opening");
+        Reject("B14",()=>MatchNotes(together,new[]{Mark(1)},20,0,true));
         var seed=new ProfileStore(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString())).Load(
             FilePath("../../../../../offline/templates.json")).profiles.First(a=>a.name=="GB-A3");
         var zones=CornerProfile.Create(seed,"H13").Zones();
