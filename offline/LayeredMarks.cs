@@ -15,20 +15,20 @@ namespace SWOffline.Layout {
 
         // Only newly created dimensions may move. Re-read the actual display
         // after each trial and restore the initial position on unresolved conflict.
-        static bool Arrange(IModelDoc2 doc,IDisplayDimension d,Mark[] fixedMarks,ViewEnvelope[] others,
-                            SheetZones zones,double gap,Point axis){
+        internal static bool Arrange(IModelDoc2 doc,IDisplayDimension d,Mark[] fixedMarks,ViewEnvelope[] others,
+                            SheetZones zones,double gap,Point axis,double[] alternatives=null,ViewEnvelope owner=null){
             var ann=(IAnnotation)d.GetAnnotation();
             var initial=(double[])ann.GetPosition();
             bool Clear(){
                 var mark=new Mark(d,DisplayReader.Read(d));
-                return mark.Review.Count==0 && zones.Conflict(mark.Text.Concat(mark.Lines),gap)==null &&
+                return mark.Review.Count==0 && (owner==null || !owner.TextHit(mark,gap)) && zones.Conflict(mark.Text.Concat(mark.Lines),gap)==null &&
                     !others.Any(b=>b.TextHit(mark,gap) || b.LineHit(mark,gap)) &&
                     fixedMarks.All(m=>m.Review.Count==0 && !mark.TextHits(m,gap) &&
                         !mark.Crosses(m,gap) && !m.Crosses(mark,gap) && !mark.LeaderHitsDimension(m,gap));
             }
             if(fixedMarks.Any(m=>m.Review.Count!=0))return false;
             if(Clear())return true;
-            foreach(double offset in new[]{5.5,-5.5,11,-11,16.5,-16.5}){
+            foreach(double offset in alternatives??new[]{5.5,-5.5,11,-11,16.5,-16.5}){
                 if(!ann.SetPosition2(initial[0]+axis.X*offset*.001,initial[1]+axis.Y*offset*.001,initial[2]))continue;
                 doc.ForceRebuild3(false);
                 if(Clear())return true;

@@ -12,6 +12,65 @@ internal static class LayeredHatchCases {
         return new Face(area,new[]{points});
     }
 
+    static void CheckDepths(Action<bool,string> assert,LayeredPlate plate,LayeredSections cut,Face[] faces,
+        params (int number,string role,double datum,double target,double left,double right)[] expected){
+        bool Near(double a,double b)=>Math.Abs(a-b)<1e-6;
+        bool At(Point[] edge,double z)=>edge.All(p=>Near(p.Y,z));
+        bool Has(Point[] edge,double x)=>edge.Any(p=>Near(p.X,x));
+        bool Covers(Point[] edge,double x)=>edge.Min(p=>p.X)<=x && edge.Max(p=>p.X)>=x;
+        var edges=faces.SelectMany(f=>f.Loops).SelectMany(loop=>loop.Select((p,i)=>
+            new[]{p,loop[(i+1)%loop.Length]})).ToArray();
+        void Verify(Point[][] input){
+            var marks=LayeredDepthMarks.Read(plate,cut,input);
+            assert(marks.Length==expected.Length,"only requested depth sites on this section");
+            foreach(var spec in expected){
+                string label="B"+spec.number+" "+spec.role;
+                var mark=marks.Single(m=>m.Site==spec.number-1 && m.Role==spec.role);
+                assert(Near(mark.Value,Math.Abs(spec.target-spec.datum)) &&
+                    mark.Reference==(spec.role=="web"),label+" value and reference flag");
+                assert(mark.First>=0 && mark.First<input.Length && mark.Second>=0 &&
+                    mark.Second<input.Length && mark.First!=mark.Second,label+" valid input references");
+                var datum=input[mark.First];var target=input[mark.Second];
+                assert(At(datum,spec.datum) && At(target,spec.target),label+" ordered datum and floor");
+                if(spec.role=="shoulder"){
+                    // Both ledges are valid. The stock edge must belong to the same side.
+                    assert((Has(target,52) && Has(target,56) && Has(datum,52)) ||
+                        (Has(target,64) && Has(target,68) && Has(datum,68)),label+" matching ledge");
+                }else if(spec.role=="web" && spec.number!=7){
+                    var floor=spec.datum==0?target:datum;
+                    var stock=spec.datum==0?datum:target;
+                    assert(Has(floor,spec.left) && Has(floor,spec.right) &&
+                        Covers(stock,(spec.left+spec.right)/2),label+" opposite skin directly behind floor");
+                }else{
+                    assert(Has(target,spec.left) && Has(target,spec.right),label+" actual trimmed floor");
+                    assert(spec.role=="web"?Has(datum,spec.left) && Has(datum,spec.right):
+                        Has(datum,spec.left) || Has(datum,spec.right),label+" local datum");
+                }
+            }
+            if(expected.Any(e=>e.number==7)){
+                var depth=marks.Single(m=>m.Site==6 && m.Role=="front");
+                var web=marks.Single(m=>m.Site==6 && m.Role=="web");
+                var rear=marks.Single(m=>m.Site==6 && m.Role=="rear");
+                assert(depth.Value==web.Value && depth.First!=web.First && depth.Second==web.Second &&
+                    rear.Second==web.First,"B07 equal 5 mm depth and web have distinct edge pairs");
+            }
+        }
+        Verify(edges);
+        Verify(edges.Where((_,i)=>i%2==1).Reverse().Concat(edges.Where((_,i)=>i%2==0))
+            .Select((e,i)=>i%3==0?e:new[]{e[1],e[0]}).ToArray());
+        void Reject(string label,Point[][] input){
+            try{LayeredDepthMarks.Read(plate,cut,input);}
+            catch(InvalidDataException e){assert(e.Message.StartsWith("G66 ",StringComparison.Ordinal),label);return;}
+            assert(false,"accepted invalid depth edges "+label);
+        }
+        foreach(var spec in expected.Where(e=>e.role!="web")){
+            Reject("missing "+spec.role+" stock datum B"+spec.number,
+                edges.Where(e=>!At(e,spec.datum)).ToArray());
+            var repeated=edges.Where(e=>At(e,spec.target)).Select(e=>new[]{e[1],e[0]});
+            Reject("ambiguous "+spec.role+" floor B"+spec.number,edges.Concat(repeated).ToArray());
+        }
+    }
+
     internal static void Run(Action<bool,string> assert,LayeredPlate baseline){
         var cuts=LayeredSections.Read(baseline);
         LayeredSections At(double x)=>cuts.Single(c=>Math.Abs(c.Start.X-x)<1e-6);
@@ -45,6 +104,11 @@ internal static class LayeredHatchCases {
             assert(faces.Length==cut.Faces,"native section loops and reverse traversal");
         }
         Accept(x25,a);Accept(x75,b);Accept(x125,c);Accept(angled,d);
+        CheckDepths(assert,baseline,x25,a,(7,"front",16,11,55,65),(7,"rear",0,6,55,65),(7,"web",6,11,55,65));
+        CheckDepths(assert,baseline,x75,b,(2,"front",16,10,135,145),(2,"web",0,10,135,145));
+        CheckDepths(assert,baseline,x125,c,(6,"rear",0,5,95,105),(6,"web",5,16,95,105),(9,"shoulder",16,12,52,68));
+        CheckDepths(assert,baseline,angled,d,(5,"front",16,9,110.470053838,120.470053838),
+            (5,"web",0,9,110.470053838,120.470053838));
 
         void Reject(string reason,LayeredSections cut,Face[] faces,double thickness=16){
             try{LayeredHatchCheck.Check(cut,thickness,faces);}

@@ -87,7 +87,7 @@ namespace SWOffline.Layout {
             double shortest=spans.Min();
             var scales=z<4 || shortest<30?new[]{5d,2}:new[]{1d,.5,.4,1d/3,.25};
             foreach(double scale in scales){
-                if(z*scale<4 || shortest*scale<30)continue;
+                if(z*scale<4 || shortest*scale<30 || !sections.All(c=>LayeredDepthPlacement.Fits(c,scale)))continue;
                 // If even the leading section has no place in either orientation,
                 // re-ordering orientations of the others cannot rescue this scale.
                 foreach(int preference in new[]{0,1,2}){

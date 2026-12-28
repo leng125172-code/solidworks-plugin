@@ -1,0 +1,94 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Kind=SWOffline.Layout.SlotProfile.Kind;
+
+namespace SWOffline.Layout {
+    // Edges are from the checked section face, in distance-along-cut and
+    // stock Z. A displayed value alone cannot identify either witness.
+    internal sealed class LayeredDepthMarks {
+        internal readonly int Site,First,Second;
+        internal readonly double Value,Z;
+        internal readonly string Role;
+        internal bool Reference=>Role=="web";
+        const double Tol=1e-5;
+        static bool Near(double a,double b)=>Math.Abs(a-b)<Tol;
+        internal static bool SameEdge(Point a,Point b,Point[] target){
+            bool Same(Point p,Point q)=>Near(p.X,q.X) && Near(p.Y,q.Y);
+            return target!=null && target.Length==2 && ((Same(a,target[0]) && Same(b,target[1])) ||
+                (Same(a,target[1]) && Same(b,target[0])));
+        }
+        static void Need(bool ok){
+            if(!ok)throw new InvalidDataException("G66 剖面基准、槽底、台肩或余厚边无法唯一确认。");
+        }
+        LayeredDepthMarks(int site,string role,int first,int second,double value,Point[][] edges){
+            Site=site;Role=role;First=first;Second=second;Value=value;
+            double from=edges[first][0].Y,to=edges[second][0].Y;
+            Need(first!=second && value>Tol && Near(Math.Abs(to-from),value));
+            Z=(from+to)/2;
+        }
+
+        internal static LayeredDepthMarks[] Read(LayeredPlate plate,LayeredSections cut,Point[][] edges){
+            Need(plate!=null && cut!=null && edges!=null && edges.Length>0 &&
+                edges.All(e=>e!=null && e.Length==2));
+            var depths=LayeredDepths.Read(plate);
+            var result=new List<LayeredDepthMarks>();
+            var horizontal=Enumerable.Range(0,edges.Length).Where(i=>Near(edges[i][0].Y,edges[i][1].Y)).ToArray();
+            // Pick the piece incident on a particular corner, independent of
+            // loop winding, face order and extra collinear split vertices.
+            int At(double z,double t,int direction,bool corner=true){
+                var hits=horizontal.Where(i=>{
+                    var e=edges[i];
+                    if(!Near(e[0].Y,z) || !Near(e[1].Y,z))return false;
+                    double a=(e[0].X-t)*direction,b=(e[1].X-t)*direction;
+                    double lo=Math.Min(a,b),hi=Math.Max(a,b);
+                    return (corner?Near(lo,0):lo<Tol) && hi>Tol;
+                }).ToArray();
+                Need(hits.Length==1);
+                return hits[0];
+            }
+            foreach(int id in cut.Targets){
+                var targets=depths.Where(dep=>dep.Site==id).ToArray();
+                var bands=cut.Voids.Where(b=>b.Site==id).OrderBy(b=>b.Low).ToArray();
+                Need(targets.Length==1 && bands.Length==targets[0].Layers.Length);
+                var d=targets[0];
+                var top=bands.Last();var low=bands.First();
+                double stock=plate.Thickness;
+                void Add(string role,int first,int second,double value)=>
+                    result.Add(new LayeredDepthMarks(id,role,first,second,value,edges));
+                int Front()=>At(stock,top.Left,-1);
+                int Rear()=>At(0,low.Left,-1);
+                int Floor()=>At(top.Low,top.Left,1);
+                int Ceiling()=>At(low.High,low.Left,1);
+                switch(d.Type){
+                    case Kind.FrontBlind:
+                        Add("front",Front(),Floor(),d.FrontDepth);
+                        Add("web",At(0,(top.Left+top.Right)/2,1,false),Floor(),d.Web);
+                        break;
+                    case Kind.RearBlind:
+                        Add("rear",Rear(),Ceiling(),d.RearDepth);
+                        Add("web",Ceiling(),At(stock,(low.Left+low.Right)/2,1,false),d.Web);
+                        break;
+                    case Kind.Opposed:
+                        Add("front",Front(),Floor(),d.FrontDepth);
+                        Add("rear",Rear(),Ceiling(),d.RearDepth);
+                        Add("web",Ceiling(),Floor(),d.Web);
+                        break;
+                    case Kind.Stepped:
+                        Need(low.Left>top.Left+Tol && low.Right<top.Right-Tol);
+                        Add("shoulder",Front(),Floor(),d.ShoulderDepth);
+                        break;
+                    case Kind.Tee:
+                        int bottom=At(low.Low,low.Left,1);
+                        Add("front",Front(),bottom,d.FrontDepth);
+                        Add("neck",Front(),At(top.Low,top.Left,-1),d.ShoulderDepth);
+                        Add("web",At(0,(low.Left+low.Right)/2,1,false),bottom,d.Web);
+                        break;
+                    default:throw new InvalidDataException("G66 缺少剖面定位规则。");
+                }
+            }
+            return result.ToArray();
+        }
+    }
+}

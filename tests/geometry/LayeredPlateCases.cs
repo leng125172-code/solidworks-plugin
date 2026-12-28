@@ -148,6 +148,7 @@ internal static class LayeredPlateCases {
         var baseline=new LayeredPlate(width,height,thickness,solid,original);
         LayeredDepthCases.Run(assert,baseline);
         LayeredHatchCases.Run(assert,baseline);
+        LayeredDepthPlacementCases.Run(assert,baseline);
         LayeredCutLayoutCases.Run(assert,baseline);
         LayeredCutCheckCases.Run(assert,baseline);
         var table=new LayeredPlate(width,height,thickness,solid,original).Sites.Select(s=>new LayeredReview(s)).ToArray();

@@ -73,11 +73,13 @@ namespace SWOffline {
             }
         }
 
-        static void CheckLayerCuts(PlateViews views,LayeredPlate plate,LayeredCutLayout[] plan){
+        static int CheckLayerCuts(PlateViews views,LayeredPlate plate,LayeredCutLayout[] plan,
+            Draft draft=null,bool create=false){
+            int warnings=0;
             var main=views.Main;
             var actual=views.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView).ToArray();
             Require(actual.Length==plan.Length,"G64 剖视数量已变化。");
-            if(plan.Length==0)return;
+            if(plan.Length==0)return 0;
             var origin=LayerOrigin(main);
             var cuts=LayeredSections.Read(plate);
             Require(cuts.Length==plan.Length,"G64 切面数变化。");
@@ -91,8 +93,11 @@ namespace SWOffline {
                 var box=new ViewEnvelope(view);
                 Require(Math.Abs((box.Left+box.Right)/2-target.Center.X)<.05 &&
                     Math.Abs((box.Top+box.Bottom)/2-target.Center.Y)<.05,"G64 剖视偏离预留区域。");
-                LayeredHatches.Verify(view,cuts[i],plate.Thickness,origin);
+                if(draft==null)LayeredHatches.Verify(view,cuts[i],plate.Thickness,origin);
+                else warnings+=LayeredNativeDepths.Apply(draft.Document,views,view,plate,cuts[i],target,
+                    origin,create,draft.Profile.Zones(),draft.Profile.clearanceMm);
             }
+            return warnings;
         }
     }
 }

@@ -10,7 +10,13 @@ namespace SWOffline.Layout {
         static void Need(bool ok){
             if(!ok)throw new InvalidDataException("G65 剖视填充、平面或闭合边界无法读取。");
         }
-        internal static void Verify(IView view,LayeredSections cut,double thickness,double[] origin){
+        internal sealed class Rim {
+            internal readonly IEdge Entity;
+            internal readonly Point[] Ends;
+            internal Rim(IEdge entity,Point a,Point b){Entity=entity;Ends=new[]{a,b};}
+        }
+        internal static Rim[] Verify(IView view,LayeredSections cut,double thickness,double[] origin){
+            var rims=new List<Rim>();
             Point Vertex(object vertex)=>LayeredCutCheck.Local(cut,(double[])((IVertex)vertex).GetPoint(),origin);
             bool Same(Point a,Point b)=>(a-b).Dot(a-b)<1e-12;
             Point[] Loop(ILoop2 loop){
@@ -18,7 +24,9 @@ namespace SWOffline.Layout {
                 Need(edges!=null && edges.Length>=3);
                 var links=edges.Cast<IEdge>().Select(e=>{
                     Need(((ICurve)e.GetCurve()).IsLine() && e.GetStartVertex()!=null && e.GetEndVertex()!=null);
-                    return new {A=Vertex(e.GetStartVertex()),B=Vertex(e.GetEndVertex())};
+                    var a=Vertex(e.GetStartVertex());var b=Vertex(e.GetEndVertex());
+                    rims.Add(new Rim(e,a,b));
+                    return new {A=a,B=b};
                 }).ToList();
                 var chain=new List<Point>{links[0].A};
                 var next=links[0].B;
@@ -44,6 +52,7 @@ namespace SWOffline.Layout {
             var hatches=view.GetFaceHatches() as object[];
             Need(hatches!=null && hatches.Length==cut.Faces && view.GetFaceHatchCount()==cut.Faces);
             LayeredHatchCheck.Check(cut,thickness,hatches.Select(Read).ToArray());
+            return rims.ToArray();
         }
     }
 }

@@ -80,6 +80,7 @@ namespace SWOffline {
             d.Positions=layout.Positions();
             d.IsoMode=layout.Iso.GetDisplayMode2();
             d.LayerWarnings=LayeredMarks.Apply(application,doc,layout,d.Layers,true,zones,d.Profile.clearanceMm);
+            d.LayerWarnings+=CheckLayerCuts(layout,d.Layers,d.LayerCuts,d,true);
             doc.ForceRebuild3(false);
             CheckLayers(d);
             d.Ready=true;
@@ -98,7 +99,7 @@ namespace SWOffline {
             Require(bodies!=null && bodies.Length==1,"G57 当前模型不是单实体。");
             var current=LayeredReader.Read(application,(IBody2)bodies[0]);
             Require(d.Layers.Matches(current),"G57 槽层、余厚或外形已变化，请重新预览。");
-            CheckLayerCuts(layout,current,d.LayerCuts);
+            CheckLayerCuts(layout,current,d.LayerCuts,d);
             LayeredMarks.Apply(application,d.Document,layout,current,false,d.Profile.Zones(),d.Profile.clearanceMm);
         }
 
@@ -108,8 +109,10 @@ namespace SWOffline {
                 Require(d.Ready,"G57 预览未完成，请放弃后重试。");
                 CheckLayers(d);
                 var check=SheetReview.Read((IDrawingDoc)d.Document,d.Profile.Zones(),d.Profile.clearanceMm);
+                string depth=d.LayerCuts.Length>0?$"已复核 {d.LayerCuts.Length} 个剖面的深度引用。括号内余厚仅供参考。":
+                    "本次无原生剖视，请核对剖面需求与纸幅。";
                 return title+$"已核对外形、板厚、坐标、开口、槽端距及开口槽长引用。共 {check.ViewCount} 个视图、{check.Count} 项尺寸。"+
-                    $"初排时 {d.LayerWarnings} 项未确认避让。请复核斜槽角度、燕尾槽端面和排版。本次核对 {d.LayerCuts.Length} 个原生剖面。深度和余厚标注仍待完成。\r\n"+String.Join("\r\n",check.Findings.Take(3));
+                    $"初排时 {d.LayerWarnings} 项未确认避让。请复核斜槽角度、燕尾槽端面和排版。{depth}\r\n"+String.Join("\r\n",check.Findings.Take(3));
             }catch(InvalidDataException e){return title+e.Message;}
             catch(Exception){return title+"G57 无法核对尺寸或投影，请放弃副本后重试。";}
         }

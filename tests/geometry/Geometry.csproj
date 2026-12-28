@@ -19,6 +19,9 @@
     <Compile Include="../../offline/LayeredLengths.cs" />
     <Compile Include="../../offline/LayeredAngles.cs" />
     <Compile Include="../../offline/LayeredDepths.cs" />
+    <Compile Include="../../offline/LayeredDepthMarks.cs" />
+    <Compile Include="../../offline/LayeredDepthAxis.cs" />
+    <Compile Include="../../offline/LayeredDepthPlacement.cs" />
     <Compile Include="../../offline/LayeredSections.cs" />
     <Compile Include="../../offline/LayeredCutCheck.cs" />
     <Compile Include="../../offline/LayeredCutLayout.cs" />
