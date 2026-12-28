@@ -15,6 +15,14 @@ namespace SWOffline.Layout {
                 throw new InvalidDataException("V18 请先保存并解析引用零件及配置。");
             model=path; configuration=config; holes=holeCount; Notes=notes;
         }
+        internal static void CheckMark(string view,bool main,int count,bool callout,bool diameter){
+            if(callout && count==0)
+                throw new InvalidDataException($"H11 视图 {view} 没有匹配孔注的圆孔。");
+            if(callout && !main)
+                throw new InvalidDataException($"H12 视图 {view} 已有孔注，请核对跨视图重复标注。");
+            if(!callout && diameter && count>0)
+                throw new InvalidDataException($"H12 视图 {view} 已有直径尺寸，请核对是否与孔注重复。");
+        }
         internal static void Side(bool present,string name){
             if(!present)throw new InvalidDataException($"V17 视图 {name} 缺少表达板厚的侧视图。请补充投影视图并保存后重试，未修改原图。");
         }

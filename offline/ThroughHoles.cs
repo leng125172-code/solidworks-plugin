@@ -80,7 +80,8 @@ namespace SWOffline.Layout {
                 var d0=matching[0];
                 var ann=(IAnnotation)d0.GetAnnotation();
                 var targets=ann.GetAttachedEntities3() as object[];
-                Require(!ann.IsDangling() && targets!=null && targets.OfType<IEdge>().Any(t=>group.Any(e=>SameRim(t,e))),
+                Require(!d0.GetOverride() && !d0.ShowParenthesis && !ann.IsDangling() &&
+                    targets!=null && targets.Length==1 && targets[0] is IEdge rim && group.Any(e=>SameRim(rim,e)),
                     "H09 "+(targets==null?"null":String.Join(",",targets.Select(t=>t is IEdge?"edge":"other")))+" 孔注与对应孔边的关联无法确认。");
                 Require(VisibleText(d0)==Expected(diameter,group.Count()),
                     "H10 孔数、直径或显示格式不符，请核对直径 "+diameter*1000+" mm 的 "+group.Count()+" 个孔。");

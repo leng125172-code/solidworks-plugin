@@ -132,6 +132,12 @@ namespace SWOffline {
         System.Collections.Generic.Dictionary<string,double> ReviewScheduledNotes(IModelDoc2 doc,IDrawingDoc drawing,SheetZones zones,DrawingProfile profile){
             var inspected=new System.Collections.Generic.HashSet<IModelDoc2>();
             var sheet=(IView)drawing.GetFirstView();
+            bool HasCallout(){
+                for(var item=(IView)sheet.GetNextView();item!=null;item=(IView)item.GetNextView())
+                    if(PlateCoordinates.All(item).Any(d=>d.IsHoleCallout()))return true;
+                return false;
+            }
+            var callouts=new Lazy<bool>(HasCallout);
             for(var v=(IView)sheet.GetNextView();v!=null;v=(IView)v.GetNextView()){
                 if(!(v.ReferencedDocument is IPartDoc) || string.IsNullOrWhiteSpace(v.ReferencedConfiguration))continue;
                 var part=(IModelDoc2)v.ReferencedDocument;
@@ -147,11 +153,13 @@ namespace SWOffline {
                 var body=(IBody2)bodies[0];
                 Require(!LayeredReader.Candidate(body,scheduled),
                     "G73 检测到可能的综合板结构，缺少交付摘要。请从已有图补标入口重新核对槽窗、加工面及剖视后另存。");
-                if(!scheduled)continue;
+                if(!scheduled && !callouts.Value)continue;
                 var views=new PlateViews(drawing,true,true);
                 var pattern=new Pattern(views.Main);
-                Require(pattern.Scheduled!=null,"H20 逐孔清单与工程图不匹配。");
-                BoreNotes.Verify(views.Main,true,pattern.Slot,pattern.Scheduled);
+                if(scheduled)Require(pattern.Scheduled!=null,"H20 逐孔清单与工程图不匹配。");
+                CheckPlateNotes(views,pattern,true);
+                if(pattern.Rear)PlateViews.CheckRearEdges(views.Main);
+                if(!scheduled)return null;
                 if(pattern.Scheduled.Any(b=>b.Size.NeedsSection)){
                     var reopened=new Draft{Document=doc,Profile=profile,Drills=ExistingDrills(views,pattern.Scheduled)};
                     CheckDrillCuts(reopened,views,pattern.Scheduled,zones,false);
@@ -228,6 +236,10 @@ namespace SWOffline {
                         Text=$"视图 {data.ViewCount}    尺寸 {data.Count}    需核对 {data.Findings.Count} 项\r\n{(zones==null?"未匹配禁放区，请人工核对图框与标题栏。":"禁放区模板 "+profile.name+"。")}请核对漏标与加工要求。"};
                     if(data.Findings.Any(f=>f.StartsWith("D01 ",StringComparison.Ordinal)))
                         title.Text+=" D01 原标注已无法定位。";
+                    if(drillIssue!=null && drillIssue.StartsWith("H10 ",StringComparison.Ordinal)){
+                        title.Height+=28;
+                        title.Text+="\r\n"+drillIssue;
+                    }
                     var list=new ListBox{Dock=DockStyle.Fill,HorizontalScrollbar=true};
                     list.Items.AddRange(data.Findings.ToArray());
                     if(list.Items.Count==0)list.Items.Add(data.Count==0?"本页没有可检查的尺寸。":"本次检查未发现冲突，请继续人工复核。");

@@ -60,7 +60,7 @@ namespace SWOffline {
             Check(PostMessage(FindTrialList(dialog),0x100,new IntPtr(0x23),IntPtr.Zero),"profileSelectLast");
             Thread.Sleep(300);
         }
-        void DispatchReview(string caption,bool profiles=false,bool selectLast=false,int finding=-1,bool missing=false){
+        void DispatchReview(string caption,bool profiles=false,bool selectLast=false,int finding=-1,bool missing=false,bool staleCount=false){
             string title=profiles?"安装板助手 · 模板配置":"安装板助手 · 当前图纸复核";
             int pid=app.GetProcessID();
             string path=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline",profiles?"profiles-command.txt":"review-command.txt");
@@ -77,6 +77,16 @@ namespace SWOffline {
                 for(int i=0;i<200 && dialog==IntPtr.Zero;i++){Thread.Sleep(100);dialog=FindReview(pid,title);}
                 Check(dialog!=IntPtr.Zero,"reviewVisible");
                 Thread.Sleep(250);
+                if(staleCount){
+                    bool found=false;
+                    EnumChildWindows(dialog,(child,state)=>{
+                        var text=new System.Text.StringBuilder(512);
+                        if(IsWindowVisible(child) && SendMessageTimeout(child,13,new IntPtr(512),text,2,500,out var length)!=IntPtr.Zero &&
+                            text.ToString().Contains("H10 ") && text.ToString().Contains("7 个孔"))found=true;
+                        return true;
+                    },IntPtr.Zero);
+                    Check(found,"staleCountReview");
+                }
                 if(missing){
                     bool identified=false;
                     EnumChildWindows(dialog,(child,state)=>{

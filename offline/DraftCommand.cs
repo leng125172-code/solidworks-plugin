@@ -263,6 +263,20 @@ namespace SWOffline {
             }
             Populate(draft,layout,pattern.Rear,zones);
         }
+        // The ordinary plate workflow owns front-view callouts only. A note in
+        // another view must not trigger a second insertion or bypass final review.
+        static void CheckPlateNotes(PlateViews layout,Pattern plan,bool complete){
+            foreach(var v in layout.All)
+            foreach(var d in PlateCoordinates.All(v)){
+                bool note=d.IsHoleCallout();
+                PlateConsent.CheckMark(v.Name,ReferenceEquals(v,layout.Main),plan.Holes.Length,note,
+                    !note && d.Type2==(int)swDimensionType_e.swDiameterDimension);
+            }
+            if(!complete)return;
+            if(plan.Stepped)BoreNotes.Verify(layout.Main,true,plan.Slot,plan.Scheduled);
+            else if(plan.Holes.Length>0)new ThroughHoles(layout.Main,plan.Holes,plan.Slot).Verify(true);
+        }
+
         void Populate(Draft draft,PlateViews layout,bool rear,SheetZones zones){
             var copy=draft.Document;
             var drawing=(IDrawingDoc)copy;
@@ -275,6 +289,7 @@ namespace SWOffline {
             PlateConsent.Side(layout.Side!=null,v.Name);
             var plan=new Pattern(v);
             VerifyPlateSource(draft,v,plan,false);
+            if(draft.Consent.Notes)CheckPlateNotes(layout,plan,false);
             Require(plan.HoleStamp==draft.HoleStamp,"H20 逐孔设计已变更，请重新预览。");
             double w=0,h=0;
             ((ISheet)drawing.GetCurrentSheet()).GetSize(ref w,ref h);
@@ -455,11 +470,7 @@ namespace SWOffline {
             for(int k=0;k<2;k++)Require(PlateCoordinates.MatchesAxis(application,view,k,plan.Datum[k],plan.Locations(k),plan.Datum,plan.Far),"坐标与模型不一致。");
             Require(d.OpeningCount==(plan.Slot?.Count??0) && d.HasWindow==(plan.Slot?.IsWindow==true),"槽特征发生变化，请重新开始。");
             if(plan.Slot!=null)plan.Slot.Width(application,d.Document,false,d.Profile.clearanceMm);
-            if(d.Consent.Notes || PlateCoordinates.All(view).Any(dim=>dim.IsHoleCallout()))
-            {
-                if(plan.Stepped)BoreNotes.Verify(view,true,plan.Slot,plan.Scheduled);
-                else new ThroughHoles(view,plan.Holes,plan.Slot).Verify(true);
-            }
+            CheckPlateNotes(layout,plan,true);
             Require((plan.Scheduled?.Any(b=>b.Size.NeedsSection)==true)==(d.Drills!=null),"H31 轴剖面缺失或已失效。");
             if(d.Drills!=null)CheckDrillCuts(d,layout,plan.Scheduled,zones,false);
             return AllSignatures(layout,d.Work);

@@ -87,6 +87,7 @@ def check(report,mode='holes',*,installed_hash=None):
         require(report.get('probeCleanup') is True and report.get('eventCheck')=='clear' and
                 report.get('remainingPids')==[] and report.get('monitorPids')==[],'cleanup')
     else:
+        require(t.get('countReview')=='H10 7 readonly','reopened count menu')
         expected.update(reload='0',countChange='6->7 rejected',changedDrawing='unchanged')
     for key,value in expected.items():
         require(t[key]==value,key)

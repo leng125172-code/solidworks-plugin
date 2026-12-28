@@ -13,6 +13,15 @@ internal static class PlateConsentCases {
             throw new Exception("missing plate guard "+code);
         }
         const string part=@"C:\sample\fixture.SLDPRT";
+        PlateConsent.CheckMark("主视",true,7,true,false);
+        PlateConsent.CheckMark("侧视",false,7,false,false);
+        PlateConsent.CheckMark("槽",true,0,false,true);
+        Denied(()=>PlateConsent.CheckMark("空板",true,0,true,false),"H11");
+        foreach(string name in new[]{"侧视","轴测","剖面"}){
+            Denied(()=>PlateConsent.CheckMark(name,false,7,true,false),"H12");
+            Denied(()=>PlateConsent.CheckMark(name,false,7,false,true),"H12");
+        }
+        Denied(()=>PlateConsent.CheckMark("主视",true,7,false,true),"H12");
         PlateConsent.Side(true,"主视");
         Denied(()=>PlateConsent.Side(false,"主视"),"V17");
         Denied(()=>new PlateConsent("","A",0,false),"V18");

@@ -159,8 +159,14 @@ class HoleEvidence(unittest.TestCase):
 
     def test_guards(self):
         report=json.loads((self.folder/'holes.log').read_text(encoding='utf-8-sig'))
+        # Historical trials only exercised the direct validator. Supply the new
+        # field on a copy solely to test the report contract, never as evidence.
+        without_menu={k:v for k,v in report['trial'].items() if k!='countReview'}
+        with self.assertRaisesRegex(ValueError,'reopened count menu'):
+            check(dict(report,trial=without_menu))
+        report=dict(report,trial=dict(without_menu,countReview='H10 7 readonly'))
         check(report)
-        for key in ('notesRerun','countChange','changedDrawing','draftReopen','fixtureId','draftPair','positions','sheetCount',
+        for key in ('countReview','notesRerun','countChange','changedDrawing','draftReopen','fixtureId','draftPair','positions','sheetCount',
                     'sideThicknessMm','isoInitial','isoReopened','isoDimensions','holeScales'):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 check({**report,'trial':{**report['trial'],key:'missing'}})

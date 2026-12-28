@@ -51,6 +51,11 @@ namespace SWOffline {
                 catch(InvalidDataException ex){refused=ex.Message.Contains("7 个孔");}
                 Check(refused,"staleQuantityBlocked");
                 facts["countChange"]="6->7 rejected";
+                var before=Signature(v);
+                var dirty=doc.GetSaveFlag();
+                DispatchReview("关闭",staleCount:true);
+                Check(before==Signature(v) && dirty==doc.GetSaveFlag(),"countMenuReadonly");
+                facts["countReview"]="H10 7 readonly";
             }finally{app.CloseDoc(doc.GetTitle());}
             Check(bytes.SequenceEqual(File.ReadAllBytes(file)),"noStaleWrite");
             facts["changedDrawing"]="unchanged";

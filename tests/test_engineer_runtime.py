@@ -148,6 +148,10 @@ class InstalledCommandChecks(unittest.TestCase):
                                  ('engpanel','entryPoint','SLDDRW'),('engpartpanel','entryPoint','SLDPRT'),
                                  ('engclose','entryPoint','SLDDRW')]:
             data={**self.session,'mode':mode,'trial':{**self.session['trial'],field:value}}
+            if mode=='engholes':
+                with self.assertRaises(ValueError):
+                    verify_product(data,mode,'A'*64)
+                data['trial']['countReview']='H10 7 readonly'
             verify_product(data,mode,'A'*64)
             data['trial'][field]='wrong'
             with self.subTest(mode=mode),self.assertRaises(ValueError):
