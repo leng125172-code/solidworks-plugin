@@ -22,7 +22,7 @@ namespace SWOffline.Layout {
             Need(mass!=null && mass.Length>=4 && mass[3]>0,"切除体体积不可读。");
             return mass[3]*1e9;
         }
-        static double[] Bounds(IBody2 body,int sign){
+        internal static double[] Bounds(IBody2 body,int sign){
             return Enumerable.Range(0,3).Select(i=>{
                 double x=0,y=0,z=0;
                 Need(body.GetExtremePoint(i==0?sign:0,i==1?sign:0,i==2?sign:0,out x,out y,out z),"缺少板件边界。");

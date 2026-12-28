@@ -7,18 +7,19 @@ using SolidWorks.Interop.swconst;
 
 namespace SWOffline.Layout {
     internal sealed class PlateViews {
-        internal readonly IView Main,Side,Iso;
+        internal readonly IView Main,Side,Iso,Back;
         internal readonly List<IView> All=new List<IView>();
         static void Check(bool ok,string message){
             if(!ok)throw new InvalidDataException(message);
         }
-        internal PlateViews(IDrawingDoc drawing){
+        internal PlateViews(IDrawingDoc drawing,bool allowBack=false){
             Check(drawing.GetSheetCount()==1,"V01 请复核多页工程图。");
             var sheet=(IView)drawing.GetFirstView();
             for(var v=(IView)sheet.GetNextView();v!=null;v=(IView)v.GetNextView()){
                 var m=(double[])v.ModelToViewTransform.ArrayData;
                 Check(m[9]>0 && v.ReferencedDocument is IPartDoc,"V02 需已解析的零件视图。");
                 if(new[]{0,4,8}.All(i=>Math.Abs(m[i]-1)<1e-8) && Main==null)Main=v;
+                else if(allowBack && Back==null && Math.Abs(m[0]+1)<1e-8 && Math.Abs(m[4]-1)<1e-8 && Math.Abs(m[8]+1)<1e-8)Back=v;
                 else if(Math.Abs(m[4]-1)<1e-8 && Math.Abs(Math.Abs(m[6])-1)<1e-8 &&
                     Math.Abs(m[2]+m[6])<1e-8 && Side==null)Side=v;
                 else if(new[]{2,5,8}.All(i=>Math.Abs(Math.Abs(m[i])-1/Math.Sqrt(3))<.002) && Iso==null)Iso=v;

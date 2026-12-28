@@ -1,19 +1,21 @@
 using System;
 using System.Windows.Forms;
+using System.Linq;
+using System.IO;
+using SWOffline.Profiles;
 using SolidWorks.Interop.sldworks;
 using SWOffline.Layout;
 
 namespace SWOffline {
     public sealed partial class Probe {
-        // Inspection only until the required sections and dimensions are in place.
-        bool InspectLayers(IBody2 body){
-            var plate=LayeredReader.Read(application,body);
-            if(plate==null)return false;
+        bool ConfirmLayers(LayeredPlate plate,LayeredSheet plan,string error=null){
             using(var dialog=new Form{Text="安装板助手 · 槽层复核",Width=1120,Height=610,
                 StartPosition=FormStartPosition.CenterParent,MinimizeBox=false}){
-                var title=new Label{Dock=DockStyle.Top,Height=66,Padding=new Padding(12),
+                var title=new Label{Dock=DockStyle.Top,Height=84,Padding=new Padding(12),
                     Text=$"共 {plate.Sites.Length} 处结构，尺寸单位 mm。以毛坯 X、Y 最小端为零点，正面为 Z 最大端。\r\n"+
-                        "本次仅核对切除层和余厚。未修改原件，尚未生成关联标注或交付文件。"};
+                        (plan==null?error:$"主侧比例 {plan.Scale:0.###}，轴测比例 {plan.IsoScale:0.###}。"+
+                        (plate.NeedsBack?$"背视比例 {plan.RearScale:0.###}。":"")+
+                        "确认基准后仅在副本预览外形、板厚及槽口尺寸。深度与剖面仍待复核，禁止交付。")};
                 var grid=new DataGridView{Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,
                     AllowUserToDeleteRows=false,AllowUserToResizeRows=false,RowHeadersVisible=false,
                     SelectionMode=DataGridViewSelectionMode.FullRowSelect,MultiSelect=false,
@@ -33,10 +35,14 @@ namespace SWOffline {
                 }
                 var close=new Button{Text="关闭复核",DialogResult=DialogResult.Cancel,Dock=DockStyle.Bottom,Height=42};
                 dialog.Controls.Add(grid);dialog.Controls.Add(title);dialog.Controls.Add(close);
+                if(plan!=null){
+                    var preview=new Button{Text="确认基准并预览",DialogResult=DialogResult.OK,Dock=DockStyle.Bottom,Height=42};
+                    dialog.Controls.Add(preview);
+                    grid.BringToFront();
+                }
                 dialog.CancelButton=close;
-                dialog.ShowDialog(new Owner(((IFrame)application.Frame()).GetHWndx64()));
+                return dialog.ShowDialog(new Owner(((IFrame)application.Frame()).GetHWndx64()))==DialogResult.OK;
             }
-            return true;
         }
     }
 }

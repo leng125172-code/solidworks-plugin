@@ -1,0 +1,100 @@
+using System;
+using System.IO;
+using System.Linq;
+using SolidWorks.Interop.sldworks;
+using SolidWorks.Interop.swconst;
+using SWOffline.Layout;
+using SWOffline.Profiles;
+
+namespace SWOffline {
+    public sealed partial class Probe {
+        LayeredSheet PlanLayers(LayeredPlate p,DrawingProfile profile,PlateViews views){
+            Point? Center(IView view){
+                if(view==null)return null;
+                var b=new ViewEnvelope(view);
+                return new Point((b.Left+b.Right)/2,(b.Top+b.Bottom)/2);
+            }
+            try{
+                if(views!=null)Require(Math.Abs(views.Main.ScaleDecimal-views.Side.ScaleDecimal)<1e-7,
+                    "G54 已有主视与侧视比例不同，请先核对。");
+                return LayeredSheet.Choose(p.Width,p.Height,p.Thickness,p.NeedsBack,
+                    profile.widthMm,profile.heightMm,profile.Zones(),profile.autoScale,
+                    views?.Main.ScaleDecimal??profile.scaleNumerator/profile.scaleDenominator,
+                    Center(views?.Main),Center(views?.Side),Center(views?.Iso),views?.Iso?.ScaleDecimal??1,
+                    Center(views?.Back),views?.Back?.ScaleDecimal??1);
+            }catch(InvalidDataException e){ConfirmLayers(p,null,e.Message);return null;}
+        }
+
+        void ExistingLayers(IModelDoc2 doc,string source,PlateViews views,LayeredPlate plate,DrawingProfile settings){
+            var zones=MatchZones((IDrawingDoc)doc,settings);
+            if(zones==null){ConfirmLayers(plate,null,"G54 请匹配纸幅及图框后再预览。");return;}
+            var plan=PlanLayers(plate,settings,views);
+            if(plan==null)return;
+            OpenPreviewCopy(doc,source,views,settings,null,()=>ConfirmLayers(plate,plan),
+                (draft,layout)=>PopulateLayers(draft,layout,plan,zones),plate);
+        }
+
+        void PopulateLayers(Draft d,PlateViews views,LayeredSheet plan,SheetZones zones){
+            var doc=d.Document;
+            var drawing=(IDrawingDoc)doc;
+            var part=(IModelDoc2)views.Main.ReferencedDocument;
+            var names=(string[])part.GetModelViewNames();
+            IView Add(int index,Point pos,double scale){
+                Require(names.Length>index,"G57 标准投影视图缺失。");
+                var v=drawing.CreateDrawViewFromModelView3(part.GetPathName(),names[index],pos.X*.001,pos.Y*.001,0);
+                Require(v!=null && ReferenceEquals(v.ReferencedDocument,part) &&
+                    v.ReferencedConfiguration==views.Main.ReferencedConfiguration,"G57 新投影视图未引用相同零件配置。");
+                v.ScaleDecimal=scale;
+                Require(Math.Abs(v.ScaleDecimal-scale)<1e-7,"G57 视图比例设置失败。");
+                return v;
+            }
+            if(views.Iso==null)PlateViews.SetIsoLines(Add(7,plan.Iso,plan.IsoScale),d.Profile.isoHiddenLines);
+            else if(d.Profile.applyIsoToExisting)PlateViews.SetIsoLines(views.Iso,d.Profile.isoHiddenLines);
+            if(d.Layers.NeedsBack && views.Back==null)Add((int)swStandardViews_e.swBackView,plan.Rear,plan.RearScale);
+            if(d.Layers.NeedsBack)PlateViews.ShowRearEdges(views.Main);
+            doc.ForceRebuild3(false);
+            var layout=new PlateViews(drawing,true);
+            Require(layout.Iso!=null && (!d.Layers.NeedsBack || layout.Back!=null) &&
+                !d.Positions.Except(layout.Positions()).Any(),"G57 原视图位置变化或缺少正确的背视投影。");
+            var boxes=layout.All.Select(v=>new ViewEnvelope(v).Box).ToArray();
+            for(int i=0;i<boxes.Length;i++)
+                Require(boxes[i].Inside(d.Profile.widthMm,d.Profile.heightMm,5) &&
+                    zones.Conflict(new[]{boxes[i]},5)==null && !boxes.Skip(i+1).Any(b=>boxes[i].Conflicts(b,5)),
+                    "G57 投影视图越界或重叠。");
+            d.Positions=layout.Positions();
+            d.IsoMode=layout.Iso.GetDisplayMode2();
+            d.LayerWarnings=LayeredMarks.Apply(doc,layout,d.Layers,true,zones,d.Profile.clearanceMm);
+            doc.ForceRebuild3(false);
+            CheckLayers(d);
+            d.Ready=true;
+        }
+
+        void CheckLayers(Draft d){
+            var layout=new PlateViews((IDrawingDoc)d.Document,true);
+            Require(layout.Iso!=null && layout.Side!=null && layout.Iso.GetDisplayMode2()==d.IsoMode &&
+                (!d.Layers.NeedsBack || layout.Back!=null) && layout.Positions().SequenceEqual(d.Positions) &&
+                !d.Protected.Except(AllSignatures(layout,d.Work)).Any(),"G57 请核对原标注、视图位置和显示模式。");
+            if(d.Layers.NeedsBack)PlateViews.CheckRearEdges(layout.Main);
+            var model=(IModelDoc2)layout.Main.ReferencedDocument;
+            Require(!model.GetSaveFlag() && model.ConfigurationManager.ActiveConfiguration.Name==layout.Main.ReferencedConfiguration,
+                "G57 模型或配置已改变。");
+            var bodies=((IPartDoc)model).GetBodies2(0,false) as object[];
+            Require(bodies!=null && bodies.Length==1,"G57 当前模型不是单实体。");
+            var current=LayeredReader.Read(application,(IBody2)bodies[0]);
+            Require(d.Layers.Matches(current),"G57 槽层、余厚或外形已变化，请重新预览。");
+            LayeredMarks.Apply(d.Document,layout,current,false,d.Profile.Zones(),d.Profile.clearanceMm);
+        }
+
+        string ReviewLayers(Draft d){
+            const string title="综合板尺寸预览，尚未开放交付。\r\n";
+            try{
+                Require(d.Ready,"G57 预览未完成，请放弃后重试。");
+                CheckLayers(d);
+                var check=SheetReview.Read((IDrawingDoc)d.Document,d.Profile.Zones(),d.Profile.clearanceMm);
+                return title+$"已核对外形、板厚和开口引用。共 {check.ViewCount} 个视图、{check.Count} 项尺寸。"+
+                    $"初排时 {d.LayerWarnings} 项未确认避让。仍需定位、深度、余厚和剖视复核。\r\n"+String.Join("\r\n",check.Findings.Take(3));
+            }catch(InvalidDataException e){return title+e.Message;}
+            catch(Exception){return title+"G57 无法核对尺寸或投影，请放弃副本后重试。";}
+        }
+    }
+}

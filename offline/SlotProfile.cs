@@ -13,10 +13,11 @@ namespace SWOffline.Layout {
             internal readonly Point Center;
             internal readonly bool Open;
             internal readonly int Arcs;
+            internal readonly Edge[] Boundary;
             internal double Area=>Open?(Length-Radius)*Width+Math.PI*Radius*Radius/2:
                 Length*Width-(4-Math.PI)*Radius*Radius;
             internal Layer(double low,double high,Edge[] edges,double stockWidth){
-                Low=low;High=high;
+                Low=low;High=high;Boundary=edges.ToArray();
                 var arcs=edges.Where(e=>e.Sweep!=0).ToArray();
                 Arcs=arcs.Length;
                 Require(edges.All(e=>Point.Finite(e.Sweep)));

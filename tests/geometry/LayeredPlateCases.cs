@@ -71,6 +71,7 @@ internal static class LayeredPlateCases {
         var original=Fixture(false);
         assert(original.Length==11 && Near(Amount(Slice(7))+Amount(Slice(7,1)),Volume(7)),"two B07 voids");
         Verify(original);
+        var baseline=new LayeredPlate(width,height,thickness,solid,original);
         var table=new LayeredPlate(width,height,thickness,solid,original).Sites.Select(s=>new LayeredReview(s)).ToArray();
         assert(table[0].Location=="中心 25 / 140" && table[0].Size.Contains("圆心距 24"),"pitch not length");
         assert(table[2].Location=="圆心 122 / 140" && table[2].Size=="向内 33，宽 10","edge opening datum");
@@ -82,13 +83,35 @@ internal static class LayeredPlateCases {
         assert(table[8].Faces=="正深 4，下层贯穿" && table[8].Size.Contains("上 38 × 16") &&
             table[8].Size.Contains("下 32 × 8") && table[8].Web=="—","stepped review");
         assert(table[9].Size=="口宽 12，斜面 60°" && table[9].Web=="8","dovetail review");
+        var marks=LayeredWidths.Read(baseline);
+        assert(baseline.NeedsBack && marks.Length==13,"ten front and three rear spans");
+        void Expect(int site,bool rear,char axis,double mm){
+            assert(marks.Count(m=>m.Site==site-1 && m.Back==rear && m.Axis==axis &&
+                Near(m.Value,mm))==1,"B"+site+" width or window side");
+        }
+        Expect(1,false,'Y',10);Expect(2,false,'Y',10);Expect(3,false,'Y',10);
+        Expect(4,false,'X',8);Expect(5,false,'A',10);Expect(6,true,'Y',10);
+        Expect(7,true,'Y',10);Expect(7,false,'Y',10);
+        Expect(8,false,'X',36);Expect(8,false,'Y',22);
+        Expect(9,false,'Y',16);Expect(9,true,'Y',8);Expect(10,false,'Y',12);
+        assert(marks.Where(m=>m.Site==2).All(m=>m.A.A.X!=m.A.B.X && m.B.A.X!=m.B.B.X),
+            "avoid virtual closing edge at open end");
+        assert(marks.Where(m=>m.Site==6).All(m=>Near(m.Anchor.X,25) && Near(m.Anchor.Y,60)),
+            "overlaid opposed widths retain both references");
         var reverseLayers=Fixture(true);
+        assert(baseline.Matches(new LayeredPlate(width,height,thickness,solid,reverseLayers.Reverse().ToArray())),
+            "preview accepts reordered bodies");
+        assert(!baseline.Matches(null),"missing model blocked");
         // Vary which of the two opposing mouths is encountered first.
         for(int i=0;i<reverseLayers.Length;i++)
             Verify(reverseLayers.Skip(i).Concat(reverseLayers.Take(i)).Reverse().ToArray());
 
         LayeredPlate Simple(params Layer[] layers)=>new LayeredPlate(width,height,thickness,
             stock-layers.Sum(Amount),layers.Select(Single).ToArray());
+        assert(!Simple(Slice(2)).NeedsBack && Simple(Slice(6)).NeedsBack,"back view based on entry");
+        assert(!Simple(Slice(7,1),Slice(7)).Matches(Simple(Slice(7,1,low:9.5),Slice(7))),
+            "same projected width with changed web blocked");
+        assert(!Simple(Slice(2)).Matches(Simple(Slice(2,dx:1))),"shifted opening blocked");
         var changed=Simple(Slice(7,1,low:9.5),Slice(7,high:4.25)).Sites.Single();
         assert(changed.Type==Kind.Opposed && changed.Web==5.25 && changed.Layers[0].High==4.25 &&
             changed.Layers[1].Low==9.5,"altered front and rear depths");

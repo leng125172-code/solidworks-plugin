@@ -18,6 +18,8 @@ namespace SWOffline {
             internal DrawingProfile Profile;
             internal bool Ready,ChannelPreview;
             internal UndercutProfile Groove;
+            internal LayeredPlate Layers;
+            internal int LayerWarnings;
             internal string[] Protected,Positions;
             internal Dictionary<string,string> ExpectedLabels;
             internal int OpeningCount,Count,AddedNotes,AddedThickness,AddedSlot,IsoMode;
@@ -104,7 +106,7 @@ namespace SWOffline {
             var source=doc.GetPathName();
             Require(!doc.GetSaveFlag() && File.Exists(source) && !Path.GetFileName(source).StartsWith("SWDraft-",StringComparison.OrdinalIgnoreCase),
                 "请先保存原工程图，不能从临时副本开始。");
-            var views=new PlateViews((IDrawingDoc)doc);
+            var views=new PlateViews((IDrawingDoc)doc,true);
             var view=views.Main;
             Require(views.Side!=null,$"V17 视图 {view.Name} 缺少表达板厚的侧视图。请补充投影视图并保存后重试，未修改原图。");
             var model=(IModelDoc2)view.ReferencedDocument;
@@ -113,12 +115,18 @@ namespace SWOffline {
             var solids=(object[])((IPartDoc)model).GetBodies2(0,false);
             Require(solids!=null && solids.Length==1,"请使用单实体安装板。");
             var channel=ChannelReader.Read((IBody2)solids[0]);
+            var layers=channel==null?LayeredReader.Read(application,(IBody2)solids[0]):null;
+            if(layers!=null){
+                var options=new ProfileStore(ProfilePath()).Load(TemplateSeed());
+                ExistingLayers(doc,source,views,layers,options.profiles.Single(f=>f.name==options.Default));
+                return;
+            }
+            Require(views.Back==null,"V03 当前结构的已有背视图请人工核对。");
             if(channel!=null){
                 var profiles=new ProfileStore(ProfilePath()).Load(TemplateSeed());
                 ExistingChannel(doc,source,views,channel,profiles.profiles.Single(f=>f.name==profiles.Default));
                 return;
             }
-            if(InspectLayers((IBody2)solids[0]))return;
             var groove=UndercutReader.Read((IBody2)solids[0]);
             if(groove!=null){
                 var settings=new ProfileStore(ProfilePath()).Load(TemplateSeed());
@@ -241,6 +249,11 @@ namespace SWOffline {
         // The old RCW can be disconnected after a manual close or Save As.
         // Compare identities without calling into the old document.
         void ResumeDraft(Draft d){
+            if(IsCurrent(d) && d.Layers!=null){
+                if(Ask(ReviewLayers(d),null,"继续调整",true)==DialogResult.Abort &&
+                   Ask("删除综合板预览及其修改？原件保留。","确认放弃")==DialogResult.OK)CloseDraft(d);
+                return;
+            }
             if(IsCurrent(d) && d.Groove!=null){
                 if(Ask(ReviewUndercut(d),null,"继续调整",true)==DialogResult.Abort &&
                    Ask("删除本次槽预览副本及其修改？原件保留。","确认放弃")==DialogResult.OK)CloseDraft(d);

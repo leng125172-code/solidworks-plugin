@@ -18,6 +18,15 @@ namespace SWOffline.Layout {
             }
         }
         internal readonly SlotProfile[] Sites;
+        internal readonly double Width,Height,Thickness;
+        internal bool NeedsBack=>Sites.Any(s=>s.Type==Kind.RearBlind || s.Type==Kind.Opposed || s.Type==Kind.Stepped);
+        internal bool Matches(LayeredPlate other){
+            bool Same(Layer a,Layer b)=>Near(a.Low,b.Low) && Near(a.High,b.High) &&
+                a.Boundary.Length==b.Boundary.Length && a.Boundary.All(e=>b.Boundary.Count(e.Same)==1);
+            return other!=null && Near(Width,other.Width) && Near(Height,other.Height) && Near(Thickness,other.Thickness) &&
+                Sites.Length==other.Sites.Length && Sites.Zip(other.Sites,(a,b)=>a.Type==b.Type &&
+                    a.Layers.Length==b.Layers.Length && a.Layers.Zip(b.Layers,Same).All(s=>s)).All(s=>s);
+        }
         const double Tol=1e-6;
         static bool Near(double a,double b)=>Math.Abs(a-b)<=Tol;
         static void Require(bool ok,string message){
@@ -64,6 +73,7 @@ namespace SWOffline.Layout {
 
         internal LayeredPlate(double width,double height,double thickness,double solidVolume,Void[] cuts){
             double stock=width*height*thickness;
+            Width=width;Height=height;Thickness=thickness;
             Require(width>Tol && height>Tol && thickness>Tol && Point.Finite(stock) &&
                 solidVolume>0 && solidVolume<stock && cuts!=null && cuts.Length>0 &&
                 cuts.All(c=>c!=null && Point.Finite(c.Volume) && c.Volume>0),"板件外形或切除体数据缺失。");
