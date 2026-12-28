@@ -90,6 +90,16 @@ internal static class CornerCases {
             Reject(b=>b.fields[0].property="other");
             Reject(b=>b.fields[1].numberPosition="左上");
             Reject(b=>b.fields[0].cell=new TitleCell{x=12,y=12,width=30,height=4});
+            void Cells(DrawingProfile b,double x){
+                b.fields[1].cell=new TitleCell{x=20,y=20,width=45,height=10};
+                b.fields.Add(new Mapping{target="图名",property="名称",
+                    cell=new TitleCell{x=x,y=20,width=30,height=10}});
+            }
+            var adjacent=p.Copy("adjacent");
+            Cells(adjacent,65);
+            adjacent.CheckEditable();
+            Reject(b=>Cells(b,64.99));
+            Reject(b=>Cells(b,22));
             Reject(b=>b.fields.Clear());
         }
         assert(SheetPlan.Ratio(2d/3)=="2:3" && SheetPlan.Ratio(.3)=="3:10" && SheetPlan.Ratio(.375)=="3:8","exact drawing ratios");

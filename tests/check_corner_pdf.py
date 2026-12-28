@@ -21,6 +21,16 @@ def regions(profile):
         if box.is_empty or not pdf.Rect(0, 0, w, h).contains(box) or any(box.intersects(b) for b in boxes):
             raise ValueError("禁放区无效 " + name)
         boxes.append(box)
+    cells = []
+    for f in profile["fields"]:
+        c = f.get("cell")
+        if not c:
+            continue
+        x, y = c["x"], c["y"]
+        rect = pdf.Rect(x, y, x+c["width"], y+c["height"])
+        if any((rect & other).width > 1e-8 and (rect & other).height > 1e-8 for other in cells):
+            raise ValueError("标题栏文字区重叠")
+        cells.append(rect)
     sources = []
     for i, position in enumerate(("左上", "底部"), 2):
         field, = [f for f in profile["fields"] if f.get("numberPosition") == position]
@@ -87,6 +97,11 @@ def verify(master, actual, profile, code, values=None):
         found = [line for line in matches if box.contains(pdf.Rect(line["bbox"]))]
         if len(found) != 1 or abs(found[0]["dir"][1]) > .0001 or found[0]["dir"][0]*sign < .9999:
             raise ValueError(name + "图号位置或角度不符")
+        position = "左上" if sign < 0 else "底部"
+        if any(f.get("numberPosition") == position and f.get("cell") for f in profile["fields"]):
+            if any(line is not found[0] and box.intersects(pdf.Rect(line["bbox"]))
+                   and any(s["text"].strip() for s in line["spans"]) for line in lines):
+                raise ValueError(name + "图号单元格存在其他文字")
 
 
 def main():

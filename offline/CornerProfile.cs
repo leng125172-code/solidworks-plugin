@@ -55,9 +55,23 @@ namespace SWOffline.Profiles {
                 if(regions.Take(i).Any(b=>a.x<b.x+b.width && b.x<a.x+a.width && a.y<b.y+b.height && b.y<a.y+a.height))
                     throw new InvalidDataException("四角禁放区重叠，请检查 "+names[i]);
             }
-            foreach(var f in p.fields){
+            for(int i=0;i<p.fields.Count;i++){
+                var f=p.fields[i];
+                var a=f.cell;
+                if(a==null)continue;
+                foreach(var other in p.fields.Take(i)){
+                    var b=other.cell;
+                    if(b==null)continue;
+                    // Shared borders are allowed, including decimal millimetre roundoff.
+                    if(Math.Min(a.x+a.width,b.x+b.width)-Math.Max(a.x,b.x)>1e-8 &&
+                       Math.Min(a.y+a.height,b.y+b.height)-Math.Max(a.y,b.y)>1e-8){
+                        var error=new InvalidDataException("标题栏文字区重叠，请检查 "+other.target+" 和 "+f.target);
+                        error.Data["titleRow"]=i;
+                        throw error;
+                    }
+                }
                 var area=Area(p,f);
-                if(f.cell!=null && !area.Contains(f.cell.x,f.cell.y,f.cell.x+f.cell.width,f.cell.y+f.cell.height))
+                if(!area.Contains(a.x,a.y,a.x+a.width,a.y+a.height))
                     throw new InvalidDataException("文字区超出指定图号区或标题栏，请检查 "+f.target);
             }
         }

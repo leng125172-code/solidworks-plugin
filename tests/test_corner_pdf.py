@@ -60,6 +60,15 @@ class Corners(unittest.TestCase):
         self.profile["fields"][-1]["cell"]["x"] = 10
         self.check("位置错误 ERP",values=expected)
 
+    def test_old_number_left_behind(self):
+        self.damage(lambda page: page.insert_text((400, 740), "SAMPLE-0001", fontsize=6))
+        self.check("图号单元格存在其他文字")
+
+    def test_overlapping_cells(self):
+        self.profile["fields"].append(dict(target="图名", property="名称",
+                                           cell=dict(x=140,y=30,width=15,height=4)))
+        self.check("标题栏文字区重叠")
+
     def test_upper(self):
         self.damage(lambda p: p.draw_line((360,80), (380,90)))
         self.check(NAMES[0])
