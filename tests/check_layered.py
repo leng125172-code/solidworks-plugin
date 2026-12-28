@@ -6,6 +6,7 @@ import sys
 
 from check_channel import check_native_session, check_preview_session
 from check_drawing import require
+from layered_pdf import anchors, collect, FILES
 
 
 PAIR_MODES=('layeredpair','partlayeredpair')
@@ -26,12 +27,14 @@ def check_report(data, mode):
     try:
         if mode in PAIR_MODES:
             trial=check_native_session(data,mode)
+            anchors(trial)
             require(trial.get('delivery')=='published','delivery')
             require(trial.get('draftPair')=='saved','draftPair')
             require(trial.get('draftReopen')=='checked','draftReopen')
             require('layeredDiscard' not in trial,'unexpected layeredDiscard')
         else:
             trial=check_preview_session(data,mode)
+            require(not any(key in trial for key in (*FILES.values(),'layeredText')),'unexpected pair artifacts')
             require(trial.get('layeredDiscard')=='clean','layeredDiscard')
         seconds=data['observationSeconds']
         require(type(seconds) in (int,float) and math.isfinite(seconds),'observation period')
@@ -66,5 +69,8 @@ def check_log(reports, mode):
 if __name__=='__main__':
     mode=sys.argv[1]
     data=check_log(Path(__file__).resolve().parents[1]/'reports',mode)
+    if mode in PAIR_MODES:
+        count=collect(Path(__file__).resolve().parents[1]/'reports',data)
+        print('Matched PDF labels',count)
     print('PASS pair reopened' if mode in PAIR_MODES else 'PASS preview only',
           data['trial']['layeredModel'],mode,data['runId'],data['probeHash'])

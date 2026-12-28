@@ -3,6 +3,8 @@ using System.IO;
 using System.Linq;
 using System.Globalization;
 using System.Collections.Generic;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using SolidWorks.Interop.sldworks;
 using SolidWorks.Interop.swconst;
 using SWOffline.Layout;
@@ -14,6 +16,35 @@ namespace SWOffline {
         static byte[] LayeredBytes(string path){
             using(var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite))
             using(var buffer=new MemoryStream()){input.CopyTo(buffer);return buffer.ToArray();}
+        }
+        static string LayeredHash(string path){
+            using(var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite))
+            using(var sha=SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(input)).Replace("-","").ToLowerInvariant();
+        }
+        // Same lower-left fragment anchor as Mark. Rotate each local box before
+        // combining it with the other fragments of the same displayed dimension.
+        string LayeredAnchor(string view,IDisplayDimension dim){
+            var shot=DisplayReader.Read(dim);
+            Check(shot.Issues.Count==0 && shot.Text.Count>0,"layeredDisplay"+view);
+            var corners=new List<Point>();
+            foreach(var f in shot.Text){
+                Check(f.Inverted==0 && f.ReferencePosition==1 && Point.Finite(f.RawWidth) && f.RawWidth>0,
+                    "layeredAnchor"+view);
+                var p=new Point(f.RawPosition[0]*1000,f.RawPosition[1]*1000);
+                double cos=Math.Cos(f.RawAngle),sin=Math.Sin(f.RawAngle);
+                var u=new Point(cos,sin)*(f.RawWidth*1000);
+                var v=new Point(-sin,cos)*(f.RawHeight*1000);
+                corners.AddRange(new[]{p,p+u,p+v,p+u+v});
+            }
+            var text=string.Concat(shot.Text.Select(f=>f.Text)).Replace(" ","").Replace("\u00a0","")
+                .Replace(',','.').Replace('º','°').Replace("<MOD-DEG>","°").Replace('−','-');
+            Check(Regex.IsMatch(text,@"\A(?:[0-9]+(?:\.[0-9]+)?(?:°|贯穿)?|\([0-9]+(?:\.[0-9]+)?\)|4-R4贯穿)\z"),
+                "layeredLabel"+view);
+            double x=(corners.Min(c=>c.X)+corners.Max(c=>c.X))/2;
+            double y=(corners.Min(c=>c.Y)+corners.Max(c=>c.Y))/2;
+            Check(x>0 && x<420 && y>0 && y<297,"layeredTextBounds"+view);
+            return string.Format(CultureInfo.InvariantCulture,"{0},{1:F3},{2:F3},{3}",view,x,y,text);
         }
         IView SeedLayered(IModelDoc2 doc,IModelDoc2 part,string format){
             var drawing=(IDrawingDoc)doc;
@@ -150,6 +181,23 @@ namespace SWOffline {
             facts["layeredAngles"]=String.Join(",",angles.Select(Number));
             facts["layeredScales"]=Scales(new[]{views.Main,views.Side,views.Back,views.Iso})+"|"+Scales(sections);
             facts["layeredAssociations"]="checked";
+            if(delivered!=null){
+                var rows=new List<string>();
+                void Capture(string key,IView view,int expected){
+                    var dims=PlateCoordinates.All(view);
+                    Check(dims.Count==expected,"layeredDisplayCount"+key);
+                    rows.AddRange(dims.Select(d=>LayeredAnchor(key,d)));
+                }
+                Capture("M",views.Main,35);
+                Capture("B",views.Back,12);
+                Capture("S",views.Side,3);
+                for(int i=0;i<sections.Length;i++)
+                    Capture("A"+(i+1),sections[i],i<2?2:3);
+                Check(rows.Count==60 && rows.Distinct(StringComparer.Ordinal).Count()==60,"layeredUniqueText");
+                facts["layeredText"]=string.Join("|",rows);
+                facts["layeredDrawingSha256"]=LayeredHash(delivered);
+                facts["layeredPdfSha256"]=LayeredHash(Path.ChangeExtension(delivered,".pdf"));
+            }
         }
     }
 }

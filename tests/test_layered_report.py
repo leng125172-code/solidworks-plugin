@@ -7,11 +7,22 @@ import subprocess
 import tempfile
 import unittest
 
+from functools import lru_cache
+from hashlib import sha256
+from layered_fixture import write_fixture
 from check_layered import check_log, check_report
 from test_channel_report import sample as session
 
 
 CASES={'layered':'SLDDRW','partlayered':'SLDPRT','layeredpair':'SLDDRW','partlayeredpair':'SLDPRT'}
+
+
+@lru_cache(maxsize=1)
+def artifacts():
+    with tempfile.TemporaryDirectory() as temp:
+        pdf=Path(temp)/'sample.pdf'
+        text=write_fixture(pdf)
+        return text,pdf.read_bytes(),b'mock drawing for dispatch test'
 
 
 def sample(mode):
@@ -23,7 +34,10 @@ def sample(mode):
                        layeredWindowRadius='4-R4贯穿',
                        layeredAssociations='checked',layeredScales='1,1,0.5,0.4|0.5,0.5,0.5,0.5')
     if mode.endswith('pair'):
-        data['trial'].update(delivery='published',draftPair='saved',draftReopen='checked')
+        text,pdf,drawing=artifacts()
+        data['trial'].update(delivery='published',draftPair='saved',draftReopen='checked',
+                             layeredText=text,layeredPdfSha256=sha256(pdf).hexdigest(),
+                             layeredDrawingSha256=sha256(drawing).hexdigest())
     else:
         data['trial'].update(delivery='blocked',layeredDiscard='clean')
     return data
@@ -111,7 +125,7 @@ class LayeredReport(unittest.TestCase):
             (root/'tests').mkdir()
             for script in ('sw.sh','tests/run_plate.sh','tests/check_layered.py'):
                 shutil.copy2(project/script,root/script)
-            for script in ('v1_atlas.py','check_channel.py','check_mixed.py','check_drawing.py','check_overlap_pdf.py'):
+            for script in ('v1_atlas.py','offline_host.py','layered_pdf.py','check_channel.py','check_mixed.py','check_drawing.py','check_overlap_pdf.py'):
                 (root/'tests'/script).symlink_to(project/'tests'/script)
             fake=root/'ssh'
             fake.write_text("""#!/usr/bin/env python3
@@ -125,6 +139,18 @@ data['runId']=args[-1]
 print(json.dumps(data))
 """)
             fake.chmod(0o700)
+            _,pdf,drawing=artifacts()
+            (root/'demo-复核.pdf').write_bytes(pdf)
+            (root/'demo-复核.SLDDRW').write_bytes(drawing)
+            scp=root/'scp'
+            scp.write_text("""#!/usr/bin/env python3
+import shutil,sys
+from pathlib import Path
+remote,dest=sys.argv[-2:]
+assert remote.endswith('/fixtures/'+'d'*32+'/demo-复核/'+Path(dest).name)
+shutil.copyfile(Path(dest).name,dest)
+""")
+            scp.chmod(0o700)
             env=dict(os.environ,PATH=str(root)+os.pathsep+os.environ['PATH'])
             for mode in CASES:
                 (root/(mode+'.json')).write_text(json.dumps(sample(mode)))
@@ -141,6 +167,7 @@ print(json.dumps(data))
                 status='PASS pair reopened' if mode.endswith('pair') else 'PASS preview only'
                 self.assertIn(status+' B01-B10 '+mode+' ',result.stdout)
                 check_log(root/'reports',mode)
+            self.assertEqual(result.stdout.count('Matched PDF labels 60'),2)
             bad=sample('layered')
             bad['trial']['layeredDepths']='6,(10)|7,(9)|4,5,(11)|5,6,5'
             (root/'layered.json').write_text(json.dumps(bad))
