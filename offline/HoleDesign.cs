@@ -1,0 +1,106 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace SWOffline.Layout {
+    // Input IDs are persistent references within the resolved part. The caller
+    // must resolve the actual design source before creating a Record.
+    internal static class HoleDesign {
+        internal enum Use { Plain, Pin, Thread }
+
+        internal sealed class Site {
+            internal readonly string Id;
+            internal readonly double X,Y;
+            internal readonly HoleProfile Profile;
+            internal Site(string id,double x,double y,HoleProfile profile){
+                Id=id;X=x;Y=y;Profile=profile;
+            }
+        }
+
+        internal sealed class Record {
+            internal readonly Site Site;
+            internal readonly string Configuration,Revision,Basis,Tolerance;
+            internal readonly Use Purpose;
+            internal readonly double Nominal,Pitch,ThreadDepth;
+            internal Record(Site site,string config,string revision,Use use,string basis,
+                            string tolerance="",double nominal=0,double pitch=0,double threadDepth=0){
+                Site=site;Configuration=config;Revision=revision;Purpose=use;Basis=basis;
+                Tolerance=tolerance;Nominal=nominal;Pitch=pitch;ThreadDepth=threadDepth;
+            }
+        }
+
+        static void Require(bool ok,string reason,Site site=null){
+            if(!ok)throw new InvalidDataException("H20 "+reason+
+                (site==null?"":$"（孔中心 X={site.X}，Y={site.Y} mm）"));
+        }
+        static bool Present(string value)=>!String.IsNullOrWhiteSpace(value);
+        static bool Same(HoleProfile a,HoleProfile b)=>
+            a.Type==b.Type && a.Through==b.Through && a.Rear==b.Rear &&
+            a.Thickness==b.Thickness && a.FullDepth==b.FullDepth &&
+            a.Walls.SequenceEqual(b.Walls);
+
+        static void Validate(Site site,Record r){
+            var p=site.Profile;
+            Require(r.Site.X==site.X && r.Site.Y==site.Y && r.Site.Profile!=null &&
+                    Same(p,r.Site.Profile),"孔位、厚度或孔型已变化，请重新核对设计。",site);
+            Require(Present(r.Basis) && Point.Finite(r.Nominal) && Point.Finite(r.Pitch) &&
+                    Point.Finite(r.ThreadDepth),"孔设计依据或参数缺失。",site);
+            if(r.Purpose==Use.Plain){
+                Require(r.Tolerance=="" && r.Nominal==0 && r.Pitch==0 && r.ThreadDepth==0,
+                        "普通孔含有未解析的特殊要求。",site);
+                return;
+            }
+            Require(p.Type==HoleProfile.Shape.Straight && Present(r.Tolerance),
+                    "孔型或设计公差不匹配。",site);
+            double diameter=p.Walls[0].A;
+            if(r.Purpose==Use.Pin){
+                Require(r.Nominal==diameter && r.Pitch==0 && r.ThreadDepth==0 &&
+                        Regex.IsMatch(r.Tolerance,@"\A[A-Z]{1,2}[0-9]{1,2}\z"),
+                        "销孔直径或配合信息不匹配。",site);
+            }else{
+                // Syntax/geometry checks only. No standard or pitch is inferred
+                // from a pilot, and no thread depth can extend into a drill tip.
+                Require(r.Purpose==Use.Thread && Regex.IsMatch(r.Tolerance,@"\A[0-9][A-Z]\z") &&
+                        r.Nominal>diameter && r.Pitch>0 && r.Pitch<r.Nominal &&
+                        r.ThreadDepth>0 && r.ThreadDepth<=p.Depth,
+                        "内螺纹规格、等级或有效深度不匹配。",site);
+            }
+        }
+
+        internal static Site[][] Group(Site[] actual,Record[] design,string config,string revision){
+            Require(Present(config) && Present(revision) && actual!=null && actual.Length>0 &&
+                    design!=null,"缺少配置、修订或孔设计清单。");
+            var byId=new Dictionary<string,Record>(StringComparer.Ordinal);
+            foreach(var r in design){
+                Require(r?.Site!=null && Present(r.Site.Id) && r.Configuration==config &&
+                        r.Revision==revision && !byId.ContainsKey(r.Site.Id),
+                        "设计清单重复或配置、修订不符。",r?.Site);
+                byId.Add(r.Site.Id,r);
+            }
+            var centers=new HashSet<(double,double)>();
+            var groups=new List<List<Site>>();
+            var keys=new List<Record>();
+            foreach(var s in actual){
+                Require(s!=null && Present(s.Id) && s.Profile!=null && Point.Finite(s.X) &&
+                        Point.Finite(s.Y) && centers.Add((s.X,s.Y)) && byId.ContainsKey(s.Id),
+                        "缺少逐孔设计依据，或同轴孔链尚未解析。",s);
+                var r=byId[s.Id];
+                byId.Remove(s.Id);
+                Validate(s,r);
+                int index=keys.FindIndex(k=>k.Purpose==r.Purpose && k.Tolerance==r.Tolerance &&
+                    k.Nominal==r.Nominal && k.Pitch==r.Pitch && k.ThreadDepth==r.ThreadDepth &&
+                    Same(k.Site.Profile,s.Profile));
+                if(index<0){
+                    index=groups.Count;
+                    keys.Add(r);
+                    groups.Add(new List<Site>());
+                }
+                groups[index].Add(s);
+            }
+            Require(byId.Count==0,"设计清单含失效的孔引用。");
+            return groups.Select(g=>g.ToArray()).ToArray();
+        }
+    }
+}

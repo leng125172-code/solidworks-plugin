@@ -16,6 +16,8 @@
     <None Include="../../examples/slot-walls.csv" Link="slot-walls.csv" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../offline/PrintFit.cs" />
     <Compile Include="../../offline/HoleProfile.cs" />
+    <Compile Include="../../offline/AxialProfiles.cs" />
+    <Compile Include="../../offline/HoleDesign.cs" />
     <None Include="../../examples/sections.csv" Link="sections.csv" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../offline/OrdinateSpacing.cs" />
   </ItemGroup>

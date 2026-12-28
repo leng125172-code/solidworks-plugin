@@ -16,6 +16,8 @@ namespace SWOffline.Layout {
         }
         internal readonly Shape Type;
         internal readonly bool Through,Rear;
+        internal readonly double Thickness,FullDepth;
+        internal double Remaining=>Thickness-FullDepth;
         internal readonly double Depth,TipAngle,EntryAngle,ShoulderAngle,Taper;
         internal readonly Section[] Walls;
         static void Require(bool valid){
@@ -37,6 +39,7 @@ namespace SWOffline.Layout {
             Through=front && back;
             Rear=!front || (Through && last.B>first.A);
             if(Rear)chain=chain.Reverse().Select(s=>new Section(thickness-s.End,thickness-s.Start,s.B,s.A)).ToArray();
+            Thickness=thickness;FullDepth=chain.Last().End;
             if(chain.Last().B==0){
                 Require(chain.Length>=2 && chain.Last().End<thickness && chain.Last().A==chain[chain.Length-2].B);
                 TipAngle=Angle(chain.Last());

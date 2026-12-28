@@ -2,6 +2,9 @@ using SlotKind=SWOffline.Layout.SlotProfile.Kind;
 using Layer=SWOffline.Layout.SlotProfile.Layer;
 using Cut=SWOffline.Layout.HoleProfile.Section;
 using Shape=SWOffline.Layout.HoleProfile.Shape;
+using Site=SWOffline.Layout.HoleDesign.Site;
+using Record=SWOffline.Layout.HoleDesign.Record;
+using Use=SWOffline.Layout.HoleDesign.Use;
 using Segment=SWOffline.Layout.WindowContour.Edge;
 using System;
 using System.Linq;
@@ -209,10 +212,10 @@ Assert(PrintFit.Summary(420,297,double.PositiveInfinity).Contains("无法"),"unk
 try{PrintFit.Factor(420,297,210,297,105);Assert(false,"zero printable area");}
 catch(ArgumentOutOfRangeException){checks++;}
 Assert(PrintFit.Summary(420,297,3.5,160,100,16).Contains("A4") && PrintFit.Summary(420,297,3.5,160,100,16).Contains("侧宽"),"estimate view size");
-var sample=File.ReadLines(Path.Combine(AppContext.BaseDirectory,"sections.csv")).Skip(1)
+var sections=File.ReadLines(Path.Combine(AppContext.BaseDirectory,"sections.csv")).Skip(1)
     .Select(row=>row.Split(',').Select(s=>double.Parse(s,System.Globalization.CultureInfo.InvariantCulture)).ToArray())
-    .GroupBy(a=>(X:a[0],Y:a[1])).OrderByDescending(g=>g.Key.Y).ThenBy(g=>g.Key.X)
-    .Select(g=>new HoleProfile(20,g.Select(a=>new Cut(a[2],a[3],a[4],a[5])))).ToArray();
+    .GroupBy(a=>(X:a[0],Y:a[1])).OrderByDescending(g=>g.Key.Y).ThenBy(g=>g.Key.X).ToArray();
+var sample=sections.Select(g=>new HoleProfile(20,g.Select(a=>new Cut(a[2],a[3],a[4],a[5])))).ToArray();
 Assert(sample.Length==12,"STEP holes");
 Assert(sample[0].Type==Shape.Straight && sample[0].Through && sample[0].Walls[0].A==8,"plain");
 Assert(!sample[1].Through && sample[1].Depth==12 && sample[1].TipAngle==0,"flat blind");
@@ -235,6 +238,47 @@ RejectProfile(new Cut(0,9,8,8),new Cut(8,20,7,7));
 RejectProfile(new Cut(0,5,12,8),new Cut(5,20,7,7));
 RejectProfile(new Cut(0,5,12,12),new Cut(5,12,6,6),new Cut(12,20,12,12));
 RejectProfile(new Cut(0,12,10,10),new Cut(12,20,10,0));
+// Simulated persistent references. Design intent is supplied separately from the STEP walls.
+{
+    const string config="plate", revision="R1", basis="drawing-A";
+    var sites=sections.Select((g,i)=>new Site($"hole-{i+1}",g.Key.X,g.Key.Y,sample[i])).ToArray();
+    Record Plain(Site site)=>new Record(site,config,revision,Use.Plain,basis);
+    var design=sites.Select(Plain).ToArray();
+    design[8]=new Record(sites[8],config,revision,Use.Pin,basis,"H7",8);
+    design[9]=new Record(sites[9],config,revision,Use.Thread,basis,"6H",10,1.5,20);
+    design[10]=new Record(sites[10],config,revision,Use.Thread,basis,"6H",10,1.5,12);
+    var groups=HoleDesign.Group(sites,design.Reverse().ToArray(),config,revision);
+    Assert(groups.Length==12 && groups.All(g=>g.Length==1),"design separates 01/09 and 10/11");
+    var ordinary=design.ToArray();
+    ordinary[8]=Plain(sites[8]);
+    var combined=HoleDesign.Group(sites,ordinary,config,revision);
+    Assert(combined.Length==11 && combined.Count(g=>g.Length==2 && g.Contains(sites[0]) && g.Contains(sites[8]))==1,
+        "only two plain diameter 8 holes merge");
+    void Invalid(string label,Site[] actual,Record[] records,string cfg=config,string rev=revision){
+        try{HoleDesign.Group(actual,records,cfg,rev);Assert(false,"accepted "+label);}
+        catch(InvalidDataException){checks++;}
+    }
+    Invalid("stale configuration",sites,design,"other");
+    Invalid("stale revision",sites,design,config,"R2");
+    Invalid("missing thread",sites,design.Where((_,i)=>i!=9).ToArray());
+    Invalid("conflicting fit",sites,design.Append(Plain(sites[8])).ToArray());
+    Invalid("duplicate record",sites,design.Append(design[0]).ToArray());
+    Invalid("unmatched design",sites.Skip(1).ToArray(),design);
+    void Changed(Site replacement)=>Invalid("changed site",sites.Skip(1).Prepend(replacement).ToArray(),design);
+    Changed(new Site("replacement",15,75,sample[0]));
+    Changed(new Site("hole-9",15,75,sample[0]));
+    Changed(new Site("hole-1",16,75,sample[0]));
+    Changed(new Site("hole-1",15,75,sample[2]));
+    Changed(new Site("hole-1",double.NaN,75,sample[0]));
+    void BadIntent(int index,Record replacement)=>
+        Invalid("invalid intent",sites,design.Select((r,i)=>i==index?replacement:r).ToArray());
+    BadIntent(8,new Record(sites[8],config,revision,Use.Pin,"","H7",8));
+    BadIntent(8,new Record(sites[8],config,revision,Use.Pin,basis,"",8));
+    BadIntent(8,new Record(sites[8],config,revision,Use.Pin,basis,"H7",9));
+    BadIntent(9,new Record(sites[9],config,revision,Use.Thread,basis,"6H",10,double.NaN,20));
+    BadIntent(10,new Record(sites[10],config,revision,Use.Thread,basis,"6H",10,1.5,17));
+    BadIntent(10,new Record(sites[10],config,revision,Use.Thread,basis,"6H",10,1.5,double.NaN));
+}
 var slotRows=File.ReadLines(Path.Combine(AppContext.BaseDirectory,"slot-walls.csv")).Skip(1)
     .Select(row=>row.Split(',').Select(s=>double.Parse(s,System.Globalization.CultureInfo.InvariantCulture)).ToArray()).ToArray();
 SlotProfile ReadSlot(int number){
@@ -290,4 +334,5 @@ foreach(bool verticalDim in new[]{false,true}){
     Assert(!tip.Conflicts(Stub(218,211.65,39),.75),"staggered outside arrows");
     Assert(!tip.Conflicts(Stub(224,217.65,45),.75),"wide gap unchanged");
 }
+AxialCases.Run(Assert);
 Console.WriteLine($"PASS {checks} geometry checks");
