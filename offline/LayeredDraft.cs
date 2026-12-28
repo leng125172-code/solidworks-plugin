@@ -63,7 +63,7 @@ namespace SWOffline {
                     "G57 投影视图越界或重叠。");
             d.Positions=layout.Positions();
             d.IsoMode=layout.Iso.GetDisplayMode2();
-            d.LayerWarnings=LayeredMarks.Apply(doc,layout,d.Layers,true,zones,d.Profile.clearanceMm);
+            d.LayerWarnings=LayeredMarks.Apply(application,doc,layout,d.Layers,true,zones,d.Profile.clearanceMm);
             doc.ForceRebuild3(false);
             CheckLayers(d);
             d.Ready=true;
@@ -82,7 +82,7 @@ namespace SWOffline {
             Require(bodies!=null && bodies.Length==1,"G57 当前模型不是单实体。");
             var current=LayeredReader.Read(application,(IBody2)bodies[0]);
             Require(d.Layers.Matches(current),"G57 槽层、余厚或外形已变化，请重新预览。");
-            LayeredMarks.Apply(d.Document,layout,current,false,d.Profile.Zones(),d.Profile.clearanceMm);
+            LayeredMarks.Apply(application,d.Document,layout,current,false,d.Profile.Zones(),d.Profile.clearanceMm);
         }
 
         string ReviewLayers(Draft d){
@@ -91,7 +91,7 @@ namespace SWOffline {
                 Require(d.Ready,"G57 预览未完成，请放弃后重试。");
                 CheckLayers(d);
                 var check=SheetReview.Read((IDrawingDoc)d.Document,d.Profile.Zones(),d.Profile.clearanceMm);
-                return title+$"已核对外形、板厚和开口引用。共 {check.ViewCount} 个视图、{check.Count} 项尺寸。"+
+                return title+$"已核对外形、板厚、开口、槽端距及开口槽长引用。共 {check.ViewCount} 个视图、{check.Count} 项尺寸。"+
                     $"初排时 {d.LayerWarnings} 项未确认避让。仍需定位、深度、余厚和剖视复核。\r\n"+String.Join("\r\n",check.Findings.Take(3));
             }catch(InvalidDataException e){return title+e.Message;}
             catch(Exception){return title+"G57 无法核对尺寸或投影，请放弃副本后重试。";}

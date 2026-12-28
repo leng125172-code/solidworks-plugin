@@ -38,9 +38,41 @@ internal static class LayeredPlateCases {
             }).ToArray();
         }
         bool Near(double a,double b)=>Math.Abs(a-b)<1e-6;
+        void VerifyLengths(LayeredPlate plate){
+            var spans=LayeredLengths.Read(plate);
+            assert(spans.Length==10,"ten lengths, excluding the rounded window and dovetail");
+            void Check(int site,bool back,char axis,double value,double total,double x,double y,double angle=0){
+                string label="B"+site+(back?" rear":" front");
+                var span=spans.Single(s=>s.Site==site-1 && s.Back==back);
+                assert(span.Open==(site==3) && span.Axis==axis && Near(span.Angle,angle),label+" axis");
+                assert(Near(span.Value,value) && Near(span.Total,total),label+" pitch and overall length");
+                assert(Near(span.Anchor.X,x) && Near(span.Anchor.Y,y),label+" length anchor");
+                var layer=back?plate.Sites[site-1].Layers.First():plate.Sites[site-1].Layers.Last();
+                var ends=layer.Boundary.Where(e=>e.Sweep!=0).OrderBy(e=>axis=='Y'?e.Center.Y:e.Center.X).ToArray();
+                assert(ends[0].Same(span.First) && Near(span.First.Sweep,Math.PI),label+" first trimmed arc");
+                if(site==3){
+                    assert(ends.Length==1 && span.Second.Equals(default(Edge)) &&
+                        Near(width-span.First.Mid.X,value),label+" stock edge to extreme");
+                }else{
+                    assert(ends.Length==2 && ends[1].Same(span.Second) &&
+                        Near(span.Second.Sweep,Math.PI),label+" second trimmed arc");
+                }
+            }
+            Check(1,false,'X',24,34,25,140);
+            Check(2,false,'X',24,34,75,140);
+            Check(3,false,'X',33,33,122,140);
+            Check(4,false,'Y',22,30,25,100,90);
+            Check(5,false,'A',24,34,75,100,30);
+            Check(6,true,'X',24,34,125,100);
+            Check(7,true,'X',24,34,25,60);
+            Check(7,false,'X',24,34,25,60);
+            Check(9,true,'X',24,32,125,60);
+            Check(9,false,'X',22,38,125,60);
+        }
         void Verify(Cut[] cuts){
             var plate=new LayeredPlate(width,height,thickness,solid,cuts);
             assert(plate.Sites.Length==10,"ten sites from eleven removed solids");
+            VerifyLengths(plate);
             SlotProfile Site(double x,double y)=>plate.Sites.Single(s=>
                 Near(s.Layers[0].Center.X,x) && Near(s.Layers[0].Center.Y,y));
             var horizontal=Site(25,140);
@@ -120,6 +152,45 @@ internal static class LayeredPlateCases {
         var resized=new LayeredPlate(width,height,thickness,stock-stepVolume,
             new[]{new Cut(stepVolume,new[]{upper,lower})}).Sites.Single();
         assert(resized.Type==Kind.Stepped && resized.Depth==5.5,"altered step shoulder");
+
+        var moved=LayeredLengths.Read(Simple(Slice(6,high:3.75,dx:-4.5,dy:2.25))).Single();
+        assert(moved.Back && Near(moved.Anchor.X,120.5) && Near(moved.Anchor.Y,102.25) &&
+            Near(moved.Value,24) && Near(moved.Total,34),"moved shallow rear slot");
+        var deepPair=LayeredLengths.Read(Simple(Slice(7,1,low:9.5),Slice(7,high:4.25)));
+        assert(deepPair.Length==2 && deepPair.Count(s=>s.Back)==1 &&
+            deepPair.All(s=>Near(s.Value,24) && Near(s.Total,34)),"depth changes retain both opposing references");
+        var alteredStep=LayeredLengths.Read(new LayeredPlate(width,height,thickness,stock-stepVolume,
+            new[]{new Cut(stepVolume,new[]{lower,upper})}));
+        assert(alteredStep.Length==2 && Near(alteredStep.Single(s=>s.Back).Value,24) &&
+            Near(alteredStep.Single(s=>!s.Back).Value,22),"step depth independent from each pitch");
+        // Increase centre spacing by 7 mm without changing the diameter.
+        Point Shift(Point p)=>new Point(p.X<25?p.X-3.5:p.X+3.5,p.Y);
+        var stretched=Slice(1).Boundary.Reverse().Select(e=>new Edge(Shift(e.B),Shift(e.A),
+            Shift(e.Center),e.Sweep,Shift(e.Mid))).ToArray();
+        var longer=LayeredLengths.Read(Simple(new Layer(0,16,stretched,width))).Single();
+        assert(Near(longer.First.Center.X,9.5) && Near(longer.Second.Center.X,40.5) &&
+            Near(longer.Value,31) && Near(longer.Total,41),"longer slot with reversed edges");
+        Point Mirror(Point p)=>new Point(p.X,200-p.Y);
+        var sloped=Slice(5).Boundary.Select(e=>new Edge(Mirror(e.B),Mirror(e.A),
+            Mirror(e.Center),e.Sweep,Mirror(e.Mid))).ToArray();
+        var mirrored=LayeredLengths.Read(Simple(new Layer(7.5,16,sloped,width))).Single();
+        assert(mirrored.Axis=='A' && Near(mirrored.Angle,150) && Near(mirrored.Value,24) &&
+            mirrored.First.Center.X<mirrored.Second.Center.X && mirrored.First.Center.Y>mirrored.Second.Center.Y,
+            "negative slope uses lower X first and angle modulo 180");
+        // Invalidate the references after classification to exercise readback independently.
+        void BadArc(int site,Func<Edge,Edge> damage,string label){
+            var item=Simple(Slice(site));
+            var edges=item.Sites[0].Layers[0].Boundary;
+            int i=Array.FindIndex(edges,e=>e.Sweep!=0);
+            edges[i]=damage(edges[i]);
+            try{LayeredLengths.Read(item);}
+            catch(InvalidDataException e){assert(e.Message.StartsWith("G58 ",StringComparison.Ordinal),label);return;}
+            assert(false,"accepted "+label);
+        }
+        BadArc(1,e=>default(Edge),"missing end arc");
+        BadArc(3,e=>default(Edge),"missing open end arc");
+        BadArc(5,e=>new Edge(e.A,e.B,e.Center+new Point(.2,0),e.Sweep,e.Mid),"moved inclined arc");
+        BadArc(3,e=>new Edge(e.A,e.B,e.Center,e.Sweep,e.Mid+new Point(1,0)),"open arc extreme changed");
 
         void Reject(string label,Func<LayeredPlate> build){
             try{_ = build();}

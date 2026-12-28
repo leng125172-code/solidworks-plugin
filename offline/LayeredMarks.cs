@@ -41,7 +41,7 @@ namespace SWOffline.Layout {
             return false;
         }
 
-        internal static int Apply(IModelDoc2 doc,PlateViews views,LayeredPlate plate,bool create,SheetZones zones,double gap){
+        internal static int Apply(ISldWorks app,IModelDoc2 doc,PlateViews views,LayeredPlate plate,bool create,SheetZones zones,double gap){
             int unresolved=0;
             var part=(IPartDoc)views.Main.ReferencedDocument;
             var body=(IBody2)((object[])part.GetBodies2(0,false)).Single();
@@ -62,14 +62,20 @@ namespace SWOffline.Layout {
                 return matches[0];
             }
             void Place(IView v,char axis,double value,double x,double y,Point slide,params IEdge[] edges){
+                Measure(v,axis,value,x,y,slide,false,edges.Select(e=>new[]{e}).ToArray());
+            }
+            void Measure(IView v,char axis,double value,double x,double y,Point slide,bool open,params IEdge[][] groups){
+                var edges=groups.Select(g=>g.First()).ToArray();
                 bool Targets(IDisplayDimension d){
                     var a=(IAnnotation)d.GetAnnotation();
                     var refs=a.GetAttachedEntities3() as object[];
                     return refs!=null && refs.Length==edges.Length &&
-                        edges.All(e=>refs.OfType<IEdge>().Any(r=>ChannelMarks.Same(e,r)));
+                        groups.All(g=>refs.OfType<IEdge>().Any(r=>g.Any(e=>app.IsSame(r,e)==1 || ChannelMarks.Same(e,r))));
                 }
                 bool Correct(IDisplayDimension d){
                     int t=d.Type2;
+                    var native=d.GetDimension2(0);
+                    if(open && native.GetArcEndCondition(1)!=(int)swArcEndCondition_e.swArcEndConditionMax)return false;
                     return (t==(int)swDimensionType_e.swLinearDimension ||
                         (axis=='X' && t==(int)swDimensionType_e.swHorLinearDimension) ||
                         (axis=='Y' && t==(int)swDimensionType_e.swVertLinearDimension)) &&
@@ -87,7 +93,12 @@ namespace SWOffline.Layout {
                     for(int i=0;i<edges.Length;i++)Need(v.SelectEntity(edges[i],i!=0),"槽边选择失败。");
                     var d=(IDisplayDimension)(axis=='X'?doc.AddHorizontalDimension2(x*.001,y*.001,0):
                         axis=='Y'?doc.AddVerticalDimension2(x*.001,y*.001,0):doc.AddDimension2(x*.001,y*.001,0));
-                    Need(d!=null && Targets(d) && Correct(d),"新增尺寸与加工边或数值不一致。");
+                    Need(d!=null && Targets(d),"新增尺寸关联到错误的加工边。");
+                    if(open){
+                        d.GetDimension2(0).SetArcEndCondition(1,(int)swArcEndCondition_e.swArcEndConditionMax);
+                        doc.ForceRebuild3(false);
+                    }
+                    Need(Correct(d),"新增尺寸与加工边或数值不一致。");
                     doc.ClearSelection2(true);
                     if(!Arrange(doc,d,fixedMarks,others,zones,gap,slide))unresolved++;
                     Need(Targets(d) && Correct(d),"排版后槽边关联或数值已改变。");
@@ -98,7 +109,8 @@ namespace SWOffline.Layout {
             Place(views.Main,'X',plate.Width,(box.Left+box.Right)/2,box.Top+13,new Point(0,1),Stock(plate.Height));
             Place(views.Main,'Y',plate.Height,box.Left-14,(box.Bottom+box.Top)/2,new Point(1,0),Stock(0),Stock(plate.Height));
             views.Thickness(doc,create);
-            foreach(var width in LayeredWidths.Read(plate)){
+            var widths=LayeredWidths.Read(plate);
+            foreach(var width in widths){
                 var v=width.Back?views.Back:views.Main;
                 var m=(double[])v.ModelToViewTransform.ArrayData;
                 var center=width.Anchor;
@@ -115,6 +127,26 @@ namespace SWOffline.Layout {
                 if(width.Axis=='X')run=(center.Y>=plate.Height/2?-1:1)*Math.Abs(run);
                 Place(v,width.Axis,width.Value,x+m[0]*along.X/length*run,y+along.Y/length*run,
                     new Point(m[0]*along.X/length,along.Y/length),Find(width.A,width.Back),Find(width.B,width.Back));
+            }
+            var mainRims=new LayeredRims(views.Main,origin,plate.Thickness);
+            var backRims=plate.NeedsBack?new LayeredRims(views.Back,origin,0):null;
+            foreach(var span in LayeredLengths.Read(plate)){
+                var v=span.Back?views.Back:views.Main;
+                var rims=span.Back?backRims:mainRims;
+                var m=(double[])v.ModelToViewTransform.ArrayData;
+                var a=rims.Arc(span.First);
+                var b=span.Open?new[]{rims.Right(plate.Width,Math.Max(span.First.A.Y,span.First.B.Y))}:rims.Arc(span.Second);
+                var center=span.Open?new Point(plate.Width-span.Value/2,span.Anchor.Y):span.Anchor;
+                double x=m[9]*1000+(origin[0]*1000+center.X)*m[0]*m[12];
+                double y=m[10]*1000+(origin[1]*1000+center.Y)*m[4]*m[12];
+                var w=widths.Single(item=>item.Site==span.Site && item.Back==span.Back);
+                var rad=span.Angle*Math.PI/180;
+                var normal=new Point(-Math.Sin(rad)*m[0],Math.Cos(rad)*m[4]);
+                var offset=(w.Value*m[12]/2+7)*(span.Axis=='Y' || center.Y>=plate.Height/2?1:-1);
+                x+=normal.X*offset;y+=normal.Y*offset;
+                // A stadium's straight tangent is its true pitch even at an incline.
+                if(span.Axis=='A')Place(v,'A',span.Value,x,y,normal,Find(w.A,span.Back));
+                else Measure(v,span.Axis,span.Value,x,y,normal,span.Open,a,b);
             }
             return unresolved;
         }
