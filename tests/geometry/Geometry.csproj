@@ -9,6 +9,8 @@
     <Compile Include="../../offline/SheetZones.cs" />
     <Compile Include="../../offline/NominalText.cs" />
     <Compile Include="../../offline/TitleCell.cs" />
+    <Compile Include="../../offline/ProfileStore.cs" />
+    <Compile Include="../../offline/CornerProfile.cs" />
     <Compile Include="../../offline/SheetPlan.cs" />
     <Compile Include="../../offline/BoreGeometry.cs" />
     <Compile Include="../../offline/WindowContour.cs" />

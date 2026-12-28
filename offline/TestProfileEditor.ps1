@@ -1,4 +1,4 @@
-﻿param([ValidateSet('Run','Edit','Reopen','Verify','Updated','TitleEdit','TitleReopen')][string]$Stage='Run',[string]$Id)
+﻿param([ValidateSet('Run','Edit','Reopen','Verify','Updated','CornerEdit','CornerReopen','TitleEdit','TitleReopen')][string]$Stage='Run',[string]$Id)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 if($Stage -eq 'Run'){
@@ -6,7 +6,7 @@ if($Stage -eq 'Run'){
     $dir=Join-Path $env:TEMP "SWEditor-$Id"
     [void](New-Item -ItemType Directory -Path $dir)
     try {
-        foreach($step in 'Edit','Reopen','Verify','Updated'){
+        foreach($step in 'Edit','Reopen','Verify','Updated','CornerEdit','CornerReopen'){
             & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -STA -ExecutionPolicy RemoteSigned -File $PSCommandPath -Stage $step -Id $Id
             if($LASTEXITCODE){throw "Editor stage failed: $step"}
         }
@@ -21,7 +21,9 @@ if($installed){
     if($Stage -eq 'TitleEdit'){[void](New-Item -ItemType Directory -Path $dir)}
     if(!(Test-Path -LiteralPath $dir -PathType Container)){throw 'Missing editor directory'}
 }
+$corners=$Stage -in 'CornerEdit','CornerReopen'
 $file=Join-Path $dir 'profiles.json'
+if($corners){$file=Join-Path $dir 'corners.json'}
 $seed=Join-Path $PSScriptRoot 'templates.json'
 Add-Type -AssemblyName System.Windows.Forms
 $assembly='bin\Release\net48\SWOfflineProbe.dll'
@@ -62,6 +64,16 @@ function Assert-Copy {
         (Get-Field font).Text -eq '宋体' -and !(Get-Field hidden).Checked -and (Get-Field existing).Checked -and
         $zones.Rows[0].Cells[3].Value -eq 175 -and $map.Rows[0].Cells[1].Value -eq 'Description' -and
         $map.Rows[0].Cells[4].Value -eq 48) 'custom settings'
+}
+function Assert-Corners($property){
+    Assert-Editor ($list.Items.Count -eq 3 -and $list.SelectedIndex -eq 2 -and $list.Items[0].StartsWith('★') -and
+        !$list.Items[2].StartsWith('★') -and $zones.Rows.Count -eq 5) 'corner copy and original default'
+    $expected=@('右上偏差与粗糙度','左下技术要求','左上倒置图号','底部标题栏')
+    for($r=0;$r -lt 4;$r++){
+        Assert-Editor ($zones.Rows[$r].Cells[0].Value -ceq $expected[$r]) "corner zone $r"
+    }
+    Assert-Editor ($map.Rows[0].Cells[0].Value -ceq '倒置图号' -and $map.Rows[1].Cells[0].Value -ceq '图号' -and
+        $map.Rows[0].Cells[1].Value -ceq $property -and $map.Rows[1].Cells[1].Value -ceq $property) 'paired drawing number'
 }
 function Edit-MappingCell($row,$column,$value){
     $map.CurrentCell=$map.Rows[$row].Cells[$column]
@@ -109,6 +121,33 @@ try {
             Edit-MappingCell 1 5 '6'
             Invoke-Button '取消'
             Assert-Editor ($form.DialogResult -eq 'Cancel' -and (Get-FileHash $file).Hash -eq $before) 'cancel cell edit'
+        }
+    } elseif($corners){
+        Assert-Original
+        if($Stage -eq 'CornerEdit'){
+            Invoke-Button '复制为四角模板'
+            Assert-Corners '图号'
+            $map.Parent.Parent.SelectedTab=$map.Parent
+            Edit-MappingCell 1 1 'DrawingCode'
+            Invoke-Button '保存配置'
+            Assert-Editor ($form.DialogResult -eq 'None' -and !(Test-Path $file) -and
+                (Get-Field status).Text.Contains('图号')) 'reject inconsistent drawing numbers'
+            Edit-MappingCell 0 1 'DrawingCode'
+            Invoke-Button '保存配置'
+            Assert-Editor ($form.DialogResult -eq 'OK' -and (Test-Path $file)) 'save equal drawing numbers'
+        }else{
+            $before=(Get-FileHash $file).Hash
+            $list.SelectedIndex=2
+            Assert-Corners 'DrawingCode'
+            $map.Parent.Parent.SelectedTab=$map.Parent
+            Edit-MappingCell 0 1 'DifferentCode'
+            Invoke-Button '保存配置'
+            Assert-Editor ($form.DialogResult -eq 'None' -and (Get-Field status).Text.Contains('图号') -and
+                (Get-FileHash $file).Hash -eq $before) 'protect saved pair after reopening'
+            $list.SelectedIndex=0
+            Assert-Original
+            Invoke-Button '取消'
+            Assert-Editor ((Get-FileHash $file).Hash -eq $before) 'corner copy isolated'
         }
     } elseif($Stage -eq 'Edit'){
         Assert-Original

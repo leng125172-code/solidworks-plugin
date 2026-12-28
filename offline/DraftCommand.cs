@@ -142,6 +142,7 @@ namespace SWOffline {
             var profile=set.profiles.Single(p=>p.name==set.Default);
             var gap=profile.clearanceMm;
             var zones=MatchZones((IDrawingDoc)doc,profile);
+            Require(!profile.fourCorners || zones!=null,"四角模板与当前纸幅或图纸格式不匹配，请核对默认模板。");
             sideInfo+=zones==null?"未匹配禁放区，请人工核对图框与标题栏。":$"已启用 {profile.name} 图框及禁放区检查。";
             if(views.Iso!=null && profile.applyIsoToExisting)
                 sideInfo+=profile.isoHiddenLines?"副本轴测图将显示隐藏线。":"副本轴测图将移除隐藏线。";
@@ -280,6 +281,7 @@ namespace SWOffline {
             var drawing=(IDrawingDoc)d.Document;
             var zones=MatchZones(drawing,d.Profile);
             var review=SheetReview.Read(drawing,zones,d.Profile.clearanceMm,d.ExpectedLabels);
+            if(d.Profile.fourCorners && zones==null)review.Add("四角模板与当前纸幅或图纸格式不匹配。");
             var ok=d.Ready && !d.CoordinatesOnly && review.Count>=d.Count && review.Findings.Count==0;
             var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length-d.AddedNotes-d.AddedThickness-d.AddedSlot} 项，孔注 {d.AddedNotes} 项，{(d.HasWindow?"开窗圆角":"槽宽")} {d.AddedSlot} 项，板厚 {d.AddedThickness} 项。请人工确认孔位、遗漏、加工要求和遮挡。{(zones==null?"未匹配禁放区，请人工核对图框和标题栏。":"已检查所配禁放区，请核对实际图框及标题栏内容。")}\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
                 "无法交付。请使用“复核当前图纸”查看详情或放弃副本。\r\n"+String.Join("\r\n",review.Findings.Take(3));
@@ -316,6 +318,9 @@ namespace SWOffline {
                 Require(!model.GetSaveFlag() && model.GetPathName()==d.PartSource &&
                     view.ReferencedConfiguration==d.PartConfiguration,"零件或配置已变化，请重新出图。");
                 TitleFields.Bind(d.Document,model,d.PartConfiguration,d.Profile,false);
+            }else if(d.Profile.fourCorners){
+                // Validate links on the working copy only. Never retag the source drawing.
+                TitleFields.Bind(d.Document,(IModelDoc2)view.ReferencedDocument,view.ReferencedConfiguration,d.Profile,false);
             }
             var plan=new Pattern(view);
             if(plan.Rear)PlateViews.CheckRearEdges(view);

@@ -16,6 +16,7 @@ namespace SWOffline.Profiles {
         [DataMember] public List<ReservedArea> reserved;
         internal SheetZones Zones()=>new SheetZones(widthMm,heightMm,frameMm,reserved);
         [DataMember] public bool isoHiddenLines,applyIsoToExisting,autoScale;
+        [DataMember(EmitDefaultValue=false)] public bool fourCorners;
         [DataMember] public string font;
         [DataMember] public List<Mapping> fields;
         [OnDeserializing] void Defaults(StreamingContext context){
@@ -28,7 +29,7 @@ namespace SWOffline.Profiles {
             var copy=(DrawingProfile)MemberwiseClone();
             copy.name=newName;
             copy.reserved=reserved.Select(r=>r.Copy()).ToList();
-            copy.fields=fields.Select(f=>new Mapping{target=f.target,property=f.property,cell=f.cell?.Copy()}).ToList();
+            copy.fields=fields.Select(f=>new Mapping{numberPosition=f.numberPosition,target=f.target,property=f.property,cell=f.cell?.Copy()}).ToList();
             return copy;
         }
         public static string Resolve(string value,bool sheet){
@@ -66,6 +67,7 @@ namespace SWOffline.Profiles {
                 try{m.cell?.Validate(widthMm,heightMm,m.target);}
                 catch(InvalidDataException ex){ex.Data["titleRow"]=i;throw;}
             }
+            CornerProfile.Check(this);
         }
         public void Validate(){
             CheckEditable();
@@ -75,6 +77,7 @@ namespace SWOffline.Profiles {
     [DataContract]
     internal sealed class Mapping {
         [DataMember] public string target,property;
+        [DataMember(EmitDefaultValue=false)] public string numberPosition;
         [DataMember(EmitDefaultValue=false)] public TitleCell cell;
     }
     [DataContract]

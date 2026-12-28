@@ -66,7 +66,7 @@ namespace SWOffline.Profiles {
                 return new TitleCell{x=Read(At(2)),y=Read(At(3)),width=Read(At(4)),height=Read(At(5))};
             }
             current.fields=map.Rows.Cast<DataGridViewRow>().Where(r=>!r.IsNewRow)
-                .Select(r=>new Mapping{cell=Cell(r),target=Convert.ToString(r.Cells[0].Value).Trim(),property=Convert.ToString(r.Cells[1].Value).Trim()}).ToList();
+                .Select(r=>new Mapping{cell=Cell(r),numberPosition=Convert.ToString(r.Cells[6].Value).Trim(),target=Convert.ToString(r.Cells[0].Value).Trim(),property=Convert.ToString(r.Cells[1].Value).Trim()}).ToList();
         }
         void ShowProfile(DrawingProfile profile){
             current=profile;
@@ -86,7 +86,7 @@ namespace SWOffline.Profiles {
                 zones.Rows.Clear();
                 foreach(var r in profile.reserved)zones.Rows.Add(r.name,r.x,r.y,r.width,r.height);
                 map.Rows.Clear();
-                foreach(var f in profile.fields)map.Rows.Add(f.target,f.property,f.cell?.x,f.cell?.y,f.cell?.width,f.cell?.height);
+                foreach(var f in profile.fields)map.Rows.Add(f.target,f.property,f.cell?.x,f.cell?.y,f.cell?.width,f.cell?.height,f.numberPosition);
             } finally {refreshing=false;}
         }
         void Duplicate(){
@@ -96,6 +96,17 @@ namespace SWOffline.Profiles {
             var copy=current.Copy("新模板 "+i);
             data.profiles.Add(copy);
             ShowProfile(copy);name.Focus();name.SelectAll();
+        }
+        void CopyCorners(){
+            try{
+                CaptureFields();
+                int i=1;
+                while(data.profiles.Any(p=>p.name=="四角模板 "+i))i++;
+                var copy=CornerProfile.Create(current,"四角模板 "+i);
+                data.profiles.Add(copy);
+                ShowProfile(copy);
+                status.Text="请选本地图纸格式，按实际尺寸调整四区。图号位置填左上、底部，其余留空。";
+            }catch(InvalidDataException ex){status.Text=ex.Message;}
         }
         void Remove(){
             if(data.profiles.Count==1){status.Text="至少保留一个模板。";return;}
@@ -135,11 +146,12 @@ namespace SWOffline.Profiles {
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             root.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute,48));
-            var side=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=4,ColumnCount=1};
-            foreach(int height in new[]{30,0,40,40})side.RowStyles.Add(height==0?new RowStyle(SizeType.Percent,100):new RowStyle(SizeType.Absolute,height));
+            var side=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=5,ColumnCount=1};
+            foreach(int height in new[]{30,0,40,40,40})side.RowStyles.Add(height==0?new RowStyle(SizeType.Percent,100):new RowStyle(SizeType.Absolute,height));
             side.Controls.Add(Caption("模板列表    ★ 默认"),0,0);side.Controls.Add(names,0,1);
             side.Controls.Add(Row(ActionButton("复制",Duplicate),ActionButton("移除",Remove)),0,2);
             side.Controls.Add(Row(ActionButton("设为默认",()=>{CaptureFields();preferred=current;ShowProfile(current);},162)),0,3);
+            side.Controls.Add(Row(ActionButton("复制为四角模板",CopyCorners,162)),0,4);
             root.Controls.Add(side,0,0);
             var grid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=10};
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,102));
@@ -167,6 +179,7 @@ namespace SWOffline.Profiles {
             grid.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             map.Columns.Add("field","图框字段（如 图样名称）");map.Columns.Add("property","零件属性（配置优先）");
             foreach(var key in new[]{"左下 X","左下 Y","宽度","高度"})map.Columns.Add(key,key);
+            map.Columns.Add("numberPosition","图号位置");
             map.Columns[0].FillWeight=map.Columns[1].FillWeight=210;
             foreach(DataGridViewColumn col in map.Columns)col.SortMode=DataGridViewColumnSortMode.NotSortable;
             var tabs=new TabControl{Dock=DockStyle.Fill};

@@ -28,6 +28,11 @@ Assert(NominalText.Matches(new[]{"10 贯穿"},.01),"slot combined");
 Assert(NominalText.Matches(new[]{"10"," 贯穿"},.01),"slot split");
 Assert(!NominalText.Matches(new[]{"10"," 贯穿"},.010125),"rounded slot");
 Assert(!NominalText.Matches(new[]{"1","0"},.01),"multiple numbers");
+foreach(var parts in new[]{new[]{"(10)"},new[]{"(","10",")"},new[]{"(10",")"},new[]{"(","10)"}})
+    Assert(NominalText.Matches(parts,.01,true) && !NominalText.Matches(parts,.01,false),"reference dimension");
+foreach(var parts in new[]{new[]{"10"},new[]{"(1","0)"},new[]{"(10"},new[]{"10)"},new[]{"(11)"},new[]{"(10)贯穿"}})
+    Assert(!NominalText.Matches(parts,.01,true),"bad reference dimension");
+CornerCases.Run(Assert);
 var titleCell=new TitleCell{x=361,y=29,width=48,height=18};
 titleCell.Validate(420,297,"title");
 Assert(titleCell.Contains(361,29,409,47),"cell exact fit");
