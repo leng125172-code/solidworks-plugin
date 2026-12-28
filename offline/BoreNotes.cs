@@ -9,7 +9,7 @@ using static SWOffline.Layout.BoreGeometry;
 namespace SWOffline.Layout {
     internal static class BoreNotes {
         static string Num(double n)=>n.ToString("0.######",System.Globalization.CultureInfo.InvariantCulture);
-        static string Expected(Spec s,int count){
+        internal static string Expected(Spec s,int count){
             var side=s.Face==Side.Rear?"反面":"";
             var label=(count>1?count+"X":"")+(s.Type==Kind.Blind?side:"")+"<MOD-DIAM>"+Num(s.Pilot);
             if(s.Type==Kind.Blind)return label+"<HOLE-DEPTH>"+Num(s.Depth);
@@ -23,7 +23,7 @@ namespace SWOffline.Layout {
                 throw new InvalidDataException("B10 孔注读取失败或关联悬空。");
             return String.Concat(shot.Text.Select(t=>t.Text)).Replace(" ","").ToUpperInvariant();
         }
-        static bool IsOpening(IEdge edge,BoreGeometry bore,double faceZ){
+        internal static bool IsOpening(IEdge edge,BoreGeometry bore,double faceZ){
             var curve=(ICurve)edge.GetCurve();
             if(!curve.IsCircle() || edge.GetStartVertex()!=null)return false;
             var c=(double[])curve.CircleParams;
@@ -32,7 +32,7 @@ namespace SWOffline.Layout {
                 Mm(c[6]*2)==(s.Type==Kind.Counterbore?s.Outer:s.Pilot);
         }
         static IBody2 Body(IView view)=>(IBody2)((object[])((IPartDoc)view.ReferencedDocument).GetBodies2(0,false))[0];
-        static double FaceZ(IBody2 body,Spec s){
+        internal static double FaceZ(IBody2 body,Spec s){
             var z=((object[])body.GetVertices()).Cast<IVertex>().Select(p=>Mm(((double[])p.GetPoint())[2]));
             return s.Face==Side.Rear?z.Min():z.Max();
         }

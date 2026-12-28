@@ -11,10 +11,17 @@ internal static class SquareWindowCases {
         var entrances=new WindowEntrances();
         foreach(bool back in new[]{false,true}){
             entrances.Observe(back,0,4);
-            entrances.Observe(back,2,4,4);
+
             entrances.Observe(back,4,4,4,4,4);
         }
-        assert(!entrances.NeedsLayers,"preserve through holes, stadiums and one equal window");
+        assert(!entrances.NeedsLayers,"preserve through holes and one equal window");
+        var slots=new WindowEntrances();
+        slots.Observe(false,0,4);
+        slots.Observe(false,2,4,4);
+        assert(!slots.NeedsLayers,"plain slots and holes retain original route");
+        slots.Observe(false,4,4,4,4,4);
+        slots.Observe(true,4,4,4,4,4);
+        assert(slots.NeedsLayers,"X15 slot plus equal window");
         entrances.Observe(false,4,4,4,4,4);
         entrances.Observe(true,4,4,4,4,4);
         assert(entrances.NeedsLayers,"two separately closed windows");
@@ -82,6 +89,30 @@ internal static class SquareWindowCases {
 
         // The bottom line of each window has the same ordinate, but different native edges.
         var mixed=Plate(Square(),Rounded());
+        BoreGeometry Hole(double x,double y=55,BoreGeometry.Side face=BoreGeometry.Side.Both)=>new BoreGeometry{
+            X=x,Y=y,Size=face==BoreGeometry.Side.Both?new BoreGeometry.Spec(BoreGeometry.Kind.Through,face,8,0,0):
+                new BoreGeometry.Spec(BoreGeometry.Kind.Counterbore,face,6,10,4)};
+        LayeredPlate Combine(double delta,params BoreGeometry[] holes){
+            var cuts=new[]{Square(),Rounded()};
+            return new LayeredPlate(120,70,16,stock-cuts.Sum(c=>c.Volume)-holes.Sum(h=>h.Size.RemovedVolume(16))+delta,cuts,holes);
+        }
+        var frontHole=Hole(50,55,BoreGeometry.Side.Front);
+        var rearHole=Hole(85,55,BoreGeometry.Side.Rear);
+        var combo=Combine(0,Hole(10),frontHole,rearHole);
+        var model=combo.ModelBores(new[]{-.06,.01,-.08});
+        assert(combo.NeedsBack && !Combine(0,frontHole).NeedsBack && model[0].X==-50 && model[2].X==25 &&
+            model.All(h=>h.Y==65),"X15 model origin and rear view");
+        assert(combo.Matches(Combine(0,rearHole,frontHole,Hole(10))) && !combo.Matches(Combine(0,Hole(11),frontHole,rearHole)) &&
+            !combo.Matches(Combine(0,Hole(10),frontHole,Hole(85,55,BoreGeometry.Side.Front))),"X15 order, motion and face");
+        void Block(double delta,params BoreGeometry[] holes){
+            try{Combine(delta,holes);}catch(System.IO.InvalidDataException){return;}
+            assert(false,"X15 invalid hole accepted");
+        }
+        Block(1,frontHole);
+        Block(0,Hole(4));
+        Block(0,Hole(30,20));
+        Block(0,Hole(10),Hole(18));
+        Block(0,new BoreGeometry{X=10,Y=55,Size=new BoreGeometry.Spec(BoreGeometry.Kind.Blind,BoreGeometry.Side.Front,8,0,5)});
         var changed=Plate(Rounded(),Square(55));
         assert(mixed.Matches(Plate(Rounded(),Square())) && !mixed.Matches(changed),"X13 resize vs cut order");
         foreach(var p in new[]{mixed,changed}){

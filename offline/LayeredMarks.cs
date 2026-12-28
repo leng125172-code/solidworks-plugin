@@ -159,15 +159,25 @@ namespace SWOffline.Layout {
             views.Thickness(doc,create,sidePairs);
             var mainRims=new LayeredRims(views.Main,origin,plate.Thickness);
             var backRims=plate.NeedsBack?new LayeredRims(views.Back,origin,0):null;
-            foreach(var group in LayeredLocations.Read(plate).GroupBy(t=>new{t.Back,t.Axis})){
-                bool rear=group.Key.Back;
-                int axis=group.Key.Axis;
+            var locations=LayeredLocations.Read(plate);
+            var bores=plate.ModelBores(origin);
+            var holes=Array.Empty<IEdge>();
+            if(bores.Length>0){
+                var circles=((object[])views.Main.GetVisibleEntities2(views.Main.RootDrawingComponent.Component,
+                    (int)swViewEntityType_e.swViewEntityType_Edge)).Cast<IEdge>()
+                    .Where(e=>e.GetStartVertex()==null && ((ICurve)e.GetCurve()).IsCircle()).ToArray();
+                holes=BoreReader.Openings(circles,bores);
+            }
+            foreach(bool rear in new[]{false,true})
+            for(int axis=0;axis<2;axis++){
+                var group=locations.Where(t=>t.Back==rear && t.Axis==axis).ToArray();
+                if(group.Length==0 && (rear || holes.Length==0))continue;
                 var v=rear?views.Back:views.Main;
                 var rims=rear?backRims:mainRims;
                 var frame=rear?new ViewEnvelope(v):box;
                 var datum=rims.Datum(axis);
                 var targets=group.SelectMany(t=>t.Edge.Sweep==0?
-                    new[]{Find(t.Edge,rear)}:rims.Arc(t.Edge)).ToArray();
+                    new[]{Find(t.Edge,rear)}:rims.Arc(t.Edge)).Concat(rear?Array.Empty<IEdge>():holes).ToArray();
                 bool reverse=rear && axis==0;
                 double x=axis==0?(frame.Left+frame.Right)/2:frame.Right+11;
                 double y=axis==0?frame.Bottom-11:(frame.Bottom+frame.Top)/2;
@@ -227,6 +237,7 @@ namespace SWOffline.Layout {
             }
             foreach(var group in LayeredRadius.Read(plate))
                 if(!LayeredNativeRadius.Apply(app,doc,views,group,group.Back?backRims:mainRims,origin,create,zones,gap))unresolved++;
+            if(bores.Length>0)unresolved+=LayeredBoreNotes.Apply(doc,views,body,bores,create,zones,gap);
             return unresolved;
         }
     }

@@ -13,7 +13,7 @@ namespace SWOffline.Layout {
         internal readonly Point Start,End;
         internal readonly double Length,Area;
         internal readonly int Faces;
-        internal readonly int[] Sites,Targets;
+        internal readonly int[] Sites,Targets,Crossings;
         internal readonly Band[] Voids;
 
         internal readonly struct Band {
@@ -94,6 +94,42 @@ namespace SWOffline.Layout {
             }
         }
 
+        // A cutting plane can pass through the spotface but miss the pilot.
+        // Only a pilot intersection splits the remaining material into islands.
+        // Negative keys (~bore index) cannot collide with slot depth references.
+        void IncludeBores(LayeredPlate plate,Point u,List<Band> voids,List<(double Left,double Right)> gaps){
+            var normal=new Point(-u.Y,u.X);
+            for(int i=0;i<plate.Bores.Length;i++){
+                var bore=plate.Bores[i];
+                var spec=bore.Size;
+                var c=new Point(bore.X,bore.Y)-Start;
+                double t=c.Dot(u),offset=Math.Abs(c.Dot(normal));
+                double Half(double diameter){
+                    double radius=diameter/2;
+                    Need(radius>Tol && Math.Abs(radius-offset)>Tol);
+                    return offset>radius?0:Math.Sqrt((radius-offset)*(radius+offset));
+                }
+                void Add(double half,double low,double high){
+                    if(half==0)return;
+                    Need(t-half>Tol && t+half<Length-Tol);
+                    voids.Add(new Band(~i,low,high,t-half,t+half,t-half,t+half));
+                }
+                double pilot=Half(spec.Pilot);
+                if(spec.Type==BoreGeometry.Kind.Through)Add(pilot,0,plate.Thickness);
+                else{
+                    Need(spec.Type==BoreGeometry.Kind.Counterbore && spec.Outer>spec.Pilot &&
+                        (spec.Face==BoreGeometry.Side.Front || spec.Face==BoreGeometry.Side.Rear));
+                    double outer=Half(spec.Outer);
+                    bool rear=spec.Face==BoreGeometry.Side.Rear;
+                    double z=rear?spec.Depth:plate.Thickness-spec.Depth;
+                    Need(z>Tol && z<plate.Thickness-Tol);
+                    Add(rear?outer:pilot,0,z);
+                    Add(rear?pilot:outer,z,plate.Thickness);
+                }
+                if(pilot>0)gaps.Add((t-pilot,t+pilot));
+            }
+        }
+
         LayeredSections(LayeredPlate plate,LayeredDepths[] group){
             Start=group[0].Start;End=group[0].End;Length=Norm(End-Start);
             Need(Length>Tol);
@@ -122,8 +158,10 @@ namespace SWOffline.Layout {
                     gaps.Add((left,right));
                 }
             }
+            IncludeBores(plate,u,voids,gaps);
             Voids=voids.OrderBy(v=>v.Left).ThenBy(v=>v.Low).ToArray();
-            Sites=Voids.Select(v=>v.Site).Distinct().ToArray();
+            Crossings=Voids.Select(v=>v.Site).Distinct().ToArray();
+            Sites=Crossings.Where(i=>i>=0).ToArray();
             Targets=group.Select(g=>g.Site).ToArray();
             Need(Targets.All(t=>Sites.Contains(t)));
             Area=Length*plate.Thickness-Voids.Sum(v=>v.Area);

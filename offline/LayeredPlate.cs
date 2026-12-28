@@ -18,12 +18,18 @@ namespace SWOffline.Layout {
             }
         }
         internal readonly SlotProfile[] Sites;
+        internal readonly BoreGeometry[] Bores;
+        internal BoreGeometry[] ModelBores(double[] origin)=>Bores.Select(b=>new BoreGeometry{
+            X=BoreGeometry.Mm(origin[0]+b.X*.001),Y=BoreGeometry.Mm(origin[1]+b.Y*.001),Size=b.Size
+        }).ToArray();
         internal readonly double Width,Height,Thickness;
-        internal bool NeedsBack=>Sites.Any(s=>s.Type==Kind.RearBlind || s.Type==Kind.Opposed || s.Type==Kind.Stepped);
+        internal bool NeedsBack=>Bores.Any(b=>b.Size.Face==BoreGeometry.Side.Rear) || Sites.Any(s=>s.Type==Kind.RearBlind || s.Type==Kind.Opposed || s.Type==Kind.Stepped);
         internal bool Matches(LayeredPlate other){
             bool Same(Layer a,Layer b)=>Near(a.Low,b.Low) && Near(a.High,b.High) &&
                 a.Boundary.Length==b.Boundary.Length && a.Boundary.All(e=>b.Boundary.Count(e.Same)==1);
             return other!=null && Near(Width,other.Width) && Near(Height,other.Height) && Near(Thickness,other.Thickness) &&
+                Bores.Length==other.Bores.Length && Bores.Zip(other.Bores,(a,b)=>Near(a.X,b.X) && Near(a.Y,b.Y)
+                    && a.Size.Equals(b.Size)).All(v=>v) &&
                 Sites.Length==other.Sites.Length && Sites.Zip(other.Sites,(a,b)=>a.Type==b.Type &&
                     a.Layers.Length==b.Layers.Length && a.Layers.Zip(b.Layers,Same).All(s=>s)).All(s=>s);
         }
@@ -67,17 +73,39 @@ namespace SWOffline.Layout {
                     bottom=Math.Min(bottom,y0);top=Math.Max(top,y1);
                 }
             }
+            internal bool Clear(double x,double y,double radius){
+                double dx=Math.Max(0,Math.Max(left-x,x-right));
+                double dy=Math.Max(0,Math.Max(bottom-y,y-top));
+                return dx*dx+dy*dy>(radius+Tol)*(radius+Tol);
+            }
             internal bool Overlaps(Bounds b)=>right+Tol>=b.left && b.right+Tol>=left &&
                 top+Tol>=b.bottom && b.top+Tol>=bottom;
         }
 
-        internal LayeredPlate(double width,double height,double thickness,double solidVolume,Void[] cuts){
+        internal LayeredPlate(double width,double height,double thickness,double solidVolume,Void[] cuts)
+            :this(width,height,thickness,solidVolume,cuts,Array.Empty<BoreGeometry>()){}
+
+        internal LayeredPlate(double width,double height,double thickness,double solidVolume,Void[] cuts,BoreGeometry[] bores){
             double stock=width*height*thickness;
             Width=width;Height=height;Thickness=thickness;
             Require(width>Tol && height>Tol && thickness>Tol && Point.Finite(stock) &&
                 solidVolume>0 && solidVolume<stock && cuts!=null && cuts.Length>0 &&
                 cuts.All(c=>c!=null && Point.Finite(c.Volume) && c.Volume>0),"板件外形或切除体数据缺失。");
-            double removed=cuts.Sum(c=>c.Volume);
+            Require(bores!=null && bores.All(b=>b!=null),"孔数据不完整。");
+            Bores=bores.Select(b=>new BoreGeometry{X=b.X,Y=b.Y,Size=b.Size})
+                .OrderByDescending(b=>b.Y).ThenBy(b=>b.X).ToArray();
+            double Radius(BoreGeometry b)=>Math.Max(b.Size.Pilot,b.Size.Outer)/2;
+            for(int i=0;i<Bores.Length;i++){
+                var b=Bores[i];var s=b.Size;double r=Radius(b);
+                Require(s.Pilot>Tol && ((s.Type==BoreGeometry.Kind.Through && s.Face==BoreGeometry.Side.Both &&
+                    s.Outer==0 && s.Depth==0) || (s.Type==BoreGeometry.Kind.Counterbore &&
+                    (s.Face==BoreGeometry.Side.Front || s.Face==BoreGeometry.Side.Rear) &&
+                    s.Outer>s.Pilot+Tol && s.Depth>Tol && s.Depth<thickness-Tol)),"请核对通孔、台肩直径和加工面。");
+                Require(b.X>r+Tol && b.Y>r+Tol && width-b.X>r+Tol && height-b.Y>r+Tol &&
+                    Bores.Take(i).All(a=>Math.Pow(a.X-b.X,2)+Math.Pow(a.Y-b.Y,2)>Math.Pow(Radius(a)+r+Tol,2)),
+                    "孔口与板边或其他孔相交，请核对 H"+(i+1));
+            }
+            double removed=cuts.Sum(c=>c.Volume)+Bores.Sum(b=>b.Size.RemovedVolume(thickness));
             Require(removed<stock && Math.Abs(stock-solidVolume-removed)<=Math.Min(.005,removed*1e-7),
                 "切除总体积与板件实体不符，请核对漏项或重复切除。");
             var profiles=cuts.Select(c=>Read(thickness,c.Volume,c.Layers)).ToArray();
@@ -90,6 +118,8 @@ namespace SWOffline.Layout {
                 }
             }
             var boxes=profiles.Select(p=>new Bounds(p,width,height)).ToArray();
+            foreach(var b in Bores)
+                Require(boxes.All(box=>box.Clear(b.X,b.Y,Radius(b))),"孔口与槽窗投影范围重合，请核对。");
             var paired=new bool[cuts.Length];
             var sites=new List<SlotProfile>();
             for(int i=0;i<profiles.Length;i++){

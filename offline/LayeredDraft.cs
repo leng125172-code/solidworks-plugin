@@ -113,6 +113,7 @@ namespace SWOffline {
                     "本次无原生剖视，请核对剖面需求与纸幅。";
                 int windows=d.Layers.Sites.Count(s=>s.Layers.Any(l=>l.Window!=null));
                 if(windows>0)depth+=$" 已核对 {windows} 组矩形开口的四角半径及贯穿状态。";
+                if(d.Layers.Bores.Length>0)depth+=$" 已逐孔核对 {d.Layers.Bores.Length} 条孔注及孔口关联，未合并同径孔。";
                 return title+$"已核对外形、板厚、坐标、开口、槽端距及开口槽长引用。共 {check.ViewCount} 个视图、{check.Count} 项尺寸。"+
                     $"初排时 {d.LayerWarnings} 项未确认避让。请复核斜槽角度、燕尾槽端面和排版。{depth}\r\n"+String.Join("\r\n",check.Findings.Take(3));
             }catch(InvalidDataException e){return title+e.Message;}

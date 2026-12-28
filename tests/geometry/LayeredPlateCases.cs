@@ -146,10 +146,15 @@ internal static class LayeredPlateCases {
         assert(original.Length==11 && Near(Amount(Slice(7))+Amount(Slice(7,1)),Volume(7)),"two B07 voids");
         Verify(original);
         var baseline=new LayeredPlate(width,height,thickness,solid,original);
+        var pilot=new BoreGeometry{X=13,Y=120,Size=new BoreGeometry.Spec(BoreGeometry.Kind.Through,BoreGeometry.Side.Both,6,0,0)};
+        var composite=new LayeredPlate(width,height,thickness,solid-pilot.Size.RemovedVolume(thickness),original,new[]{pilot});
+        assert(composite.Bores.Length==1 && composite.Sites.Length==baseline.Sites.Length &&
+            LayeredSections.Read(composite).Length==LayeredSections.Read(baseline).Length,"X15 B01–10 plus independent hole");
         LayeredDepthCases.Run(assert,baseline);
         LayeredHatchCases.Run(assert,baseline);
         LayeredDepthPlacementCases.Run(assert,baseline);
         LayeredCutLayoutCases.Run(assert,baseline);
+        LayeredCutLayoutCases.Run(assert,composite);
         LayeredCutCheckCases.Run(assert,baseline);
         var table=new LayeredPlate(width,height,thickness,solid,original).Sites.Select(s=>new LayeredReview(s)).ToArray();
         assert(table[0].Location=="中心 25 / 140" && table[0].Size.Contains("圆心距 24"),"pitch not length");

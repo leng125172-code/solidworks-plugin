@@ -42,7 +42,7 @@ namespace SWOffline.Layout {
                     if(!(loop.GetEdges() is object[] raw) || raw.Length==0)continue;
                     var edges=raw.Cast<IEdge>().ToArray();
                     var curves=edges.Select(e=>(ICurve)e.GetCurve()).ToArray();
-                    if(curves.Count(c=>c.IsLine())!=4 || curves.Any(c=>!c.IsCircle() && !c.IsLine()))continue;
+                    if(curves.Any(c=>!c.IsCircle() && !c.IsLine()))continue;
                     if(edges.Any(e=>e.GetStartVertex()==null))continue;
                     double z=Pos(edges[0].GetStartVertex())[2];
                     bool back=Math.Abs(z-bottom)<1e-9;
@@ -85,8 +85,13 @@ namespace SWOffline.Layout {
             var result=stock.Operations2((int)swBodyOperationType_e.SWBODYCUT,tool,out error) as object[];
             Need(error==0 && result!=null && result.Length>0 && result.All(o=>o is IBody2 b && b.IsTemporaryBody()),
                 "临时毛坯差集失败，请核对实体。");
-            var cuts=result.Cast<IBody2>().Select(b=>ReadCut(b,min,size)).ToArray();
-            return new LayeredPlate(size[0]*1000,size[1]*1000,size[2]*1000,volume,cuts);
+            var cuts=new List<LayeredPlate.Void>();
+            var bores=new List<BoreGeometry>();
+            foreach(IBody2 solid in result){
+                var bore=LayeredBoreReader.Read(solid,min,size);
+                if(bore==null)cuts.Add(ReadCut(solid,min,size));else bores.Add(bore);
+            }
+            return new LayeredPlate(size[0]*1000,size[1]*1000,size[2]*1000,volume,cuts.ToArray(),bores.ToArray());
         }
 
         static LayeredPlate.Void ReadCut(IBody2 cut,double[] min,double[] size){

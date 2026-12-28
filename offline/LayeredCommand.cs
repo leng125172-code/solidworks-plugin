@@ -12,7 +12,7 @@ namespace SWOffline {
             using(var dialog=new Form{Text="安装板助手 · 槽层复核",Width=1120,Height=610,
                 StartPosition=FormStartPosition.CenterParent,MinimizeBox=false}){
                 var title=new Label{Dock=DockStyle.Top,Height=84,Padding=new Padding(12),
-                    Text=$"共 {plate.Sites.Length} 处结构，尺寸单位 mm。以毛坯 X、Y 最小端为零点，正面为 Z 最大端。\r\n"+
+                    Text=$"共 {plate.Sites.Length+plate.Bores.Length} 处结构，尺寸单位 mm。以毛坯 X、Y 最小端为零点，正面为 Z 最大端。\r\n"+
                         (plan==null?error:$"主侧比例 {plan.Scale:0.###}，轴测比例 {plan.IsoScale:0.###}。"+
                         (plate.NeedsBack?$"背视比例 {plan.RearScale:0.###}。":"")+
                         (plan.Cuts==null?"空间不足，仅预览基础视图，未排入剖视。":$"规划 {plan.Cuts.Length} 个原生剖视。")+
@@ -40,6 +40,15 @@ namespace SWOffline {
                         section+=$"\r\n建议剖线 {cut.Angle:0.###}°（相对 X）";
                     grid.Rows.Add(i+1,r.Form,r.Location,r.Size,r.Faces,r.Web,section);
                 }
+                for(int i=0;i<plate.Bores.Length;i++){
+                    var hole=plate.Bores[i];
+                    var spec=hole.Size;
+                    bool step=spec.Type==BoreGeometry.Kind.Counterbore;
+                    bool rear=spec.Face==BoreGeometry.Side.Rear;
+                    grid.Rows.Add("H"+(i+1),step?"圆柱沉孔":"通孔",$"中心 {hole.X:0.######} / {hole.Y:0.######}",
+                        $"Ø{spec.Pilot:0.######} 贯穿"+(step?$"，沉孔 Ø{spec.Outer:0.######}":""),
+                        step?(rear?"反面":"正面")+$" 深 {spec.Depth:0.######}":"贯穿","—",rear?"主视、背视":"主视");
+                }
                 var close=new Button{Text="关闭复核",DialogResult=DialogResult.Cancel,Dock=DockStyle.Bottom,Height=42};
                 var tabs=new TabControl{Dock=DockStyle.Fill};
                 var table=new TabPage("结构与基准");
@@ -50,6 +59,13 @@ namespace SWOffline {
                 if(plan!=null){
                     var preview=new Button{Text="确认基准并预览",DialogResult=DialogResult.OK,Dock=DockStyle.Bottom,Height=42};
                     dialog.Controls.Add(preview);
+                    if(plate.Bores.Length>0){
+                        var verified=new CheckBox{Text="已按设计资料逐孔核对，均为普通通孔或圆柱沉孔，无螺纹、配合或其他特殊要求。仅预览，逐孔标注。",
+                            Dock=DockStyle.Bottom,Height=44};
+                        preview.Enabled=false;
+                        verified.CheckedChanged+=(sender,args)=>preview.Enabled=verified.Checked;
+                        dialog.Controls.Add(verified);
+                    }
                     tabs.BringToFront();
                 }
                 dialog.CancelButton=close;
