@@ -48,6 +48,23 @@ internal static class MixedStepCases {
             Island(600,(131,0),(160,0),(160,20),(129,20))
         };
         LayeredHatchCheck.Check(cut,20,faces);
+        Edge Arc(double x,double y,int i,int j){
+            var center=new Point(x,y);
+            return new Edge(center+new Point(4*i,0),center+new Point(0,4*j),center,
+                Math.PI/2,center+new Point(i,j)*(4/Math.Sqrt(2)));
+        }
+        var outline=new[]{Arc(34,26,-1,1),Arc(66,26,1,1),Arc(66,14,1,-1),Arc(34,14,-1,-1),
+            new Edge(new Point(34,10),new Point(66,10)),new Edge(new Point(34,30),new Point(66,30)),
+            new Edge(new Point(30,14),new Point(30,26)),new Edge(new Point(70,14),new Point(70,26))};
+        var window=new LayeredPlate.Void((800-64+16*Math.PI)*20,new[]{new SlotProfile.Layer(0,20,outline,100)});
+        var open=new LayeredPlate(100,160,20,300697.463516,new[]{window},plate.Bores);
+        var trace=LayeredSections.Read(open).Single();
+        assert(trace.Faces==4 && Math.Abs(trace.Area-2384)<1e-6 && trace.MixedAxialBores.Length==2 &&
+            !plate.Matches(open),"rounded through window breaks the pocket floor into two islands");
+        LayeredHatchCheck.Check(trace,20,new[]{
+            Island(200,(0,0),(10,0),(10,20),(0,20)),
+            Island(792,(30,0),(71,0),(71,10),(69,10),(69,16),(67,16),(67,20),(30,20)),
+            faces[1],faces[2]});
         var edges=faces.SelectMany(f=>f.Loops).SelectMany(loop=>loop.Select((p,i)=>
             new[]{p,loop[(i+1)%loop.Length]})).ToArray();
         var linear=LayeredDepthMarks.Read(plate,cut,edges);

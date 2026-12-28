@@ -32,11 +32,11 @@ namespace SWOffline.Layout {
         static bool Horizontal(IFace2 f)=>((ISurface)f.GetSurface()).IsPlane() && Near(Math.Abs(((double[])f.Normal)[2]),1);
 
         // Inspect each entrance separately. A single ordinary rounded through
-        // window (including one with drilled holes) keeps its existing workflow.
+        // window keeps its ordinary workflow unless a hole needs axial sections.
         // The temporary stock difference below proves depth and wall geometry.
-        static bool WindowCandidate(IBody2 body,double bottom,double top){
+        static bool WindowCandidate(IFace2[] faces,IFace2[] round,double bottom,double top){
             var openings=new WindowEntrances();
-            foreach(var face in Faces(body).Where(Horizontal)){
+            foreach(var face in faces.Where(Horizontal)){
                 if(!(face.GetLoops() is object[] loops))continue;
                 foreach(var loop in loops.Cast<ILoop2>().Where(l=>!l.IsOuter())){
                     if(!(loop.GetEdges() is object[] raw) || raw.Length==0)continue;
@@ -60,23 +60,27 @@ namespace SWOffline.Layout {
                     }
                 }
             }
-            return openings.NeedsLayers;
+            return openings.Route(faces.Any(f=>((ISurface)f.GetSurface()).IsCone()),round.Select(f=>{
+                var c=(double[])((ISurface)f.GetSurface()).CylinderParams;
+                return (c[0]*1000,c[1]*1000,c[6]*1000);
+            }));
         }
 
         // Full circles (drilled holes) and axis-aligned through-slots keep their previous paths.
         internal static LayeredPlate Read(ISldWorks app,IBody2 body){
-            var round=Faces(body).Where(f=>{
+            var faces=Faces(body);
+            var round=faces.Where(f=>{
                 var s=(ISurface)f.GetSurface();
                 return s.IsCylinder() && Near(Math.Abs(((double[])s.CylinderParams)[5]),1);
             }).ToArray();
             var min=Bounds(body,-1);var max=Bounds(body,1);
-            bool window=WindowCandidate(body,min[2],max[2]);
+            bool window=WindowCandidate(faces,round,min[2],max[2]);
             if(!window && !round.SelectMany(Edges).Any(e=>((ICurve)e.GetCurve()).IsCircle() &&
                 e.GetStartVertex()!=null && Pos(e.GetStartVertex())[2]>min[2]+1e-9 &&
                 Pos(e.GetStartVertex())[2]<max[2]-1e-9))return null;
             // A split counterbore also has arc vertices inside the plate.
             // Require a corresponding interior straight rail before diverting it.
-            if(!window && !Faces(body).Any(f=>((ISurface)f.GetSurface()).IsPlane() &&
+            if(!window && !faces.Any(f=>((ISurface)f.GetSurface()).IsPlane() &&
                 Near(((double[])f.Normal)[2],0) && Edges(f).Any(e=>{
                     if(!((ICurve)e.GetCurve()).IsLine() || e.GetStartVertex()==null || e.GetEndVertex()==null)return false;
                     var a=Pos(e.GetStartVertex());var b=Pos(e.GetEndVertex());

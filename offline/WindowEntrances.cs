@@ -18,6 +18,14 @@ namespace SWOffline.Layout {
             if(radiiMm.Length==0)square=true;
             else if(radiiMm.Max()-radiiMm.Min()>1e-6)unequal=true;
         }
+        // Routing hints only. Distinct coaxial radii avoid mistaking split
+        // cylinders, separate holes, or a single counterbore for three stages.
+        internal bool Route(bool cone,System.Collections.Generic.IEnumerable<(double X,double Y,double R)> walls){
+            if(NeedsLayers)return true;
+            if(!slot && front+rear==0)return false;
+            return cone || walls.GroupBy(w=>(System.Math.Round(w.X,6),System.Math.Round(w.Y,6)))
+                .Any(g=>g.Select(w=>System.Math.Round(w.R,6)).Distinct().Count()>=3);
+        }
         internal bool NeedsLayers=>inclined || slot && front+rear>0 || square || unequal || front>1 || rear>1 || front!=rear;
     }
 }

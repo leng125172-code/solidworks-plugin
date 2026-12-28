@@ -19,6 +19,14 @@ internal static class SquareWindowCases {
         slots.Observe(false,0,4);
         slots.Observe(false,2,4,4);
         assert(!slots.NeedsLayers,"plain slots and holes retain original route");
+        var stepped=new[]{(50d,75d,8d),(50d,75d,6d),(50d,75d,4d)};
+        assert(!new WindowEntrances().Route(true,stepped),"hole-only plate stays on its own path");
+        foreach(var opening in new[]{slots,entrances}){
+            assert(opening.Route(true,Array.Empty<(double,double,double)>()),"mixed taper or drill point");
+            assert(opening.Route(false,stepped),"mixed three-stage bore");
+            assert(!opening.Route(false,new[]{stepped[0],stepped[1],stepped[1],(55d,75d,4d)}),
+                "separate bore and split counterbore preserve old path");
+        }
         slots.Observe(false,4,4,4,4,4);
         slots.Observe(true,4,4,4,4,4);
         assert(slots.NeedsLayers,"X15 slot plus equal window");
