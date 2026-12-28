@@ -162,9 +162,10 @@ namespace SWOffline {
                 }
                 part=(IModelDoc2)app.NewDocument(Path.Combine(templates,"gb_part.prtdot"),0,0,0);
                 Check(part!=null,"part");
-                if(ChannelMode(mode) || GrooveMode(mode)){
+                if(ChannelMode(mode) || GrooveMode(mode) || LayeredMode(mode)){
                     bool cross=mode.Contains("cross");
-                    if(GrooveMode(mode))BuildUndercut(part,mode.Contains("tee"));
+                    if(LayeredMode(mode))BuildLayered(part);
+                    else if(GrooveMode(mode))BuildUndercut(part,mode.Contains("tee"));
                     else BuildChannel(part,cross);
                     Save(part,partPath);
                     if(mode.StartsWith("part")){
@@ -173,7 +174,7 @@ namespace SWOffline {
                     }else{
                         doc=(IModelDoc2)app.NewDocument(drawing,0,0,0);
                         Check(doc!=null,"channelDrawing");
-                        var main=SeedChannel(doc,part,format,cross);
+                        var main=LayeredMode(mode)?SeedLayered(doc,part,format):SeedChannel(doc,part,format,cross);
                         Save(doc,drawingPath);
                         DraftTrial(doc,main,drawingPath,folder,false,false,control:mode);
                     }

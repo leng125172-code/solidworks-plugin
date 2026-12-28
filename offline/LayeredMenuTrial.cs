@@ -1,0 +1,139 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Globalization;
+using System.Collections.Generic;
+using SolidWorks.Interop.sldworks;
+using SolidWorks.Interop.swconst;
+using SWOffline.Layout;
+
+namespace SWOffline {
+    public sealed partial class DrawingTrial {
+        static bool LayeredMode(string mode)=>mode=="layered" || mode=="partlayered";
+        static byte[] LayeredBytes(string path){
+            using(var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite))
+            using(var buffer=new MemoryStream()){input.CopyTo(buffer);return buffer.ToArray();}
+        }
+        IView SeedLayered(IModelDoc2 doc,IModelDoc2 part,string format){
+            var drawing=(IDrawingDoc)doc;
+            var sheet=(ISheet)drawing.GetCurrentSheet();
+            sheet.SetTemplateName(format);
+            Check(sheet.ReloadTemplate(false)==0,"layeredTemplate");
+            var zones=new SheetZones(420,297,10,new[]{new ReservedArea{name="title",x=230,y=10,width=180,height=56}});
+            var layout=LayeredSheet.Choose(150,160,16,true,420,297,zones,true,2);
+            var names=(string[])part.GetModelViewNames();
+            IView Add(int index,Point at){
+                var view=drawing.CreateDrawViewFromModelView3(part.GetPathName(),names[index],at.X*.001,at.Y*.001,0);
+                Check(view!=null,"layeredSeed");
+                view.ScaleDecimal=1;
+                return view;
+            }
+            var main=Add(1,layout.Main);
+            PlateViews.ShowSideEdges(Add(4,layout.Side));
+            doc.ForceRebuild3(false);
+            var bounds=new ViewEnvelope(main);
+            var top=Visible(main).Single(e=>{
+                if(!((ICurve)e.GetCurve()).IsLine())return false;
+                var a=(double[])((IVertex)e.GetStartVertex()).GetPoint();
+                var b=(double[])((IVertex)e.GetEndVertex()).GetPoint();
+                return new[]{a,b}.All(p=>Math.Abs(p[1]-.160)<1e-8 && Math.Abs(p[2]-.016)<1e-8)
+                    && Math.Abs(Math.Abs(a[0]-b[0])-.150)<1e-8;
+            });
+            doc.ClearSelection2(true);
+            Check(main.SelectEntity(top,false) && doc.AddHorizontalDimension2(
+                (bounds.Left+bounds.Right)*.0005,(bounds.Top+16)*.001,0)!=null,"layeredSeedWidth");
+            doc.ClearSelection2(true);
+            return main;
+        }
+
+        void CheckLayeredPreview(IModelDoc2 original,string folder){
+            var doc=app.IActiveDoc2;
+            Check(doc is IDrawingDoc && !ReferenceEquals(original,doc) &&
+                Directory.GetFiles(folder,"SWDraft-*.SLDDRW").Single()==doc.GetPathName(),"layeredCopy");
+            var drawing=(IDrawingDoc)doc;
+            var views=new PlateViews(drawing,true,true);
+            double w=0,h=0;
+            ((ISheet)drawing.GetCurrentSheet()).GetSize(ref w,ref h);
+            Check(Math.Abs(w-.420)<1e-6 && Math.Abs(h-.297)<1e-6 && views.All.Count==8 &&
+                views.Iso!=null && views.Side!=null && views.Back!=null &&
+                views.All.All(v=>((IModelDoc2)v.ReferencedDocument).GetPathName()==Path.Combine(folder,"demo.SLDPRT")),
+                "layeredViews");
+            PlateViews.CheckRearEdges(views.Main);
+            Check(new[]{views.Iso,views.Side}.All(v=>v.GetDisplayMode2()==(int)swDisplayMode_e.swHIDDEN_GREYED),"layeredHidden");
+            string Number(double value)=>value.ToString("0.######",CultureInfo.InvariantCulture);
+            bool Near(double a,double b)=>Math.Abs(a-b)<1e-5;
+            void Values(IEnumerable<double> read,double[] expected,string label){
+                var actual=read.OrderBy(x=>x).ToArray();
+                Check(actual.Length==expected.Length && actual.Zip(expected.OrderBy(x=>x),Near).All(x=>x),label);
+            }
+            var angles=new List<double>();
+            var coords=new List<int>();
+            void CheckBase(IView v,double[] linear,double[] angular,double[] x=null,double[] y=null){
+                var marks=PlateCoordinates.All(v);
+                foreach(var mark in marks){
+                    var a=(IAnnotation)mark.GetAnnotation();
+                    Check(!a.IsDangling() && !mark.GetOverride() && !mark.IsHoleCallout() &&
+                        a.GetAttachedEntities3() is object[] links && links.OfType<IEdge>().Any(),"layeredLinked");
+                }
+                if(x!=null){
+                    for(int axis=0;axis<2;axis++){
+                        var rows=PlateCoordinates.Axis(v,axis);
+                        Values(rows.Select(d=>d.GetDimension2(0).SystemValue*1000),axis==0?x:y,"layeredAxis"+axis);
+                        coords.Add(rows.Count-1);
+                    }
+                }
+                bool Angular(IDisplayDimension d)=>d.Type2==(int)swDimensionType_e.swAngularDimension;
+                var degrees=marks.Where(Angular).Select(d=>d.GetDimension2(0).SystemValue*180/Math.PI).ToArray();
+                Values(degrees,angular,"layeredAngles");angles.AddRange(degrees);
+                var lengths=marks.Where(d=>!Angular(d) && d.Type2!=1 && d.Type2!=7 && d.Type2!=8).ToArray();
+                Values(lengths.Select(d=>d.GetDimension2(0).SystemValue*1000),linear,"layeredLinear");
+                Check(marks.Count==linear.Length+angular.Length+(x?.Length??0)+(y?.Length??0),"layeredCount");
+            }
+            CheckBase(views.Main,new double[]{150,160,10,10,10,8,10,10,22,36,16,12,24,24,33,22,24,24,22},
+                new double[]{30},new double[]{0,13,25,57,63,64.60769515,114},new double[]{0,14,49,60,89,94,140});
+            CheckBase(views.Back,new double[]{10,10,8,24,24,24},new double[0],new double[]{0,13,113},new double[]{0,60,100});
+            CheckBase(views.Side,new double[]{16,8},new double[]{60});
+            CheckBase(views.Iso,new double[0],new double[0]);
+            if(original is IDrawingDoc source){
+                var prior=PlateCoordinates.All(new PlateViews(source).Main).Single();
+                var width=PlateCoordinates.All(views.Main).Single(d=>Near(d.GetDimension2(0).SystemValue*1000,150));
+                double[] Pos(IDisplayDimension d)=>(double[])((IAnnotation)d.GetAnnotation()).GetPosition();
+                Check(Pos(prior).Zip(Pos(width),(a,b)=>Math.Abs(a-b)<1e-7).All(s=>s),"layeredOriginalWidthPosition");
+            }
+            var sections=views.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView)
+                .OrderBy(v=>((IDrSection)v.GetSection()).GetLabel(),StringComparer.Ordinal).ToArray();
+            Check(sections.Length==4,"layeredFourCuts");
+            var labels=new List<string>();var depths=new List<string>();var counts=new List<int>();
+            var expectedAreas=new[]{1934.2205450853,2732.5154598998,2057.0495827718,1677.0495827718};
+            var body=(IBody2)((object[])((IPartDoc)views.Main.ReferencedDocument).GetBodies2(0,false)).Single();
+            var plate=LayeredReader.Read(app,body);
+            var cuts=LayeredSections.Read(plate);
+            for(int i=0;i<4;i++){
+                var v=sections[i];
+                var label=((IDrSection)v.GetSection()).GetLabel();
+                Check(label=="ABCD"[i].ToString() && ReferenceEquals(v.GetBaseView(),views.Main),"layeredParent");
+                var faces=((object[])v.GetFaceHatches()).Cast<IFaceHatch>().ToArray();
+                Check(Near(faces.Sum(f=>((IFace2)f.Face).GetArea()*1e6),expectedAreas[i]),"layeredSectionArea"+label);
+                counts.Add(faces.Length);
+                labels.Add(label+":"+String.Join(",",cuts[i].Targets.Select(site=>site+1)));
+                var marks=PlateCoordinates.All(v).OrderBy(d=>d.ShowParenthesis).ThenBy(d=>d.GetDimension2(0).SystemValue);
+                depths.Add(String.Join(",",marks.Select(d=>{
+                    var ann=(IAnnotation)d.GetAnnotation();
+                    Check(!ann.IsDangling() && !d.GetOverride() && ann.GetAttachedEntities3() is object[] refs &&
+                        refs.Length==2 && refs.All(r=>r is IEdge),"layeredDepthEdges");
+                    var text=Number(d.GetDimension2(0).SystemValue*1000);
+                    return d.ShowParenthesis?"("+text+")":text;
+                })));
+            }
+            string Scales(IEnumerable<IView> items)=>String.Join(",",items.Select(v=>Number(v.ScaleDecimal)));
+            facts["layeredViews"]=views.All.Count.ToString();
+            facts["layeredCuts"]=String.Join("|",labels);
+            facts["layeredHatches"]=String.Join(",",counts);
+            facts["layeredDepths"]=String.Join("|",depths);
+            facts["layeredCoordinates"]=String.Join(",",coords);
+            facts["layeredAngles"]=String.Join(",",angles.Select(Number));
+            facts["layeredScales"]=Scales(new[]{views.Main,views.Side,views.Back,views.Iso})+"|"+Scales(sections);
+            facts["layeredAssociations"]="checked";
+        }
+    }
+}

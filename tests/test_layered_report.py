@@ -1,0 +1,132 @@
+"""Synthetic B01–B10 sessions. Only a local fake SSH command is used."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+from check_layered import check_log, check_report
+from test_channel_report import sample as session
+
+
+CASES={'layered':'SLDDRW','partlayered':'SLDPRT'}
+
+
+def sample(mode):
+    data=session(mode)
+    data['trial']=dict(stage='passed',entryPoint=CASES[mode],fixtureId='d'*32,delivery='blocked',
+                       layeredModel='B01-B10',layeredViews='8',layeredCuts='A:2|B:5|C:6,9|D:7',
+                       layeredHatches='2,1,3,3',layeredDepths='6,(10)|7,(9)|4,5,(11)|5,6,(5)',
+                       layeredCoordinates='6,6,2,2',layeredAngles='30,60',layeredDiscard='clean',
+                       layeredAssociations='checked',layeredScales='1,1,0.5,0.4|0.5,0.5,0.5,0.5')
+    return data
+
+
+class LayeredReport(unittest.TestCase):
+    def test_required_fields(self):
+        for mode in CASES:
+            data=sample(mode)
+            check_report(data,mode)
+            for key in data['trial']:
+                for value in (None,'missing'):
+                    trial=data['trial'].copy()
+                    if value is None:
+                        del trial[key]
+                    else:
+                        trial[key]=value
+                    with self.subTest(mode=mode,key=key,value=value),self.assertRaises(ValueError):
+                        check_report({**data,'trial':trial},mode)
+
+    def test_wrong_association(self):
+        for mode in CASES:
+            data=sample(mode)
+            # Preserve totals while switching sections, depths or entry points.
+            for key,bad in [('layeredCuts','A:2|B:5|C:6,7|D:9'),('layeredHatches','2,3,1,3'),
+                            ('layeredDepths','6,(10)|7,(9)|4,5,(11)|6,5,(5)'),
+                            ('layeredDepths','6,(10)|7,(9)|4,5,(11)|5,6,5'),
+                            ('layeredCoordinates','6,2,6,2'),('layeredAngles','60,30'),
+                            ('layeredScales','1,1,0.4,0.5|0.5,0.5,0.5,0.5'),
+                            ('layeredViews',8),('entryPoint',next(v for k,v in CASES.items() if k!=mode)),
+                            ('draftPair','saved'),('draftIssue','G66'),('delivery','saved')]:
+                with self.subTest(mode=mode,key=key,bad=bad),self.assertRaises(ValueError):
+                    check_report({**data,'trial':{**data['trial'],key:bad}},mode)
+
+    def test_session_errors(self):
+        for mode in CASES:
+            data=sample(mode)
+            for key,bad in [('mode','mixed'),('revision','30.0'),('status','failed'),('phase','drawing'),
+                            ('monitorPids',[1]),('monitorCorePercent',50),('remainingPids',[1]),
+                            ('observationSeconds',float('inf')),('beforeClose',1),('errorReport',True),
+                            ('loaded',False),('exitOk',False),('probeCleanup',False),('timeout',False),
+                            ('runId','0'*32),('probeHash','z'*64),('trial',None),('finishedAt',data['startedAt'])]:
+                with self.subTest(mode=mode,key=key),self.assertRaises(ValueError):
+                    check_report({**data,key:bad},mode)
+
+    def test_archive(self):
+        with tempfile.TemporaryDirectory() as temp:
+            reports=Path(temp)
+            data=sample('layered')
+            latest=reports/'layered.log'
+            raw=(json.dumps(data)+'\r\n').encode('utf-8-sig')
+            latest.write_bytes(raw)
+            with self.assertRaisesRegex(ValueError,'archive'):
+                check_log(reports,'layered')
+            output=reports/'runs'/('layered-'+data['runId'])/'output.log'
+            output.parent.mkdir(parents=True)
+            output.write_bytes(raw)
+            self.assertEqual(check_log(reports,'layered'),data)
+            latest.write_bytes(raw.replace(b'\r\n',b'\n'))
+            with self.assertRaisesRegex(ValueError,'archive'):
+                check_log(reports,'layered')
+            duplicate=raw.replace(b'"layeredViews":',b'"layeredViews": "7", "layeredViews":')
+            output.write_bytes(duplicate)
+            latest.write_bytes(duplicate)
+            with self.assertRaisesRegex(ValueError,'duplicate'):
+                check_log(reports,'layered')
+
+    def test_dispatch(self):
+        project=Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            (root/'tests').mkdir()
+            for script in ('sw.sh','tests/run_plate.sh','tests/check_layered.py'):
+                shutil.copy2(project/script,root/script)
+            for script in ('v1_atlas.py','check_channel.py','check_mixed.py','check_drawing.py','check_overlap_pdf.py'):
+                (root/'tests'/script).symlink_to(project/'tests'/script)
+            fake=root/'ssh'
+            fake.write_text("""#!/usr/bin/env python3
+import json,sys
+args=sys.argv[-1].split()
+if args[-1]=='remove':
+    raise SystemExit(0)
+assert args[-2]=='-RunId'
+data=json.load(open(args[-3]+'.json'))
+data['runId']=args[-1]
+print(json.dumps(data))
+""")
+            fake.chmod(0o700)
+            env=dict(os.environ,PATH=str(root)+os.pathsep+os.environ['PATH'])
+            for mode in CASES:
+                (root/(mode+'.json')).write_text(json.dumps(sample(mode)))
+
+            def dispatch():
+                return subprocess.run(['tests/run_plate.sh',*CASES],cwd=root,env=env,capture_output=True,text=True)
+
+            result=dispatch()
+            self.assertEqual(result.returncode,0,result.stderr)
+            for mode in CASES:
+                for i in range(1,11):
+                    page=13 if i<=5 else 14
+                    self.assertTrue(any(line.startswith(f'{mode} V1Atlas p.{page} B{i:02} ') for line in result.stdout.splitlines()))
+                self.assertIn('PASS preview only B01-B10 '+mode,result.stdout)
+                check_log(root/'reports',mode)
+            bad=sample('layered')
+            bad['trial']['layeredDepths']='6,(10)|7,(9)|4,5,(11)|5,6,5'
+            (root/'layered.json').write_text(json.dumps(bad))
+            result=dispatch()
+            self.assertNotEqual(result.returncode,0)
+            self.assertIn('layeredDepths',result.stderr)
+            self.assertNotIn('Running partlayered',result.stdout)
+            self.assertEqual(len(list((root/'reports/runs').glob('partlayered-*'))),1)

@@ -45,7 +45,7 @@ internal static class LayeredCutLayoutCases {
         var positions=new[]{full.Main,full.Side,full.Rear,full.Iso};
         var result=LayeredCutLayout.Plan(baseline,full,420,297,a3);
         Check(full,result,420,a3);
-        assert(full.Scale==1 && result.All(p=>p.Scale>=.5),"A3 1:1 with four readable sections");
+        assert(full.Scale==1 && full.RearScale==.5 && full.IsoScale==.4 && result.All(p=>p.Scale==.5),"A3 1:1 with four readable sections");
         assert(positions.SequenceEqual(new[]{full.Main,full.Side,full.Rear,full.Iso}),"existing view anchors preserved");
         var compact=LayeredSheet.Choose(150,160,16,true,420,297,a3,false,.5);
         var spread=LayeredCutLayout.Plan(baseline,compact,420,297,a3);

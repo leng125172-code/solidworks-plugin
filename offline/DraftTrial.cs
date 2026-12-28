@@ -22,13 +22,26 @@ namespace SWOffline {
             string noSideMessage=control=="noSide"?"V17 视图 "+view.Name+" 缺少表达板厚的侧视图。":null;
             string missingLabel=null;
             void Click(string caption){
+                bool layeredStart=LayeredMode(control) && caption=="确认基准并预览";
+                string expectedTitle=layeredStart?"安装板助手 · 槽层复核":title;
                 IntPtr dialog=IntPtr.Zero,button=IntPtr.Zero;
                 for(int i=0;i<150;i++){
                     Thread.Sleep(100);
-                    dialog=FindReview(pid,title);
+                    dialog=FindReview(pid,expectedTitle);
                     if(dialog!=IntPtr.Zero && (button=FindButton(dialog,caption))!=IntPtr.Zero)break;
                 }
                 try {
+                    if(layeredStart){
+                        bool recognized=false;
+                        if(dialog!=IntPtr.Zero)EnumChildWindows(dialog,(child,state)=>{
+                            var text=new System.Text.StringBuilder(512);
+                            if(IsWindowVisible(child) && SendMessageTimeout(child,13,new IntPtr(512),text,2,500,out var length)!=IntPtr.Zero &&
+                                text.ToString().Contains("共 10 处结构") && text.ToString().Contains("规划 4 个原生剖视") &&
+                                text.ToString().Contains("仅副本预览，禁止交付"))recognized=true;
+                            return true;
+                        },IntPtr.Zero);
+                        Check(recognized,"layeredConfirmPlan");
+                    }
                     if(control=="noSide"){
                         bool found=false;
                         if(dialog!=IntPtr.Zero)EnumChildWindows(dialog,(child,state)=>{
@@ -49,7 +62,9 @@ namespace SWOffline {
                             EnumChildWindows(dialog,(child,state)=>{
                                 var text=new System.Text.StringBuilder(1024);
                                 if(IsWindowVisible(child) && SendMessageTimeout(child,13,new IntPtr(1024),text,2,500,out var length)!=IntPtr.Zero &&
-                                    (GrooveMode(control)?text.ToString().Contains("双端槽预览") && text.ToString().Contains("尚未开放交付") && text.ToString().Contains("槽边关联已核对"):
+                                    (LayeredMode(control)?text.ToString().Contains("综合板尺寸预览，尚未开放交付") &&
+                                        text.ToString().Contains("已复核 4 个剖面的深度引用"):
+                                    GrooveMode(control)?text.ToString().Contains("双端槽预览") && text.ToString().Contains("尚未开放交付") && text.ToString().Contains("槽边关联已核对"):
                                     ChannelMode(control)?text.ToString().Contains("通道剖视预览") && text.ToString().Contains("尚未开放交付") && text.ToString().Contains("剖切线已核对"):
                                     text.ToString().Contains("无法交付") && text.ToString().Contains(expectH21?"H21 ":missingTrial?"D01 ":"S16 ")) && (!missingTrial || (text.ToString().Contains(missingLabel) && text.ToString().Contains("原标注位置"))))blocked=true;
                                 return true;
@@ -59,10 +74,10 @@ namespace SWOffline {
                         expectDelivery=null;
                     }
                     Check(button!=IntPtr.Zero && PostMessage(button,0xf5,IntPtr.Zero,IntPtr.Zero),"draftButton"+caption);
-                    for(int i=0;i<100 && FindReview(pid,title)==dialog;i++)Thread.Sleep(100);
-                    Check(FindReview(pid,title)!=dialog,"draftDismiss");
+                    for(int i=0;i<100 && FindReview(pid,expectedTitle)==dialog;i++)Thread.Sleep(100);
+                    Check(FindReview(pid,expectedTitle)!=dialog,"draftDismiss");
                 }finally{
-                    if(dialog!=IntPtr.Zero && FindReview(pid,title)==dialog)PostMessage(dialog,0x10,IntPtr.Zero,IntPtr.Zero);
+                    if(dialog!=IntPtr.Zero && FindReview(pid,expectedTitle)==dialog)PostMessage(dialog,0x10,IntPtr.Zero,IntPtr.Zero);
                 }
                 Thread.Sleep(500);
             }
@@ -75,7 +90,7 @@ namespace SWOffline {
             }
             void WaitDone(){
                 string state="";
-                for(int i=0;i<400;i++){
+                for(int i=0;i<(LayeredMode(control)?1200:400);i++){
                     if(product!=null){
                         if(FindReview(pid,title)!=IntPtr.Zero)break;
                         try{
@@ -113,12 +128,15 @@ namespace SWOffline {
             }
             facts["fixtureId"]=Path.GetFileName(folder);
             var before=ReadDrawing();
-            if(ChannelMode(control) || GrooveMode(control)){
+            if(ChannelMode(control) || GrooveMode(control) || LayeredMode(control)){
                 var documents=app.GetDocumentCount();
+                var modelPath=Path.Combine(folder,"demo.SLDPRT");
+                var originalModel=LayeredMode(control)?LayeredBytes(modelPath):null;
                 var files=Directory.GetFiles(folder).OrderBy(path=>path).ToArray();
                 var old=view==null?null:new PlateViews((IDrawingDoc)original).Positions();
                 Run("确认基准并预览");WaitDone();
-                if(GrooveMode(control))CheckUndercutPreview(original,folder,control.Contains("tee"));
+                if(LayeredMode(control))CheckLayeredPreview(original,folder);
+                else if(GrooveMode(control))CheckUndercutPreview(original,folder,control.Contains("tee"));
                 else CheckChannelPreview(original,folder,control.Contains("cross"));
                 expectDelivery=false;
                 Run("继续调整");WaitDone();
@@ -129,7 +147,8 @@ namespace SWOffline {
                     (old==null || old.SequenceEqual(new PlateViews((IDrawingDoc)original).Positions())) &&
                     files.SequenceEqual(Directory.GetFiles(folder).OrderBy(path=>path)),"channelOriginal");
                 facts["entryPoint"]=view==null?"SLDPRT":"SLDDRW";
-                facts[GrooveMode(control)?"grooveDiscard":"channelDiscard"]="clean";
+                if(LayeredMode(control))Check(LayeredBytes(modelPath).SequenceEqual(originalModel),"layeredModelUnchanged");
+                facts[LayeredMode(control)?"layeredDiscard":GrooveMode(control)?"grooveDiscard":"channelDiscard"]="clean";
                 facts["delivery"]="blocked";
                 return;
             }

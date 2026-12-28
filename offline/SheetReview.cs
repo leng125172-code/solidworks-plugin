@@ -9,7 +9,7 @@ namespace SWOffline.Layout {
     internal sealed class SheetReview {
         internal readonly List<string> Findings=new List<string>();
         internal readonly List<IAnnotation[]> Targets=new List<IAnnotation[]>();
-        void Add(string message,params IAnnotation[] targets){
+        internal void Add(string message,params IAnnotation[] targets){
             Findings.Add(message);
             Targets.Add(targets);
         }
@@ -73,7 +73,7 @@ namespace SWOffline.Layout {
                         type==swDimensionType_e.swHorLinearDimension || type==swDimensionType_e.swVertLinearDimension)){
                         var dim=d.GetDimension2(0);
                         if(dim==null || d.GetOverride() ||
-                            !NominalText.Matches(snapshot.Text.Select(f=>f.Text).ToArray(),dim.SystemValue))
+                            !NominalText.Matches(snapshot.Text.Select(f=>f.Text).ToArray(),dim.SystemValue,d.ShowParenthesis))
                             report.Add("P03 线性或坐标尺寸显示与关联值不符或无法核对，请检查精度、单位和覆盖值　"+label,ann);
                     }
                     foreach(var f in snapshot.Text)report.MinTextMm=Math.Min(report.MinTextMm,f.RawHeight*1000);
