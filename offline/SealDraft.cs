@@ -61,8 +61,8 @@ namespace SWOffline {
             }
             if(job.Pocket is PocketProfile pocket){
                 var detail=pocket.Sites.Select((s,i)=>$"{i+1}. 左下 ({s.Left:0.###}, {s.Bottom:0.###})，{s.SpanX:0.###} × {s.SpanY:0.###}，深 {pocket.Thickness-s.Floor:0.###}，余厚 {s.Floor:0.###}");
-                return Ask($"{pocket.Name}，正面共 {pocket.Sites.Length} 腔，单位 mm，设计版本 {job.Record.Split('|')[2]}。\r\n"+
-                    string.Join("\r\n",detail)+$"\r\n确认左下角基准，Y = {pocket.CutY:0.###} mm 横剖。","确认并预览")==DialogResult.OK;
+                return Ask($"{pocket.Name}，{(pocket.Back?"反面":"正面")}共 {pocket.Sites.Length} 腔，单位 mm，设计版本 {job.Record.Split('|')[2]}。\r\n"+
+                    string.Join("\r\n",detail)+$"\r\n确认正视左下角基准{(pocket.Back?"（背视右下角）":"")}，Y = {pocket.CutY:0.###} mm 横剖。","确认并预览")==DialogResult.OK;
             }
             if(job.Raised is RaisedProfile b)
                 return Ask($"{b.Name}，基板 {b.Length:0.###} × {b.Width:0.###} × {b.Thickness:0.###} mm，"+
@@ -147,6 +147,7 @@ namespace SWOffline {
             var retained=AxialSection(original);
             string retainedLabel=retained==null?null:((IDrSection)retained.GetSection()).GetLabel();
             var p=current.Geometry;
+            bool rear=p?.Back==true || current.Pocket?.Back==true;
             var min=LayeredReader.Bounds(body,-1);
             bool vertical=current.Raised!=null || current.Finish!=null;
             double cx=min[0]*1000+(current.Raised?.CutX??(current.Finish?.Length??current.Pocket?.Length??current.Relief?.Length??current.Key?.Length??p.Stock)/2);
@@ -164,14 +165,14 @@ namespace SWOffline {
                     return v;
                 }
                 if(original.Iso==null)PlateViews.SetIsoLines(Add(7,plan.Sheet.Iso,plan.Sheet.IsoScale),d.Profile.isoHiddenLines);
-                if(p?.Back==true && original.Back==null)Add((int)swStandardViews_e.swBackView,plan.Sheet.Rear,plan.Sheet.RearScale);
-                if(p?.Back==true)PlateViews.ShowRearEdges(original.Main);
+                if(rear && original.Back==null)Add((int)swStandardViews_e.swBackView,plan.Sheet.Rear,plan.Sheet.RearScale);
+                if(rear)PlateViews.ShowRearEdges(original.Main);
                 doc.ForceRebuild3(false);
                 if(retained==null)CutStraight(doc,original.Main,plan.Cut,plan.Sheet.Scale,vertical,at,vertical?0:1);
             }
             var views=new PlateViews(drawing,true,true);
             var cut=AxialSection(views);
-            Require(cut!=null && views.Iso!=null && views.Side!=null && (p?.Back!=true || views.Back!=null) &&
+            Require(cut!=null && views.Iso!=null && views.Side!=null && (!rear || views.Back!=null) &&
                 !d.Positions.Except(views.Positions()).Any(),"J14 剖面视图缺失或位置变化。");
             string label=((IDrSection)cut.GetSection()).GetLabel();
             Require((retained==null || retainedLabel==label) && (d.AxialLabel==null || d.AxialLabel==label),
@@ -194,7 +195,7 @@ namespace SWOffline {
             if(plan==null){
                 Require(d.Positions.SequenceEqual(views.Positions()) && views.Iso.GetDisplayMode2()==d.IsoMode,
                     "J14 视图位置、数量或轴测显示已变化。");
-                if(p?.Back==true)PlateViews.CheckRearEdges(views.Main);
+                if(rear)PlateViews.CheckRearEdges(views.Main);
                 if(d.Profile.fourCorners || d.Profile.fields.Count>0)
                     TitleFields.Bind(doc,model,job.Config,d.Profile,false);
                 return;

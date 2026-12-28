@@ -5,7 +5,7 @@ using Edge=SWOffline.Layout.WindowContour.Edge;
 namespace SWOffline.Layout {
     internal static class PocketMarks {
         internal static void Apply(IModelDoc2 doc,PlateViews views,IView section,PocketProfile p,double[] min,bool create){
-            var view=views.Main;
+            var view=p.Back?views.Back:views.Main;
             var b=new ViewEnvelope(view);
             var box=new ViewEnvelope(section);
             var left=new Edge(new Point(0,0),new Point(0,p.Width));
@@ -14,8 +14,8 @@ namespace SWOffline.Layout {
             var top=new Edge(new Point(0,p.Width),new Point(p.Length,p.Width));
             double k=view.ScaleDecimal;
             void Mark(Edge first,Edge last,double mm,bool horizontal,double x,double y){
-                var rim=new LayeredRims(view,min,p.Thickness);
-                SealMarks.Measure(doc,views,create,view,new[]{rim.Straight(first),rim.Straight(last)},mm,x,y,false,horizontal);
+                var rim=new LayeredRims(view,min,p.EntryZ);
+                SealMarks.Measure(doc,views,create,view,new[]{rim.Straight(first),rim.Straight(last)},mm,p.PaperX(b.Left,b.Right,x),y,false,horizontal);
             }
             void Cut(int i,int j,double mm,double x){
                 var pair=KeywayMarks.SectionPair(section,min[0]*1000,min[1]*1000+p.CutY,min[2]*1000,p.Match,i,j);
@@ -36,8 +36,8 @@ namespace SWOffline.Layout {
                     b.Left+(s.Left+start)*k/2,b.Bottom-8);
                 Mark(bottom,s.Y(false),s.Bottom,false,side,b.Bottom+s.Bottom*k/2);
                 if(wall){
-                    Mark(s.X(true),right,p.Length-s.Right,true,b.Right+(p.Length-s.Right)*k/2,b.Top+8);
-                    Mark(s.Y(true),top,p.Width-s.Top,false,b.Right+8,b.Top+(p.Width-s.Top)*k/2);
+                    Mark(s.X(true),right,p.Length-s.Right,true,b.Right-(p.Length-s.Right)*k/2,b.Top+8);
+                    Mark(s.Y(true),top,p.Width-s.Top,false,b.Right+8,b.Top-(p.Width-s.Top)*k/2);
                 }else{
                     Mark(s.X(false),s.X(true),s.SpanX,true,b.Left+(s.Left+s.SpanX/2)*k,b.Top+8);
                     Mark(s.Y(false),s.Y(true),s.SpanY,false,side,b.Bottom+(s.Bottom+s.SpanY/2)*k);

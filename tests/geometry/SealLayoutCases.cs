@@ -13,6 +13,21 @@ internal static class SealLayoutCases {
             var template=CornerProfile.Create(source,"ring");
             var zones=template.Zones();
             var w=template.widthMm;var h=template.heightMm;
+            if(back){
+                var part=new PocketProfile(66,40,16,32640,new[]{new PocketProfile.Site(9,8,40,24,6)},true);
+                part.Bind("A","V1|A|R3|POCKET|-Z|66,40,16|9,8,40,24,6");
+                var planRear=AxialLayout.Choose(null,null,w,h,zones,true,1,pocket:part);
+                var sheetRear=planRear.Sheet;
+                double k=sheetRear.RearScale;
+                var rearBox=new Footprint(sheetRear.Rear,66*k+46,40*k+44,0);
+                assert(k==sheetRear.Scale && k*66>=55 && zones.Conflict(new[]{rearBox},5)==null &&
+                    !rearBox.Conflicts(new Footprint(planRear.Cut,66*k+46,16*k+28,0),5),"rear pocket dimension space");
+                var fixedRear=AxialLayout.Choose(null,null,w,h,zones,false,k,sheetRear.Main,sheetRear.Side,
+                    sheetRear.Iso,sheetRear.IsoScale,sheetRear.Rear,k,pocket:part,existingCut:planRear.Cut);
+                assert(fixedRear.Sheet.Rear.Equals(sheetRear.Rear) && fixedRear.Cut.Equals(planRear.Cut),"preserve pocket back and cut");
+                assert(part.PaperX(12,78,21)==69 && part.PaperX(12,78,61)==29 && part.EntryZ==0,
+                       "asymmetric rear opening measured from projected right");
+            }
             if(!back){
                 foreach(var finish in new[]{
                     new EdgeFinishProfile("CHAMFER",66,40,16,3,3,0,0,41943),

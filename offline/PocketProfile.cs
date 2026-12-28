@@ -25,13 +25,17 @@ namespace SWOffline.Layout {
             }
         }
         internal readonly Site[] Sites;
+        internal readonly bool Back;
+        internal double EntryZ=>Back?0:Thickness;
+        internal double PaperX(double left,double right,double frontX)=>Back?left+right-frontX:frontX;
         internal readonly double Length,Width,Thickness,CutY;
         internal string Kind{get;private set;}
         internal string Name=>Kind=="LIGHT"?"减重腔":Kind=="WALL"?"薄壁件":"型腔";
         static void Need(bool ok,string why){
             if(!ok)throw new InvalidDataException("J50 "+why);
         }
-        internal PocketProfile(double length,double width,double thickness,double volume,Site[] sites){
+        internal PocketProfile(double length,double width,double thickness,double volume,Site[] sites,bool back=false){
+            Back=back;
             Length=length;Width=width;Thickness=thickness;
             bool Valid(double x)=>Point.Finite(x) && x>1e-6;
             Need(new[]{length,width,thickness,volume}.All(Valid) && sites!=null && sites.Length>0 &&
@@ -49,7 +53,7 @@ namespace SWOffline.Layout {
             Kind=null;
             var f=record?.Split('|');
             Need(f!=null && f.Length==6+Sites.Length && f[0]=="V1" && f[1]==config && !string.IsNullOrWhiteSpace(config) &&
-                !string.IsNullOrWhiteSpace(f[2]) && f[2].Trim()==f[2] && f[4]=="+Z" && !record.Any(char.IsControl),
+                !string.IsNullOrWhiteSpace(f[2]) && f[2].Trim()==f[2] && f[4]==(Back?"-Z":"+Z") && !record.Any(char.IsControl),
                 "请核对 SWP_Pocket 的配置、版本、加工面与腔数。");
             bool MatchValues(string text,double[] dims){
                 var tokens=text.Split(',');
@@ -64,7 +68,7 @@ namespace SWOffline.Layout {
                 "请核对结构用途及薄壁等厚条件。");
             Kind=f[3];
         }
-        // The upper boundary is traversed right to left. Equal floor
+        // Traverse the opening side right to left, then reflect Z for rear cuts. Equal floor
         // heights still need independent references, one per pocket.
         internal (int From,int To,double Value) SectionMark(int site){
             Need(Kind!=null && site>=0 && site<Sites.Length,"缺少型腔设计记录或腔序号无效。");
@@ -78,6 +82,7 @@ namespace SWOffline.Layout {
                 pts.Add(new Point(s.Left,s.Floor));pts.Add(new Point(s.Left,Thickness));
             }
             pts.Add(new Point(0,Thickness));
+            if(Back)pts=pts.Select(p=>new Point(p.X,Thickness-p.Y)).ToList();
             double expected=Length*Thickness-Sites.Sum(s=>s.SpanX*(Thickness-s.Floor));
             Need(edges!=null && edges.Length==pts.Count && Math.Abs(area-expected)<Math.Max(1e-5,expected*1e-7),
                 "横剖材料面积或腔数不符。");

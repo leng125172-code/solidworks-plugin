@@ -19,7 +19,8 @@ namespace SWOffline.Layout {
                 if(pin.HasValue)return new[]{pin.Value};
                 return Axis(true,x).SelectMany(px=>Axis(false,y).Select(py=>new Point(px,py))).ToArray();
             }
-            bool rear=p?.Back==true || back.HasValue;
+            bool rearPocket=pocket?.Back==true;
+            bool rear=p?.Back==true || rearPocket || back.HasValue;
             if(zones==null || !zones.Fits(w,h) || !Point.Finite(scale) || scale<=0 || main.HasValue!=side.HasValue ||
                 (existingCut.HasValue && !main.HasValue) ||
                 (back.HasValue && !(backScale>0)) || (iso.HasValue && !(isoScale>0)))
@@ -38,12 +39,16 @@ namespace SWOffline.Layout {
                     cH=height*k+26;sw=t*k+6;
                 }
                 double cw=!vertical?fw:t*k+(finish==null?26:40);
-                double r=!rear?0:back.HasValue?backScale:Math.Min(k,Math.Max(.5*k,36/d));
+                double r=!rear?0:back.HasValue?backScale:rearPocket?k:Math.Min(k,Math.Max(.5*k,36/d));
+                // Rear pockets carry the location and span dimensions on the back.
+                double rw=d*r+(rearPocket?46+16*Math.Max(0,(pocket.Sites.Length-1)/2):14);
+                double rh=height*r+(rearPocket?44:14);
+                if(rearPocket){fw=size+14;fh=height*k+14;}
                 double iw=(d+t)/Math.Sqrt(2),ih=(d+t+2*height)/Math.Sqrt(6);
                 double i=iso.HasValue?isoScale:Math.Min(k,38/Math.Max(iw,ih));
                 if(!iso.HasValue && Math.Max(iw,ih)*i<30 || rear && !back.HasValue && d*r<35)continue;
                 var axons=Options(iso,iw*i+6,ih*i+6);
-                var rears=rear?Options(back,d*r+14,d*r+14):new[]{default(Point)};
+                var rears=rear?Options(back,rw,rh):new[]{default(Point)};
                 var centers=Options(main,fw,fh).AsEnumerable();
                 if(vertical && !main.HasValue)
                     centers=centers.Concat(Axis(true,cw).SelectMany(x=>Axis(false,fh)
@@ -65,7 +70,7 @@ namespace SWOffline.Layout {
                             if(!side.HasValue && x<=m.X || !Fits(sideBox) || sideBox.Conflicts(front,5) || sideBox.Conflicts(cut,5))continue;
                             bool Clear(Footprint b)=>Fits(b) && !b.Conflicts(front,5) && !b.Conflicts(cut,5) && !b.Conflicts(sideBox,5);
                             foreach(var b in rears){
-                                var rb=new Footprint(b,d*r+14,d*r+14,0);
+                                var rb=new Footprint(b,rw,rh,0);
                                 if(rear && !Clear(rb))continue;
                                 foreach(var a in axons){
                                     var ab=new Footprint(a,iw*i+6,ih*i+6,0);

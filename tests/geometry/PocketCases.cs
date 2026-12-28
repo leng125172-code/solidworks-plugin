@@ -33,8 +33,9 @@ internal static class PocketCases {
             new(64,2),new(2,2),new(2,16),new(0,16));
         void Check(PocketProfile p,string record,double area,Edge[] edges){
             p.Bind("A",record);
+            var wrongFace=p.Back?record.Replace("-Z","+Z"):record.Replace("+Z","-Z");
             foreach(var bad in new[]{null,"",record.Replace("V1","V2"),record.Replace("R3",""),
-                record.Replace("+Z","-Z"),record.Replace("R3","R\n3"),record.Replace("66,40","40,66"),
+                wrongFace,record.Replace("R3","R\n3"),record.Replace("66,40","40,66"),
                 record.Replace("40,16","40,17"),record+",1",record.Substring(0,record.LastIndexOf(','))})
                 Reject(()=>p.Bind("A",bad),"invalid cavity record");
             Reject(()=>p.Bind("B",record),"wrong cavity configuration");
@@ -64,6 +65,34 @@ internal static class PocketCases {
         assert(pocket.SectionMark(0)==(2,4,10d),"pocket depth");
         assert(light.SectionMark(0)==(0,8,4d) && light.SectionMark(1)==(0,4,4d),"independent left and right floor refs");
         assert(wall.SectionMark(0)==(0,4,2d),"thin bottom");
+
+        // Rear openings mirror Z only. Keep model X order, and distinguish
+        // the height of a floor above the opening from the residual material.
+        var back=new PocketProfile(66,40,16,32640,pocket.Sites,true);
+        var backEdges=Outline(new(0,16),new(66,16),new(66,0),new(53,0),
+            new(53,10),new(13,10),new(13,0),new(0,0));
+        Check(back,single.Replace("+Z","-Z"),656,backEdges);
+        assert(back.Back && !pocket.Back && back.Sites[0].Floor==6 &&
+            back.SectionMark(0)==(2,4,10d),"rear depth anchored to lower opening");
+        assert(back.EntryZ==0 && pocket.EntryZ==16 &&
+            back.PaperX(11,143,37)==117 && pocket.PaperX(11,143,37)==37,
+            "rear view mirrors only paper abscissa about translated view centre");
+        Reject(()=>back.Match(656,pocketEdges),"front section with same area for rear pocket");
+        Reject(()=>pocket.Match(656,backEdges),"rear section with same area for front pocket");
+        Reject(()=>back.Bind("A",single.Replace("+Z","-Z").Replace("24,6","24,10")),"rear depth as floor");
+        var rearPair=new PocketProfile(66,40,16,25860,new[]{new Site(35,5,26,30,7),first},true);
+        var rearPairEdges=Outline(new(0,16),new(66,16),new(66,0),new(61,0),
+            new(61,9),new(35,9),new(35,0),new(31,0),new(31,12),new(5,12),new(5,0),new(0,0));
+        Check(rearPair,"V1|A|R3|LIGHT|-Z|66,40,16|5,5,26,30,4|35,5,26,30,7",510,rearPairEdges);
+        assert(rearPair.SectionMark(0)==(0,8,4d) && rearPair.SectionMark(1)==(0,4,7d),
+            "rear lands measured from intact upper surface without swapping sites");
+        Reject(()=>rearPair.Match(510,Outline(new(0,16),new(66,16),new(66,0),new(61,0),
+            new(61,12),new(35,12),new(35,0),new(31,0),new(31,9),new(5,9),new(5,0),new(0,0))),
+            "swapped rear floor heights at equal area");
+        var rearWall=new PocketProfile(66,40,16,10992,wall.Sites,true);
+        Check(rearWall,thin.Replace("+Z","-Z"),188,Outline(new(0,16),new(66,16),new(66,0),
+            new(64,0),new(64,14),new(2,14),new(2,0),new(0,0)));
+        assert(rearWall.SectionMark(0)==(0,4,2d),"rear thin pocket retains two millimetres");
         Reject(()=>wall.SectionMark(1),"missing second cavity");
         Reject(()=>pocket.Bind("A",single.Replace("24,6","24,10")),"depth as floor thickness");
         Reject(()=>pocket.Bind("A",single.Replace("POCKET","WALL")),"unequal wall thickness");

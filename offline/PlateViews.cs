@@ -58,12 +58,12 @@ namespace SWOffline.Layout {
         internal static void ShowRearEdges(IView main){
             if(main.GetDisplayMode2()!=(int)swDisplayMode_e.swHIDDEN_GREYED)
                 Check(main.SetDisplayMode4(false,(int)swDisplayMode_e.swHIDDEN_GREYED,false,true,false),
-                    "V15 主视图无法显示背面孔口虚线。");
+                    "V15 主视图无法显示背面结构虚线。");
             CheckRearEdges(main);
         }
         internal static void CheckRearEdges(IView main){
             Check(main.GetDisplayMode2()==(int)swDisplayMode_e.swHIDDEN_GREYED,
-                "V16 背面沉孔需要在主视图显示隐藏线。");
+                "V16 背面结构需要在主视图显示隐藏线。");
         }
 
         internal static void SetIsoLines(IView iso,bool visible){
