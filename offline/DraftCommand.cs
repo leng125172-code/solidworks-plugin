@@ -18,7 +18,7 @@ namespace SWOffline {
             internal DrawingProfile Profile;
             internal bool Ready,ChannelPreview;
             internal ShaftJob Shaft;
-            internal SealJob Seal;
+            internal AxialJob Axial;
             internal UndercutProfile Groove;
             internal LayeredPlate Layers;
             internal LayeredCutLayout[] LayerCuts;
@@ -129,9 +129,9 @@ namespace SWOffline {
                 "B03 请先解析当前零件配置。");
             var solids=(object[])((IPartDoc)model).GetBodies2(0,false);
             Require(solids!=null && solids.Length==1,"请使用单实体安装板。");
-            var seal=SealJob.Read(model,(IBody2)solids[0]);
-            if(seal!=null){
-                ExistingSeal(doc,source,views,seal);
+            var axial=AxialJob.Read(model,(IBody2)solids[0]);
+            if(axial!=null){
+                ExistingAxial(doc,source,views,axial);
                 return;
             }
             var shaft=ShaftJob.Read(model,(IBody2)solids[0]);
@@ -288,7 +288,7 @@ namespace SWOffline {
         // The old RCW can be disconnected after a manual close or Save As.
         // Compare identities without calling into the old document.
         void ResumeDraft(Draft d){
-            if(IsCurrent(d) && d.Seal!=null){ResumeSeal(d);return;}
+            if(IsCurrent(d) && d.Axial!=null){ResumeAxial(d);return;}
             if(IsCurrent(d) && d.Shaft!=null){ResumeShaft(d);return;}
             if(IsCurrent(d) && d.Layers!=null){
                 FinishLayers(d);

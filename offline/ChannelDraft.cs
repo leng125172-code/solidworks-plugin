@@ -25,7 +25,7 @@ namespace SWOffline {
         }
 
         void OpenPreviewCopy(IModelDoc2 doc,string source,PlateViews original,DrawingProfile settings,
-                             UndercutProfile groove,Func<bool> confirm,Action<Draft,PlateViews> populate,LayeredPlate layers=null,ShaftJob shaft=null,SealJob seal=null){
+                             UndercutProfile groove,Func<bool> confirm,Action<Draft,PlateViews> populate,LayeredPlate layers=null,ShaftJob shaft=null,AxialJob axial=null){
             var positions=original.Positions();
             var marks=AllSignatures(original,source);
             if(!confirm())return;
@@ -34,11 +34,11 @@ namespace SWOffline {
             string path=Path.Combine(Path.GetDirectoryName(source),"SWDraft-"+Guid.NewGuid().ToString("N")+".SLDDRW");
             CopyOpenFile(source,path);
             var draft=pending=new Draft{Work=path,Profile=settings,
-                Output=Path.Combine(Path.GetDirectoryName(source),Path.GetFileNameWithoutExtension(source)+"-复核"),Protected=marks,Positions=positions,Seal=seal,Shaft=shaft,ChannelPreview=seal==null && shaft==null && groove==null && layers==null,Groove=groove,Layers=layers};
+                Output=Path.Combine(Path.GetDirectoryName(source),Path.GetFileNameWithoutExtension(source)+"-复核"),Protected=marks,Positions=positions,Axial=axial,Shaft=shaft,ChannelPreview=axial==null && shaft==null && groove==null && layers==null,Groove=groove,Layers=layers};
             int err=0,warn=0;
             var copy=draft.Document=application.OpenDoc6(path,3,1,"",ref err,ref warn);
             Require(copy!=null && err==0 && warn==0 && IsCurrent(draft),"C38 预览副本打开失败。");
-            var views=new PlateViews((IDrawingDoc)copy,layers!=null || seal!=null);
+            var views=new PlateViews((IDrawingDoc)copy,layers!=null || axial!=null);
             Require(ReferenceEquals(original.Main.ReferencedDocument,views.Main.ReferencedDocument) &&
                 original.Main.ReferencedConfiguration==views.Main.ReferencedConfiguration &&
                 positions.SequenceEqual(views.Positions()) && marks.SequenceEqual(AllSignatures(views,path)),

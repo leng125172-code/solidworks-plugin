@@ -10,6 +10,38 @@ namespace SWOffline.Layout {
         static void Need(bool ok,string reason){
             if(!ok)throw new InvalidDataException("J15 "+reason);
         }
+        internal static void Measure(IModelDoc2 doc,PlateViews views,bool create,IView view,IEdge[] target,double value,double x,double y,bool diameter,bool horizontal=false){
+            bool Same(IDisplayDimension d){
+                var refs=((IAnnotation)d.GetAnnotation()).GetAttachedEntities3() as object[];
+                return refs!=null && refs.Length==target.Length &&
+                    target.All(e=>refs.OfType<IEdge>().Any(r=>ChannelMarks.Same(e,r)));
+            }
+            string error=$"{view.Name} 尺寸 {value:0.###} 的类型、数值或引用不符。";
+            var old=PlateCoordinates.All(view).Where(Same).ToArray();
+            if(diameter){
+                var peers=views.All.SelectMany(v=>PlateCoordinates.All(v))
+                    .Where(d=>d.IsHoleCallout() || d.Type2==(int)swDimensionType_e.swDiameterDimension)
+                    .Where(d=>Math.Abs(d.GetDimension2(0).SystemValue*1000-value)<1e-6).ToArray();
+                Need(peers.Length==old.Length,"存在同径但引用或视图不同的标注，请先核对。");
+            }
+            if(old.Length==0 && create){
+                doc.ClearSelection2(true);
+                try{
+                    for(int j=0;j<target.Length;j++)Need(view.SelectEntity(target[j],j>0),error);
+                    var added=(IDisplayDimension)(diameter?doc.AddDiameterDimension2(x*.001,y*.001,0):
+                        horizontal?doc.AddHorizontalDimension2(x*.001,y*.001,0):doc.AddVerticalDimension2(x*.001,y*.001,0));
+                    Need(added!=null && Same(added),error);
+                    doc.ForceRebuild3(false);
+                }finally{doc.ClearSelection2(true);}
+                return;
+            }
+            Need(old.Length==1,error);
+            var mark=old[0];
+            Need(!mark.GetOverride() && !mark.IsHoleCallout() && !((IAnnotation)mark.GetAnnotation()).IsDangling() &&
+                (diameter?mark.Type2==(int)swDimensionType_e.swDiameterDimension:
+                mark.Type2==(int)(horizontal?swDimensionType_e.swHorLinearDimension:swDimensionType_e.swVertLinearDimension) || mark.Type2==(int)swDimensionType_e.swLinearDimension)
+                && Math.Abs(mark.GetDimension2(0).SystemValue*1000-value)<1e-6,error);
+        }
         internal static void Apply(IModelDoc2 doc,PlateViews views,IView section,SealProfile p,
             double cx,double cy,double z0,bool create){
             Point Local(object vertex){
@@ -35,38 +67,6 @@ namespace SWOffline.Layout {
                 Need(found!=null,"未找到指定侧的材料面。");
                 return found;
             }
-            void Measure(IView view,IEdge[] target,double value,double x,double y,bool diameter){
-                bool Same(IDisplayDimension d){
-                    var refs=((IAnnotation)d.GetAnnotation()).GetAttachedEntities3() as object[];
-                    return refs!=null && refs.Length==target.Length &&
-                        target.All(e=>refs.OfType<IEdge>().Any(r=>ChannelMarks.Same(e,r)));
-                }
-                string error=$"{view.Name} 尺寸 {value:0.###} 的类型、数值或引用不符。";
-                var old=PlateCoordinates.All(view).Where(Same).ToArray();
-                if(diameter){
-                    var peers=views.All.SelectMany(v=>PlateCoordinates.All(v))
-                        .Where(d=>d.IsHoleCallout() || d.Type2==(int)swDimensionType_e.swDiameterDimension)
-                        .Where(d=>Math.Abs(d.GetDimension2(0).SystemValue*1000-value)<1e-6).ToArray();
-                    Need(peers.Length==old.Length,"存在同径但引用或视图不同的标注，请先核对。");
-                }
-                if(old.Length==0 && create){
-                    doc.ClearSelection2(true);
-                    try{
-                        for(int j=0;j<target.Length;j++)Need(view.SelectEntity(target[j],j>0),error);
-                        var added=(IDisplayDimension)(diameter?doc.AddDiameterDimension2(x*.001,y*.001,0):
-                            doc.AddVerticalDimension2(x*.001,y*.001,0));
-                        Need(added!=null && Same(added),error);
-                        doc.ForceRebuild3(false);
-                    }finally{doc.ClearSelection2(true);}
-                    return;
-                }
-                Need(old.Length==1,error);
-                var mark=old[0];
-                Need(!mark.GetOverride() && !mark.IsHoleCallout() && !((IAnnotation)mark.GetAnnotation()).IsDangling() &&
-                    (diameter?mark.Type2==(int)swDimensionType_e.swDiameterDimension:
-                    mark.Type2==(int)swDimensionType_e.swVertLinearDimension || mark.Type2==(int)swDimensionType_e.swLinearDimension)
-                    && Math.Abs(mark.GetDimension2(0).SystemValue*1000-value)<1e-6,error);
-            }
             var end=p.Back?views.Back:views.Main;
             var b=new ViewEnvelope(end);
             var diameters=new[]{p.Stock,p.Bore,p.Inner,p.Outer};
@@ -80,13 +80,13 @@ namespace SWOffline.Layout {
                         Math.Abs(c[2]*1000-z0-p.Mouth)<1e-6 && Math.Abs(c[6]*2000-diameters[i])<1e-6;
                 }).ToArray();
                 Need(edges.Length==1,"端面圆边不唯一或被遮挡。");
-                Measure(end,edges,diameters[i],i%2==0?b.Left-6:b.Right+6,i<2?b.Top+4:b.Bottom-4,true);
+                Measure(doc,views,create,end,edges,diameters[i],i%2==0?b.Left-6:b.Right+6,i<2?b.Top+4:b.Bottom-4,true);
             }
             var box=new ViewEnvelope(section);
             var left=Material(-1);
-            Measure(section,new[]{left[0],left[2]},p.Thickness,box.Left-10,(box.Bottom+box.Top)/2,false);
+            Measure(doc,views,create,section,new[]{left[0],left[2]},p.Thickness,box.Left-10,(box.Bottom+box.Top)/2,false);
             var right=Material(1);
-            Measure(section,new[]{right[2],right[4]},p.Depth,box.Right+10,(box.Bottom+box.Top)/2,false);
+            Measure(doc,views,create,section,new[]{right[2],right[4]},p.Depth,box.Right+10,(box.Bottom+box.Top)/2,false);
             if(create)Apply(doc,views,section,p,cx,cy,z0,false);
         }
     }

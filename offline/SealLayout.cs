@@ -3,28 +3,29 @@ using System.IO;
 using System.Linq;
 
 namespace SWOffline.Layout {
-    internal sealed class SealLayout {
+    internal sealed class AxialLayout {
         internal readonly LayeredSheet Sheet;
         internal readonly Point Cut;
-        SealLayout(LayeredSheet sheet,Point cut){Sheet=sheet;Cut=cut;}
-        internal static SealLayout Choose(SealProfile p,double w,double h,SheetZones zones,bool auto,double scale,
+        AxialLayout(LayeredSheet sheet,Point cut){Sheet=sheet;Cut=cut;}
+        internal static AxialLayout Choose(SealProfile p,KeywayProfile key,double w,double h,SheetZones zones,bool auto,double scale,
             Point? main=null,Point? side=null,Point? iso=null,double isoScale=1,Point? back=null,double backScale=1){
-            var d=p.Stock;var t=p.Thickness;
+            if((p==null)==(key==null))throw new InvalidDataException("J11 轴剖面类型不唯一。");
+            double d=key?.Length??p.Stock, height=key?.Diameter??p.Stock, t=key?.Diameter??p.Thickness;
             bool Fits(Footprint b)=>b.Inside(w,h,5) && zones.Conflict(new[]{b},5)==null;
             double[] Axis(bool x,double size)=>zones.Centres(x,size,5);
             Point[] Options(Point? pin,double x,double y){
                 if(pin.HasValue)return new[]{pin.Value};
                 return Axis(true,x).SelectMany(px=>Axis(false,y).Select(py=>new Point(px,py))).ToArray();
             }
-            bool rear=p.Back || back.HasValue;
+            bool rear=p?.Back==true || back.HasValue;
             if(!zones.Fits(w,h) || !Point.Finite(scale) || scale<=0 || main.HasValue!=side.HasValue ||
                 (back.HasValue && !(backScale>0)) || (iso.HasValue && !(isoScale>0)))
                 throw new InvalidDataException("J11 纸幅或视图比例异常。");
             foreach(double k in auto && !main.HasValue?new[]{5d,3,2,1.5,1,.75,.5,.25}:new[]{scale}){
                 if(auto && !main.HasValue && k*d<55)continue;
-                double size=d*k,fw=size+44,fh=size+24,cH=t*k+28,sw=t*k+8;
+                double size=d*k,fw=size+44,fh=height*k+24,cH=t*k+(key==null?28:36),sw=t*k+(key==null?8:16);
                 double r=!rear?0:back.HasValue?backScale:Math.Min(k,Math.Max(.5*k,36/d));
-                double iw=(d+t)/Math.Sqrt(2),ih=(3*d+t)/Math.Sqrt(6);
+                double iw=(d+t)/Math.Sqrt(2),ih=(d+t+2*height)/Math.Sqrt(6);
                 double i=iso.HasValue?isoScale:Math.Min(k,38/Math.Max(iw,ih));
                 if(!iso.HasValue && Math.Max(iw,ih)*i<30 || rear && !back.HasValue && d*r<35)continue;
                 var axons=Options(iso,iw*i+6,ih*i+6);
@@ -38,7 +39,7 @@ namespace SWOffline.Layout {
                         if(!Fits(cut) || front.Conflicts(cut,5))continue;
                         foreach(double x in side.HasValue?new[]{side.Value.X}:Axis(true,sw).Concat(new[]{m.X+(fw+sw)/2+5.1})){
                             var end=side??new Point(x,m.Y);
-                            var sideBox=new Footprint(end,sw,size+8,0);
+                            var sideBox=new Footprint(end,sw,height*k+8,0);
                             if(!side.HasValue && x<=m.X || !Fits(sideBox) || sideBox.Conflicts(front,5) || sideBox.Conflicts(cut,5))continue;
                             bool Clear(Footprint b)=>Fits(b) && !b.Conflicts(front,5) && !b.Conflicts(cut,5) && !b.Conflicts(sideBox,5);
                             foreach(var b in rears){
@@ -47,14 +48,14 @@ namespace SWOffline.Layout {
                                 foreach(var a in axons){
                                     var ab=new Footprint(a,iw*i+6,ih*i+6,0);
                                     if(Clear(ab) && (!rear || !rb.Conflicts(ab,5)))
-                                        return new SealLayout(new LayeredSheet(m,end,b,a,k,r,i),at);
+                                        return new AxialLayout(new LayeredSheet(m,end,b,a,k,r,i),at);
                                 }
                             }
                         }
                     }
                 }
             }
-            throw new InvalidDataException("J11 密封槽轴剖面空间不足，请调整视图或纸幅。");
+            throw new InvalidDataException("J11 轴剖面空间不足，请调整视图或纸幅。");
         }
     }
 }

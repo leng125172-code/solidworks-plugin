@@ -10,14 +10,17 @@ using Edge=SWOffline.Layout.WindowContour.Edge;
 
 namespace SWOffline {
     public sealed partial class Probe {
-        sealed class SealJob {
+        sealed class AxialJob {
             internal SealProfile Geometry;
+            internal KeywayProfile Key;
+            internal string Name=>Key==null?"密封槽":"轴上键槽";
             internal string Source,Config,Record;
-            internal static SealJob Read(IModelDoc2 model,IBody2 body){
+            internal static AxialJob Read(IModelDoc2 model,IBody2 body){
                 var p=SealReader.Read(body);
                 string config=model.ConfigurationManager.ActiveConfiguration.Name;
                 var props=model.Extension.get_CustomPropertyManager(config);
-                const string key="SWP_Seal";
+                var keyway=p==null?KeywayReader.Read(body):null;
+                string key=keyway==null?"SWP_Seal":"SWP_Keyway";
                 string[] Names(ICustomPropertyManager m){
                     var keys=m.GetNames() as object[];
                     Require(keys!=null || m.Count==0,"J12 无法确认密封槽设计属性。");
@@ -25,55 +28,62 @@ namespace SWOffline {
                 }
                 var local=Names(props);
                 var global=Names(model.Extension.get_CustomPropertyManager(""));
-                Require(!global.Contains(key,StringComparer.OrdinalIgnoreCase),"J12 密封槽设计须保存在零件配置。");
-                if(p==null && !local.Contains(key,StringComparer.OrdinalIgnoreCase))return null;
-                Require(p!=null && !model.GetSaveFlag() && !local.Concat(global).Any(n=>
-                    n.Equals("SWP_Shaft",StringComparison.OrdinalIgnoreCase) ||
+                bool Design(string n)=>n.Equals("SWP_Seal",StringComparison.OrdinalIgnoreCase) ||
+                    n.Equals("SWP_Keyway",StringComparison.OrdinalIgnoreCase);
+                Require(!global.Any(Design),"J12 轴剖面设计须保存在零件配置。");
+                if(p==null && keyway==null && !local.Any(Design))return null;
+                Require((p!=null || keyway!=null) && !model.GetSaveFlag() &&
+                    local.Count(Design)==1 && local.Contains(key,StringComparer.OrdinalIgnoreCase) &&
+                    !local.Concat(global).Any(n=>n.Equals("SWP_Shaft",StringComparison.OrdinalIgnoreCase) ||
                     n.Equals("SWP_Holes",StringComparison.OrdinalIgnoreCase) ||
                     n.StartsWith("SWP_Hole_",StringComparison.OrdinalIgnoreCase)),
-                    "J12 请核实单环槽实体、保存状态及冲突的孔轴设计记录。");
+                    $"J12 请核实轴剖面实体、保存状态以及配置中的唯一设计记录（{key}）。");
                 int result=props.Get6(key,false,out var raw,out var text,out var resolved,out var linked);
                 Require(result==(int)swCustomInfoGetResult_e.swCustomInfoGetResult_ResolvedValue &&
-                    resolved && !linked && raw==text,"J12 请提供当前配置的 SWP_Seal 密封槽设计记录。");
-                p.Bind(config,text);
-                return new SealJob{Geometry=p,Source=model.GetPathName(),Config=config,Record=text};
+                    resolved && !linked && raw==text,$"J12 请提供当前配置的 {key} 设计记录。");
+                if(keyway!=null)keyway.Bind(config,text);else p.Bind(config,text);
+                return new AxialJob{Geometry=p,Key=keyway,Source=model.GetPathName(),Config=config,Record=text};
             }
         }
-        bool ConfirmSeal(SealJob job){
+        bool ConfirmAxial(AxialJob job){
+            if(job.Key is KeywayProfile g)
+                return Ask($"轴上键槽，左端距 {g.Start:0.###}，总长 {g.Total:0.###}，宽 {g.Width:0.###}，从轴顶深 {g.Depth:0.###} mm。"+
+                    $"\r\n设计版本 {job.Record.Split('|')[2]}。确认左端为基准，槽口朝 +Z，沿轴心纵剖。仅预览，可放弃副本。","确认键槽并预览")==DialogResult.OK;
             var p=job.Geometry;
             return Ask($"端面密封槽，{(p.Back?"反面":"正面")}，内径 Ø{p.Inner:0.###}，外径 Ø{p.Outer:0.###}，深 {p.Depth:0.###}，余厚 {p.Web:0.###} mm。"+
                 $"\r\n设计版本 {job.Record.Split('|')[2]}。确认过轴心剖切。仅预览，可放弃副本。","确认轴剖面并预览")==DialogResult.OK;
         }
-        void ExistingSeal(IModelDoc2 doc,string source,PlateViews views,SealJob job){
+        void ExistingAxial(IModelDoc2 doc,string source,PlateViews views,AxialJob job){
             var set=new ProfileStore(ProfilePath()).Load(TemplateSeed());
             var profile=set.profiles.Single(f=>f.name==set.Default);
             var zones=MatchZones((IDrawingDoc)doc,profile);
-            Require(zones!=null && Math.Abs(views.Main.ScaleDecimal-views.Side.ScaleDecimal)<1e-7,"J11 请核对密封座主侧视比例及模板。");
+            Require(zones!=null && Math.Abs(views.Main.ScaleDecimal-views.Side.ScaleDecimal)<1e-7,"J11 请核对轴件主侧视比例及模板。");
             Point? Center(IView v){
                 if(v==null)return null;
                 var b=new ViewEnvelope(v);
                 return new Point((b.Left+b.Right)/2,(b.Top+b.Bottom)/2);
             }
-            var plan=SealLayout.Choose(job.Geometry,profile.widthMm,profile.heightMm,zones,false,views.Main.ScaleDecimal,
+            var plan=AxialLayout.Choose(job.Geometry,job.Key,profile.widthMm,profile.heightMm,zones,false,views.Main.ScaleDecimal,
                 Center(views.Main),Center(views.Side),Center(views.Iso),views.Iso?.ScaleDecimal??1,
                 Center(views.Back),views.Back?.ScaleDecimal??1);
-            OpenPreviewCopy(doc,source,views,profile,null,()=>ConfirmSeal(job),
-                (d,v)=>PopulateSeal(d,v,plan,zones),seal:job);
+            OpenPreviewCopy(doc,source,views,profile,null,()=>ConfirmAxial(job),
+                (d,v)=>PopulateAxial(d,v,plan,zones),axial:job);
         }
-        void PopulateSeal(Draft d,PlateViews original,SealLayout plan,SheetZones zones){
+        void PopulateAxial(Draft d,PlateViews original,AxialLayout plan,SheetZones zones){
             var doc=d.Document;
             var drawing=(IDrawingDoc)doc;
-            var job=d.Seal;
+            var job=d.Axial;
             var model=(IModelDoc2)original.Main.ReferencedDocument;
             var bodies=(object[])((IPartDoc)model).GetBodies2(0,false);
             Require(bodies.Length==1 && original.Main.ReferencedConfiguration==job.Config &&
-                model.GetPathName()==job.Source,"J13 密封座引用已变化。");
+                model.GetPathName()==job.Source,"J13 轴件引用已变化。");
             var body=(IBody2)bodies[0];
-            var current=SealJob.Read(model,body);
-            Require(current!=null && current.Record==job.Record && current.Config==job.Config,"J13 密封槽规格已变化。");
+            var current=AxialJob.Read(model,body);
+            Require(current!=null && current.Record==job.Record && current.Config==job.Config,"J13 轴剖面规格已变化。");
             var p=current.Geometry;
             var min=LayeredReader.Bounds(body,-1);
-            double cx=min[0]*1000+p.Stock/2,cy=min[1]*1000+p.Stock/2;
+            double cx=min[0]*1000+(current.Key?.Length??p.Stock)/2;
+            double cy=min[1]*1000+(current.Key?.Diameter??p.Stock)/2;
             var m=(double[])original.Main.ModelToViewTransform.ArrayData;
             double at=m[10]*1000+cy*m[12];
             if(plan!=null){
@@ -81,21 +91,21 @@ namespace SWOffline {
                 IView Add(int index,Point pos,double scale){
                     var v=drawing.CreateDrawViewFromModelView3(job.Source,names[index],pos.X*.001,pos.Y*.001,0);
                     Require(v!=null && ReferenceEquals(v.ReferencedDocument,model) &&
-                        v.ReferencedConfiguration==job.Config,"J13 密封槽投影引用错误。");
+                        v.ReferencedConfiguration==job.Config,"J13 轴剖面投影引用错误。");
                     v.ScaleDecimal=scale;
                     Require(Math.Abs(v.ScaleDecimal-scale)<1e-7,"J13 投影比例错误。");
                     return v;
                 }
                 if(original.Iso==null)PlateViews.SetIsoLines(Add(7,plan.Sheet.Iso,plan.Sheet.IsoScale),d.Profile.isoHiddenLines);
-                if(p.Back && original.Back==null)Add((int)swStandardViews_e.swBackView,plan.Sheet.Rear,plan.Sheet.RearScale);
-                if(p.Back)PlateViews.ShowRearEdges(original.Main);
+                if(p?.Back==true && original.Back==null)Add((int)swStandardViews_e.swBackView,plan.Sheet.Rear,plan.Sheet.RearScale);
+                if(p?.Back==true)PlateViews.ShowRearEdges(original.Main);
                 doc.ForceRebuild3(false);
                 CutStraight(doc,original.Main,plan.Cut,plan.Sheet.Scale,false,at,1);
             }
             var views=new PlateViews(drawing,true,true);
             var sections=views.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView).ToArray();
-            Require(sections.Length==1 && views.Iso!=null && views.Side!=null && (!p.Back || views.Back!=null) &&
-                !d.Positions.Except(views.Positions()).Any(),"J14 密封槽视图缺失或位置变化。");
+            Require(sections.Length==1 && views.Iso!=null && views.Side!=null && (p?.Back!=true || views.Back!=null) &&
+                !d.Positions.Except(views.Positions()).Any(),"J14 轴剖面视图缺失或位置变化。");
             var cut=sections[0];
             var transform=(double[])cut.ModelToViewTransform.ArrayData;
             Require(ReferenceEquals(cut.GetBaseView(),views.Main) && cut.GetSection() is IDrSection &&
@@ -107,22 +117,23 @@ namespace SWOffline {
             for(int i=0;i<boxes.Length;i++)
                 Require(boxes[i].Inside(d.Profile.widthMm,d.Profile.heightMm,5) && zones.Conflict(new[]{boxes[i]},5)==null &&
                     !boxes.Skip(i+1).Any(b=>boxes[i].Conflicts(b,5)),"J14 剖面或投影越界、重叠。");
-            SealMarks.Apply(doc,views,cut,p,cx,cy,min[2]*1000,plan!=null);
+            if(current.Key!=null)KeywayMarks.Apply(doc,views,cut,current.Key,min[0]*1000,cy,min[2]*1000+current.Key.Diameter/2,plan!=null);
+            else SealMarks.Apply(doc,views,cut,p,cx,cy,min[2]*1000,plan!=null);
             Require(!d.Protected.Except(AllSignatures(views,d.Work)).Any(),"J14 原有尺寸发生变化。");
             var check=SheetReview.Read(drawing,zones,d.Profile.clearanceMm,layered:true);
             d.Positions=views.Positions();
             d.Ready=true;
-            Ask($"密封槽预览，共 {check.Count} 项尺寸，{check.Findings.Count} 项待核对。请复核剖面和加工面。未开放交付。\r\n"+
+            Ask($"{job.Name}预览，共 {check.Count} 项尺寸，{check.Findings.Count} 项待核对。请复核剖面和加工面。未开放交付。\r\n"+
                 String.Join("\r\n",check.Findings.Take(5)),null,"继续调整");
         }
-        void ResumeSeal(Draft d){
-            var choice=Ask("核对密封槽尺寸、两侧材料及轴剖面，或放弃副本。","重新检查","返回",true);
-            if(choice==DialogResult.Abort && Ask("删除本次密封槽临时副本？原件保留。","确认放弃")==DialogResult.OK)CloseDraft(d);
+        void ResumeAxial(Draft d){
+            var choice=Ask("核对尺寸、材料区域及轴剖面，或放弃副本。","重新检查","返回",true);
+            if(choice==DialogResult.Abort && Ask("删除本次轴剖面临时副本？原件保留。","确认放弃")==DialogResult.OK)CloseDraft(d);
             if(choice!=DialogResult.OK)return;
             var drawing=(IDrawingDoc)d.Document;
             var zones=MatchZones(drawing,d.Profile);
             Require(zones!=null,"J14 图框或纸幅变化。");
-            PopulateSeal(d,new PlateViews(drawing,true,true),null,zones);
+            PopulateAxial(d,new PlateViews(drawing,true,true),null,zones);
         }
     }
 }
