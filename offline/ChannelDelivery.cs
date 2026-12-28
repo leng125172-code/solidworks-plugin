@@ -28,7 +28,7 @@ namespace SWOffline {
             return record;
         }
 
-        const string ChannelKey="SWPlate_ChannelDigest";
+        const string ChannelKey=SectionDesign.Channel;
         static void ChannelSeal(IModelDoc2 doc,string record,bool create)=>
             VerifyDesignDigest(doc,ChannelKey,record,create,"C46");
         static void VerifyDesignDigest(IModelDoc2 doc,string key,string record,bool create,string code){
@@ -44,6 +44,7 @@ namespace SWOffline {
             var views=new PlateViews(drawing,allowSections:true,allowTop:true);
             var part=(IModelDoc2)views.Main.ReferencedDocument;
             var config=views.Main.ReferencedConfiguration;
+            SectionRoute(part,config,doc,draft==null);
             Require(!part.GetSaveFlag() && File.Exists(part.GetPathName()) && part.ConfigurationManager.ActiveConfiguration.Name==config,
                 "C45 请先保存并解析原零件配置。");
             var bodies=((IPartDoc)part).GetBodies2(0,false) as object[];

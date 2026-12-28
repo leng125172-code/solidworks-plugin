@@ -9,7 +9,7 @@ using SWOffline.Profiles;
 
 namespace SWOffline {
     public sealed partial class Probe {
-        const string GrooveKey="SWPlate_UndercutDigest";
+        const string GrooveKey=SectionDesign.Groove;
         static string ReadGrooveRecord(IModelDoc2 part,string config,UndercutProfile p){
             Require(part.ConfigurationManager.ActiveConfiguration.Name==config &&
                 DesignValue(part,"","SWP_Undercut")==null && !ModelHoleSchedule.HasSchedule(part,config) &&
@@ -66,6 +66,7 @@ namespace SWOffline {
             var views=new PlateViews(drawing,allowSections:true);
             var part=(IModelDoc2)views.Main.ReferencedDocument;
             var config=views.Main.ReferencedConfiguration;
+            SectionRoute(part,config,doc,d==null);
             Require(views.Side!=null && views.Iso!=null && !part.GetSaveFlag() && File.Exists(part.GetPathName()) &&
                 part.ConfigurationManager.ActiveConfiguration.Name==config,"G44 检查视图、零件保存状态及配置。");
             var bodies=((IPartDoc)part).GetBodies2(0,false) as object[];

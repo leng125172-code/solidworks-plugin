@@ -26,7 +26,7 @@ namespace SWOffline {
             internal string[] Protected,Positions;
             internal Dictionary<string,string> ExpectedLabels;
             internal int OpeningCount,Count,AddedNotes,AddedThickness,AddedSlot,IsoMode;
-            internal string HoleStamp,DrillReview,ChannelRecord,GrooveRecord;
+            internal string HoleStamp,DrillReview,ChannelRecord,GrooveRecord,AxialLabel;
             internal DrillPlan Drills;
             internal bool IncludeNotes,HasWindow,CoordinatesOnly;
         }
@@ -131,10 +131,14 @@ namespace SWOffline {
                 "B03 请先解析当前零件配置。");
             var solids=(object[])((IPartDoc)model).GetBodies2(0,false);
             Require(solids!=null && solids.Length==1,"请使用单实体安装板。");
+            var declared=SectionRoute(model,view.ReferencedConfiguration,doc);
             bool sealedShaft=DesignValue(doc,"",ShaftKey)!=null;
+            bool sealedAxial=DesignValue(doc,"",AxialKey)!=null;
+            if(sealedAxial)Require(!sealedShaft && views.Top==null && DesignValue(doc,"",GrooveKey)==null &&
+                DesignValue(doc,"",ChannelKey)==null,"J13 剖面图纸类型不一致。");
             if(sealedShaft)Require(views.Top==null && views.Back==null && DesignValue(doc,"",GrooveKey)==null &&
                 DesignValue(doc,"",ChannelKey)==null,"J07 轴槽图纸类型不一致。");
-            if(DesignValue(doc,"",GrooveKey)!=null){
+            if(declared==GrooveKey){
                 Require(views.Top==null && views.Back==null && DesignValue(doc,"",ChannelKey)==null,"G46 双端槽图纸类型不符。");
                 var measured=UndercutReader.Read((IBody2)solids[0]);
                 Require(measured!=null,"G46 已交付槽板的实体不匹配。");
@@ -142,17 +146,20 @@ namespace SWOffline {
                 ExistingUndercut(doc,source,views,measured,options.profiles.Single(f=>f.name==options.Default));
                 return;
             }
-            if(views.Top!=null || DesignValue(doc,"",ChannelKey)!=null){
+            if(views.Top!=null || declared==ChannelKey){
                 var passage=ChannelReader.Read((IBody2)solids[0]);
-                Require(passage!=null && views.Back==null,"C45 请核对通道视图与模型。");
+                Require((declared==null || declared==ChannelKey) && passage!=null && views.Back==null,"C45 请核对通道视图与模型。");
                 var options=new ProfileStore(ProfilePath()).Load(TemplateSeed());
                 ExistingChannel(doc,source,views,passage,options.profiles.Single(f=>f.name==options.Default));
                 return;
             }
             var axial=AxialJob.Read(model,(IBody2)solids[0]);
             Require(!sealedShaft || axial==null,"J07 已交付轴件类型发生变化。");
+            if(sealedAxial){
+                Require(axial!=null,"J13 原剖面实体或设计记录已缺失。");
+                VerifyDesignDigest(doc,AxialKey,axial.Record,false,"J13");
+            }
             if(axial!=null){
-                Require(!sectioned,"V03 请核对已有剖视及母视图。");
                 ExistingAxial(doc,source,views,axial);
                 return;
             }

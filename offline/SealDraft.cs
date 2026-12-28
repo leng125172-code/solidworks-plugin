@@ -10,6 +10,16 @@ using Edge=SWOffline.Layout.WindowContour.Edge;
 
 namespace SWOffline {
     public sealed partial class Probe {
+        const string AxialKey=SectionDesign.Axial;
+        static string[] SectionNames(ICustomPropertyManager manager){
+            var keys=manager.GetNames() as object[];
+            Require(keys!=null || manager.Count==0,"J12 无法确认加工设计属性。");
+            return (keys??Array.Empty<object>()).Cast<string>().ToArray();
+        }
+        static string SectionRoute(IModelDoc2 part,string config,IModelDoc2 drawing,bool review=false)=>
+            SectionDesign.Route(SectionNames(part.Extension.get_CustomPropertyManager("")),
+                SectionNames(part.Extension.get_CustomPropertyManager(config)),
+                drawing==null?Array.Empty<string>():SectionNames(drawing.Extension.get_CustomPropertyManager("")),review);
         sealed class AxialJob {
             internal SealProfile Geometry;
             internal KeywayProfile Key;
@@ -29,26 +39,12 @@ namespace SWOffline {
                 var pocket=p==null && keyway==null && relief==null && raised==null?PocketReader.Read(body):null;
                 var finish=p==null && keyway==null && relief==null && raised==null && pocket==null?EdgeFinishReader.Read(body):null;
                 string key=finish!=null?"SWP_EdgeFinish":pocket!=null?"SWP_Pocket":raised!=null?"SWP_Raised":relief!=null?"SWP_Relief":keyway==null?"SWP_Seal":"SWP_Keyway";
-                string[] Names(ICustomPropertyManager m){
-                    var keys=m.GetNames() as object[];
-                    Require(keys!=null || m.Count==0,"J12 无法确认加工设计属性。");
-                    return (keys??Array.Empty<object>()).Cast<string>().ToArray();
-                }
-                var local=Names(props);
-                var global=Names(model.Extension.get_CustomPropertyManager(""));
-                bool Design(string n)=>n.Equals("SWP_EdgeFinish",StringComparison.OrdinalIgnoreCase) ||
-                    n.Equals("SWP_Pocket",StringComparison.OrdinalIgnoreCase) ||
-                    n.Equals("SWP_Raised",StringComparison.OrdinalIgnoreCase) ||
-                    n.Equals("SWP_Relief",StringComparison.OrdinalIgnoreCase) ||
-                    n.Equals("SWP_Seal",StringComparison.OrdinalIgnoreCase) ||
-                    n.Equals("SWP_Keyway",StringComparison.OrdinalIgnoreCase);
-                Require(!global.Any(Design),"J12 剖面设计须保存在零件配置。");
-                if(p==null && keyway==null && relief==null && raised==null && pocket==null && finish==null && !local.Any(Design))return null;
+                var local=SectionNames(props);
+                var global=SectionNames(model.Extension.get_CustomPropertyManager(""));
+                SectionDesign.Route(global,local,Array.Empty<string>(),false);
+                if(p==null && keyway==null && relief==null && raised==null && pocket==null && finish==null && !local.Any(SectionDesign.IsAxial))return null;
                 Require((p!=null || keyway!=null || relief!=null || raised!=null || pocket!=null || finish!=null) && !model.GetSaveFlag() &&
-                    local.Count(Design)==1 && local.Contains(key,StringComparer.OrdinalIgnoreCase) &&
-                    !local.Concat(global).Any(n=>n.Equals("SWP_Shaft",StringComparison.OrdinalIgnoreCase) ||
-                    n.Equals("SWP_Holes",StringComparison.OrdinalIgnoreCase) ||
-                    n.StartsWith("SWP_Hole_",StringComparison.OrdinalIgnoreCase)),
+                    local.Count(SectionDesign.IsAxial)==1 && local.Contains(key,StringComparer.OrdinalIgnoreCase),
                     $"J12 请核实剖面实体、保存状态以及配置中的唯一设计记录（{key}）。");
                 int result=props.Get6(key,false,out var raw,out var text,out var resolved,out var linked);
                 Require(result==(int)swCustomInfoGetResult_e.swCustomInfoGetResult_ResolvedValue &&
@@ -82,6 +78,32 @@ namespace SWOffline {
             return Ask($"端面密封槽，{(p.Back?"反面":"正面")}，内径 Ø{p.Inner:0.###}，外径 Ø{p.Outer:0.###}，深 {p.Depth:0.###}，余厚 {p.Web:0.###} mm。"+
                 $"\r\n设计版本 {job.Record.Split('|')[2]}。确认过轴心剖切。复核后另存或放弃副本。","确认剖面并预览")==DialogResult.OK;
         }
+        static IView AxialSection(PlateViews views){
+            var found=views.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView).ToArray();
+            Require(found.Length<=1,"J14 此结构只允许一幅指定剖视，请核对重复剖面。");
+            if(found.Length==0)return null;
+            var cut=found[0];
+            Require(ReferenceEquals(cut.GetBaseView(),views.Main) && cut.GetSection() is IDrSection &&
+                Math.Abs(cut.ScaleDecimal-views.Main.ScaleDecimal)<1e-7,
+                "J14 请核对剖视母视图及比例。");
+            return cut;
+        }
+
+        void ReviewDeliveredAxial(IModelDoc2 doc,DrawingProfile profile,SheetZones zones){
+            var views=new PlateViews((IDrawingDoc)doc,true,true);
+            var model=(IModelDoc2)views.Main.ReferencedDocument;
+            var bodies=((IPartDoc)model).GetBodies2(0,false) as object[];
+            Require(views.Iso!=null && views.Side!=null && bodies!=null && bodies.Length==1 &&
+                File.Exists(model.GetPathName()),"J14 视图缺失或无法确认工件。");
+            var job=AxialJob.Read(model,(IBody2)bodies[0]);
+            Require(job!=null,"J13 已交付剖面设计记录或实体缺失。");
+            VerifyDesignDigest(doc,AxialKey,job.Record,false,"J13");
+            // No pending state survives a restart. Only verify live native annotations.
+            var snapshot=new Draft{Document=doc,Work=doc.GetPathName(),Profile=profile,Axial=job,
+                IsoMode=views.Iso.GetDisplayMode2(),Positions=views.Positions(),Protected=Array.Empty<string>()};
+            PopulateAxial(snapshot,views,null,zones);
+        }
+
         void ExistingAxial(IModelDoc2 doc,string source,PlateViews views,AxialJob job){
             var set=new ProfileStore(ProfilePath()).Load(TemplateSeed());
             var profile=set.profiles.Single(f=>f.name==set.Default);
@@ -92,11 +114,18 @@ namespace SWOffline {
                 var b=new ViewEnvelope(v);
                 return new Point((b.Left+b.Right)/2,(b.Top+b.Bottom)/2);
             }
+            var existing=AxialSection(views);
             var plan=AxialLayout.Choose(job.Geometry,job.Key,profile.widthMm,profile.heightMm,zones,false,views.Main.ScaleDecimal,
                 Center(views.Main),Center(views.Side),Center(views.Iso),views.Iso?.ScaleDecimal??1,
-                Center(views.Back),views.Back?.ScaleDecimal??1,job.Relief,job.Raised,job.Pocket,job.Finish);
+                Center(views.Back),views.Back?.ScaleDecimal??1,job.Relief,job.Raised,job.Pocket,job.Finish,Center(existing));
             OpenPreviewCopy(doc,source,views,profile,null,()=>ConfirmAxial(job),
-                (d,v)=>PopulateAxial(d,v,plan,zones),axial:job);
+                (d,v)=>{
+                    var copy=AxialSection(v);
+                    Require((existing==null)==(copy==null) && (copy==null ||
+                        ((IDrSection)copy.GetSection()).GetLabel()==((IDrSection)existing.GetSection()).GetLabel()),
+                        "J14 副本中剖视或标识发生变化。");
+                    PopulateAxial(d,v,plan,zones);
+                },axial:job);
         }
         void PopulateAxial(Draft d,PlateViews original,AxialLayout plan,SheetZones zones){
             var doc=d.Document;
@@ -111,6 +140,12 @@ namespace SWOffline {
             var body=(IBody2)bodies[0];
             var current=AxialJob.Read(model,body);
             Require(current!=null && current.Record==job.Record && current.Config==job.Config,"J13 剖面规格已变化。");
+            Require(original.Side!=null && Math.Abs(original.Main.ScaleDecimal-original.Side.ScaleDecimal)<1e-7 &&
+                DesignValue(doc,"",ShaftKey)==null && DesignValue(doc,"",GrooveKey)==null &&
+                DesignValue(doc,"",ChannelKey)==null,"J13 图纸类型冲突或主侧视比例不一致。");
+            if(DesignValue(doc,"",AxialKey)!=null)VerifyDesignDigest(doc,AxialKey,current.Record,false,"J13");
+            var retained=AxialSection(original);
+            string retainedLabel=retained==null?null:((IDrSection)retained.GetSection()).GetLabel();
             var p=current.Geometry;
             var min=LayeredReader.Bounds(body,-1);
             bool vertical=current.Raised!=null || current.Finish!=null;
@@ -132,19 +167,19 @@ namespace SWOffline {
                 if(p?.Back==true && original.Back==null)Add((int)swStandardViews_e.swBackView,plan.Sheet.Rear,plan.Sheet.RearScale);
                 if(p?.Back==true)PlateViews.ShowRearEdges(original.Main);
                 doc.ForceRebuild3(false);
-                CutStraight(doc,original.Main,plan.Cut,plan.Sheet.Scale,vertical,at,vertical?0:1);
+                if(retained==null)CutStraight(doc,original.Main,plan.Cut,plan.Sheet.Scale,vertical,at,vertical?0:1);
             }
             var views=new PlateViews(drawing,true,true);
-            var sections=views.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView).ToArray();
-            Require(sections.Length==1 && views.Iso!=null && views.Side!=null && (p?.Back!=true || views.Back!=null) &&
+            var cut=AxialSection(views);
+            Require(cut!=null && views.Iso!=null && views.Side!=null && (p?.Back!=true || views.Back!=null) &&
                 !d.Positions.Except(views.Positions()).Any(),"J14 剖面视图缺失或位置变化。");
-            var cut=sections[0];
-            var transform=(double[])cut.ModelToViewTransform.ArrayData;
-            Require(ReferenceEquals(cut.GetBaseView(),views.Main) && cut.GetSection() is IDrSection &&
-                Math.Abs(Math.Abs(transform[vertical?2:5])-1)<1e-7 && Math.Abs(Math.Abs(transform[vertical?6:7])-1)<1e-7 &&
-                Math.Abs(cut.ScaleDecimal-views.Main.ScaleDecimal)<1e-7,"J14 剖面位置或方向不符。");
+            string label=((IDrSection)cut.GetSection()).GetLabel();
+            Require((retained==null || retainedLabel==label) && (d.AxialLabel==null || d.AxialLabel==label),
+                "J14 剖面标识已变化。");
             var box=new ViewEnvelope(views.Main);
-            ChannelSheet.CheckCutLine(views.Main.GetSectionLineInfo2() as double[],vertical,at,vertical?box.Bottom:box.Left,vertical?box.Top:box.Right);
+            AxialSectionCheck.Verify(vertical,label,cut.ModelToViewTransform.ArrayData as double[],
+                views.Main.ScaleDecimal,cut.ScaleDecimal,views.Main.GetSectionLineInfo2() as double[],
+                at,vertical?box.Bottom:box.Left,vertical?box.Top:box.Right);
             var boxes=views.All.Select(v=>new ViewEnvelope(v).Box).ToArray();
             for(int i=0;i<boxes.Length;i++)
                 Require(boxes[i].Inside(d.Profile.widthMm,d.Profile.heightMm,5) && zones.Conflict(new[]{boxes[i]},5)==null &&
@@ -165,6 +200,7 @@ namespace SWOffline {
                 return;
             }
             doc.ForceRebuild3(false);
+            d.AxialLabel=label;
             d.PartSource=job.Source;
             d.PartConfiguration=job.Config;
             d.IsoMode=views.Iso.GetDisplayMode2();

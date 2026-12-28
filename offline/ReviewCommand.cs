@@ -135,6 +135,7 @@ namespace SWOffline {
             for(var v=(IView)sheet.GetNextView();v!=null;v=(IView)v.GetNextView()){
                 if(!(v.ReferencedDocument is IPartDoc) || string.IsNullOrWhiteSpace(v.ReferencedConfiguration))continue;
                 var part=(IModelDoc2)v.ReferencedDocument;
+                SectionRoute(part,v.ReferencedConfiguration,doc,true);
                 if(!ModelHoleSchedule.HasSchedule(part,v.ReferencedConfiguration))continue;
                 var views=new PlateViews(drawing,true,true);
                 Require(part.ConfigurationManager.ActiveConfiguration.Name==v.ReferencedConfiguration,
@@ -188,7 +189,10 @@ namespace SWOffline {
                 bool layered=current && (pending.Layers!=null || pending.Axial!=null);
                 try{
                     ModelHoleSchedule.CheckSeal(doc,current?pending.HoleStamp:null);
-                    if(current && pending.Shaft!=null)CheckShaft(doc,pending,out _);
+                    if(!current && DesignValue(doc,"",AxialKey)!=null){
+                        ReviewDeliveredAxial(doc,profile,zones);
+                        layered=true;
+                    }else if(current && pending.Shaft!=null)CheckShaft(doc,pending,out _);
                     else if(!current && DesignValue(doc,"",ShaftKey)!=null)CheckShaft(doc,null,out _);
                     else if(current && pending.Groove!=null){
                         CheckGroove(doc,pending,out _);
@@ -211,7 +215,7 @@ namespace SWOffline {
                     refs!=null,refs,profile.decimals);
                 if(drillIssue!=null)data.Add(drillIssue);
                 if(profile.fourCorners && zones==null)data.Add("四角模板与当前纸幅或图纸格式不匹配，无法复核四区。");
-                if(layered && pending.Ready && data.Count!=pending.Count)
+                if(current && layered && pending.Ready && data.Count!=pending.Count)
                     data.Add("G57 尺寸数量已变化，请核对新增或缺失项。");
                 using(var dialog=new Form{Text="安装板助手 · 当前图纸复核",Width=750,Height=450,
                     StartPosition=FormStartPosition.CenterParent,MinimizeBox=false}){

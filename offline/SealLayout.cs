@@ -8,7 +8,8 @@ namespace SWOffline.Layout {
         internal readonly Point Cut;
         AxialLayout(LayeredSheet sheet,Point cut){Sheet=sheet;Cut=cut;}
         internal static AxialLayout Choose(SealProfile p,KeywayProfile key,double w,double h,SheetZones zones,bool auto,double scale,
-            Point? main=null,Point? side=null,Point? iso=null,double isoScale=1,Point? back=null,double backScale=1,ReliefProfile relief=null,RaisedProfile raised=null,PocketProfile pocket=null,EdgeFinishProfile finish=null){
+            Point? main=null,Point? side=null,Point? iso=null,double isoScale=1,Point? back=null,double backScale=1,ReliefProfile relief=null,RaisedProfile raised=null,PocketProfile pocket=null,EdgeFinishProfile finish=null,
+            Point? existingCut=null){
             bool vertical=raised!=null || finish!=null;
             if((p==null?0:1)+(key==null?0:1)+(relief==null?0:1)+(raised==null?0:1)+(pocket==null?0:1)+(finish==null?0:1)!=1)throw new InvalidDataException("J11 剖面类型不唯一。");
             double d=finish?.Length??pocket?.Length??raised?.Length??relief?.Length??key?.Length??p.Stock, height=finish?.Width??pocket?.Width??raised?.Width??relief?.Width??key?.Diameter??p.Stock, t=finish?.Height??pocket?.Thickness??raised?.Height??relief?.Thickness??key?.Diameter??p.Thickness;
@@ -19,7 +20,8 @@ namespace SWOffline.Layout {
                 return Axis(true,x).SelectMany(px=>Axis(false,y).Select(py=>new Point(px,py))).ToArray();
             }
             bool rear=p?.Back==true || back.HasValue;
-            if(!zones.Fits(w,h) || !Point.Finite(scale) || scale<=0 || main.HasValue!=side.HasValue ||
+            if(zones==null || !zones.Fits(w,h) || !Point.Finite(scale) || scale<=0 || main.HasValue!=side.HasValue ||
+                (existingCut.HasValue && !main.HasValue) ||
                 (back.HasValue && !(backScale>0)) || (iso.HasValue && !(isoScale>0)))
                 throw new InvalidDataException("J11 纸幅或视图比例异常。");
             var scales=!vertical?new[]{5d,3,2,1.5,1,.75,.5,.25}:new[]{5d,3,2,1.5,1,5d/6,.75,.5,.25};
@@ -49,7 +51,10 @@ namespace SWOffline.Layout {
                 foreach(var m in centers.OrderByDescending(v=>v.Y)){
                     var front=new Footprint(m,fw,fh,0);
                     if(!Fits(front))continue;
-                    var cuts=!vertical?Axis(false,cH).Concat(new[]{m.Y-(fh+cH)/2-5.1,m.Y+(fh+cH)/2+5.1}).Select(y=>new Point(m.X,y)):
+                    // A retained cut is checked at the original centre and main scale,
+                    // with the same dimension clearance as a newly created section.
+                    var cuts=existingCut.HasValue?new[]{existingCut.Value}:
+                        !vertical?Axis(false,cH).Concat(new[]{m.Y-(fh+cH)/2-5.1,m.Y+(fh+cH)/2+5.1}).Select(y=>new Point(m.X,y)):
                         new[]{m.X-(fw+cw)/2-5.1,m.X+(fw+cw)/2+5.1}.Concat(Axis(true,cw)).Select(x=>new Point(x,m.Y));
                     foreach(var at in cuts){
                         var cut=new Footprint(at,cw,cH,0);

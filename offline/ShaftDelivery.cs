@@ -8,7 +8,7 @@ using SWOffline.Profiles;
 
 namespace SWOffline {
     public sealed partial class Probe {
-        const string ShaftKey="SWPlate_ShaftDigest";
+        const string ShaftKey=SectionDesign.Shaft;
 
         void PopulateShaft(Draft d,PlateViews views,SheetZones zones){
             var doc=d.Document;
@@ -47,6 +47,7 @@ namespace SWOffline {
             var drawing=(IDrawingDoc)doc;
             var views=new PlateViews(drawing,allowSections:true);
             var part=(IModelDoc2)views.Main.ReferencedDocument;
+            SectionRoute(part,views.Main.ReferencedConfiguration,doc,d==null);
             var bodies=((IPartDoc)part).GetBodies2(0,false) as object[];
             Require(views.Side!=null && views.Iso!=null && views.All.Count==4 &&
                 bodies!=null && bodies.Length==1 && File.Exists(part.GetPathName()) &&

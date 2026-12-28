@@ -203,8 +203,10 @@ namespace SWOffline {
                     "G72 复核后尺寸、位置或副本已变化，请重新确认。");
             }
             Verify();
+            if(d.Axial!=null)VerifyDesignDigest(d.Document,AxialKey,d.Axial.Record,true,"J13");
             SavePair(d,()=>{
                 Verify();
+                if(d.Axial!=null)VerifyDesignDigest(d.Document,AxialKey,d.Axial.Record,false,"J13");
                 Require(IsCurrent(d) && !d.Document.GetSaveFlag(),"G72 导出后副本有未保存的更改。");
             });
         }

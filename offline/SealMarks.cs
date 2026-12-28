@@ -37,7 +37,7 @@ namespace SWOffline.Layout {
             }
             Need(old.Length==1,error);
             var mark=old[0];
-            Need(!mark.GetOverride() && !mark.IsHoleCallout() && !((IAnnotation)mark.GetAnnotation()).IsDangling() &&
+            Need(!mark.GetOverride() && !mark.ShowParenthesis && !mark.IsHoleCallout() && !((IAnnotation)mark.GetAnnotation()).IsDangling() &&
                 (diameter?mark.Type2==(int)swDimensionType_e.swDiameterDimension:
                 mark.Type2==(int)(horizontal?swDimensionType_e.swHorLinearDimension:swDimensionType_e.swVertLinearDimension) || mark.Type2==(int)swDimensionType_e.swLinearDimension)
                 && Math.Abs(mark.GetDimension2(0).SystemValue*1000-value)<1e-6,error);

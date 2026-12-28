@@ -32,16 +32,20 @@ namespace SWOffline {
             var bodies=(object[])((IPartDoc)part).GetBodies2(0,false);
             Require(bodies!=null && bodies.Length==1,"请使用单实体安装板。");
             var body=(IBody2)bodies[0];
+            var declared=SectionRoute(part,config,null);
             var axial=AxialJob.Read(part,body);
             var axialPlan=axial==null?null:AxialLayout.Choose(axial.Geometry,axial.Key,p.widthMm,p.heightMm,p.Zones(),
                 p.autoScale,p.scaleNumerator/p.scaleDenominator,relief:axial.Relief,raised:axial.Raised,pocket:axial.Pocket,finish:axial.Finish);
             var shaft=axial==null?ShaftJob.Read(part,body):null;
             var channel=axial==null && shaft==null?ChannelReader.Read(body):null;
-            var layers=axial==null && shaft==null && channel==null?LayeredReader.Read(application,body):null;
+            var layers=declared==null && axial==null && shaft==null && channel==null?LayeredReader.Read(application,body):null;
             var layerPlan=layers==null?null:PlanLayers(layers,p,null);
             if(layers!=null && layerPlan==null)return;
             var layerDesign=layers==null?null:new ModelHoleSchedule.LayerDesign(part,config,layers);
             var groove=axial==null && shaft==null && channel==null && layers==null?UndercutReader.Read(body):null;
+            Require(declared==null || declared==AxialKey && axial!=null || declared==ShaftKey && shaft!=null ||
+                declared==ChannelKey && channel!=null || declared==GrooveKey && groove!=null,
+                "J13 设计记录与当前实体的剖面类型不符。");
             double Limit(int axis,int sign){
                 double x=0,y=0,z=0;
                 Require(body.GetExtremePoint(axis==0?sign:0,axis==1?sign:0,axis==2?sign:0,out x,out y,out z),

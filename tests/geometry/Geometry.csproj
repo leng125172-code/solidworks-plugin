@@ -59,6 +59,8 @@
     <Compile Include="../../offline/PocketProfile.cs" />
     <Compile Include="../../offline/EdgeFinishProfile.cs" />
     <Compile Include="../../offline/SealLayout.cs" />
+    <Compile Include="../../offline/AxialSectionCheck.cs" />
+    <Compile Include="../../offline/SectionDesign.cs" />
     <None Update="shaft-bands.csv" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../offline/ChannelSheet.cs" />
     <Compile Include="../../offline/UndercutProfile.cs" />

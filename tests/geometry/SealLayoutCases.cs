@@ -22,6 +22,9 @@ internal static class SealLayoutCases {
                     var result=AxialLayout.Choose(null,null,w,h,zones,true,1,finish:finish);
                     var v=result.Sheet;
                     var again=AxialLayout.Choose(null,null,w,h,zones,false,v.Scale,v.Main,v.Side,v.Iso,v.IsoScale,finish:finish);
+                    var retained=AxialLayout.Choose(null,null,w,h,zones,true,v.Scale,v.Main,v.Side,v.Iso,v.IsoScale,
+                        finish:finish,existingCut:result.Cut);
+                    assert(retained.Cut.Equals(result.Cut) && retained.Sheet.Scale==v.Scale,"retain vertical cut at main scale");
                     assert(result.Cut.Y==v.Main.Y && result.Cut.Equals(again.Cut) && v.Scale*66>=55 &&
                         zones.Conflict(new[]{new Footprint(result.Cut,finish.Height*v.Scale+40,40*v.Scale+26,0)},5)==null,
                         "edge finish vertical section");
@@ -65,6 +68,32 @@ internal static class SealLayoutCases {
             var p=new SealProfile(12,29141.413454698923,new[]{new Wall(24,0,12),Groove(40),Groove(48),new Wall(62,0,12)});
             var plan=AxialLayout.Choose(p,null,w,h,zones,true,1);
             var s=plan.Sheet;
+            if(w==420){
+                // An engineer dragged the section off the parent projection axis.
+                var main=new Point(100,222);
+                var side=new Point(180,222);
+                var iso=new Point(340,140);
+                var rear=new Point(245,194);
+                AxialLayout Keep(Point at)=>AxialLayout.Choose(p,null,w,h,zones,true,1,
+                    main,side,iso,.5,back?rear:null,1,existingCut:at);
+                void Reject(Point at,string reason){
+                    try{Keep(at);assert(false,reason);}
+                    catch(InvalidDataException ex){assert(ex.Message.StartsWith("J11 "),reason);}
+                }
+                var moved=new Point(122,127.1);
+                var kept=Keep(moved);
+                assert(kept.Cut.Equals(moved) && kept.Sheet.Scale==1 && kept.Sheet.Main.Equals(main) &&
+                    kept.Sheet.Side.Equals(side) && kept.Sheet.Iso.Equals(iso) && (!back || kept.Sheet.Rear.Equals(rear)),
+                    "retain off-axis section and other projections");
+                Reject(new Point(122,127),"reserved technical block plus five millimetres");
+                Reject(new Point(67,135),"cut annotation rail inside frame margin");
+                Reject(main,"cut overlaps main");
+                Reject(side,"cut overlaps side");
+                Reject(iso,"cut overlaps iso");
+                if(back)Reject(rear,"cut overlaps rear");
+                try{AxialLayout.Choose(p,null,w,h,zones,true,1,existingCut:moved);assert(false,"cut without parent");}
+                catch(InvalidDataException ex){assert(ex.Message.StartsWith("J11 "),"cut without parent");}
+            }
             var pinned=AxialLayout.Choose(p,null,w,h,zones,true,s.Scale,s.Main,s.Side,s.Iso,s.IsoScale,
                 back?s.Rear:null,back?s.RearScale:1);
             assert(pinned.Cut.Equals(plan.Cut) && plan.Cut.X==s.Main.X && s.Scale*62>=55 &&

@@ -37,6 +37,7 @@ InlineSlotCases.Run(Assert);
 ShaftCases.Run(Assert);
 SealCases.Run(Assert);
 SealLayoutCases.Run(Assert);
+AxialSectionCases.Run(Assert);
 KeywayCases.Run(Assert);
 ReliefCases.Run(Assert);
 RaisedCases.Run(Assert);
