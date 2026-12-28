@@ -108,8 +108,14 @@ namespace SWOffline {
             try{
                 var seed=TemplateSeed();
                 var store=new ProfileStore(ProfilePath());
-                using(var editor=new ProfileEditor(store,store.Load(seed)))
-                    editor.ShowDialog(new Owner(((IFrame)application.Frame()).GetHWndx64()));
+                var owner=new Owner(((IFrame)application.Frame()).GetHWndx64());
+                var data=store.LoadForEditor(seed,()=>MessageBox.Show(owner,
+                    "个人配置缺失或损坏。打开上次备份供核对？保存才会恢复，取消保留现场。",
+                    "恢复模板配置",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes);
+                if(data==null)return;
+                using(var editor=new ProfileEditor(store,data))editor.ShowDialog(owner);
+            }catch(InvalidDataException ex){
+                MessageBox.Show(ex.Message,"模板配置未打开",MessageBoxButtons.OK,MessageBoxIcon.Warning);
             }catch{MessageBox.Show("模板配置未能打开，原配置已保留。","安装板助手",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
             finally{reviewing=false;}
         }

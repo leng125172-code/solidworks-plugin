@@ -226,7 +226,8 @@ namespace SWOffline.Profiles {
             var footer=new TableLayoutPanel{ColumnCount=4,RowCount=1,Dock=DockStyle.Fill};
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,116));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,116));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,96));
-            status.Text="仅保存配置，当前图纸不会改变。";
+            status.Text=store.Restoring?"正在核对备份。保存后恢复，损坏原件另行保留。":
+                store.UpgradePending?"旧版配置。保存时保留原件并升级，取消不改文件。":"仅保存配置，当前图纸不会改变。";
             footer.Controls.Add(status,0,0);
             footer.Controls.Add(ActionButton("预览图框",PreviewFrame,106),1,0);
             footer.Controls.Add(ActionButton("保存配置",Persist,106),2,0);

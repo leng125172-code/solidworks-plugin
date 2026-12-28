@@ -1,4 +1,4 @@
-﻿param([ValidateSet('Run','Edit','Reopen','Verify','Updated','CornerEdit','CornerReopen','TitleEdit','TitleReopen')][string]$Stage='Run',[string]$Id)
+﻿param([ValidateSet('Run','Edit','Reopen','Verify','Updated','CornerEdit','CornerUpgrade','CornerReopen','TitleEdit','TitleReopen')][string]$Stage='Run',[string]$Id,[ValidateSet('Probe','Engineer')][string]$Build='Probe')
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 if($Stage -eq 'Run'){
@@ -6,8 +6,8 @@ if($Stage -eq 'Run'){
     $dir=Join-Path $env:TEMP "SWEditor-$Id"
     [void](New-Item -ItemType Directory -Path $dir)
     try {
-        foreach($step in 'Edit','Reopen','Verify','Updated','CornerEdit','CornerReopen'){
-            & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -STA -ExecutionPolicy RemoteSigned -File $PSCommandPath -Stage $step -Id $Id
+        foreach($step in 'Edit','Reopen','Verify','Updated','CornerEdit','CornerUpgrade','CornerReopen'){
+            & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -STA -ExecutionPolicy RemoteSigned -File $PSCommandPath -Stage $step -Id $Id -Build $Build
             if($LASTEXITCODE){throw "Editor stage failed: $step"}
         }
     } finally {Remove-Item -LiteralPath $dir -Recurse -Force}
@@ -21,12 +21,13 @@ if($installed){
     if($Stage -eq 'TitleEdit'){[void](New-Item -ItemType Directory -Path $dir)}
     if(!(Test-Path -LiteralPath $dir -PathType Container)){throw 'Missing editor directory'}
 }
-$corners=$Stage -in 'CornerEdit','CornerReopen'
+$corners=$Stage -in 'CornerEdit','CornerUpgrade','CornerReopen'
 $file=Join-Path $dir 'profiles.json'
 if($corners){$file=Join-Path $dir 'corners.json'}
 $seed=Join-Path $PSScriptRoot 'templates.json'
 Add-Type -AssemblyName System.Windows.Forms
 $assembly='bin\Release\net48\SWOfflineProbe.dll'
+if($Build -eq 'Engineer'){$assembly='bin\Engineer\net48\SWPlateAssistant.dll'}
 if($installed){
     $assembly=Join-Path $env:ProgramW6432 'SWPlateAssistant\SWPlateAssistant.dll'
     $seed=Join-Path $env:ProgramW6432 'SWPlateAssistant\templates.json'
@@ -35,6 +36,14 @@ if($installed){
 }
 $asm=[Reflection.Assembly]::LoadFrom((Resolve-Path $assembly).Path)
 $store=[Activator]::CreateInstance($asm.GetType('SWOffline.Profiles.ProfileStore',$true),[object[]]@([string]$file))
+if($Stage -eq 'CornerUpgrade'){
+    # Reconstruct the unversioned format last written before schema 1.
+    $json=[IO.File]::ReadAllText($file)
+    $old=$json -replace ',"schemaVersion":1}', '}'
+    if($json -ceq $old){throw 'Expected versioned fixture'}
+    [IO.File]::WriteAllText($file,$old)
+    $original=(Get-FileHash $file).Hash
+}
 $data=$store.Load($seed)
 $type=$asm.GetType('SWOffline.Profiles.ProfileEditor',$true)
 $form=[Activator]::CreateInstance($type,[object[]]@($store,$data))
@@ -157,6 +166,16 @@ try {
             Assert-Editor (!(Test-Path $file)) 'preview did not write profile'
             Invoke-Button '保存配置'
             Assert-Editor ($form.DialogResult -eq 'OK' -and (Test-Path $file)) 'save equal drawing numbers'
+        }elseif($Stage -eq 'CornerUpgrade'){
+            Assert-Editor (($data.schemaVersion -eq 0) -and (Get-Field status).Text.Contains('旧版') -and
+                (Get-FileHash $file).Hash -eq $original) 'load legacy unchanged'
+            $list.SelectedIndex=2
+            Assert-Corners 'DrawingCode'
+            Assert-Preview
+            Invoke-Button '保存配置'
+            Assert-Editor ($form.DialogResult -eq 'OK' -and $data.schemaVersion -eq 1 -and
+                (Get-FileHash "$file.bak").Hash -eq $original -and
+                (Get-FileHash "$file.legacy-$original").Hash -eq $original) 'explicit legacy upgrade'
         }else{
             $before=(Get-FileHash $file).Hash
             $list.SelectedIndex=2

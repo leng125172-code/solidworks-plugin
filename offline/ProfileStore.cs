@@ -104,12 +104,16 @@ namespace SWOffline.Profiles {
     }
     [DataContract]
     internal sealed class ProfileSet {
+        [DataMember] public int schemaVersion;
         [DataMember(Name="default")] public string Default;
         [DataMember] public List<DrawingProfile> profiles=new List<DrawingProfile>();
-        public void Validate(){
+        internal void CheckNames(){
             var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if(profiles==null||profiles.Any(p=>p==null||String.IsNullOrWhiteSpace(p.name)||p.name!=p.name.Trim()||!names.Add(p.name))
                 ||!profiles.Any(p=>p.name==Default))throw new InvalidDataException("配置名称须唯一且必须选定默认模板");
+        }
+        public void Validate(){
+            CheckNames();
             foreach(var p in profiles){
                 try{p.Validate();}
                 catch(InvalidDataException ex){ex.Data["profile"]=p.name;throw;}
@@ -117,36 +121,133 @@ namespace SWOffline.Profiles {
         }
     }
     internal sealed class ProfileStore {
+        const int Current=1;
         readonly string path;
-        byte[] previous;
+        byte[] previous,backup;
+        ProfileSet editable;
+        bool upgrade;
+        internal bool UpgradePending=>upgrade;
+        internal bool Restoring=>backup!=null;
         readonly DataContractJsonSerializer codec=new DataContractJsonSerializer(typeof(ProfileSet));
         public ProfileStore(string file){path=file;}
-        public ProfileSet Load(string seed){
-            previous=File.Exists(path)?File.ReadAllBytes(path):null;
-            using(var stream=new MemoryStream(previous??File.ReadAllBytes(seed))){
-                var data=(ProfileSet)codec.ReadObject(stream);
-                if(data?.profiles==null||data.profiles.Count==0)throw new InvalidDataException("模板列表为空");
-                foreach(var p in data.profiles){
-                    if(p==null)throw new InvalidDataException("模板为空");
-                    p.CheckEditable();
+
+        // DataContractJsonSerializer silently drops unknown members. Inspect the
+        // JSON envelope and nested keys before exposing anything to the editor.
+        static readonly Dictionary<Type,Dictionary<string,System.Reflection.FieldInfo>> members=
+            new[]{typeof(ProfileSet),typeof(DrawingProfile),typeof(Mapping),typeof(TitleCell),typeof(ReservedArea)}
+            .ToDictionary(t=>t,t=>t.GetFields().Where(f=>Attribute.IsDefined(f,typeof(DataMemberAttribute)))
+                .ToDictionary(f=>((DataMemberAttribute)Attribute.GetCustomAttribute(f,typeof(DataMemberAttribute))).Name??f.Name));
+        static void CheckKeys(System.Xml.XmlElement node,Type type,bool versioned){
+            if(node.GetAttribute("type")!="object")throw new InvalidDataException("模板对象格式不正确。");
+            var keys=new HashSet<string>(StringComparer.Ordinal);
+            foreach(System.Xml.XmlElement child in node.ChildNodes){
+                string key=child.LocalName;
+                if(!members[type].TryGetValue(key,out var field) || !keys.Add(key) || child.NamespaceURI!=""){
+                    var error=new InvalidDataException("模板配置含未知或重复字段，请使用对应版本打开。");
+                    error.Data["unsupported"]=true;
+                    throw error;
                 }
-                return data;
+                if(type==typeof(ProfileSet) && key=="schemaVersion" &&
+                    (child.GetAttribute("type")!="number" || child.InnerText!=Current.ToString(System.Globalization.CultureInfo.InvariantCulture))){
+                    var error=new InvalidDataException("模板配置版本不受支持，请使用对应版本打开。");
+                    error.Data["unsupported"]=true;
+                    throw error;
+                }
+                var t=field.FieldType;
+                if(t.IsGenericType && t.GetGenericTypeDefinition()==typeof(List<>)){
+                    if(child.GetAttribute("type")!="array")throw new InvalidDataException("模板列表字段格式不正确。");
+                    foreach(System.Xml.XmlElement item in child.ChildNodes)CheckKeys(item,t.GetGenericArguments()[0],versioned);
+                }else if(t==typeof(TitleCell)){
+                    if(child.GetAttribute("type")!="null")CheckKeys(child,t,versioned);
+                }else{
+                    string kind=child.GetAttribute("type");
+                    string expected=t==typeof(string)?"string":t==typeof(bool)?"boolean":"number";
+                    if(kind!=expected && !(kind=="null" && t==typeof(string)))
+                        throw new InvalidDataException("模板字段类型不正确。");
+                }
+            }
+            if(versioned && members[type].Any(kv=>!keys.Contains(kv.Key) &&
+                ((DataMemberAttribute)Attribute.GetCustomAttribute(kv.Value,typeof(DataMemberAttribute))).EmitDefaultValue))
+                throw new InvalidDataException("版本化配置缺少字段，请检查配置文件。");
+        }
+        ProfileSet Decode(byte[] bytes){
+            try{
+                var tree=new System.Xml.XmlDocument{XmlResolver=null};
+                using(var reader=JsonReaderWriterFactory.CreateJsonReader(bytes,new System.Xml.XmlDictionaryReaderQuotas()))
+                    tree.Load(reader);
+                CheckKeys(tree.DocumentElement,typeof(ProfileSet),tree.DocumentElement["schemaVersion"]!=null);
+                using(var stream=new MemoryStream(bytes)){
+                    var data=(ProfileSet)codec.ReadObject(stream);
+                    data.CheckNames();
+                    foreach(var p in data.profiles)p.CheckEditable();
+                    return data;
+                }
+            }catch(Exception e) when(e is SerializationException || e is System.Xml.XmlException ||
+                e is FormatException || e is OverflowException){
+                throw new InvalidDataException("无法解析个人模板配置，原文件已保留。",e);
             }
         }
+        public ProfileSet Load(string seed){
+            editable=null;backup=null;upgrade=false;
+            previous=File.Exists(path)?File.ReadAllBytes(path):null;
+            if(previous==null && File.Exists(path+".bak"))
+                throw new InvalidDataException("个人模板配置缺失，检测到备份，请在模板配置中复核。");
+            var data=Decode(previous??File.ReadAllBytes(seed));
+            upgrade=previous!=null && data.schemaVersion==0;
+            return editable=data;
+        }
+
+        // Only the configuration dialog may offer recovery. Drawing commands
+        // must never quietly switch to stale templates or the factory defaults.
+        public ProfileSet LoadForEditor(string seed,Func<bool> confirm){
+            try{return Load(seed);}
+            catch(InvalidDataException ex) when(!ex.Data.Contains("unsupported") && File.Exists(path+".bak")){
+                var bytes=File.ReadAllBytes(path+".bak");
+                var data=Decode(bytes);
+                if(!confirm())return null;
+                backup=bytes;
+                return editable=data;
+            }
+        }
+        void PreserveLegacy(){
+            string hash;
+            using(var sha=SHA256.Create())hash=BitConverter.ToString(sha.ComputeHash(previous)).Replace("-","");
+            string archive=path+".legacy-"+hash;
+            if(!File.Exists(archive)){
+                string tmp=archive+"."+Guid.NewGuid().ToString("N")+".tmp";
+                try{
+                    using(var file=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write)){
+                        file.Write(previous,0,previous.Length);
+                        file.Flush(true);
+                    }
+                    File.Move(tmp,archive);
+                }finally{if(File.Exists(tmp))File.Delete(tmp);}
+            }
+            if(!File.ReadAllBytes(archive).SequenceEqual(previous))
+                throw new InvalidDataException("旧版模板快照不一致，未保存。");
+        }
         public void Save(ProfileSet data){
+            if(data==null || !ReferenceEquals(data,editable))
+                throw new InvalidDataException("请重新打开模板配置后再保存。");
             data.Validate();
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             string tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
             using(var guard=new FileStream(path+".lock",FileMode.OpenOrCreate,FileAccess.Write,FileShare.None,1,FileOptions.DeleteOnClose)){
-                if(previous==null?File.Exists(path):!File.Exists(path)||!File.ReadAllBytes(path).SequenceEqual(previous))
-                    throw new InvalidDataException("配置已在其他窗口变更，请重新打开");
+                if((previous==null?File.Exists(path):!File.Exists(path)||!File.ReadAllBytes(path).SequenceEqual(previous)) ||
+                    (backup!=null && !File.ReadAllBytes(path+".bak").SequenceEqual(backup)))
+                    throw new InvalidDataException("配置或备份已在其他窗口变更，请重新打开");
                 try{
+                    var nextSet=new ProfileSet{schemaVersion=Current,Default=data.Default,profiles=data.profiles};
                     using(var output=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write)){
-                        codec.WriteObject(output,data);output.Flush(true);
+                        codec.WriteObject(output,nextSet);output.Flush(true);
                     }
                     var next=File.ReadAllBytes(tmp);
-                    if(previous==null)File.Move(tmp,path);else File.Replace(tmp,path,path+".bak");
-                    previous=next;
+                    Decode(next).Validate();
+                    if(upgrade)PreserveLegacy();
+                    if(previous==null)File.Move(tmp,path);
+                    else File.Replace(tmp,path,backup==null?path+".bak":path+".rejected-"+Guid.NewGuid().ToString("N"));
+                    data.schemaVersion=Current;
+                    previous=next;backup=null;upgrade=false;
                 }finally{if(File.Exists(tmp))File.Delete(tmp);}
             }
         }
