@@ -182,7 +182,11 @@ namespace SWOffline {
                 bool layered=current && (pending.Layers!=null || pending.Axial!=null);
                 try{
                     ModelHoleSchedule.CheckSeal(doc,current?pending.HoleStamp:null);
-                    if(drill)refs=ReviewDrills(pending,zones);
+                    if(current && pending.ChannelPreview){
+                        CheckChannelDrawing(doc,pending,out _);
+                        Require(pending.ChannelRecord!=null,"C46 缺少通道设计记录。");
+                    }else if(!current && ChannelValue(doc,"",ChannelKey)!=null)CheckChannelDrawing(doc,null,out _);
+                    else if(drill)refs=ReviewDrills(pending,zones);
                     else if(!current)refs=ReviewScheduledNotes(doc,drawing,zones,profile);
                     else if(layered){
                         Require(pending.Ready,"G57 预览未完成。");

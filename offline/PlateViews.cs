@@ -7,12 +7,12 @@ using SolidWorks.Interop.swconst;
 
 namespace SWOffline.Layout {
     internal sealed class PlateViews {
-        internal readonly IView Main,Side,Iso,Back;
+        internal readonly IView Main,Side,Iso,Back,Top;
         internal readonly List<IView> All=new List<IView>();
         static void Check(bool ok,string message){
             if(!ok)throw new InvalidDataException(message);
         }
-        internal PlateViews(IDrawingDoc drawing,bool allowBack=false,bool allowSections=false){
+        internal PlateViews(IDrawingDoc drawing,bool allowBack=false,bool allowSections=false,bool allowTop=false){
             Check(drawing.GetSheetCount()==1,"V01 请复核多页工程图。");
             var sheet=(IView)drawing.GetFirstView();
             for(var v=(IView)sheet.GetNextView();v!=null;v=(IView)v.GetNextView()){
@@ -24,6 +24,7 @@ namespace SWOffline.Layout {
                     continue;
                 }
                 if(new[]{0,4,8}.All(i=>Math.Abs(m[i]-1)<1e-8) && Main==null)Main=v;
+                else if(allowTop && Top==null && Math.Abs(m[0]-1)<1e-8 && Math.Abs(Math.Abs(m[5])-1)<1e-8 && Math.Abs(m[7]+m[5])<1e-8)Top=v;
                 else if(allowBack && Back==null && Math.Abs(m[0]+1)<1e-8 && Math.Abs(m[4]-1)<1e-8 && Math.Abs(m[8]+1)<1e-8)Back=v;
                 else if(Math.Abs(m[4]-1)<1e-8 && Math.Abs(Math.Abs(m[6])-1)<1e-8 &&
                     Math.Abs(m[2]+m[6])<1e-8 && Side==null)Side=v;

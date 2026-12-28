@@ -46,7 +46,7 @@ namespace SWOffline.Layout {
             var items=Channels.Select(p=>$"{"XYZ"[p.Axis]} 向 Ø{p.Diameter:0.######} 贯穿 {p.Length:0.######} mm（{p.EndView}）");
             string type=Intersection.HasValue?"正交相交通道":"单通道";
             return $"C33 {type}，"+String.Join("、",items)+
-                $"。应沿 {"XYZ"[SectionNormal]} 轴从最小端偏移 {SectionOffset:0.######} mm 剖切。请确认入口面，原生剖面标注尚未验证，无法交付。";
+                $"。应沿 {"XYZ"[SectionNormal]} 轴从最小端偏移 {SectionOffset:0.######} mm 剖切。请确认入口面与通道连通性。";
         }
         static void Require(bool ok,string msg){
             if(!ok)throw new InvalidDataException("C31 "+msg);

@@ -26,7 +26,7 @@ namespace SWOffline {
             internal string[] Protected,Positions;
             internal Dictionary<string,string> ExpectedLabels;
             internal int OpeningCount,Count,AddedNotes,AddedThickness,AddedSlot,IsoMode;
-            internal string HoleStamp,DrillReview;
+            internal string HoleStamp,DrillReview,ChannelRecord;
             internal DrillPlan Drills;
             internal bool IncludeNotes,HasWindow,CoordinatesOnly;
         }
@@ -121,7 +121,7 @@ namespace SWOffline {
             var source=doc.GetPathName();
             Require(!doc.GetSaveFlag() && File.Exists(source) && !Path.GetFileName(source).StartsWith("SWDraft-",StringComparison.OrdinalIgnoreCase),
                 "请先保存原工程图，不能从临时副本开始。");
-            var views=new PlateViews((IDrawingDoc)doc,true,true);
+            var views=new PlateViews((IDrawingDoc)doc,true,true,allowTop:true);
             ModelHoleSchedule.CheckSeal(doc);
             bool sectioned=views.All.Any(candidateView=>candidateView.Type==(int)swDrawingViewTypes_e.swDrawingSectionView);
             var view=views.Main;
@@ -131,6 +131,13 @@ namespace SWOffline {
                 "B03 请先解析当前零件配置。");
             var solids=(object[])((IPartDoc)model).GetBodies2(0,false);
             Require(solids!=null && solids.Length==1,"请使用单实体安装板。");
+            if(views.Top!=null || ChannelValue(doc,"",ChannelKey)!=null){
+                var passage=ChannelReader.Read((IBody2)solids[0]);
+                Require(passage!=null && views.Back==null,"C45 请核对通道视图与模型。");
+                var options=new ProfileStore(ProfilePath()).Load(TemplateSeed());
+                ExistingChannel(doc,source,views,passage,options.profiles.Single(f=>f.name==options.Default));
+                return;
+            }
             var axial=AxialJob.Read(model,(IBody2)solids[0]);
             if(axial!=null){
                 Require(!sectioned,"V03 请核对已有剖视及母视图。");
@@ -158,7 +165,6 @@ namespace SWOffline {
             }
             Require(views.Back==null,"V03 当前结构的已有背视图请人工核对。");
             if(channel!=null){
-                Require(!sectioned,"V03 请核对已有剖视及母视图。");
                 var profiles=new ProfileStore(ProfilePath()).Load(TemplateSeed());
                 ExistingChannel(doc,source,views,channel,profiles.profiles.Single(f=>f.name==profiles.Default));
                 return;
@@ -311,9 +317,7 @@ namespace SWOffline {
                 return;
             }
             if(IsCurrent(d) && d.ChannelPreview){
-                var msg="通道剖视预览，尚未开放交付。\r\n"+ReviewChannel(d);
-                if(Ask(msg,null,"继续调整",true)==DialogResult.Abort &&
-                   Ask("删除本次通道预览副本及其修改？原件保留。","确认放弃")==DialogResult.OK)CloseDraft(d);
+                FinishChannel(d);
                 return;
             }
             if(IsCurrent(d)){FinishDraft(d);return;}

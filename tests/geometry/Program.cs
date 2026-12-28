@@ -450,6 +450,7 @@ CounterScheduleCases.Run(Assert);
 MixedHoleCases.Run(Assert);
 TapDefinitionCases.Run(Assert);
 ChannelCases.Run(Assert);
+ChannelDesignCases.Run(Assert);
 ChannelSheetCases.Run(Assert);
 UndercutCases.Run(Assert);
 LayeredPlateCases.Run(Assert);

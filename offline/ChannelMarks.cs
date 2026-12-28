@@ -25,28 +25,33 @@ namespace SWOffline.Layout {
             return new[]{false,true}.Any(end=>Matches(Vertex(a,false),Vertex(b,end)) &&
                 Matches(Vertex(a,true),Vertex(b,!end)));
         }
-        static void Dimension(IModelDoc2 doc,IView view,IEdge[] edges,double mm,double x,double y,bool horizontal,bool diameter=false){
-            bool Matches(IDisplayDimension d){
+        static void Dimension(IModelDoc2 doc,IView view,IEdge[] edges,double mm,double x,double y,bool horizontal,bool create,string suffix=null){
+            bool diameter=suffix!=null;
+            bool Attached(IDisplayDimension d){
                 var ann=(IAnnotation)d.GetAnnotation();
                 var refs=ann.GetAttachedEntities3() as object[];
                 return !ann.IsDangling() && refs!=null && refs.Length==edges.Length &&
-                    edges.All(e=>refs.OfType<IEdge>().Any(r=>Same(e,r))) &&
+                    edges.All(e=>refs.OfType<IEdge>().Any(r=>Same(e,r)));
+            }
+            bool Matches(IDisplayDimension d){
+                return Attached(d) && !d.GetOverride() && !d.ShowParenthesis && !d.IsHoleCallout() &&
                     Near(d.GetDimension2(0).SystemValue*1000,mm) &&
-                    (diameter?(d.IsHoleCallout() || d.Type2==(int)swDimensionType_e.swDiameterDimension):
-                        !d.IsHoleCallout() && d.Type2!=(int)swDimensionType_e.swDiameterDimension);
+                    (diameter?d.Type2==(int)swDimensionType_e.swDiameterDimension &&
+                        (d.GetText((int)swDimensionTextParts_e.swDimensionTextSuffix)??"").Trim()==suffix:
+                        d.Type2==(int)swDimensionType_e.swLinearDimension ||
+                        d.Type2==(int)(horizontal?swDimensionType_e.swHorLinearDimension:swDimensionType_e.swVertLinearDimension));
             }
             var old=PlateCoordinates.All(view);
-            int count=old.Count(Matches);
-            if(count==1)return;
-            Require(count==0 && !old.Any(d=>Near(d.GetDimension2(0).SystemValue*1000,mm) &&
-                ((d.IsHoleCallout() || d.Type2==(int)swDimensionType_e.swDiameterDimension)==diameter)),
-                "已有同值标注未能唯一匹配，需复核 "+view.Name);
+            var linked=old.Where(Attached).ToArray();
+            if(linked.Length==1 && Matches(linked[0]))return;
+            Require(create && linked.Length==0,"通道尺寸缺失、重复、覆盖或引用不符 "+view.Name);
             doc.ClearSelection2(true);
             try{
                 for(int i=0;i<edges.Length;i++)Require(view.SelectEntity(edges[i],i>0),"不能选择通道标注实体。");
                 var added=(IDisplayDimension)(diameter?doc.AddDiameterDimension2(x*.001,y*.001,0):
                     horizontal?doc.AddHorizontalDimension2(x*.001,y*.001,0):doc.AddVerticalDimension2(x*.001,y*.001,0));
                 Require(added!=null,"创建尺寸失败。");
+                if(diameter && suffix.Length>0)added.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix," "+suffix);
                 doc.ForceRebuild3(false);
                 Require(Matches(added),"新尺寸数值或实体关联不符。");
             }finally{doc.ClearSelection2(true);}
@@ -60,13 +65,13 @@ namespace SWOffline.Layout {
             });
             Require(result!=null,"无法关联基准边。");return result;
         }
-        internal static void Add(IModelDoc2 doc,IView main,IView side,IView top,ChannelProfile p){
+        internal static void Add(IModelDoc2 doc,IView main,IView side,IView top,ChannelProfile p,bool create,string record){
             var box=new ViewEnvelope(main);
             var edges=Edges(main);
-            Dimension(doc,main,new[]{Boundary(edges,0,1,p.Max.Y,p)},p.Max.X-p.Min.X,(box.Left+box.Right)/2,box.Top+17,true);
-            Dimension(doc,main,new[]{Boundary(edges,1,0,p.Min.X,p)},p.Max.Y-p.Min.Y,box.Left-13,(box.Bottom+box.Top)/2,false);
+            Dimension(doc,main,new[]{Boundary(edges,0,1,p.Max.Y,p)},p.Max.X-p.Min.X,(box.Left+box.Right)/2,box.Top+17,true,create);
+            Dimension(doc,main,new[]{Boundary(edges,1,0,p.Min.X,p)},p.Max.Y-p.Min.Y,box.Left-13,(box.Bottom+box.Top)/2,false,create);
             var end=new ViewEnvelope(side);
-            Dimension(doc,side,new[]{Boundary(Edges(side),2,1,p.Max.Y,p)},p.Max.Z-p.Min.Z,(end.Left+end.Right)/2,end.Top+13,true);
+            Dimension(doc,side,new[]{Boundary(Edges(side),2,1,p.Max.Y,p)},p.Max.Z-p.Min.Z,(end.Left+end.Right)/2,end.Top+13,true,create);
             foreach(var pass in p.Channels){
                 var view=pass.Axis==0?side:top;
                 var outline=new ViewEnvelope(view);
@@ -79,14 +84,14 @@ namespace SWOffline.Layout {
                         new[]{pass.Low,pass.High}.Any(mouth=>Enumerable.Range(0,3).All(i=>Near(data[i]*1000,mouth.Center[i])));
                 });
                 Require(rim!=null,"通道端面没有匹配的完整圆边。");
-                Dimension(doc,view,new[]{rim},pass.Diameter,outline.Right+7,outline.Top+24,true,true);
+                Dimension(doc,view,new[]{rim},pass.Diameter,outline.Right+7,outline.Top+24,true,create,record==null?"":"贯穿 "+record.Split('|')[5+pass.Axis].Substring(0,2)+"端");
                 int u=pass.Axis==0?2:0,v=pass.Axis==0?1:2;
                 var m=pass.Low.Center;
                 Dimension(doc,view,new[]{Boundary(visible,v,u,p.Min[u],p),rim},m[u]-p.Min[u],
-                    (outline.Left+outline.Right)/2,outline.Bottom-11,true);
+                    (outline.Left+outline.Right)/2,outline.Bottom-11,true,create);
                 // Equal values in independent directions need distinct references.
                 Dimension(doc,view,new[]{Boundary(visible,u,v,p.Min[v],p),rim},m[v]-p.Min[v],
-                    outline.Left-10,(outline.Bottom+outline.Top)/2,false);
+                    outline.Left-10,(outline.Bottom+outline.Top)/2,false,create);
             }
         }
     }

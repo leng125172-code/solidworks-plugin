@@ -49,6 +49,7 @@ namespace SWOffline {
                 return new[]{x,y,z}[axis]*1000;
             }
             double Span(int axis)=>Limit(axis,1)-Limit(axis,-1);
+            var channelRecord=channel==null?null:ReadChannelRecord(part,config,channel);
             var channelPlan=channel==null?null:ChannelSheet.Choose(channel,p.widthMm,p.heightMm,p.Zones(),
                 p.autoScale,p.scaleNumerator/p.scaleDenominator);
             SheetPlan packed=null;
@@ -77,7 +78,7 @@ namespace SWOffline {
                 shaft!=null?(ConfirmShaft(shaft)?DialogResult.OK:DialogResult.Cancel):
                 layers!=null?(ConfirmLayers(layers,layerPlan,design:layerDesign)?DialogResult.OK:DialogResult.Cancel):
                 groove!=null?(ConfirmUndercut(groove)?DialogResult.OK:DialogResult.Cancel):
-                channel!=null?(ConfirmChannel(channel)?DialogResult.OK:DialogResult.Cancel):Ask($"从当前零件新建 {p.name} 工程图，主视和侧视比例 {ratioText}。请确认标准正视图为加工正面，左边为 X 零点、下边为 Y 零点。\r\n核对孔加工方向、螺纹、配合和特殊公差。如有歧义，请只预览坐标。尺寸字高 {p.textHeightMm} mm，线性精度 {p.decimals} 位。{titleCheck}\r\n生成后再次运行本命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
+                channel!=null?(ConfirmChannel(channel,config,channelRecord)?DialogResult.OK:DialogResult.Cancel):Ask($"从当前零件新建 {p.name} 工程图，主视和侧视比例 {ratioText}。请确认标准正视图为加工正面，左边为 X 零点、下边为 Y 零点。\r\n核对孔加工方向、螺纹、配合和特殊公差。如有歧义，请只预览坐标。尺寸字高 {p.textHeightMm} mm，线性精度 {p.decimals} 位。{titleCheck}\r\n生成后再次运行本命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
             if(answer!=DialogResult.OK && answer!=DialogResult.Yes)return;
             Require(ReferenceEquals(part,application.IActiveDoc2) && !part.GetSaveFlag() &&
                 part.GetPathName()==source && part.ConfigurationManager.ActiveConfiguration.Name==config,"零件已变化。");
@@ -131,7 +132,7 @@ namespace SWOffline {
                     else if(shaft!=null)ShaftPreview(preview,views,zones,true);
                     else if(layers!=null)PopulateLayers(preview,views,layerPlan,zones);
                     else if(groove!=null)PopulateUndercut(preview,views,zones);
-                    else PopulateChannel(preview,views,channel,channelPlan,zones);
+                    else PopulateChannel(preview,views,channel,channelPlan,zones,channelRecord);
                     return;
                 }
                 var pattern=new Pattern(main);

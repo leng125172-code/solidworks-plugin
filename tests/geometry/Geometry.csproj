@@ -50,6 +50,7 @@
     <Compile Include="../../offline/ShoulderWitness.cs" />
     <Compile Include="../../offline/AxialProfiles.cs" />
     <Compile Include="../../offline/ChannelProfile.cs" />
+    <Compile Include="../../offline/ChannelDesign.cs" />
     <Compile Include="../../offline/ShaftProfile.cs" />
     <Compile Include="../../offline/SealProfile.cs" />
     <Compile Include="../../offline/KeywayProfile.cs" />
@@ -70,6 +71,8 @@
     <None Include="../../examples/sections.csv" Link="sections.csv" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/H13.properties" Link="H13.properties" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/X15.properties" Link="X15.properties" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/P05.properties" Link="P05.properties" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/P06.properties" Link="P06.properties" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/mixed-tip.properties" Link="mixed-tip.properties" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/mixed-sink.properties" Link="mixed-sink.properties" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/mixed-shoulder.properties" Link="mixed-shoulder.properties" CopyToOutputDirectory="PreserveNewest" />
