@@ -9,8 +9,23 @@ namespace SWOffline.Layout {
     internal static class ModelHoleSchedule {
         internal static void CheckThreadViews(PlateViews views,BoreGeometry[] holes){
             int declared=holes?.Count(b=>b.Size.Purpose==HoleDesign.Use.Thread)??0;
-            foreach(var view in views.All)
-                WizardTap.CheckCount(view.Name,view.GetCThreadCount(),declared);
+            foreach(var view in views.All){
+                int count=view.GetCThreadCount();
+                WizardTap.CheckCount(view.Name,count,declared);
+                if(count==0 || (view!=views.Main && view!=views.Back))continue;
+                var items=view.GetCThreads() as object[];
+                if(items==null || items.Length!=count)
+                    throw new InvalidDataException("H45 视图 "+view.Name+" 装饰螺纹对象数量变化。");
+                var arcs=items.Select(item=>{
+                    if(!(item is ICThread thread) || !(thread.GetAnnotation() is IAnnotation ann) ||
+                        ann.IsDangling() || !(thread.GetDisplayData() is IDisplayData data))
+                        throw new InvalidDataException("H45 视图 "+view.Name+" 装饰螺纹悬空或无法读取。");
+                    int n=data.GetArcCount();
+                    if(n<=0)throw new InvalidDataException("H45 视图 "+view.Name+" 无法核对装饰螺纹圆弧。");
+                    return Enumerable.Range(0,n).Select(i=>data.GetArcAtIndex2(i) as double[]).ToArray();
+                }).ToArray();
+                WizardTap.CheckArcs(view.Name,holes,view.ModelToViewTransform.ArrayData as double[],arcs);
+            }
         }
 
         static void Need(bool ok,string message){

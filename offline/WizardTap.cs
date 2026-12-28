@@ -1,6 +1,8 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
+using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
 namespace SWOffline.Layout {
@@ -9,6 +11,43 @@ namespace SWOffline.Layout {
         internal static void CheckCount(string view,int visible,int declared){
             if(visible<0 || visible>declared)
                 throw new InvalidDataException($"H44 视图 {view} 装饰螺纹数 {visible}，设计清单声明 {declared} 处，请逐孔核对。");
+        }
+
+        // Main and back are normal to the plate. A cosmetic thread can be
+        // rendered in several arcs. All fragments must refer to the same site.
+        internal static void CheckArcs(string view,BoreGeometry[] holes,double[] m,double[][][] objects){
+            void Need(bool ok,string why){
+                if(!ok)throw new InvalidDataException($"H45 视图 {view} "+why);
+            }
+            Need(holes!=null && objects!=null && m!=null && m.Length>=13 &&
+                m.Take(13).All(Point.Finite) && m[12]>0 && Math.Abs(Math.Abs(m[0])-1)<1e-8 &&
+                Math.Abs(m[4]-1)<1e-8 && Math.Abs(m[8]-m[0])<1e-8 &&
+                new[]{1,2,3,5,6,7}.All(i=>Math.Abs(m[i])<1e-8),"孔口投影变换无效。");
+            var taps=holes.Where(b=>b.Size.Purpose==HoleDesign.Use.Thread).ToArray();
+            var used=new HashSet<BoreGeometry>();
+            foreach(var arcs in objects){
+                Need(arcs!=null && arcs.Length>0,"装饰螺纹缺少可核对的圆弧。");
+                BoreGeometry site=null;
+                foreach(var arc in arcs){
+                    Need(arc!=null && arc.Length==17 && arc.All(Point.Finite) &&
+                        Math.Abs(Math.Abs(arc[15])-1)<1e-8 && Math.Abs(arc[13])<1e-8 &&
+                        Math.Abs(arc[14])<1e-8,"装饰螺纹圆弧数据不完整。");
+                    double x=(arc[10]-m[9])*1000/(m[12]*m[0]),y=(arc[11]-m[10])*1000/m[12];
+                    double Diameter(int i){
+                        double dx=arc[i]-arc[10],dy=arc[i+1]-arc[11];
+                        return 2000*Math.Sqrt(dx*dx+dy*dy)/m[12];
+                    }
+                    var hits=taps.Where(b=>Math.Abs(b.X-x)<.001 && Math.Abs(b.Y-y)<.001).ToArray();
+                    string location=$"X={x:0.###} Y={y:0.###} mm ";
+                    Need(hits.Length==1,location+"装饰螺纹没有唯一的设计孔位。");
+                    var hit=hits[0];
+                    Need(site==null || site==hit,location+"同一装饰螺纹跨越多个孔位。");
+                    Need(Math.Abs(Diameter(4)-hit.Size.Nominal)<.001 &&
+                        Math.Abs(Diameter(7)-hit.Size.Nominal)<.001,location+"装饰螺纹大径与设计不符。");
+                    site=hit;
+                }
+                Need(used.Add(site),$"X={site.X} Y={site.Y} mm 孔位存在重复装饰螺纹。");
+            }
         }
 
         internal static bool Tap(string kind)=>kind!=null && kind.StartsWith("swTap",StringComparison.Ordinal);
