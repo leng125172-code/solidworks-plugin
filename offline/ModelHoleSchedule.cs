@@ -26,7 +26,7 @@ namespace SWOffline.Layout {
             var props=doc.Extension.get_CustomPropertyManager(config);
             var names=Names(props);
             if(names.Length==0){
-                Need(bores==null || !bores.Any(b=>b.Size.TipHeight>0),"钻尖孔须提供含尖角的逐孔设计清单。");
+                Need(bores==null || !bores.Any(b=>b.Size.NeedsSection),"钻尖或锥形沉头须提供相应的逐孔设计清单。");
                 return null;
             }
             Need(bores!=null && bores.Length>0,"此结构尚不能核对逐孔设计，不能按普通孔交付。");
@@ -42,7 +42,7 @@ namespace SWOffline.Layout {
             var records=HoleSchedule.Read(k=>fields.TryGetValue(k,out var v)?v:null,config,bores.Length);
             var part=(IPartDoc)doc;
             var body=(IBody2)((object[])part.GetBodies2((int)swBodyType_e.swSolidBody,false)).Cast<object>().Single();
-            var axes=BoreReader.ReadProfiles(body,!bores.Any(b=>b.Size.TipHeight>0) && ((object[])body.GetVertices()).Length==24);
+            var axes=BoreReader.ReadProfiles(body,!bores.Any(b=>b.Size.NeedsSection) && ((object[])body.GetVertices()).Length==24);
             var sites=new List<HoleDesign.Site>();
             foreach(var record in records){
                 var id=record.Site.Id;

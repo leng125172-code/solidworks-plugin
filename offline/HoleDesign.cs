@@ -41,8 +41,21 @@ namespace SWOffline.Layout {
             Math.Abs(a.Thickness-b.Thickness)<1e-9 && (a.TipAngle>0)==(b.TipAngle>0) &&
             Math.Abs(a.FullDepth-b.FullDepth)<=(a.TipAngle>0?1.0001e-6:1e-9) &&
             Math.Abs(a.TipAngle-b.TipAngle)<.0001 && a.Walls.Length==b.Walls.Length &&
-            a.Walls.Zip(b.Walls,(x,y)=>x.A==y.A && x.B==y.B &&
-                Math.Abs(x.Start-y.Start)<1e-9 && Math.Abs(x.End-y.End)<1e-9).All(equal=>equal);
+            SameWalls(a,b);
+
+        static bool SameWalls(HoleProfile a,HoleProfile b){
+            bool sink=a.Type==HoleProfile.Shape.Countersink;
+            if(sink && !(Math.Abs(a.EntryAngle-b.EntryAngle)<.0001))return false;
+            for(int i=0;i<a.Walls.Length;i++){
+                var x=a.Walls[i];var y=b.Walls[i];
+                // Only the internal cone/cylinder boundary is a derived depth.
+                // The two rings are read at six-place model precision.
+                if(x.A!=y.A || x.B!=y.B ||
+                    Math.Abs(x.Start-y.Start)>=(sink && i==1?1.0001e-6:1e-9) ||
+                    Math.Abs(x.End-y.End)>=(sink && i==0?1.0001e-6:1e-9))return false;
+            }
+            return true;
+        }
 
         static void Validate(Site site,Record r){
             var p=site.Profile;
@@ -94,6 +107,7 @@ namespace SWOffline.Layout {
                 Validate(s,r);
                 int index=keys.FindIndex(k=>k.Purpose==r.Purpose && k.Tolerance==r.Tolerance &&
                     k.Nominal==r.Nominal && k.Pitch==r.Pitch && k.ThreadDepth==r.ThreadDepth &&
+                    Math.Abs(k.Site.Profile.EntryAngle-r.Site.Profile.EntryAngle)<1e-7 &&
                     Same(k.Site.Profile,s.Profile));
                 if(index<0){
                     index=groups.Count;

@@ -22,7 +22,7 @@ namespace SWOffline.Layout {
             var c=(double[])curve.CircleParams;
             var s=bore.Size;
             return Mm(c[0])==bore.X && Mm(c[1])==bore.Y && Mm(c[2])==faceZ &&
-                Mm(c[6]*2)==(s.Type==Kind.Counterbore?s.Outer:s.Pilot);
+                Mm(c[6]*2)==(s.HasMouth?s.Outer:s.Pilot);
         }
         static IBody2 Body(IView view)=>(IBody2)((object[])((IPartDoc)view.ReferencedDocument).GetBodies2(0,false))[0];
         internal static double FaceZ(IBody2 body,Spec s){
@@ -42,7 +42,7 @@ namespace SWOffline.Layout {
             }finally{doc.ClearSelection2(true);}
             doc.ForceRebuild3(false);
             var qty=count>1?count+" x ":"";
-            if(qty.Length>0 && bore.Size.Type==Kind.Counterbore){
+            if(qty.Length>0 && bore.Size.HasMouth){
                 int above=(int)swDimensionTextParts_e.swDimensionTextCalloutAbove;
                 var definition=note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition);
                 if(String.IsNullOrEmpty(definition))throw new InvalidDataException("B13 缺少上行孔注定义。");
@@ -140,6 +140,12 @@ namespace SWOffline.Layout {
                 var found=notes.Where(n=>n.Text==text).ToArray();
                 if(!complete && found.Length==0)continue;
                 if(found.Length!=1)throw new InvalidDataException("B14 孔注与孔型或数量不匹配。");
+                if(group.Key.Type==Kind.Countersink){
+                    var d=found[0].Dimension;
+                    if(!SinkDefinitions(d.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition),
+                        d.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition)))
+                        throw new InvalidDataException("H36 锥形沉头的孔径、大径或夹角未保留原生变量。");
+                }
                 var z=FaceZ(body,group.Key);
                 var targets=((IAnnotation)found[0].Dimension.GetAnnotation()).GetAttachedEntities3() as object[];
                 if(targets==null || targets.Length!=1 || !(targets[0] is IEdge edge) || !group.Any(b=>IsOpening(edge,b,z)))

@@ -28,11 +28,21 @@ namespace SWOffline.Layout {
             var order=Enumerable.Range(0,cuts.Length).OrderByDescending(i=>cuts[i].Length).ToArray();
             bool Readable(double scale){
                 if(thickness*scale<6 || cuts.Any(c=>c.Length*scale<30))return false;
-                // A triangular band is the conical point. Keep its height visible
-                // independently of the overall length of the stock.
-                return cuts.SelectMany(c=>c.Voids).Where(b=>b.Left==b.Right || b.TopLeft==b.TopRight)
-                    .All(b=>(b.High-b.Low)*scale>=1 && Math.Max(b.Right-b.Left,b.TopRight-b.TopLeft)*scale>=3 &&
-                        (b.Left==b.Right?b.Low:thickness-b.High)*scale>=.5);
+                foreach(var b in cuts.SelectMany(c=>c.Voids)){
+                    double low=b.Right-b.Left,high=b.TopRight-b.TopLeft;
+                    if(b.Left==b.TopLeft && b.Right==b.TopRight)continue;
+                    double depth=b.High-b.Low;
+                    if(depth*scale<1 || Math.Max(low,high)*scale<3)return false;
+                    if(low==0 || high==0){
+                        if((low==0?b.Low:thickness-b.High)*scale<.5)return false;
+                    }else{
+                        // The narrower end is the pilot. Keep the cylindrical
+                        // length and each sloping flank legible on paper.
+                        if(Math.Min(low,high)*scale<3 || Math.Abs(low-high)*scale/2<1 ||
+                            (thickness-depth)*scale<1)return false;
+                    }
+                }
+                return true;
             }
             LayeredCutLayout Find(double length,double scale,bool horizontal,List<Footprint> taken){
                 double a=length*scale+2*EndPad,b=thickness*scale+2*SidePad;

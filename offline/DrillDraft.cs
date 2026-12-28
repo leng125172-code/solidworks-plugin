@@ -15,7 +15,7 @@ namespace SWOffline {
         }
 
         static LayeredSections[] DrillPlanes(IView main,BoreGeometry[] bores,bool vertical,out double thickness){
-            Require(bores!=null && bores.Any(b=>b.Size.TipHeight>0),"H32 缺少钻尖孔设计。");
+            Require(bores!=null && bores.Any(b=>b.Size.NeedsSection),"H32 缺少轴剖孔设计。");
             var origin=LayerOrigin(main);
             var body=(IBody2)((object[])((IPartDoc)main.ReferencedDocument).GetBodies2(0,false)).Single();
             var high=LayeredReader.Bounds(body,1);
@@ -32,7 +32,7 @@ namespace SWOffline {
             var cuts=DrillPlanes(main,bores,plan.Vertical,out var thickness);
             var actual=views.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView).ToArray();
             Require(actual.Length==cuts.Length && plan.Layout.Length==cuts.Length &&
-                plan.Count==cuts.Sum(c=>c.Targets.Length),"H33 钻尖孔数或轴剖面数量已改变。");
+                plan.Count==cuts.Sum(c=>c.Targets.Length),"H33 轴剖孔数或轴剖面数量已改变。");
             var origin=LayerOrigin(main);
             int warnings=0;
             for(int i=0;i<cuts.Length;i++){
@@ -62,10 +62,10 @@ namespace SWOffline {
             foreach(var view in views.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView))
                 foreach(var dim in PlateCoordinates.All(view)){
                     string label=SheetReview.Label(view,dim.GetNameForSelection());
-                    Require(d.ExpectedLabels.ContainsKey(label) && !values.ContainsKey(label),"H35 余厚尺寸已改名或重复。");
+                    Require(d.ExpectedLabels.ContainsKey(label) && !values.ContainsKey(label),"H35 轴剖参考尺寸已改名或重复。");
                     values.Add(label,dim.GetDimension2(0).SystemValue);
                 }
-            Require(values.Count==d.Drills.Count,"H35 余厚尺寸数量不符。");
+            Require(values.Count==d.Drills.Count,"H35 轴剖参考尺寸数量不符。");
             return values;
         }
 

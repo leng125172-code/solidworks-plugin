@@ -41,6 +41,7 @@
     <None Include="../../examples/slot-walls.csv" Link="slot-walls.csv" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../offline/PrintFit.cs" />
     <Compile Include="../../offline/HoleProfile.cs" />
+    <Compile Include="../../offline/AxialWitness.cs" />
     <Compile Include="../../offline/AxialProfiles.cs" />
     <Compile Include="../../offline/ChannelProfile.cs" />
     <Compile Include="../../offline/ChannelSheet.cs" />

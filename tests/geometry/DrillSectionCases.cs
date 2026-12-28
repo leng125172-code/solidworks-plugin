@@ -29,6 +29,11 @@ internal static class DrillSectionCases {
             Point[] Loop(double dx)=>new[]{P(0,0),P(end,0),P(end,20),P(center+4.25,20),
                 P(center+4.25,4),P(center+dx,1.446342),P(center-4.25,4),P(center-4.25,20),P(0,20)};
             LayeredHatchCheck.Check(cut,20,new[]{new Face(area,new[]{Loop(0)})});
+            var outline=Loop(0);
+            var rims=outline.Select((p,i)=>new[]{p,outline[(i+1)%outline.Length]}).ToArray();
+            var witness=new AxialWitness(cut,0,20,rims);
+            assert(!witness.Sink && witness.At(P(center,1.446342)) && witness.Stock==(rear?20:0),
+                "tip reference remains attached to opposite face");
             Block(()=>LayeredHatchCheck.Check(cut,20,new[]{new Face(area,new[]{Loop(.25)})}),"same-area shifted apex");
             Block(()=>LayeredHatchCheck.Check(cut,20,new[]{new Face(area,new[]{Loop(0).Where((p,i)=>i!=5).ToArray()})}),"missing apex");
         }

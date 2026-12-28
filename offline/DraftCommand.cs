@@ -236,9 +236,9 @@ namespace SWOffline {
             }
             Require(draft.OpeningCount==(plan.Slot?.Count??0) && draft.HasWindow==(plan.Slot?.IsWindow==true),"槽特征发生变化，请重新开始。");
             if(plan.Slot!=null)draft.AddedSlot=plan.Slot.ApplyWidths(application,copy,true,gap,zones);
-            var tips=plan.Scheduled?.Where(b=>b.Size.TipHeight>0).ToArray();
+            var tips=plan.Scheduled?.Where(b=>b.Size.NeedsSection).ToArray();
             if(tips!=null && tips.Length>0)
-                draft.DrillReview="H31 有 "+tips.Length+" 处钻尖。以下为预览时读数。\r\n"+
+                draft.DrillReview="H31 有 "+tips.Length+" 处孔需轴剖。以下为预览时读数。\r\n"+
                     String.Join("\r\n",tips.Take(3).Select(b=>b.TipReview()))+(tips.Length>3?"\r\n仅列前三处。":"");
             draft.CoordinatesOnly=!draft.IncludeNotes && plan.Holes.Length>0;
             if(draft.IncludeNotes)
@@ -307,7 +307,7 @@ namespace SWOffline {
             var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length-d.AddedNotes-d.AddedThickness-d.AddedSlot-(d.Drills?.Count??0)} 项，孔注 {d.AddedNotes} 项，{(d.HasWindow?"开窗圆角":"槽宽")} {d.AddedSlot} 项，板厚 {d.AddedThickness} 项。请人工确认孔位、遗漏、加工要求和遮挡。{(zones==null?"未匹配禁放区，请人工核对图框和标题栏。":"已检查所配禁放区，请核对实际图框及标题栏内容。")}\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
                 "无法交付。请使用“复核当前图纸”查看详情或放弃副本。\r\n"+String.Join("\r\n",review.Findings.Take(3));
             if(d.DrillReview!=null)message=d.DrillReview+"\r\n"+
-                (d.Drills==null?"":$"轴剖面 {d.Drills.Layout.Length} 张，括号内余厚为参考值。初排待复核 {d.Drills.Warnings} 项。\r\n")+message;
+                (d.Drills==null?"":$"轴剖面 {d.Drills.Layout.Length} 张，括号内余厚或锥段深度为参考值。初排待复核 {d.Drills.Warnings} 项。\r\n")+message;
             if(d.CoordinatesOnly)
                 message="H21 当前为含孔图纸的坐标预览，未确认全部孔注，无法交付。请放弃副本，核对每个孔的设计要求后重新出图。螺纹、配合等特殊要求未解析时请停止交付。\r\n"+String.Join("\r\n",review.Findings.Take(3));
             if(ok){
@@ -358,7 +358,7 @@ namespace SWOffline {
                 if(plan.Stepped)BoreNotes.Verify(view,true,plan.Slot,plan.Scheduled);
                 else new ThroughHoles(view,plan.Holes,plan.Slot).Verify(true);
             }
-            Require((plan.Scheduled?.Any(b=>b.Size.TipHeight>0)==true)==(d.Drills!=null),"H31 轴剖面缺失或已失效。");
+            Require((plan.Scheduled?.Any(b=>b.Size.NeedsSection)==true)==(d.Drills!=null),"H31 轴剖面缺失或已失效。");
             if(d.Drills!=null)CheckDrillCuts(d,layout,plan.Scheduled,zones,false);
             SavePair(d,()=>Require(IsCurrent(d),"副本已切换，未发布。"));
         }

@@ -131,10 +131,10 @@ namespace SWOffline.Layout {
         }
 
         // Straight drill sections use plate-local XY. A non-axial cut
-        // through a tip gives a curved boundary, never a smaller triangle.
+        // through a tip or a countersink gives a curved boundary.
         internal LayeredSections(double length,double thickness,double y,BoreGeometry[] bores,bool vertical=false){
             void Check(bool ok){
-                if(!ok)throw new InvalidDataException("H32 钻尖剖面偏轴、相切或材料边界不明确。");
+                if(!ok)throw new InvalidDataException("H32 孔剖面偏轴、相切或材料边界不明确。");
             }
             Check(length>Tol && thickness>Tol && bores!=null && bores.Length>0);
             Start=vertical?new Point(y,0):new Point(0,y);
@@ -146,10 +146,11 @@ namespace SWOffline.Layout {
             for(int i=0;i<bores.Length;i++){
                 var b=bores[i];var s=b.Size;
                 double t=vertical?b.Y:b.X,offset=Math.Abs((vertical?b.X:b.Y)-y);
-                double r=s.Pilot/2;
-                Check(r>Tol && Point.Finite(offset) && Math.Abs(offset-r)>Tol);
+                bool sink=s.Type==BoreGeometry.Kind.Countersink;
+                double pilot=s.Pilot/2,r=Math.Max(pilot,s.Outer/2);
+                Check(pilot>Tol && Point.Finite(r) && Point.Finite(offset) && Math.Abs(offset-r)>Tol);
                 if(offset>r)continue;
-                Check(s.Type==BoreGeometry.Kind.Through || s.Type==BoreGeometry.Kind.Blind);
+                Check(sink || (s.Outer==0 && (s.Type==BoreGeometry.Kind.Through || s.Type==BoreGeometry.Kind.Blind)));
                 double half=Math.Sqrt((r-offset)*(r+offset)),a=t-half,d=t+half;
                 Check(a>Tol && d<length-Tol && voids.All(v=>Math.Max(v.Right,v.TopRight)<a-Tol ||
                     Math.Min(v.Left,v.TopLeft)>d+Tol));
@@ -161,6 +162,18 @@ namespace SWOffline.Layout {
                 Check((rear || s.Face==BoreGeometry.Side.Front) && s.Depth>Tol && s.TipHeight>=0 &&
                     s.Depth+s.TipHeight<thickness-Tol);
                 double z=rear?s.Depth:thickness-s.Depth;
+                if(sink){
+                    // Require the centre plane even when only the flare is hit.
+                    // The pilot splits the stock; its entry cone does not add a third island.
+                    Check(offset<1e-9 && r>pilot+Tol && s.TipHeight==0);
+                    double left=t-pilot,right=t+pilot;
+                    voids.Add(rear?new Band(~i,0,z,a,d,left,right):
+                        new Band(~i,z,thickness,left,right,a,d));
+                    voids.Add(new Band(~i,rear?z:0,rear?thickness:z,left,right,left,right));
+                    targets.Add(i);
+                    islands++;
+                    continue;
+                }
                 voids.Add(new Band(~i,rear?0:z,rear?z:thickness,a,d,a,d));
                 if(s.TipHeight==0)continue;
                 Check(offset<1e-9);
@@ -179,12 +192,12 @@ namespace SWOffline.Layout {
 
         internal static LayeredSections[] DrillCuts(double width,double height,double thickness,
             BoreGeometry[] local,bool vertical){
-            var tips=local.Where(b=>b.Size.TipHeight>0).ToArray();
-            var cuts=tips.Select(b=>vertical?b.X:b.Y).Distinct().OrderBy(t=>t)
+            var targets=local.Where(b=>b.Size.NeedsSection).ToArray();
+            var cuts=targets.Select(b=>vertical?b.X:b.Y).Distinct().OrderBy(t=>t)
                 .Select(t=>new LayeredSections(vertical?height:width,thickness,t,local,vertical)).ToArray();
-            if(cuts.Length==0 || cuts.Length>26 || cuts.SelectMany(c=>c.Targets).Distinct().Count()!=tips.Length ||
-                cuts.Sum(c=>c.Targets.Length)!=tips.Length)
-                throw new InvalidDataException("H32 钻尖轴剖面覆盖不完整或重复。");
+            if(cuts.Length==0 || cuts.Length>26 || cuts.SelectMany(c=>c.Targets).Distinct().Count()!=targets.Length ||
+                cuts.Sum(c=>c.Targets.Length)!=targets.Length)
+                throw new InvalidDataException("H32 孔轴剖面覆盖不完整或重复。");
             return cuts;
         }
 
