@@ -1,0 +1,128 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+using SolidWorks.Interop.sldworks;
+using SolidWorks.Interop.swconst;
+using SWOffline.Layout;
+using SWOffline.Profiles;
+using Edge=SWOffline.Layout.WindowContour.Edge;
+
+namespace SWOffline {
+    public sealed partial class Probe {
+        sealed class SealJob {
+            internal SealProfile Geometry;
+            internal string Source,Config,Record;
+            internal static SealJob Read(IModelDoc2 model,IBody2 body){
+                var p=SealReader.Read(body);
+                string config=model.ConfigurationManager.ActiveConfiguration.Name;
+                var props=model.Extension.get_CustomPropertyManager(config);
+                const string key="SWP_Seal";
+                string[] Names(ICustomPropertyManager m){
+                    var keys=m.GetNames() as object[];
+                    Require(keys!=null || m.Count==0,"J12 无法确认密封槽设计属性。");
+                    return (keys??Array.Empty<object>()).Cast<string>().ToArray();
+                }
+                var local=Names(props);
+                var global=Names(model.Extension.get_CustomPropertyManager(""));
+                Require(!global.Contains(key,StringComparer.OrdinalIgnoreCase),"J12 密封槽设计须保存在零件配置。");
+                if(p==null && !local.Contains(key,StringComparer.OrdinalIgnoreCase))return null;
+                Require(p!=null && !model.GetSaveFlag() && !local.Concat(global).Any(n=>
+                    n.Equals("SWP_Shaft",StringComparison.OrdinalIgnoreCase) ||
+                    n.Equals("SWP_Holes",StringComparison.OrdinalIgnoreCase) ||
+                    n.StartsWith("SWP_Hole_",StringComparison.OrdinalIgnoreCase)),
+                    "J12 请核实单环槽实体、保存状态及冲突的孔轴设计记录。");
+                int result=props.Get6(key,false,out var raw,out var text,out var resolved,out var linked);
+                Require(result==(int)swCustomInfoGetResult_e.swCustomInfoGetResult_ResolvedValue &&
+                    resolved && !linked && raw==text,"J12 请提供当前配置的 SWP_Seal 密封槽设计记录。");
+                p.Bind(config,text);
+                return new SealJob{Geometry=p,Source=model.GetPathName(),Config=config,Record=text};
+            }
+        }
+        bool ConfirmSeal(SealJob job){
+            var p=job.Geometry;
+            return Ask($"端面密封槽，{(p.Back?"反面":"正面")}，内径 Ø{p.Inner:0.###}，外径 Ø{p.Outer:0.###}，深 {p.Depth:0.###}，余厚 {p.Web:0.###} mm。"+
+                $"\r\n设计版本 {job.Record.Split('|')[2]}。确认过轴心剖切。仅预览，可放弃副本。","确认轴剖面并预览")==DialogResult.OK;
+        }
+        void ExistingSeal(IModelDoc2 doc,string source,PlateViews views,SealJob job){
+            var set=new ProfileStore(ProfilePath()).Load(TemplateSeed());
+            var profile=set.profiles.Single(f=>f.name==set.Default);
+            var zones=MatchZones((IDrawingDoc)doc,profile);
+            Require(zones!=null && Math.Abs(views.Main.ScaleDecimal-views.Side.ScaleDecimal)<1e-7,"J11 请核对密封座主侧视比例及模板。");
+            Point? Center(IView v){
+                if(v==null)return null;
+                var b=new ViewEnvelope(v);
+                return new Point((b.Left+b.Right)/2,(b.Top+b.Bottom)/2);
+            }
+            var plan=SealLayout.Choose(job.Geometry,profile.widthMm,profile.heightMm,zones,false,views.Main.ScaleDecimal,
+                Center(views.Main),Center(views.Side),Center(views.Iso),views.Iso?.ScaleDecimal??1,
+                Center(views.Back),views.Back?.ScaleDecimal??1);
+            OpenPreviewCopy(doc,source,views,profile,null,()=>ConfirmSeal(job),
+                (d,v)=>PopulateSeal(d,v,plan,zones),seal:job);
+        }
+        void PopulateSeal(Draft d,PlateViews original,SealLayout plan,SheetZones zones){
+            var doc=d.Document;
+            var drawing=(IDrawingDoc)doc;
+            var job=d.Seal;
+            var model=(IModelDoc2)original.Main.ReferencedDocument;
+            var bodies=(object[])((IPartDoc)model).GetBodies2(0,false);
+            Require(bodies.Length==1 && original.Main.ReferencedConfiguration==job.Config &&
+                model.GetPathName()==job.Source,"J13 密封座引用已变化。");
+            var body=(IBody2)bodies[0];
+            var current=SealJob.Read(model,body);
+            Require(current!=null && current.Record==job.Record && current.Config==job.Config,"J13 密封槽规格已变化。");
+            var p=current.Geometry;
+            var min=LayeredReader.Bounds(body,-1);
+            double cx=min[0]*1000+p.Stock/2,cy=min[1]*1000+p.Stock/2;
+            var m=(double[])original.Main.ModelToViewTransform.ArrayData;
+            double at=m[10]*1000+cy*m[12];
+            if(plan!=null){
+                var names=(string[])model.GetModelViewNames();
+                IView Add(int index,Point pos,double scale){
+                    var v=drawing.CreateDrawViewFromModelView3(job.Source,names[index],pos.X*.001,pos.Y*.001,0);
+                    Require(v!=null && ReferenceEquals(v.ReferencedDocument,model) &&
+                        v.ReferencedConfiguration==job.Config,"J13 密封槽投影引用错误。");
+                    v.ScaleDecimal=scale;
+                    Require(Math.Abs(v.ScaleDecimal-scale)<1e-7,"J13 投影比例错误。");
+                    return v;
+                }
+                if(original.Iso==null)PlateViews.SetIsoLines(Add(7,plan.Sheet.Iso,plan.Sheet.IsoScale),d.Profile.isoHiddenLines);
+                if(p.Back && original.Back==null)Add((int)swStandardViews_e.swBackView,plan.Sheet.Rear,plan.Sheet.RearScale);
+                if(p.Back)PlateViews.ShowRearEdges(original.Main);
+                doc.ForceRebuild3(false);
+                CutStraight(doc,original.Main,plan.Cut,plan.Sheet.Scale,false,at,1);
+            }
+            var views=new PlateViews(drawing,true,true);
+            var sections=views.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView).ToArray();
+            Require(sections.Length==1 && views.Iso!=null && views.Side!=null && (!p.Back || views.Back!=null) &&
+                !d.Positions.Except(views.Positions()).Any(),"J14 密封槽视图缺失或位置变化。");
+            var cut=sections[0];
+            var transform=(double[])cut.ModelToViewTransform.ArrayData;
+            Require(ReferenceEquals(cut.GetBaseView(),views.Main) && cut.GetSection() is IDrSection &&
+                Math.Abs(Math.Abs(transform[5])-1)<1e-7 && Math.Abs(Math.Abs(transform[7])-1)<1e-7 &&
+                Math.Abs(cut.ScaleDecimal-views.Main.ScaleDecimal)<1e-7,"J14 剖面位置或方向不符。");
+            var box=new ViewEnvelope(views.Main);
+            ChannelSheet.CheckCutLine(views.Main.GetSectionLineInfo2() as double[],false,at,box.Left,box.Right);
+            var boxes=views.All.Select(v=>new ViewEnvelope(v).Box).ToArray();
+            for(int i=0;i<boxes.Length;i++)
+                Require(boxes[i].Inside(d.Profile.widthMm,d.Profile.heightMm,5) && zones.Conflict(new[]{boxes[i]},5)==null &&
+                    !boxes.Skip(i+1).Any(b=>boxes[i].Conflicts(b,5)),"J14 剖面或投影越界、重叠。");
+            SealMarks.Apply(doc,views,cut,p,cx,cy,min[2]*1000,plan!=null);
+            Require(!d.Protected.Except(AllSignatures(views,d.Work)).Any(),"J14 原有尺寸发生变化。");
+            var check=SheetReview.Read(drawing,zones,d.Profile.clearanceMm,layered:true);
+            d.Positions=views.Positions();
+            d.Ready=true;
+            Ask($"密封槽预览，共 {check.Count} 项尺寸，{check.Findings.Count} 项待核对。请复核剖面和加工面。未开放交付。\r\n"+
+                String.Join("\r\n",check.Findings.Take(5)),null,"继续调整");
+        }
+        void ResumeSeal(Draft d){
+            var choice=Ask("核对密封槽尺寸、两侧材料及轴剖面，或放弃副本。","重新检查","返回",true);
+            if(choice==DialogResult.Abort && Ask("删除本次密封槽临时副本？原件保留。","确认放弃")==DialogResult.OK)CloseDraft(d);
+            if(choice!=DialogResult.OK)return;
+            var drawing=(IDrawingDoc)d.Document;
+            var zones=MatchZones(drawing,d.Profile);
+            Require(zones!=null,"J14 图框或纸幅变化。");
+            PopulateSeal(d,new PlateViews(drawing,true,true),null,zones);
+        }
+    }
+}

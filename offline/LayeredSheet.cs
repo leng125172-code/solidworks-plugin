@@ -11,7 +11,7 @@ namespace SWOffline.Layout {
         internal readonly Point Main,Side,Rear,Iso;
         internal readonly double Scale,RearScale,IsoScale;
 
-        LayeredSheet(Point main,Point side,Point rear,Point iso,double k,double r,double i){
+        internal LayeredSheet(Point main,Point side,Point rear,Point iso,double k,double r,double i){
             Main=main;Side=side;Rear=rear;Iso=iso;
             Scale=k;RearScale=r;IsoScale=i;
         }

@@ -25,7 +25,7 @@ namespace SWOffline {
         }
 
         void OpenPreviewCopy(IModelDoc2 doc,string source,PlateViews original,DrawingProfile settings,
-                             UndercutProfile groove,Func<bool> confirm,Action<Draft,PlateViews> populate,LayeredPlate layers=null,ShaftJob shaft=null){
+                             UndercutProfile groove,Func<bool> confirm,Action<Draft,PlateViews> populate,LayeredPlate layers=null,ShaftJob shaft=null,SealJob seal=null){
             var positions=original.Positions();
             var marks=AllSignatures(original,source);
             if(!confirm())return;
@@ -34,11 +34,11 @@ namespace SWOffline {
             string path=Path.Combine(Path.GetDirectoryName(source),"SWDraft-"+Guid.NewGuid().ToString("N")+".SLDDRW");
             CopyOpenFile(source,path);
             var draft=pending=new Draft{Work=path,Profile=settings,
-                Output=Path.Combine(Path.GetDirectoryName(source),Path.GetFileNameWithoutExtension(source)+"-复核"),Protected=marks,Positions=positions,Shaft=shaft,ChannelPreview=shaft==null && groove==null && layers==null,Groove=groove,Layers=layers};
+                Output=Path.Combine(Path.GetDirectoryName(source),Path.GetFileNameWithoutExtension(source)+"-复核"),Protected=marks,Positions=positions,Seal=seal,Shaft=shaft,ChannelPreview=seal==null && shaft==null && groove==null && layers==null,Groove=groove,Layers=layers};
             int err=0,warn=0;
             var copy=draft.Document=application.OpenDoc6(path,3,1,"",ref err,ref warn);
             Require(copy!=null && err==0 && warn==0 && IsCurrent(draft),"C38 预览副本打开失败。");
-            var views=new PlateViews((IDrawingDoc)copy,layers!=null);
+            var views=new PlateViews((IDrawingDoc)copy,layers!=null || seal!=null);
             Require(ReferenceEquals(original.Main.ReferencedDocument,views.Main.ReferencedDocument) &&
                 original.Main.ReferencedConfiguration==views.Main.ReferencedConfiguration &&
                 positions.SequenceEqual(views.Positions()) && marks.SequenceEqual(AllSignatures(views,path)),
@@ -138,11 +138,13 @@ namespace SWOffline {
         }
 
         IView CutChannel(IModelDoc2 doc,IView parent,ChannelProfile p,Pt target,double scale){
+            bool vertical=p.Channels.Length==2;
+            double at=ChannelSheet.CutCoordinate(p,(double[])parent.ModelToViewTransform.ArrayData,scale);
+            return CutStraight(doc,parent,target,scale,vertical,at,p.SectionNormal);
+        }
+        IView CutStraight(IModelDoc2 doc,IView parent,Pt target,double scale,bool vertical,double at,int normal){
             var drawing=(IDrawingDoc)doc;
             var box=new ViewEnvelope(parent);
-            var m=(double[])parent.ModelToViewTransform.ArrayData;
-            bool vertical=p.Channels.Length==2;
-            double at=ChannelSheet.CutCoordinate(p,m,scale);
             Require(vertical?at>box.Left && at<box.Right:at>box.Bottom && at<box.Top,"C42 剖切位置越界。");
             Require(drawing.ActivateView(parent.Name),"C42 无法激活剖切母视图。");
             doc.ClearSelection2(true);
@@ -169,7 +171,7 @@ namespace SWOffline {
                 doc.ForceRebuild3(false);
                 var matrix=(double[])cut.ModelToViewTransform.ArrayData;
                 Require(Math.Abs(cut.ScaleDecimal-scale)<1e-7 &&
-                    Math.Abs(Math.Abs(matrix[3*p.SectionNormal+2])-1)<1e-7,
+                    Math.Abs(Math.Abs(matrix[3*normal+2])-1)<1e-7,
                     "C43 剖视方向或比例与孔轴不符。");
                 return cut;
             }finally{doc.ClearSelection2(true);drawing.ActivateView("");}

@@ -35,6 +35,8 @@ foreach(var parts in new[]{new[]{"10"},new[]{"(1","0)"},new[]{"(10"},new[]{"10)"
 CornerCases.Run(Assert);
 InlineSlotCases.Run(Assert);
 ShaftCases.Run(Assert);
+SealCases.Run(Assert);
+SealLayoutCases.Run(Assert);
 var titleCell=new TitleCell{x=361,y=29,width=48,height=18};
 titleCell.Validate(420,297,"title");
 Assert(titleCell.Contains(361,29,409,47),"cell exact fit");
