@@ -8,9 +8,9 @@ namespace SWOffline.Layout {
         internal readonly Point Cut;
         AxialLayout(LayeredSheet sheet,Point cut){Sheet=sheet;Cut=cut;}
         internal static AxialLayout Choose(SealProfile p,KeywayProfile key,double w,double h,SheetZones zones,bool auto,double scale,
-            Point? main=null,Point? side=null,Point? iso=null,double isoScale=1,Point? back=null,double backScale=1){
-            if((p==null)==(key==null))throw new InvalidDataException("J11 轴剖面类型不唯一。");
-            double d=key?.Length??p.Stock, height=key?.Diameter??p.Stock, t=key?.Diameter??p.Thickness;
+            Point? main=null,Point? side=null,Point? iso=null,double isoScale=1,Point? back=null,double backScale=1,ReliefProfile relief=null){
+            if((p==null?0:1)+(key==null?0:1)+(relief==null?0:1)!=1)throw new InvalidDataException("J11 剖面类型不唯一。");
+            double d=relief?.Length??key?.Length??p.Stock, height=relief?.Width??key?.Diameter??p.Stock, t=relief?.Thickness??key?.Diameter??p.Thickness;
             bool Fits(Footprint b)=>b.Inside(w,h,5) && zones.Conflict(new[]{b},5)==null;
             double[] Axis(bool x,double size)=>zones.Centres(x,size,5);
             Point[] Options(Point? pin,double x,double y){
@@ -23,7 +23,7 @@ namespace SWOffline.Layout {
                 throw new InvalidDataException("J11 纸幅或视图比例异常。");
             foreach(double k in auto && !main.HasValue?new[]{5d,3,2,1.5,1,.75,.5,.25}:new[]{scale}){
                 if(auto && !main.HasValue && k*d<55)continue;
-                double size=d*k,fw=size+44,fh=height*k+24,cH=t*k+(key==null?28:36),sw=t*k+(key==null?8:16);
+                double size=d*k,fw=size+44,fh=height*k+(relief==null?24:44),cH=t*k+(key==null?28:36),sw=t*k+(key==null?8:16);
                 double r=!rear?0:back.HasValue?backScale:Math.Min(k,Math.Max(.5*k,36/d));
                 double iw=(d+t)/Math.Sqrt(2),ih=(d+t+2*height)/Math.Sqrt(6);
                 double i=iso.HasValue?isoScale:Math.Min(k,38/Math.Max(iw,ih));
@@ -55,7 +55,7 @@ namespace SWOffline.Layout {
                     }
                 }
             }
-            throw new InvalidDataException("J11 轴剖面空间不足，请调整视图或纸幅。");
+            throw new InvalidDataException("J11 剖面空间不足，请调整视图或纸幅。");
         }
     }
 }

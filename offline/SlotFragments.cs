@@ -13,7 +13,7 @@ namespace SWOffline.Layout {
         static double Length(Point p)=>Math.Sqrt(p.Dot(p));
         static bool Near(Point a,Point b)=>Length(a-b)<1e-6;
         static double Angle(Point a,Point b)=>Math.Atan2(a.X*b.Y-a.Y*b.X,a.Dot(b));
-        internal static Edge Join(Edge[] fragments){
+        internal static Edge Join(Edge[] fragments,bool relief=false){
             Need(fragments!=null && fragments.Length>0);
             var center=fragments[0].Center;
             double r=Length(fragments[0].A-center);
@@ -39,7 +39,7 @@ namespace SWOffline.Layout {
             }
             Need(Near(current,ends[1]));
             double sweep=Math.Abs(total);
-            double expected=sweep<.75*Math.PI?Math.PI/2:Math.PI;
+            double expected=relief?1.5*Math.PI:sweep<.75*Math.PI?Math.PI/2:Math.PI;
             Need(Math.Abs(sweep-expected)<1e-7);
             var u=start-center;
             var mid=center+u*Math.Cos(total/2)+new Point(-u.Y,u.X)*Math.Sin(total/2);

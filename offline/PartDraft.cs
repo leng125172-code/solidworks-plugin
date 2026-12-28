@@ -34,7 +34,7 @@ namespace SWOffline {
             var body=(IBody2)bodies[0];
             var axial=AxialJob.Read(part,body);
             var axialPlan=axial==null?null:AxialLayout.Choose(axial.Geometry,axial.Key,p.widthMm,p.heightMm,p.Zones(),
-                p.autoScale,p.scaleNumerator/p.scaleDenominator);
+                p.autoScale,p.scaleNumerator/p.scaleDenominator,relief:axial.Relief);
             var shaft=axial==null?ShaftJob.Read(part,body):null;
             var channel=axial==null && shaft==null?ChannelReader.Read(body):null;
             var layers=axial==null && shaft==null && channel==null?LayeredReader.Read(application,body):null;

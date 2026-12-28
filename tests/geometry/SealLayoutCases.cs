@@ -14,6 +14,11 @@ internal static class SealLayoutCases {
             var zones=template.Zones();
             var w=template.widthMm;var h=template.heightMm;
             if(!back){
+                var relief=new ReliefProfile(66,40,16,13,8,40,24,3,10,31791.769983530754);
+                var cavity=AxialLayout.Choose(null,null,w,h,zones,true,1,relief:relief);
+                var a=cavity.Sheet;
+                var saved=AxialLayout.Choose(null,null,w,h,zones,false,a.Scale,a.Main,a.Side,a.Iso,a.IsoScale,relief:relief);
+                assert(saved.Cut.Equals(cavity.Cut) && a.Scale*66>=55 && new LayeredRadius(relief).Matches("4-R3"),"relief pinned and grouped");
                 var key=new KeywayProfile(66,32,15,51,8,4,51782.07947620776);
                 var slot=AxialLayout.Choose(null,key,w,h,zones,true,1);
                 var sheet=slot.Sheet;

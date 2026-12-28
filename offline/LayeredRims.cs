@@ -41,10 +41,15 @@ namespace SWOffline.Layout {
                 return new {Entity=e,Trim=new Edge(XY(Pos(e.GetStartVertex())),XY(Pos(e.GetEndVertex())),
                     XY((double[])c.CircleParams),0,mid)};
             }).ToArray();
-            if(!expected.Same(SlotFragments.Join(pieces.Select(p=>p.Trim).ToArray())))
+            if(!expected.Same(SlotFragments.Join(pieces.Select(p=>p.Trim).ToArray(),expected.Sweep>Math.PI)))
                 throw new InvalidDataException("G58 槽端可见弧与开口不符。");
             return pieces.OrderBy(p=>Length(p.Trim.Mid-expected.Mid)).ThenBy(p=>p.Trim.Mid.Y)
                 .ThenBy(p=>p.Trim.Mid.X).Select(p=>p.Entity).ToArray();
+        }
+        internal IEdge Straight(Edge expected){
+            var hits=lines.Where(e=>expected.Same(new Edge(XY(Pos(e.GetStartVertex())),XY(Pos(e.GetEndVertex()))))).ToArray();
+            if(hits.Length!=1)throw new InvalidDataException("J31 清角腔口直边或毛坯边缺失、重复。");
+            return hits[0];
         }
         internal IEdge Datum(int axis){
             // A dovetail interrupts the left edge. Use only the segment that

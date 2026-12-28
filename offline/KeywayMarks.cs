@@ -13,26 +13,29 @@ namespace SWOffline.Layout {
         static bool Near(double a,double b)=>Math.Abs(a-b)<1e-5;
         static IEdge[] Visible(IView v)=>((object[])v.GetVisibleEntities2(v.RootDrawingComponent.Component,
             (int)swViewEntityType_e.swViewEntityType_Edge)).Cast<IEdge>().ToArray();
-        internal static void Apply(IModelDoc2 doc,PlateViews views,IView section,KeywayProfile p,
-            double x0,double cy,double cz,bool create){
+        internal static IEdge[] SectionPair(IView section,double x0,double cy,double cz,
+            Func<double,Edge[],int[]> match,int i,int j){
             double[] XYZ(object vertex)=>(double[])((IVertex)vertex).GetPoint();
             Point Local(object vertex){
                 var v=XYZ(vertex);
-                Need(Near(v[1]*1000,cy),"剖面偏离轴心。");
+                Need(Near(v[1]*1000,cy),"剖面偏离剖切中心。");
                 return new Point(v[0]*1000-x0,v[2]*1000-cz);
             }
             // Rebuild replaces the hatch edges, so reacquire them for every pair.
-            IEdge[] Pair(int i,int j){
-                var hatches=section.GetFaceHatches() as object[];
-                Need(hatches!=null && hatches.Length==1 && section.GetFaceHatchCount()==1,"键槽纵剖应有一块连续材料。");
-                var face=(IFace2)((IFaceHatch)hatches[0]).Face;
-                Need(face!=null && face.GetLoopCount()==1 && ((ISurface)face.GetSurface()).IsPlane(),"纵剖材料面异常。");
-                var edges=((object[])face.GetEdges()).Cast<IEdge>().ToArray();
-                Need(edges.Length==8 && edges.All(e=>((ICurve)e.GetCurve()).IsLine() &&
-                    e.GetStartVertex()!=null && e.GetEndVertex()!=null),"键槽纵剖边界不完整。");
-                var map=p.Match(face.GetArea()*1e6,edges.Select(e=>new Edge(Local(e.GetStartVertex()),Local(e.GetEndVertex()))).ToArray());
-                return new[]{edges[map[i]],edges[map[j]]};
-            }
+            var hatches=section.GetFaceHatches() as object[];
+            Need(hatches!=null && hatches.Length==1 && section.GetFaceHatchCount()==1,"剖面应有一块连续材料。");
+            var face=(IFace2)((IFaceHatch)hatches[0]).Face;
+            Need(face!=null && face.GetLoopCount()==1 && ((ISurface)face.GetSurface()).IsPlane(),"剖面材料面异常。");
+            var edges=((object[])face.GetEdges()).Cast<IEdge>().ToArray();
+            Need(edges.Length==8 && edges.All(e=>((ICurve)e.GetCurve()).IsLine() &&
+                e.GetStartVertex()!=null && e.GetEndVertex()!=null),"剖面边界不完整。");
+            var map=match(face.GetArea()*1e6,edges.Select(e=>new Edge(Local(e.GetStartVertex()),Local(e.GetEndVertex()))).ToArray());
+            return new[]{edges[map[i]],edges[map[j]]};
+        }
+        internal static void Apply(IModelDoc2 doc,PlateViews views,IView section,KeywayProfile p,
+            double x0,double cy,double cz,bool create){
+            double[] XYZ(object vertex)=>(double[])((IVertex)vertex).GetPoint();
+            IEdge[] Pair(int i,int j)=>SectionPair(section,x0,cy,cz,p.Match,i,j);
             var main=new ViewEnvelope(views.Main);
             var lips=Visible(views.Main);
             IEdge Lip(int sign){

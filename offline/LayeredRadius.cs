@@ -14,6 +14,10 @@ namespace SWOffline.Layout {
         internal readonly double Clearance;
         internal readonly int Index;
         internal bool Individual=>Index>=0;
+        internal LayeredRadius(ReliefProfile p){
+            Index=-1;Width=p.SpanX;Height=p.SpanY/2;Radius=p.Radius;Clearance=0;
+            Center=new Point(p.Left+Width/2,p.Bottom+1.5*Height);Corners=p.Rims.Skip(4).ToArray();
+        }
         LayeredRadius(SlotProfile site,int index){
             var l=site.Layers.Single();
             Through=site.Type==Kind.Through;
@@ -32,7 +36,7 @@ namespace SWOffline.Layout {
             .Where(s=>s.Layers.Any(l=>l.Arcs==4)).SelectMany(s=>s.Layers.Single().Window.Uniform?
                 new[]{new LayeredRadius(s,-1)}:Enumerable.Range(0,4).Select(i=>new LayeredRadius(s,i))).ToArray();
         internal (Point Center,double W,double H) TextRegion(Point center,double scale){
-            if(!Individual)return (center,Width*scale,(Height-2*Radius)*scale);
+            if(!Individual)return (center,Width*scale,(Height-2*Clearance)*scale);
             // An inset at the 45 degree tangent clears every corner, including
             // a single fillet larger than half the short side of the window.
             double inset=Clearance*(1-1/Math.Sqrt(2));
