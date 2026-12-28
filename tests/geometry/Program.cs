@@ -37,6 +37,7 @@ TitleBindingCases.Run(Assert);
 InlineSlotCases.Run(Assert);
 ShaftCases.Run(Assert);
 ShaftDetailCases.Run(Assert);
+ShaftThreadDisplayCases.Run(Assert);
 DetailLayoutCases.Run(Assert);
 SealCases.Run(Assert);
 SealLayoutCases.Run(Assert);

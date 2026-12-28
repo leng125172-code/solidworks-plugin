@@ -10,6 +10,41 @@ namespace SWOffline {
     public sealed partial class Probe {
         const string ShaftKey=SectionDesign.Shaft;
 
+        // Only inspect the drawing's native cosmetic threads. Do not create
+        // new model features or draw unassociated sketch lines to fill a gap.
+        static string ShaftThreadReport(PlateViews views,ShaftProfile.EndThread thread){
+            try{
+                if(thread==null){
+                    foreach(var view in views.All)
+                        if(view.GetCThreadCount()!=0)
+                            throw new InvalidDataException("J20 视图 "+view.Name+" 存在未纳入轴件设计记录的装饰螺纹。");
+                    return "";
+                }
+                IDisplayData Read(IView view){
+                    if(view.GetCThreadCount()!=1 || !(view.GetFirstCThread() is ICThread cosmetic) ||
+                        !(cosmetic.GetAnnotation() is IAnnotation ann) || ann.IsDangling() ||
+                        !(cosmetic.GetDisplayData() is IDisplayData data))
+                        throw new InvalidDataException("J20 视图 "+view.Name+" 缺少唯一、可读取的原生装饰螺纹。");
+                    return data;
+                }
+                var front=Read(views.Main);
+                var side=Read(views.Side);
+                if(front.GetLineCount()!=2 || front.GetArcCount()!=0 ||
+                    side.GetArcCount()!=1 || side.GetLineCount()!=0)
+                    throw new InvalidDataException("J20 主视图螺纹线或端视图圆弧数量不符。");
+                var box=new ViewEnvelope(views.Main);
+                var end=new ViewEnvelope(views.Side);
+                double minor=ShaftThreadDisplay.Check(thread.Right,thread.Length,thread.Nominal,
+                    box.Left,box.Right,(box.Top+box.Bottom)/2,views.Main.ScaleDecimal,
+                    (end.Left+end.Right)/2,(end.Top+end.Bottom)/2,views.Side.ScaleDecimal,
+                    new[]{front.GetLineAtIndex3(0) as double[],front.GetLineAtIndex3(1) as double[]},
+                    new[]{side.GetArcAtIndex2(0) as double[]});
+                return $"两视图显示小径 Ø{minor:0.###} mm，主视起止和端视圆弧已核对。";
+            }catch(System.Runtime.InteropServices.COMException){
+                throw new InvalidDataException("J20 原生装饰螺纹显示数据读取失败。");
+            }
+        }
+
         void PopulateShaft(Draft d,PlateViews views,SheetZones zones){
             var doc=d.Document;
             var drawing=(IDrawingDoc)doc;
@@ -80,10 +115,13 @@ namespace SWOffline {
             Require(signatures.Length==p.Dimensions(job.Thread).Count(),"J06 轴槽尺寸存在缺项或额外标注。");
             message=$"{job.Use} {p.Grooves.Length} 处，{signatures.Length} 项尺寸，{needed.Length} 幅局部图，轴剖材料面积 {area:0.###} mm²。";
             if(job.Thread!=null){
-                const string warning="J19 尚未核实外螺纹线及终止位置，仅供预览，禁止交付。";
+                string status;
+                try{status=ShaftThreadReport(views,job.Thread);}
+                catch(InvalidDataException ex){status=ex.Message;}
+                var warning=status+" J19 尚未验收螺纹模型关联与线型，仅供预览，禁止交付。";
                 if(d==null)throw new InvalidDataException(warning);
                 message+="\r\n"+warning;
-            }
+            }else ShaftThreadReport(views,null);
             if(d==null)return null;
             var zones=MatchZones(drawing,d.Profile);
             Require(zones!=null,"J06 图框已变化。");
