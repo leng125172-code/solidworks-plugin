@@ -14,6 +14,18 @@ internal static class SealLayoutCases {
             var zones=template.Zones();
             var w=template.widthMm;var h=template.heightMm;
             if(!back){
+                foreach(var finish in new[]{
+                    new EdgeFinishProfile("CHAMFER",66,40,16,3,3,0,0,41943),
+                    new EdgeFinishProfile("CHAMFER",66,40,16,6,3,0,0,41646),
+                    new EdgeFinishProfile("OUTER",66,40,16,6,6,0,0,41730.10603623233),
+                    new EdgeFinishProfile("INNER",66,40,16,5,5,20,12,58434.093030394215)}){
+                    var result=AxialLayout.Choose(null,null,w,h,zones,true,1,finish:finish);
+                    var v=result.Sheet;
+                    var again=AxialLayout.Choose(null,null,w,h,zones,false,v.Scale,v.Main,v.Side,v.Iso,v.IsoScale,finish:finish);
+                    assert(result.Cut.Y==v.Main.Y && result.Cut.Equals(again.Cut) && v.Scale*66>=55 &&
+                        zones.Conflict(new[]{new Footprint(result.Cut,finish.Height*v.Scale+40,40*v.Scale+26,0)},5)==null,
+                        "edge finish vertical section");
+                }
                 foreach(var pocket in new[]{
                     new PocketProfile(66,40,16,32640,new[]{new PocketProfile.Site(13,8,40,24,6)}),
                     new PocketProfile(66,40,16,23520,new[]{new PocketProfile.Site(5,5,26,30,4),new PocketProfile.Site(35,5,26,30,4)}),

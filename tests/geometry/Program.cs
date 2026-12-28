@@ -41,6 +41,7 @@ KeywayCases.Run(Assert);
 ReliefCases.Run(Assert);
 RaisedCases.Run(Assert);
 PocketCases.Run(Assert);
+EdgeFinishCases.Run(Assert);
 var titleCell=new TitleCell{x=361,y=29,width=48,height=18};
 titleCell.Validate(420,297,"title");
 Assert(titleCell.Contains(361,29,409,47),"cell exact fit");

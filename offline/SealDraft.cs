@@ -16,7 +16,8 @@ namespace SWOffline {
             internal ReliefProfile Relief;
             internal RaisedProfile Raised;
             internal PocketProfile Pocket;
-            internal string Name=>Pocket?.Name??Raised?.Name??(Relief!=null?"清角避让槽":Key==null?"密封槽":"轴上键槽");
+            internal EdgeFinishProfile Finish;
+            internal string Name=>Finish?.Name??Pocket?.Name??Raised?.Name??(Relief!=null?"清角避让槽":Key==null?"密封槽":"轴上键槽");
             internal string Source,Config,Record;
             internal static AxialJob Read(IModelDoc2 model,IBody2 body){
                 var p=SealReader.Read(body);
@@ -26,7 +27,8 @@ namespace SWOffline {
                 var relief=p==null && keyway==null?ReliefReader.Read(body):null;
                 var raised=p==null && keyway==null && relief==null?RaisedReader.Read(body):null;
                 var pocket=p==null && keyway==null && relief==null && raised==null?PocketReader.Read(body):null;
-                string key=pocket!=null?"SWP_Pocket":raised!=null?"SWP_Raised":relief!=null?"SWP_Relief":keyway==null?"SWP_Seal":"SWP_Keyway";
+                var finish=p==null && keyway==null && relief==null && raised==null && pocket==null?EdgeFinishReader.Read(body):null;
+                string key=finish!=null?"SWP_EdgeFinish":pocket!=null?"SWP_Pocket":raised!=null?"SWP_Raised":relief!=null?"SWP_Relief":keyway==null?"SWP_Seal":"SWP_Keyway";
                 string[] Names(ICustomPropertyManager m){
                     var keys=m.GetNames() as object[];
                     Require(keys!=null || m.Count==0,"J12 无法确认加工设计属性。");
@@ -34,14 +36,15 @@ namespace SWOffline {
                 }
                 var local=Names(props);
                 var global=Names(model.Extension.get_CustomPropertyManager(""));
-                bool Design(string n)=>n.Equals("SWP_Pocket",StringComparison.OrdinalIgnoreCase) ||
+                bool Design(string n)=>n.Equals("SWP_EdgeFinish",StringComparison.OrdinalIgnoreCase) ||
+                    n.Equals("SWP_Pocket",StringComparison.OrdinalIgnoreCase) ||
                     n.Equals("SWP_Raised",StringComparison.OrdinalIgnoreCase) ||
                     n.Equals("SWP_Relief",StringComparison.OrdinalIgnoreCase) ||
                     n.Equals("SWP_Seal",StringComparison.OrdinalIgnoreCase) ||
                     n.Equals("SWP_Keyway",StringComparison.OrdinalIgnoreCase);
                 Require(!global.Any(Design),"J12 剖面设计须保存在零件配置。");
-                if(p==null && keyway==null && relief==null && raised==null && pocket==null && !local.Any(Design))return null;
-                Require((p!=null || keyway!=null || relief!=null || raised!=null || pocket!=null) && !model.GetSaveFlag() &&
+                if(p==null && keyway==null && relief==null && raised==null && pocket==null && finish==null && !local.Any(Design))return null;
+                Require((p!=null || keyway!=null || relief!=null || raised!=null || pocket!=null || finish!=null) && !model.GetSaveFlag() &&
                     local.Count(Design)==1 && local.Contains(key,StringComparer.OrdinalIgnoreCase) &&
                     !local.Concat(global).Any(n=>n.Equals("SWP_Shaft",StringComparison.OrdinalIgnoreCase) ||
                     n.Equals("SWP_Holes",StringComparison.OrdinalIgnoreCase) ||
@@ -50,11 +53,16 @@ namespace SWOffline {
                 int result=props.Get6(key,false,out var raw,out var text,out var resolved,out var linked);
                 Require(result==(int)swCustomInfoGetResult_e.swCustomInfoGetResult_ResolvedValue &&
                     resolved && !linked && raw==text,$"J12 请提供当前配置的 {key} 设计记录。");
-                if(pocket!=null)pocket.Bind(config,text);else if(raised!=null)raised.Bind(config,text);else if(relief!=null)relief.Bind(config,text);else if(keyway!=null)keyway.Bind(config,text);else p.Bind(config,text);
-                return new AxialJob{Geometry=p,Key=keyway,Relief=relief,Raised=raised,Pocket=pocket,Source=model.GetPathName(),Config=config,Record=text};
+                if(finish!=null)finish.Bind(config,text);else if(pocket!=null)pocket.Bind(config,text);else if(raised!=null)raised.Bind(config,text);else if(relief!=null)relief.Bind(config,text);else if(keyway!=null)keyway.Bind(config,text);else p.Bind(config,text);
+                return new AxialJob{Geometry=p,Key=keyway,Relief=relief,Raised=raised,Pocket=pocket,Finish=finish,Source=model.GetPathName(),Config=config,Record=text};
             }
         }
         bool ConfirmAxial(AxialJob job){
+            if(job.Finish is EdgeFinishProfile edge){
+                string detail=!edge.Chamfer?$"R{edge.Run:0.###}":edge.Mode=="LEGS"?$"Y 向 {edge.Run:0.###}，Z 向 {edge.Rise:0.###}":
+                    $"{(edge.Mode=="ANGLE_Y"?"Y":"Z")} 边起量 {(edge.Mode=="ANGLE_Y"?edge.Run:edge.Rise):0.###}，夹角 {edge.Degrees:0.######}°";
+                return Ask($"{edge.Name}，{detail}，沿 X 全长，单位 mm。\r\n版本 {job.Record.Split('|')[2]}。确认基准和剖切方向。","确认并预览")==DialogResult.OK;
+            }
             if(job.Pocket is PocketProfile pocket){
                 var detail=pocket.Sites.Select((s,i)=>$"{i+1}. 左下 ({s.Left:0.###}, {s.Bottom:0.###})，{s.SpanX:0.###} × {s.SpanY:0.###}，深 {pocket.Thickness-s.Floor:0.###}，余厚 {s.Floor:0.###}");
                 return Ask($"{pocket.Name}，正面共 {pocket.Sites.Length} 腔，单位 mm，设计版本 {job.Record.Split('|')[2]}。\r\n"+
@@ -86,7 +94,7 @@ namespace SWOffline {
             }
             var plan=AxialLayout.Choose(job.Geometry,job.Key,profile.widthMm,profile.heightMm,zones,false,views.Main.ScaleDecimal,
                 Center(views.Main),Center(views.Side),Center(views.Iso),views.Iso?.ScaleDecimal??1,
-                Center(views.Back),views.Back?.ScaleDecimal??1,job.Relief,job.Raised,job.Pocket);
+                Center(views.Back),views.Back?.ScaleDecimal??1,job.Relief,job.Raised,job.Pocket,job.Finish);
             OpenPreviewCopy(doc,source,views,profile,null,()=>ConfirmAxial(job),
                 (d,v)=>PopulateAxial(d,v,plan,zones),axial:job);
         }
@@ -105,9 +113,9 @@ namespace SWOffline {
             Require(current!=null && current.Record==job.Record && current.Config==job.Config,"J13 剖面规格已变化。");
             var p=current.Geometry;
             var min=LayeredReader.Bounds(body,-1);
-            bool vertical=current.Raised!=null;
-            double cx=min[0]*1000+(current.Raised?.CutX??(current.Pocket?.Length??current.Relief?.Length??current.Key?.Length??p.Stock)/2);
-            double cy=min[1]*1000+(current.Pocket?.CutY??(current.Relief is ReliefProfile r?r.Bottom+r.SpanY/2:(current.Raised?.Width??current.Key?.Diameter??p.Stock)/2));
+            bool vertical=current.Raised!=null || current.Finish!=null;
+            double cx=min[0]*1000+(current.Raised?.CutX??(current.Finish?.Length??current.Pocket?.Length??current.Relief?.Length??current.Key?.Length??p.Stock)/2);
+            double cy=min[1]*1000+(current.Pocket?.CutY??(current.Relief is ReliefProfile r?r.Bottom+r.SpanY/2:(current.Finish?.Width??current.Raised?.Width??current.Key?.Diameter??p.Stock)/2));
             var m=(double[])original.Main.ModelToViewTransform.ArrayData;
             double at=vertical?m[9]*1000+cx*m[0]*m[12]:m[10]*1000+cy*m[12];
             if(plan!=null){
@@ -141,7 +149,8 @@ namespace SWOffline {
             for(int i=0;i<boxes.Length;i++)
                 Require(boxes[i].Inside(d.Profile.widthMm,d.Profile.heightMm,5) && zones.Conflict(new[]{boxes[i]},5)==null &&
                     !boxes.Skip(i+1).Any(b=>boxes[i].Conflicts(b,5)),"J14 剖面或投影越界、重叠。");
-            if(current.Pocket!=null)PocketMarks.Apply(doc,views,cut,current.Pocket,min,plan!=null);
+            if(current.Finish!=null)EdgeFinishMarks.Apply(doc,views,cut,current.Finish,min,plan!=null);
+            else if(current.Pocket!=null)PocketMarks.Apply(doc,views,cut,current.Pocket,min,plan!=null);
             else if(vertical)RaisedMarks.Apply(doc,views,cut,current.Raised,min,plan!=null);
             else if(current.Relief!=null)ReliefMarks.Apply(application,doc,views,cut,current.Relief,min,zones,d.Profile.clearanceMm,plan!=null);
             else if(current.Key!=null)KeywayMarks.Apply(doc,views,cut,current.Key,min[0]*1000,cy,min[2]*1000+current.Key.Diameter/2,plan!=null);

@@ -1,0 +1,106 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using SolidWorks.Interop.sldworks;
+using Edge=SWOffline.Layout.WindowContour.Edge;
+
+namespace SWOffline.Layout {
+    // Extrusions along X. End profiles are measured in stock-local YZ.
+    internal static class EdgeFinishReader {
+        static bool Near(double a,double b)=>Math.Abs(a-b)<=1e-6;
+        static bool Same(Point a,Point b)=>Near(a.X,b.X) && Near(a.Y,b.Y);
+        static bool Axial(double[] v,int i)=>v!=null && v.Length>=i+3 &&
+            Near(Math.Abs(v[i]),1) && Near(v[i+1],0) && Near(v[i+2],0);
+        static double Norm(Point d)=>Math.Sqrt(d.Dot(d));
+        internal static EdgeFinishProfile Read(IBody2 body){
+            if(body==null || !(body.GetFaces() is object[] faces) || (faces.Length!=7 && faces.Length!=9))return null;
+            var lo=LayeredReader.Bounds(body,-1);
+            var hi=LayeredReader.Bounds(body,1);
+            double X(double[] v)=>(v[0]-lo[0])*1000;
+            Point YZ(double[] v)=>new Point((v[1]-lo[1])*1000,(v[2]-lo[2])*1000);
+            double length=X(hi),width=YZ(hi).X,height=YZ(hi).Y;
+            int End(double x)=>Near(x,0)?0:Near(x,length)?1:-1;
+            var caps=new Edge[2][];
+            var areas=new double[2];
+            var walls=new List<Edge>();
+            foreach(IFace2 face in faces){
+                if(face.GetLoopCount()!=1 || !(face.GetEdges() is object[] raw) ||
+                    (raw.Length!=4 && raw.Length!=faces.Length-2))return null;
+                var surface=(ISurface)face.GetSurface();
+                var sections=new[]{new List<Edge>(),new List<Edge>()};
+                var rails=new List<Point>();
+                foreach(IEdge e in raw){
+                    if(!(e.GetStartVertex() is IVertex a) || !(e.GetEndVertex() is IVertex b))return null;
+                    var v=(double[])a.GetPoint();var w=(double[])b.GetPoint();
+                    int i=End(X(v)),j=End(X(w));
+                    if(i<0 || j<0)return null;
+                    var curve=(ICurve)e.GetCurve();
+                    var u=YZ(v);var t=YZ(w);
+                    if(i!=j){
+                        if(!curve.IsLine() || !Same(u,t))return null;
+                        rails.Add(u);
+                    }else if(curve.IsLine())sections[i].Add(new Edge(u,t));
+                    else if(curve.IsCircle()){
+                        var c=curve.CircleParams as double[];
+                        if(!Axial(c,3) || c.Length<7 || End(X(c))!=i || !(c[6]>0))return null;
+                        var range=e.GetCurveParams3();
+                        var mid=curve.Evaluate2((range.UMinValue+range.UMaxValue)/2,0) as double[];
+                        if(mid==null || End(X(mid))!=i)return null;
+                        var center=YZ(c);
+                        double radius=c[6]*1000;
+                        if(!Near(Norm(u-t),Math.Sqrt(2)*radius) ||
+                            new[]{u,t,YZ(mid)}.Any(p=>!Near(Norm(p-center),radius)))return null;
+                        sections[i].Add(new Edge(u,t,center,Math.PI/2,YZ(mid)));
+                    }else return null;
+                }
+                double area=face.GetArea()*1e6;
+                if(raw.Length!=4){
+                    if(!surface.IsPlane() || !Axial(face.Normal as double[],0))return null;
+                    int side=((double[])face.Normal)[0]<0?0:1;
+                    if(caps[side]!=null || sections[side].Count!=raw.Length)return null;
+                    caps[side]=sections[side].ToArray();
+                    areas[side]=area;
+                    continue;
+                }
+                if(rails.Count!=2 || sections.Any(s=>s.Count!=1))return null;
+                var edge=sections[0][0];
+                if(!edge.Same(sections[1][0]) || rails.Count(p=>Same(p,edge.A))!=1 ||
+                    rails.Count(p=>Same(p,edge.B))!=1)return null;
+                double path;
+                if(edge.Sweep==0){
+                    var delta=edge.B-edge.A;
+                    path=Norm(delta);
+                    if(!surface.IsPlane() || !(face.Normal is double[] n) || !Near(n[0],0) ||
+                        !Near(Math.Abs(n[1])*path,Math.Abs(delta.Y)) ||
+                        !Near(Math.Abs(n[2])*path,Math.Abs(delta.X)) || !Near(n[1]*delta.X+n[2]*delta.Y,0))return null;
+                }else{
+                    if(!surface.IsCylinder())return null;
+                    var c=surface.CylinderParams as double[];
+                    if(!Axial(c,3) || c.Length<7 || !Same(YZ(c),edge.Center) ||
+                        !Near(c[6]*1000,Norm(edge.A-edge.Center)))return null;
+                    path=c[6]*1000*edge.Sweep;
+                }
+                if(!(path>1e-6) || !(Math.Abs(area-length*path)<=Math.Max(.00001,length*path*1e-7)))return null;
+                walls.Add(edge);
+            }
+            if(caps.Any(c=>c==null) || walls.Count!=faces.Length-2)return null;
+            var slopes=walls.Where(e=>!Near(e.A.X,e.B.X) && !Near(e.A.Y,e.B.Y)).ToArray();
+            if(slopes.Length!=1)return null;
+            var feature=slopes[0];
+            bool inside=faces.Length==9;
+            if(inside && feature.Sweep==0)return null;
+            string kind=inside?"INNER":feature.Sweep==0?"CHAMFER":"OUTER";
+            double run=Math.Abs(feature.B.X-feature.A.X),rise=Math.Abs(feature.B.Y-feature.A.Y);
+            double shoulder=inside?Math.Max(feature.A.X,feature.B.X):0;
+            double thickness=inside?Math.Min(feature.A.Y,feature.B.Y):height;
+            if(!(body.GetMassProperties(1) is double[] mass) || mass.Length<4)return null;
+            try{
+                var profile=new EdgeFinishProfile(kind,length,width,thickness,run,rise,shoulder,height-thickness,mass[3]*1e9);
+                for(int i=0;i<2;i++)profile.Match(areas[i],caps[i]);
+                if(profile.Edges.Length!=walls.Count || profile.Edges.Any(e=>walls.Count(e.Same)!=1))return null;
+                return profile;
+            }catch(InvalidDataException){return null;}
+        }
+    }
+}
