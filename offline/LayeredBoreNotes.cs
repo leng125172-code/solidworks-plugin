@@ -7,14 +7,17 @@ using SolidWorks.Interop.swconst;
 namespace SWOffline.Layout {
     // Equal diameters are not evidence of a design pattern. Bind by actual mouth.
     internal static class LayeredBoreNotes {
-        internal static bool OnBack(BoreGeometry b)=>b.Size.Type==BoreGeometry.Kind.Blind &&
+        internal static bool OnBack(BoreGeometry b)=>
+            (b.Size.Type==BoreGeometry.Kind.Blind || b.Size.Type==BoreGeometry.Kind.Shoulder) &&
             b.Size.Face==BoreGeometry.Side.Rear;
         internal static int Apply(IModelDoc2 doc,PlateViews views,IBody2 body,BoreGeometry[] holes,
                                   bool create,SheetZones zones,double gap){
             IView DrawingView(BoreGeometry b)=>OnBack(b)?views.Back:views.Main;
             var z=holes.Select(b=>BoreNotes.FaceZ(body,b.Size)).ToArray();
             bool[] Inspect(){
-                var seen=new bool[holes.Length];
+                // Section-only bores are proved by the seven axial marks.
+                // Treat an extra hole callout on one of them as a duplicate.
+                var seen=holes.Select(b=>b.Size.Type==BoreGeometry.Kind.Shoulder).ToArray();
                 foreach(var v in views.All)
                 foreach(var d in PlateCoordinates.All(v)){
                     if(!d.IsHoleCallout()){
@@ -29,8 +32,12 @@ namespace SWOffline.Layout {
                         edges.Length!=1 || ids.Length!=1 || v!=DrawingView(holes[ids[0]]) || seen[ids[0]])
                         throw new InvalidDataException("H28 组合板孔注重复、合并、改写或加工面关联不明。");
                     var size=holes[ids[0]].Size;
-                    bool special=size.Purpose!=HoleDesign.Use.Plain;
+                    bool special=size.Purpose!=HoleDesign.Use.Plain || size.Type==BoreGeometry.Kind.Countersink;
                     string Definition(swDimensionTextParts_e part)=>special?d.GetText((int)part):null;
+                    if(size.Type==BoreGeometry.Kind.Countersink && !BoreGeometry.SinkDefinitions(
+                        Definition(swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition),
+                        Definition(swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition)))
+                        throw new InvalidDataException($"H36 组合板 H{ids[0]+1} 沉头孔径、大径或夹角缺少原生变量。");
                     if(!BoreGeometry.LabelMatches(size,1,BoreNotes.Label(d),
                         Definition(swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition),
                         Definition(swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition)))

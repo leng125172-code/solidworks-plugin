@@ -100,7 +100,26 @@ namespace SWOffline {
             d.Ready=true;
         }
 
-        void CheckLayers(Draft d){
+        // Called only after the native section witnesses and exact counts pass.
+        // Only the verified vertex-to-stock references may use rounded values.
+        static System.Collections.Generic.Dictionary<string,double> LayerReferences(PlateViews views,LayeredPlate plate){
+            if(!plate.Bores.Any(b=>b.Size.NeedsSection))return null;
+            var values=new System.Collections.Generic.Dictionary<string,double>(StringComparer.Ordinal);
+            foreach(var v in views.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView))
+            foreach(var dim in PlateCoordinates.All(v)){
+                if(dim.ShowParenthesis){
+                    var refs=((IAnnotation)dim.GetAnnotation()).GetAttachedEntities3() as object[];
+                    if(refs==null || !refs.Any(r=>r is IVertex))continue;
+                }else if(!StepWitness.DiameterText(DisplayReader.Read(dim).Text.Select(t=>t.Text).ToArray(),
+                    dim.GetDimension2(0).SystemValue,false))continue;
+                string label=SheetReview.Label(v,dim.GetNameForSelection());
+                Require(!values.ContainsKey(label),"G67 轴剖尺寸标识重复。");
+                values.Add(label,dim.GetDimension2(0).SystemValue);
+            }
+            return values;
+        }
+
+        System.Collections.Generic.Dictionary<string,double> CheckLayers(Draft d){
             var drawing=(IDrawingDoc)d.Document;
             Require(IsCurrent(d) && drawing.GetSheetCount()==1 && drawing.GetEditSheet(),"G57 请返回单页预览副本。");
             if(d.Profile.fourCorners)Require(MatchZones(drawing,d.Profile)!=null,"G57 四角模板与纸幅或图框不符。");
@@ -120,12 +139,14 @@ namespace SWOffline {
             Require(d.Layers.Matches(current),"G57 槽层、余厚或外形已变化，请重新预览。");
             CheckLayerCuts(layout,current,d.LayerCuts,d);
             LayeredMarks.Apply(application,d.Document,layout,current,false,d.Profile.Zones(),d.Profile.clearanceMm,d.HoleStamp);
+            return LayerReferences(layout,current);
         }
 
         // A fresh read allows manual positioning but never a missing or substituted dimension.
         string[] ReviewSections(Draft d,out string summary){
             Require(d.Ready && d.ExpectedLabels!=null && d.Count>0,"G57 预览未完成，请放弃后重试。");
-            if(d.Axial!=null)CheckAxial(d);else CheckLayers(d);
+            System.Collections.Generic.Dictionary<string,double> refs=null;
+            if(d.Axial!=null)CheckAxial(d);else refs=CheckLayers(d);
             var drawing=(IDrawingDoc)d.Document;
             var zones=MatchZones(drawing,d.Profile);
             Require(zones!=null,"G57 请核对当前纸幅和图框。");
@@ -133,7 +154,7 @@ namespace SWOffline {
             var model=(IModelDoc2)views.Main.ReferencedDocument;
             if(d.Axial==null && !d.Profile.fourCorners && d.Profile.fields.Count>0)
                 TitleFields.Bind(d.Document,model,d.PartConfiguration,d.Profile,false);
-            var check=SheetReview.Read(drawing,zones,d.Profile.clearanceMm,d.ExpectedLabels,layered:true);
+            var check=SheetReview.Read(drawing,zones,d.Profile.clearanceMm,d.ExpectedLabels,layered:true,drillRefs:refs,drillDigits:d.Profile.decimals);
             Require(check.Count==d.Count,"G57 尺寸数量已变化，请核对新增或缺失项。");
             if(d.Axial!=null){
                 summary=$"{d.Axial.Name}复核　{check.ViewCount} 个视图，{check.Count} 项尺寸。已核对设计记录、剖切位置及尺寸引用。\r\n"+
@@ -142,7 +163,7 @@ namespace SWOffline {
                 var plate=d.Layers;
                 string depth=d.LayerCuts.Length>0?$"已复核 {d.LayerCuts.Length} 个剖面的深度引用。括号内余厚、盲孔及沉孔深度仅供参考，孔深以孔注为准。":
                     "当前结构未规划剖视，请核对剖面需求。";
-                summary=$"综合板尺寸复核　{check.ViewCount} 个视图，{check.Count} 项尺寸，{plate.Bores.Length} 条独立孔注。初排待调 {d.LayerWarnings} 项。\r\n{depth}\r\n";
+                summary=$"综合板尺寸复核　{check.ViewCount} 个视图，{check.Count} 项尺寸，{plate.Bores.Count(b=>b.Size.Type!=BoreGeometry.Kind.Shoulder)} 条独立孔注，{plate.Bores.Count(b=>b.Size.Type==BoreGeometry.Kind.Shoulder)} 个锥底台肩孔由轴剖标注。初排待调 {d.LayerWarnings} 项。\r\n{depth}\r\n";
             }
             if(d.Layers!=null && d.Layers.Bores.Length>0)
                 summary+=d.HoleStamp==null?"孔用途按预览时人工确认的普通孔复核。\r\n":

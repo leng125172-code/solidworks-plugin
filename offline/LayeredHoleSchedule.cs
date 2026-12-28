@@ -11,10 +11,12 @@ namespace SWOffline.Layout {
 
         // Sections use front-to-back coordinates. Depths are measured
         // from their respective machining faces.
-        static HoleProfile Measured(BoreGeometry.Spec s,double thickness){
+        internal static HoleProfile Measured(BoreGeometry.Spec s,double thickness){
+            Need(Point.Finite(thickness) && thickness>0,"分层板厚度无效。");
             Need(s.Pilot>0 && Point.Finite(s.Pilot) && Point.Finite(s.TipHeight) &&
                 ((s.TipHeight==0 && s.TipAngle==0) ||
-                 (s.Type==Kind.Blind && s.TipHeight>0 && s.TipAngle>=0 && s.TipAngle<180)),
+                 ((s.Type==Kind.Blind || s.Type==Kind.Shoulder) &&
+                    s.TipHeight>0 && s.TipAngle>=0 && s.TipAngle<180)),
                 "分层板孔径或钻尖数据不符。");
             Need(s.EntryAngle==0 || (s.Type==Kind.Countersink && s.EntryAngle>0 && s.EntryAngle<180),
                 "沉头夹角与孔型不符。");
@@ -27,6 +29,33 @@ namespace SWOffline.Layout {
             bool rear=s.Face==Side.Rear;
             double split=rear?thickness-s.Depth:s.Depth;
             Need(split>0 && split<thickness,"分层板孔深或余厚无法表示。");
+            if(s.Type==Kind.Shoulder){
+                // Spec.Steps contains the three measured walls from the opening
+                // inward. The drill point is stored separately from these walls.
+                var w=s.Steps;
+                double apex=s.Depth+s.TipHeight;
+                Need(w!=null && w.Length==3 && s.Outer>s.Pilot && Point.Finite(s.Outer) &&
+                    apex>s.Depth && apex<thickness && w[0].Start==0 && w[0].End==w[1].Start &&
+                    w[1].End==w[2].Start && w[2].End==s.Depth &&
+                    w[0].A==s.Outer && w[0].B==s.Outer && w[1].A==s.Outer &&
+                    w[1].B==s.Pilot && w[2].A==s.Pilot && w[2].B==s.Pilot,
+                    "锥底台肩孔的直壁、锥段或钻尖数据不完整。");
+                Section Orient(Section wall)=>rear?
+                    new Section(thickness-wall.End,thickness-wall.Start,wall.B,wall.A):wall;
+                HoleProfile profile;
+                try{
+                    profile=new HoleProfile(thickness,new[]{Orient(w[0]),Orient(w[1]),Orient(w[2]),
+                        Orient(new Section(s.Depth,apex,s.Pilot,0))});
+                }catch(InvalidDataException e){
+                    throw new InvalidDataException("H20 锥底台肩孔实测剖面不连续。",e);
+                }
+                Need(profile.Type==HoleProfile.Shape.ConicalShoulder && !profile.Through &&
+                    profile.Rear==rear && profile.ShoulderAngle>0 && profile.ShoulderAngle<180 &&
+                    profile.TipAngle>0 && profile.TipAngle<180 &&
+                    (s.TipAngle==0 || System.Math.Abs(profile.TipAngle-s.TipAngle)<.0001),
+                    "锥底台肩孔加工面、锥角或钻尖不符。");
+                return profile;
+            }
             if(s.Type==Kind.Blind){
                 Need(s.Outer==0,"分层板盲孔不能包含台肩。");
                 var wall=new Section(rear?split:0,rear?thickness:split,s.Pilot,s.Pilot);

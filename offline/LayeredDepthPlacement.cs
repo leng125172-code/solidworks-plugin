@@ -16,7 +16,9 @@ namespace SWOffline.Layout {
                 Site=site;
                 Left=bands.Min(b=>Math.Min(b.Left,b.TopLeft))*scale;
                 Right=bands.Max(b=>Math.Max(b.Right,b.TopRight))*scale;
-                if(site<0 && bands.Length==2 && (bands[0].Left==bands[0].Right ||
+                if(site<0 && bands.Length==4)
+                    Roles=new[]{"land","pilot","web"};
+                else if(site<0 && bands.Length==2 && (bands[0].Left==bands[0].Right ||
                     bands[1].TopLeft==bands[1].TopRight))
                     Roles=new[]{"web"};
                 else if(site<0 && bands.Length==2 && bands.Any(b=>b.Left!=b.TopLeft))
@@ -42,11 +44,12 @@ namespace SWOffline.Layout {
                 else if(other.Left>=target.Right)hi=Math.Min(hi,other.Left);
                 else yield break;
             }
-            bool right=(role=="sink" && target.Left+target.Right>end) || role=="rear" || role=="neck" || (role=="web" && target.Roles[0]=="front" && target.Roles.Length==2);
+            bool fixedSide=role=="sink" || role=="land" || role=="pilot";
+            bool right=(fixedSide && target.Left+target.Right>end) || role=="rear" || role=="neck" || (role=="web" && target.Roles[0]=="front" && target.Roles.Length==2);
             for(double offset=Margin;offset<=Reach;offset+=Pitch){
                 double a=target.Left-offset,b=target.Right+offset;
                 if(right && b<=hi-Margin+Tol)yield return b;
-                if(role=="sink"){
+                if(fixedSide){
                     // Stay on the side of the selected pilot junction.
                     if(!right && a>=lo+Margin-Tol)yield return a;
                     continue;
@@ -56,7 +59,7 @@ namespace SWOffline.Layout {
             }
             // Keep outside dimensions close to the associated mouth. Only
             // the two endmost features may use their adjacent stock ends.
-            if(role=="sink"){
+            if(fixedSide){
                 if(right && hi==end && end-target.Right+Margin<=Reach)yield return end+Margin;
                 if(!right && lo==0 && target.Left+Margin<=Reach)yield return -Margin;
                 yield break;
@@ -69,6 +72,11 @@ namespace SWOffline.Layout {
         }
 
         internal static bool Fits(LayeredSections cut,double scale){
+            foreach(int i in cut.MixedAxialBores.Where(i=>StepWitness.IsShoulder(cut,i))){
+                var walls=cut.Voids.Where(v=>v.Site==~i).ToArray();
+                if(walls.Any(v=>(v.High-v.Low)*scale<1) ||
+                    walls.Where(v=>v.Left==v.TopLeft).Any(v=>(v.Right-v.Left)*scale<3))return false;
+            }
             foreach(int id in cut.Targets){
                 var bands=cut.Voids.Where(v=>v.Site==id).OrderBy(v=>v.Low).ToArray();
                 if(bands.Length==0)return false;

@@ -20,7 +20,7 @@ namespace SWOffline.Layout {
             }
             Require(visible.All(e=>bores.Any(b=>Matches(e,b))),"B20 可见边与模型孔位不一致。");
             return (targets??bores).Select(b=>{
-                if(body!=null && b.Size.Type==Kind.Blind){
+                if(body!=null && (b.Size.Type==Kind.Blind || b.Size.Type==Kind.Shoulder)){
                     double z=BoreNotes.FaceZ(body,b.Size);
                     var openings=visible.Where(e=>BoreNotes.IsOpening(e,b,z)).ToArray();
                     Require(openings.Length==1,"B19 盲孔加工面孔口不唯一或不可见，请核对视图方向。");

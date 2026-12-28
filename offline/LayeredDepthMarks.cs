@@ -76,6 +76,14 @@ namespace SWOffline.Layout {
                         Near(band.TopLeft,band.Left) && Near(band.TopRight,band.Right);
                     Need((rear || spec.Face==BoreGeometry.Side.Front) &&
                         Math.Abs(delta.X*axis.Y-delta.Y*axis.X)<=1e-6);
+                    if(spec.Type==BoreGeometry.Kind.Shoulder){
+                        Need(cut.MixedAxialBores.Contains(~id) && bands.Length==4 &&
+                            bands.Zip(LayeredSections.ShoulderBands(id,center,spec,stock),(a,b)=>
+                                Near(a.Low,b.Low) && Near(a.High,b.High) && Near(a.Left,b.Left) &&
+                                Near(a.Right,b.Right) && Near(a.TopLeft,b.TopLeft) &&
+                                Near(a.TopRight,b.TopRight)).All(ok=>ok));
+                        continue;
+                    }
                     if(spec.Type==BoreGeometry.Kind.Countersink){
                         // The depth witness uses a vertex at the pilot junction.
                         var cone=rear?low:top;

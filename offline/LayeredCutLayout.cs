@@ -64,6 +64,10 @@ namespace SWOffline.Layout {
                 var d=c.End-c.Start;
                 return (x*Math.Abs(d.X)+y*Math.Abs(d.Y))/c.Length;
             }).ToArray();
+            // Two included angles extend 26 mm beyond the entrance.
+            // Reserve both sides for opposing machining directions.
+            double Across(int i,double scale)=>z*scale+
+                (sections[i].MixedAxialBores.Any(id=>StepWitness.IsShoulder(sections[i],id))?72:14);
             // Rebuild reservation boxes from verified scale and actual centre.
             // Never move or rescale a section inherited from the source drawing.
             var saved=new LayeredCutLayout[sections.Length];
@@ -75,7 +79,7 @@ namespace SWOffline.Layout {
                 if(string.IsNullOrWhiteSpace(old.ExistingLabel) || !labels.Add(old.ExistingLabel.Trim()) ||
                     !Point.Finite(s) || !Point.Finite(old.Center.X) || !Point.Finite(old.Center.Y) ||
                     z*s<4 || spans[i]*s<30 || !LayeredDepthPlacement.Fits(sections[i],s))return null;
-                double a=spans[i]*s+10,b=z*s+14;
+                double a=spans[i]*s+10,b=Across(i,s);
                 var r=new Rect(old.Center,old.Horizontal?a:b,old.Horizontal?b:a);
                 if(!Fits(r.Box) || fixedViews.Any(f=>r.Box.Conflicts(f.Box,5)))return null;
                 fixedViews.Add(r);
@@ -122,8 +126,8 @@ namespace SWOffline.Layout {
                     foreach(int index in order){
                         var direction=sections[index].End-sections[index].Start;
                         bool horizontal=preference==0?Math.Abs(direction.X)>=Math.Abs(direction.Y):preference==1;
-                        // 5 mm per end and 7 mm either side of the thickness.
-                        double a=spans[index]*scale+10,b=z*scale+14;
+                        // 5 mm per end. Across includes the angular dimension clearance.
+                        double a=spans[index]*scale+10,b=Across(index,scale);
                         if(!Place(horizontal?a:b,horizontal?b:a,out var rect)){
                             horizontal=!horizontal;
                             if(!Place(horizontal?a:b,horizontal?b:a,out rect))break;

@@ -123,7 +123,8 @@ namespace SWOffline {
         }
         // A reopened file has no pending draft or cached design stamp.
         // Check its native notes against the current configuration, read only.
-        void ReviewScheduledNotes(IModelDoc2 doc,IDrawingDoc drawing,SheetZones zones,double gap){
+        System.Collections.Generic.Dictionary<string,double> ReviewScheduledNotes(IModelDoc2 doc,IDrawingDoc drawing,SheetZones zones,DrawingProfile profile){
+            double gap=profile.clearanceMm;
             var sheet=(IView)drawing.GetFirstView();
             for(var v=(IView)sheet.GetNextView();v!=null;v=(IView)v.GetNextView()){
                 if(!(v.ReferencedDocument is IPartDoc) || string.IsNullOrWhiteSpace(v.ReferencedConfiguration))continue;
@@ -139,13 +140,23 @@ namespace SWOffline {
                 if(plate!=null){
                     var design=new ModelHoleSchedule.LayerDesign(part,v.ReferencedConfiguration,plate);
                     LayeredBoreNotes.Apply(doc,views,body,design.Bores,false,zones,gap);
+                    if(design.Bores.Any(b=>b.Size.NeedsSection)){
+                        // A shoulder has no ordinary hole note. Verify the actual
+                        // section and all its dimensions even without a pending preview.
+                        var pinned=ExistingLayerCuts(views,plate);
+                        Require(pinned!=null && pinned.All(p=>p!=null && !String.IsNullOrWhiteSpace(p.ExistingLabel)),
+                            "G64 缺少逐孔设计所需的轴剖视图或标识。");
+                        CheckLayerCuts(views,plate,pinned,new Draft{Document=doc,Profile=profile},create:false);
+                        return LayerReferences(views,plate);
+                    }
                 }else{
                     var pattern=new Pattern(views.Main);
                     Require(pattern.Scheduled!=null,"H20 逐孔清单与工程图不匹配。");
                     BoreNotes.Verify(views.Main,true,pattern.Slot,pattern.Scheduled);
                 }
-                return;
+                return null;
             }
+            return null;
         }
 
         public void ReviewSheet(){
@@ -162,29 +173,24 @@ namespace SWOffline {
                 bool drill=pending?.Drills!=null && IsCurrent(pending);
                 System.Collections.Generic.Dictionary<string,double> refs=null;
                 string drillIssue=null;
-                if(drill){
-                    try{refs=ReviewDrills(pending,zones);}
-                    catch(InvalidDataException ex){drillIssue=ex.Message;}
-                }
-                var data=SheetReview.Read(drawing,zones,profile.clearanceMm,expected,drill ||
-                    ((pending?.Layers!=null || pending?.Axial!=null) && IsCurrent(pending)),refs,profile.decimals);
+                bool current=pending!=null && IsCurrent(pending);
+                bool layered=current && (pending.Layers!=null || pending.Axial!=null);
+                try{
+                    if(drill)refs=ReviewDrills(pending,zones);
+                    else if(!current)refs=ReviewScheduledNotes(doc,drawing,zones,profile);
+                    else if(layered){
+                        Require(pending.Ready,"G57 预览未完成。");
+                        if(pending.Axial!=null)CheckAxial(pending);else refs=CheckLayers(pending);
+                    }
+                }catch(InvalidDataException e){drillIssue=e.Message;}
+                catch(InvalidOperationException){drillIssue="H20 无法唯一核对逐孔清单和工程图引用。";}
+                catch(COMException){drillIssue="H20 逐孔设计或孔注读取失败，请解析引用后重试。";}
+                var data=SheetReview.Read(drawing,zones,profile.clearanceMm,expected,drill || layered ||
+                    refs!=null,refs,profile.decimals);
                 if(drillIssue!=null)data.Add(drillIssue);
-                if(pending==null || !IsCurrent(pending)){
-                    try{ReviewScheduledNotes(doc,drawing,zones,profile.clearanceMm);}
-                    catch(InvalidDataException e){data.Add(e.Message);}
-                    catch(InvalidOperationException){data.Add("H20 无法唯一核对逐孔清单和工程图引用。");}
-                    catch(COMException){data.Add("H20 逐孔设计或孔注读取失败，请解析引用后重试。");}
-                }
                 if(profile.fourCorners && zones==null)data.Add("四角模板与当前纸幅或图纸格式不匹配，无法复核四区。");
-                if(pending!=null && IsCurrent(pending) && (pending.Layers!=null || pending.Axial!=null)){
-                    try{
-                        if(!pending.Ready)data.Add("G57 预览未完成。");
-                        else{
-                            if(pending.Axial!=null)CheckAxial(pending);else CheckLayers(pending);
-                            if(data.Count!=pending.Count)data.Add("G57 尺寸数量已变化，请核对新增或缺失项。");
-                        }
-                    }catch(InvalidDataException e){data.Add(e.Message);}
-                }
+                if(layered && pending.Ready && data.Count!=pending.Count)
+                    data.Add("G57 尺寸数量已变化，请核对新增或缺失项。");
                 using(var dialog=new Form{Text="安装板助手 · 当前图纸复核",Width=750,Height=450,
                     StartPosition=FormStartPosition.CenterParent,MinimizeBox=false}){
                     var title=new Label{Dock=DockStyle.Top,Height=62,Padding=new Padding(10),

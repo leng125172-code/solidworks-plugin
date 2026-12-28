@@ -5,6 +5,7 @@ using SWOffline.Layout;
 using Kind=SWOffline.Layout.BoreGeometry.Kind;
 using Side=SWOffline.Layout.BoreGeometry.Side;
 using Spec=SWOffline.Layout.BoreGeometry.Spec;
+using Section=SWOffline.Layout.HoleProfile.Section;
 using Record=SWOffline.Layout.HoleDesign.Record;
 using Edge=SWOffline.Layout.WindowContour.Edge;
 using Use=SWOffline.Layout.HoleDesign.Use;
@@ -228,6 +229,49 @@ internal static class LayeredHoleScheduleCases {
             var stale=Sink();
             stale[3].Size=new Spec(stale[3].Size,schedule90[3]);
             Reject("stale attached countersink angle",schedule82,stale);
+        }
+        foreach(var face in new[]{Side.Front,Side.Rear}){
+            string side=face==Side.Front?"front":"back";
+            string row="H4|40|10|16|"+side+"|blind|8|12|plain|0|0|0||D4|118|0|0|-|-|14@4@82|-";
+            BoreGeometry[] Shoulder(double join=7.451105,double land=4,double depth=12,double tip=2.403442){
+                var chain=new[]{new Section(0,land,14,14),new Section(land,join,14,8),
+                    new Section(join,depth,8,8),new Section(depth,depth+tip,8,0)};
+                if(face==Side.Rear)chain=chain.Reverse().Select(w=>
+                    new Section(16-w.End,16-w.Start,w.B,w.A)).ToArray();
+                var bores=Model();
+                bores[3].Size=new Spec(face,new HoleProfile(16,chain));
+                return bores;
+            }
+            var design=Read(row);
+            foreach(var angle in new[]{82,90}){
+                var bores=Shoulder(angle==82?7.451105:7);
+                var profile=LayeredHoleSchedule.Measured(bores[3].Size,16);
+                assert(profile.Type==HoleProfile.Shape.ConicalShoulder && !profile.Through &&
+                    profile.Rear==(face==Side.Rear) && profile.Walls.Length==3 &&
+                    profile.Walls[0].End==4 && profile.Depth==12 && Math.Abs(profile.Remaining-1.596558)<1e-9 &&
+                    Math.Abs(profile.ShoulderAngle-angle)<.0001 && Math.Abs(profile.TipAngle-118)<.0001,
+                    side+" measured shoulder from large opening through drill point");
+                var schedule=angle==82?design:Read(row.Replace("@82","@90"));
+                LayeredHoleSchedule.Apply(bores,16+1e-14,schedule,"Plate");
+                var size=bores[3].Size;
+                assert(size.Type==Kind.Shoulder && size.Face==face && size.Stock==16 &&
+                    size.Pilot==8 && size.Outer==14 && size.TipHeight==2.403442 && size.TipAngle==118 &&
+                    size.Steps.SequenceEqual(profile.Walls),side+" keep measured shoulder walls");
+                LayeredHoleSchedule.Apply(bores,16,schedule,"Plate");
+                assert(bores[3].Size.Equals(size),side+" shoulder rebind");
+            }
+            Reject("wrong shoulder angle",Read(row.Replace("@82","@90")),Shoulder());
+            Reject("wrong shoulder drill point",Read(row.Replace("|118|","|120|")),Shoulder());
+            Reject("reversed shoulder",Read(row.Replace(side,side=="front"?"back":"front")),Shoulder());
+            Reject("changed shoulder land",design,Shoulder(land:4.000001));
+            Reject("changed shoulder transition",design,Shoulder(join:7.451108));
+            Reject("changed small wall depth",design,Shoulder(depth:12.000001));
+            Reject("changed shoulder apex",design,Shoulder(tip:2.403445));
+            var malformed=Shoulder();
+            malformed[3].Size.Steps[1]=new Section(4.1,7.451105,14,8);
+            Reject("disconnected shoulder walls",design,malformed);
+            malformed[3].Size=new Spec(Kind.Shoulder,face,8,14,12,2.403442);
+            Reject("missing measured shoulder walls",design,malformed);
         }
     }
 }

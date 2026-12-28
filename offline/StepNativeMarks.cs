@@ -83,6 +83,9 @@ namespace SWOffline.Layout {
                 if(existing.Length==1 && Correct(existing[0]))continue;
                 Check(create && existing.Length==0,"已有剖面深度或直径缺失、重复、被覆盖或引用不符。");
                 double scale=layout.Scale;
+                bool mixedDepth=shoulder && cut.MixedAxialBores.Contains(id) && !item.Diameter && !item.Angular;
+                var lanes=mixedDepth?LayeredDepthPlacement.Plan(cut,~id,item.Index==0?"land":"pilot",scale):null;
+                Check(!mixedDepth || lanes.Length>0,"组合板锥肩深度标注无可用位置。");
                 Point Position(double extra){
                     if(item.Angular){
                         // The included angles open towards the entry face.
@@ -94,8 +97,8 @@ namespace SWOffline.Layout {
                         bool low=taper || shoulder?item.BottomEnd:item.Rear!=item.Through;
                         return axis.Paper(item.Center*scale,low?-offset/scale:thickness+offset/scale);
                     }
-                    double rail=DrillLayout.Rail(cut,id,item.Index+(shoulder?1:0),scale);
-                    return axis.Paper(rail+(rail<0?-extra:extra),
+                    double rail=mixedDepth?lanes[0]:DrillLayout.Rail(cut,id,item.Index+(shoulder?1:0),scale);
+                    return axis.Paper(rail+(!mixedDepth && rail<0?-extra:extra),
                         item.Rear?item.Value/2:thickness-item.Value/2);
                 }
                 var pos=Position(0);
@@ -116,7 +119,7 @@ namespace SWOffline.Layout {
                     doc.ForceRebuild3(false);
                     Check(Attached(mark) && Correct(mark),"剖面尺寸、直径符号或贯穿状态不符，请检查模板精度。");
                     if(!LayeredMarks.Arrange(doc,mark,fixedMarks,others,zones,gap,Position(1)-pos,
-                        new[]{2d,4,-2},owner))warnings++;
+                        mixedDepth?lanes.Skip(1).Select(t=>t-lanes[0]).ToArray():new[]{2d,4,-2},owner))warnings++;
                     Check(Attached(mark) && Correct(mark),"移动后尺寸或实体引用已变化。");
                 }finally{doc.ClearSelection2(true);}
                 rims=LayeredHatches.Verify(v,cut,thickness,origin);

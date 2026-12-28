@@ -27,10 +27,11 @@ namespace SWOffline.Layout {
             // ReadCut checks those walls and rejects any intersecting full circle.
             if(flats.Any(f=>!Close(Math.Abs(((double[])f.Normal)[2]),1)))return null;
             var cones=faces.Where(f=>((ISurface)f.GetSurface()).IsCone()).ToArray();
-            bool pointed=cones.Length==1 && flats.Length==1;
+            bool compound=cones.Length==2 && cylinders.Length==2 && flats.Length==1;
+            bool pointed=compound || (cones.Length==1 && flats.Length==1);
             bool sink=cones.Length==1 && flats.Length==2;
             Need(faces.Length==cylinders.Length+flats.Length+cones.Length &&
-                (cones.Length!=0?(pointed || sink) && cylinders.Length==1:
+                (cones.Length!=0?compound || ((pointed || sink) && cylinders.Length==1):
                 cylinders.Length<=2 && flats.Length==cylinders.Length+1),
                 "孔壁、钻尖或台肩不完整，请核对相交或多级孔。");
             double thickness=Mm(size[2]);
@@ -62,7 +63,8 @@ namespace SWOffline.Layout {
             double low=walls.First().Low,high=walls.Last().High;
             bool front=high==thickness,rear=low==0;
             Need(low>=0 && high<=thickness && (front || rear) &&
-                (walls.Length==1 || (front && rear && walls[0].High==walls[1].Low)),
+                (walls.Length==1 || (compound?front!=rear && walls[0].High<walls[1].Low:
+                    front && rear && walls[0].High==walls[1].Low)),
                 "孔未到达板面或孔壁层次不明确，请核对加工面和孔底。");
             double[] ConeData(IFace2 face,Wall cylinder){
                 var p=((ISurface)face.GetSurface()).ConeParams2 as double[];
@@ -73,37 +75,42 @@ namespace SWOffline.Layout {
                     "锥面轴向、中心或半角异常。");
                 return p;
             }
+            (double Diameter,double Angle) Frustum(IFace2 cone,Wall wall,double join,double mouth){
+                var rims=Rings(cone).OrderBy(r=>r.D).ToArray();
+                Need(rims.Length==2 && rims.All(r=>r.X==wall.X && r.Y==wall.Y) &&
+                    rims[0].D==wall.D && rims[0].Z==join && rims[1].Z==mouth &&
+                    rims[1].D>wall.D && wall.High-wall.Low>1e-6,"锥段缺少与直壁相接的完整同轴圆边。");
+                var data=ConeData(cone,wall);
+                double angle=Math.Abs(data[7]),h=Math.Abs(mouth-join),dr=(rims[1].D-wall.D)/2;
+                double dz=((data[2]-min[2])*1000-join)*Math.Sign(mouth-join);
+                Need(h>1e-6 && dr>1e-6 && Close(h*Math.Sin(angle),dr*Math.Cos(angle)) &&
+                    Close(Math.Abs(wall.D/2*Math.Cos(angle)+dz*Math.Sin(angle)),data[6]*1000*Math.Cos(angle)) &&
+                    Measure(cone.GetArea()*1e6,Math.PI/2*(wall.D+rims[1].D)*Math.Sqrt(h*h+dr*dr)),
+                    "锥面位置、夹角或面积与两圆边不符。");
+                return (rims[1].D,angle);
+            }
             BoreGeometry bore;
             if(sink){
                 // The cylindrical pilot reaches the face opposite the countersink.
                 Need(front!=rear,"沉头通孔的圆柱段必须仅到达一个板面。");
                 var wall=walls[0];
-                var cone=cones[0];
-                var rims=Rings(cone).OrderBy(r=>r.D).ToArray();
                 double join=front?low:high,mouth=front?0:thickness;
-                Need(rims.Length==2 && rims.All(r=>r.X==wall.X && r.Y==wall.Y) &&
-                    rims[0].D==wall.D && rims[0].Z==join && rims[1].Z==mouth &&
-                    rims[1].D>wall.D && high-low>1e-6,"沉头孔缺少完整孔口或与直壁相接的同轴圆边。");
-                var data=ConeData(cone,wall);
-                double angle=Math.Abs(data[7]),h=Math.Abs(mouth-join),dr=(rims[1].D-wall.D)/2;
-                double dz=((data[2]-min[2])*1000-join)*(front?-1:1);
-                Need(h>1e-6 && dr>1e-6 && Close(h*Math.Sin(angle),dr*Math.Cos(angle)) &&
-                    Close(Math.Abs(wall.D/2*Math.Cos(angle)+dz*Math.Sin(angle)),data[6]*1000*Math.Cos(angle)) &&
-                    Measure(cone.GetArea()*1e6,Math.PI/2*(wall.D+rims[1].D)*Math.Sqrt(h*h+dr*dr)),
-                    "沉头锥面位置、夹角或面积与两圆边不符。");
-                var outer=new AxialProfiles.Ring(wall.X,wall.Y,mouth,rims[1].D);
+                var funnel=Frustum(cones[0],wall,join,mouth);
+                var outer=new AxialProfiles.Ring(wall.X,wall.Y,mouth,funnel.Diameter);
                 var ring=new AxialProfiles.Ring(wall.X,wall.Y,join,wall.D);
                 var exit=new AxialProfiles.Ring(wall.X,wall.Y,front?thickness:0,wall.D);
                 var profile=AxialProfiles.Classify(thickness,0,new[]{
                     new AxialProfiles.Wall(outer,ring),new AxialProfiles.Wall(ring,exit)}).Single();
                 bore=ForCallout(profile,true);
                 Need(bore.Size.Type==Kind.Countersink && bore.Size.Face==(front?Side.Rear:Side.Front) &&
-                    bore.Size.Outer==rims[1].D && bore.Size.Pilot==wall.D && Close(bore.Size.Depth,h) &&
-                    Close(profile.Profile.EntryAngle*Math.PI/360,angle),"沉头通孔加工面、直径、深度或夹角不符。");
+                    bore.Size.Outer==funnel.Diameter && bore.Size.Pilot==wall.D && Close(bore.Size.Depth,Math.Abs(mouth-join)) &&
+                    Close(profile.Profile.EntryAngle*Math.PI/360,funnel.Angle),"沉头通孔加工面、直径、深度或夹角不符。");
             }else if(pointed){
                 Need(front!=rear,"钻尖盲孔必须仅有一个加工面。");
-                var wall=walls[0];
-                var cone=cones[0];
+                var wall=front?walls.First():walls.Last();
+                var head=front?walls.Last():walls.First();
+                var ordered=cones.OrderBy(f=>f.GetLoopCount()).ToArray();
+                var cone=ordered[0];
                 var rim=Rings(cone);
                 double join=front?low:high;
                 Need(rim.Length==1 && rim[0].X==wall.X && rim[0].Y==wall.Y &&
@@ -129,12 +136,30 @@ namespace SWOffline.Layout {
                 Need(cut.GetExtremePoint(0,0,front?-1:1,out double x,out double y,out double zTip) &&
                     Close((x-min[0])*1000,wall.X) && Close((y-min[1])*1000,wall.Y) &&
                     Close((zTip-min[2])*1000,apex),"切除体最深点不在实测钻尖。");
-                var entry=new AxialProfiles.Ring(wall.X,wall.Y,front?thickness:0,wall.D);
-                var profile=AxialProfiles.Classify(thickness,0,new[]{new AxialProfiles.Wall(entry,ring),tip}).Single();
+                var entry=new AxialProfiles.Ring(head.X,head.Y,front?thickness:0,head.D);
+                AxialProfiles.Wall[] chain;
+                double shoulderAngle=0;
+                if(compound){
+                    double big=front?head.Low:head.High,small=front?wall.High:wall.Low;
+                    var transition=Frustum(ordered[1],wall,small,big);
+                    Need(head.X==wall.X && head.Y==wall.Y && head.D==transition.Diameter &&
+                        head.High-head.Low>1e-6,"锥肩未连接同轴的大径入口直壁。");
+                    shoulderAngle=transition.Angle;
+                    var a=new AxialProfiles.Ring(head.X,head.Y,big,head.D);
+                    var b=new AxialProfiles.Ring(wall.X,wall.Y,small,wall.D);
+                    chain=new[]{new AxialProfiles.Wall(entry,a),new AxialProfiles.Wall(a,b),
+                        new AxialProfiles.Wall(b,ring),tip};
+                }else chain=new[]{new AxialProfiles.Wall(entry,ring),tip};
+                var profile=AxialProfiles.Classify(thickness,0,chain).Single();
                 bore=ForCallout(profile,true);
-                Need(bore.Size.Type==Kind.Blind && bore.Size.Face==(front?Side.Front:Side.Rear) &&
+                Need(bore.Size.Type==(compound?Kind.Shoulder:Kind.Blind) && bore.Size.Face==(front?Side.Front:Side.Rear) &&
                     Close(bore.Size.TipHeight,h) && Close(bore.Size.Depth,high-low) &&
                     bore.Size.Depth>1e-6,"钻尖盲孔直壁深度或加工面不符。");
+                if(compound)Need(bore.Size.Pilot==wall.D && bore.Size.Outer==head.D &&
+                    Close(profile.Profile.ShoulderAngle*Math.PI/360,shoulderAngle) &&
+                    Close(profile.Profile.TipAngle*Math.PI/360,angle) &&
+                    Measure(profile.RemovedVolume,bore.Size.RemovedVolume(thickness)),
+                    "锥底台肩盲孔两段直径、锥肩夹角、钻尖夹角或切除体积不符。");
             }else{
                 var bores=BoreGeometry.Classify(0,thickness,walls);
                 Need(bores.Length==1,"单个切除体存在多个孔轴。");

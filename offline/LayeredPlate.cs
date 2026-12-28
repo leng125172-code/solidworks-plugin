@@ -24,12 +24,19 @@ namespace SWOffline.Layout {
         }).ToArray();
         internal readonly double Width,Height,Thickness;
         internal bool NeedsBack=>Bores.Any(b=>b.Size.Face==BoreGeometry.Side.Rear) || Sites.Any(s=>s.Type==Kind.RearBlind || s.Type==Kind.Opposed || s.Type==Kind.Stepped);
+        // Re-reading a shoulder allocates a fresh wall array. Compare its
+        // physical spans instead of the runtime identity of that array.
+        static bool SameSize(BoreGeometry.Spec a,BoreGeometry.Spec b){
+            if(a.Type!=BoreGeometry.Kind.Shoulder)return a.Equals(b);
+            return a.Type==b.Type && a.Face==b.Face && a.Pilot==b.Pilot && a.Outer==b.Outer &&
+                a.Depth==b.Depth && a.TipHeight==b.TipHeight && a.Steps.SequenceEqual(b.Steps);
+        }
         internal bool Matches(LayeredPlate other){
             bool Same(Layer a,Layer b)=>Near(a.Low,b.Low) && Near(a.High,b.High) &&
                 a.Boundary.Length==b.Boundary.Length && a.Boundary.All(e=>b.Boundary.Count(e.Same)==1);
             return other!=null && Near(Width,other.Width) && Near(Height,other.Height) && Near(Thickness,other.Thickness) &&
                 Bores.Length==other.Bores.Length && Bores.Zip(other.Bores,(a,b)=>Near(a.X,b.X) && Near(a.Y,b.Y)
-                    && a.Size.Equals(b.Size)).All(v=>v) &&
+                    && SameSize(a.Size,b.Size)).All(v=>v) &&
                 Sites.Length==other.Sites.Length && Sites.Zip(other.Sites,(a,b)=>a.Type==b.Type &&
                     a.Layers.Length==b.Layers.Length && a.Layers.Zip(b.Layers,Same).All(s=>s)).All(s=>s);
         }
@@ -148,14 +155,16 @@ namespace SWOffline.Layout {
             double Radius(BoreGeometry b)=>Math.Max(b.Size.Pilot,b.Size.Outer)/2;
             for(int i=0;i<Bores.Length;i++){
                 var b=Bores[i];var s=b.Size;double r=Radius(b);
-                bool tip=s.Type==BoreGeometry.Kind.Blind && s.TipHeight>1e-5 &&
+                bool shoulder=s.Type==BoreGeometry.Kind.Shoulder;
+                if(shoulder)LayeredHoleSchedule.Measured(s,thickness);
+                bool tip=(shoulder || s.Type==BoreGeometry.Kind.Blind) && s.TipHeight>1e-5 &&
                     s.Depth+s.TipHeight<thickness-1e-5;
                 Require(s.Pilot>Tol && (s.TipHeight==0 || tip) && ((s.Type==BoreGeometry.Kind.Through && s.Face==BoreGeometry.Side.Both &&
-                    s.Outer==0 && s.Depth==0) || ((((s.Type==BoreGeometry.Kind.Counterbore || s.Type==BoreGeometry.Kind.Countersink) &&
+                    s.Outer==0 && s.Depth==0) || ((((shoulder || s.Type==BoreGeometry.Kind.Counterbore || s.Type==BoreGeometry.Kind.Countersink) &&
                     s.Outer>s.Pilot+Tol) ||
                     (s.Type==BoreGeometry.Kind.Blind && s.Outer==0)) &&
                     (s.Face==BoreGeometry.Side.Front || s.Face==BoreGeometry.Side.Rear) &&
-                    s.Depth>Tol && s.Depth<thickness-Tol)),"请核对通孔、盲孔、圆柱沉孔或锥形沉头孔的直径、深度及加工面。");
+                    s.Depth>Tol && s.Depth<thickness-Tol)),"请核对通孔、盲孔、圆柱沉孔、锥形沉头孔或锥底台肩孔的直径、深度及加工面。");
                 Require(b.X>r+Tol && b.Y>r+Tol && width-b.X>r+Tol && height-b.Y>r+Tol &&
                     Bores.Take(i).All(a=>Math.Pow(a.X-b.X,2)+Math.Pow(a.Y-b.Y,2)>Math.Pow(Radius(a)+r+Tol,2)),
                     "孔口与板边或其他孔相交，请核对 H"+(i+1));

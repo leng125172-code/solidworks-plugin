@@ -75,7 +75,7 @@ namespace SWOffline.Layout {
             }
             if(cut.MixedAxialBores.Length>0)
                 warnings+=DrillNativeMarks.Apply(doc,views,v,cut,layout,origin,plate.Thickness,create,zones,gap,digits,true);
-            Need(PlateCoordinates.All(v).Count==expected.Length+cut.MixedAxialBores.Length,v.Name+" 有未核实的额外尺寸。");
+            Need(PlateCoordinates.All(v).Count==expected.Length+cut.MixedAxialBores.Sum(id=>plate.Bores[id].Size.SectionMarks),v.Name+" 有未核实的额外尺寸。");
             return warnings;
         }
     }

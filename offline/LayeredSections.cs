@@ -98,9 +98,18 @@ namespace SWOffline.Layout {
             }
         }
 
-        // A cutting plane can pass through the spotface but miss the pilot.
-        // Only a pilot intersection splits the remaining material into islands.
-        // Negative keys (~bore index) cannot collide with slot depth references.
+        // Wall depths are measured from the opening, band elevations from the rear.
+        internal static Band[] ShoulderBands(int site,double t,BoreGeometry.Spec spec,double stock){
+            bool rear=spec.Face==BoreGeometry.Side.Rear;
+            var point=new HoleProfile.Section(spec.Depth,spec.Depth+spec.TipHeight,spec.Pilot,0);
+            return spec.Steps.Concat(new[]{point}).Select(w=>{
+                double lo=rear?w.Start:stock-w.End,hi=rear?w.End:stock-w.Start;
+                double lower=(rear?w.A:w.B)/2,upper=(rear?w.B:w.A)/2;
+                return new Band(site,lo,hi,t-lower,t+lower,t-upper,t+upper);
+            }).OrderBy(v=>v.Low).ToArray();
+        }
+        // Only a through pilot splits the material. Negative keys (~bore
+        // index) cannot collide with slot depth references.
         void IncludeBores(LayeredPlate plate,Point u,List<Band> voids,List<(double Left,double Right)> gaps){
             var normal=new Point(-u.Y,u.X);
             for(int i=0;i<plate.Bores.Length;i++){
@@ -117,6 +126,12 @@ namespace SWOffline.Layout {
                     if(half==0)return;
                     Need(t-half>Tol && t+half<Length-Tol);
                     voids.Add(new Band(~i,low,high,t-half,t+half,t-half,t+half));
+                }
+                if(spec.Type==BoreGeometry.Kind.Shoulder){
+                    if(Half(spec.Outer)==0)continue;
+                    Need(offset<1e-9);
+                    voids.AddRange(ShoulderBands(~i,t,spec,plate.Thickness));
+                    continue;
                 }
                 double pilot=Half(spec.Pilot);
                 if(spec.Type==BoreGeometry.Kind.Blind){
@@ -330,7 +345,8 @@ namespace SWOffline.Layout {
             // A pilot chord or shoulder chord off the axis is useful context,
             // but cannot serve as the dimensioned section of that bore.
             var pending=Enumerable.Range(0,plate.Bores.Length)
-                .Where(i=>plate.Bores[i].Size.Type==BoreGeometry.Kind.Counterbore ||
+                .Where(i=>plate.Bores[i].Size.Type==BoreGeometry.Kind.Shoulder ||
+                    plate.Bores[i].Size.Type==BoreGeometry.Kind.Counterbore ||
                     plate.Bores[i].Size.Type==BoreGeometry.Kind.Countersink ||
                     plate.Bores[i].Size.Type==BoreGeometry.Kind.Blind).ToList();
             bool Axial(int i,Point a,Point b){
