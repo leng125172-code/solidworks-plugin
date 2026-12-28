@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using SWOffline.Layout;
+using SWOffline.Profiles;
+using System.IO;
 
 internal static class LayeredCutLayoutCases {
     internal static void Run(Action<bool,string> assert,LayeredPlate baseline){
@@ -19,6 +21,10 @@ internal static class LayeredCutLayoutCases {
                 new Footprint(sheet.Rear,150*sheet.RearScale+32,160*sheet.RearScale+32,0),
                 new Footprint(sheet.Iso,166/Math.Sqrt(2)*sheet.IsoScale+6,486/Math.Sqrt(6)*sheet.IsoScale+6,0)
             };
+            assert(boxes.All(b=>b.Inside(w,297,13)) && zones.Conflict(boxes,3)==null,
+                "main, side, rear and iso clear all reserved areas");
+            for(int i=0;i<boxes.Count;i++)
+                assert(boxes.Skip(i+1).All(b=>b.Gap(boxes[i])>5),"base view envelopes separate");
             for(int j=0;j<cuts.Length;j++){
                 var item=plan[j];
                 var cut=cuts[j];
@@ -41,6 +47,26 @@ internal static class LayeredCutLayoutCases {
                 boxes.Add(actual);
             }
         }
+        var seed=Path.Combine(AppContext.BaseDirectory,"../../../../../offline/templates.json");
+        var profiles=new ProfileStore(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString())).Load(seed);
+        DrawingProfile Corners(string name)=>CornerProfile.Create(profiles.profiles.Single(p=>p.name==name),"four corners");
+        var landscape=Corners("GB-A3");
+        var four=landscape.Zones();
+        foreach(bool automatic in new[]{true,false}){
+            var sheet=LayeredSheet.Choose(150,160,16,true,landscape.widthMm,landscape.heightMm,four,automatic,
+                automatic?landscape.scaleNumerator/landscape.scaleDenominator:2d/3);
+            var plan=LayeredCutLayout.Plan(baseline,sheet,landscape.widthMm,landscape.heightMm,four);
+            Check(sheet,plan,landscape.widthMm,four);
+            assert((automatic?sheet.Scale>=2d/3:sheet.Scale==2d/3) && plan.All(c=>c.Scale>=.5),
+                "A3 four corners retain readable B01-B10 views and four sections");
+        }
+        var small=Corners("GB-A4");
+        bool refused=false;
+        try{
+            LayeredSheet.Choose(150,160,16,true,small.widthMm,small.heightMm,small.Zones(),small.autoScale,
+                small.scaleNumerator/small.scaleDenominator);
+        }catch(InvalidDataException e) when(e.Message.StartsWith("G54 ",StringComparison.Ordinal)){refused=true;}
+        assert(refused,"A4 four corners cannot fit B01-B10 at readable scale; reject before creating views");
         var full=Default(420,a3);
         var positions=new[]{full.Main,full.Side,full.Rear,full.Iso};
         var result=LayeredCutLayout.Plan(baseline,full,420,297,a3);

@@ -50,7 +50,7 @@ namespace SWOffline {
                 channelPlan!=null?SheetPlan.FromChannel(channelPlan):SheetPlan.Choose(Span(0),Span(1),Span(2),p.widthMm,p.heightMm,p.Zones(),
                 p.autoScale,p.scaleNumerator/p.scaleDenominator);
             var scale=plan.Scale;
-            var ratioText=scale>=1?$"{scale:0.####}:1":$"1:{1/scale:0.####}";
+            var ratioText=SheetPlan.Ratio(scale);
             var titleCheck=p.fields.Any(m=>m.cell==null)?"部分标题栏字段未设文字区，请人工检查越界。":"请核对标题栏。";
             var answer=layers!=null?(ConfirmLayers(layers,layerPlan)?DialogResult.OK:DialogResult.Cancel):
                 groove!=null?(ConfirmUndercut(groove)?DialogResult.OK:DialogResult.Cancel):

@@ -14,7 +14,7 @@ namespace SWOffline.Profiles {
         [DataMember] public int decimals;
         [DataMember] public double frameMm;
         [DataMember] public List<ReservedArea> reserved;
-        internal SheetZones Zones()=>new SheetZones(widthMm,heightMm,frameMm,reserved);
+        internal SheetZones Zones()=>new SheetZones(widthMm,heightMm,frameMm,reserved,fourCorners);
         [DataMember] public bool isoHiddenLines,applyIsoToExisting,autoScale;
         [DataMember(EmitDefaultValue=false)] public bool fourCorners;
         [DataMember] public string font;

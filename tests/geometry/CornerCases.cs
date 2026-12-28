@@ -14,6 +14,32 @@ internal static class CornerCases {
                 var mark=new Footprint(new Point(area.x+5,area.y+5),3,3,0);
                 assert(p.Zones().Conflict(new[]{mark},.75)==area.name,"reserved "+area.name);
             }
+            bool portrait=p.widthMm<p.heightMm;
+            var zones=p.Zones();
+            void Plate(double w,double h,double t,double least){
+                var plan=SheetPlan.Choose(w,h,t,p.widthMm,p.heightMm,zones,true,1);
+                assert(plan.Scale>=least && Math.Max(w,h)*plan.Scale>=55,"readable primary view");
+                var main=new Footprint(new Point(plan.X-(portrait?0:5),plan.Y-7),
+                    w*plan.Scale+(portrait?72:104),h*plan.Scale+80,0);
+                var side=new Footprint(new Point(plan.SideX,plan.Y+12),Math.Max(30,t*plan.Scale+10),h*plan.Scale+32,0);
+                double a=(w+t)/Math.Sqrt(2)*plan.IsoScale,b=(w+t+2*h)/Math.Sqrt(6)*plan.IsoScale;
+                var iso=new Footprint(new Point(plan.IsoX,plan.IsoY),a,b,0);
+                assert(zones.Conflict(new[]{main,side},2)==null && zones.Conflict(new[]{iso},5)==null,"clear all four areas");
+                assert(main.Gap(side)>3 && main.Gap(iso)>5 && side.Gap(iso)>5 && Math.Max(a,b)>=30-1e-8,"readable separated views");
+                var pinned=SheetPlan.Choose(w,h,t,p.widthMm,p.heightMm,zones,false,plan.Scale);
+                assert(pinned.Scale==plan.Scale,"respect explicit scale");
+            }
+            Plate(80,50,8,portrait?1:1.5);
+            Plate(150,200,12,portrait?.3:.5);
+            Plate(150,160,16,portrait?.375:.5);
+            Plate(120,75,10,portrait?2d/3:1);
+            Plate(150,100,12,portrait?.5:.75);
+            var blocked=p.Copy("stamp");
+            blocked.reserved.Add(new ReservedArea{name="stamp",x=10,y=10,width=p.widthMm-20,height=p.heightMm-20});
+            try{
+                SheetPlan.Choose(80,50,8,p.widthMm,p.heightMm,blocked.Zones(),true,1);
+                throw new Exception("covered layout accepted");
+            }catch(InvalidDataException e){assert(e.Message.StartsWith("P02"),"blocked four corners");}
             var copy=p.Copy("copy");
             copy.fields[0].property=copy.fields[1].property="Code";
             copy.CheckEditable();
@@ -31,6 +57,7 @@ internal static class CornerCases {
             Reject(b=>b.fields[0].cell=new TitleCell{x=12,y=12,width=30,height=4});
             Reject(b=>b.fields.Clear());
         }
+        assert(SheetPlan.Ratio(2d/3)=="2:3" && SheetPlan.Ratio(.3)=="3:10" && SheetPlan.Ratio(.375)=="3:8","exact drawing ratios");
         assert(CornerProfile.CorrectAngle("左上",-Math.PI) && CornerProfile.CorrectAngle("底部",0)
             && !CornerProfile.CorrectAngle("左上",0) && !CornerProfile.CorrectAngle("底部",Math.PI),"opposing number angles");
     }

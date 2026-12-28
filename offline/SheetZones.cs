@@ -16,7 +16,10 @@ namespace SWOffline.Layout {
     internal sealed class SheetZones {
         readonly double w,h,margin;
         readonly List<KeyValuePair<string,Footprint>> areas=new List<KeyValuePair<string,Footprint>>();
-        internal SheetZones(double width,double height,double frame,IEnumerable<ReservedArea> regions){
+        internal readonly bool FourCorners;
+        readonly List<ReservedArea> bounds=new List<ReservedArea>();
+        internal SheetZones(double width,double height,double frame,IEnumerable<ReservedArea> regions,bool fourCorners=false){
+            FourCorners=fourCorners;
             if(!Point.Finite(width)||!Point.Finite(height)||!Point.Finite(frame)||
                 frame<0 || 2*frame>=Math.Min(width,height) || regions==null)
                 throw new InvalidDataException("请检查纸幅、图框边距和禁放区列表");
@@ -30,9 +33,26 @@ namespace SWOffline.Layout {
                     error.Data["zoneRow"]=areas.Count;
                     throw error;
                 }
+                if(FourCorners)bounds.Add(r.Copy());
                 areas.Add(new KeyValuePair<string,Footprint>(r.name.Trim(),
                     new Footprint(new Point(r.x+r.width/2,r.y+r.height/2),r.width,r.height,0)));
             }
+        }
+        // Candidate centres immediately before or after a protected edge.
+        // The final 2D collision check still decides whether the position fits.
+        internal double[] Centres(bool horizontal,double size,double gap){
+            double extent=horizontal?w:h;
+            double pad=size/2+gap+.1;
+            double lo=margin+pad,hi=extent-lo;
+            if(hi<lo)return Array.Empty<double>();
+            var ends=new List<double>{lo,hi};
+            foreach(var r in bounds){
+                double start=horizontal?r.x:r.y;
+                ends.Add(start-pad);
+                ends.Add(start+(horizontal?r.width:r.height)+pad);
+            }
+            var sorted=ends.Where(x=>x>=lo && x<=hi).Distinct().OrderBy(x=>x).ToArray();
+            return sorted.Zip(sorted.Skip(1),(a,b)=>(a+b)/2).Concat(sorted).Distinct().ToArray();
         }
         internal bool Fits(double width,double height)=>Math.Abs(w-width)<.1 && Math.Abs(h-height)<.1;
         internal string Conflict(IEnumerable<Footprint> text,double gap){

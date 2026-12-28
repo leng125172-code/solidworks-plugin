@@ -10,6 +10,14 @@ namespace SWOffline.Layout {
         SheetPlan(double x,double y,double side,double isoX,double isoY,double scale,double iso){
             X=x;Y=y;SideX=side;IsoX=isoX;IsoY=isoY;Scale=scale;IsoScale=iso;
         }
+        internal static string Ratio(double scale){
+            // Avoid rounding common fractional scales in the confirmation dialog.
+            for(int d=1;d<=100;d++){
+                double n=Math.Round(scale*d);
+                if(n>0 && Math.Abs(scale*d-n)<1e-9)return $"{n:0}:{d}";
+            }
+            return scale>=1?$"{scale:0.####}:1":$"1:{1/scale:0.####}";
+        }
         internal static SheetPlan FromLayered(LayeredSheet s)=>
             new SheetPlan(s.Main.X,s.Main.Y,s.Side.X,s.Iso.X,s.Iso.Y,s.Scale,s.IsoScale);
         internal static SheetPlan FromChannel(ChannelSheet s)=>
@@ -21,12 +29,58 @@ namespace SWOffline.Layout {
             bool Available(Footprint box,double gap)=>box.Inside(w,h,gap) && zones.Conflict(new[]{box},gap)==null;
             double isoW=(width+thickness)/Math.Sqrt(2);
             double isoH=(width+thickness+2*height)/Math.Sqrt(6);
-            var candidates=auto?new[]{10d,5,2,1,.5,.2,.1,.05,.02,.01}:new[]{fixedScale};
+            var candidates=!auto?new[]{fixedScale}:zones.FourCorners?
+                new[]{10d,5,2,1.5,1,.75,2d/3,.5,.4,.375,1d/3,.3,.25,.2,.1,.05,.02,.01}:new[]{10d,5,2,1,.5,.2,.1,.05,.02,.01};
+            // Bound work on the CAD UI thread even for custom formats with many stamps.
+            int remaining=200000;
+            void Count(){
+                if(--remaining<0)throw new InvalidDataException("P02 四角布局候选过多，请简化禁放区或指定比例。");
+            }
             foreach(double k in candidates){
                 double a=width*k,b=height*k,t=thickness*k;
                 if(auto && Math.Max(a,b)<55)continue;
                 double iso=Math.Min(k,Math.Min(64/isoH,Math.Min(96/isoW,Math.Min(80/width,40/height))));
                 bool portrait=w<h;
+                if(zones.FourCorners){
+                    // Keep the note and ordinate reserve intact. Move the aligned pair
+                    // into free bands and try the largest readable axonometric first.
+                    double fw=a+(portrait?72:104),fh=b+80,sw=Math.Max(30,t+10),sh=b+32;
+                    var xs=zones.Centres(true,fw,2).OrderBy(x=>Math.Abs(x-w*.4)).ToArray();
+                    var ys=zones.Centres(false,fh,2).Select(y=>y+7)
+                        .Concat(zones.Centres(false,sh,2).Select(y=>y-12)).Distinct().OrderByDescending(y=>y).ToArray();
+                    var sides=zones.Centres(true,sw,2).OrderByDescending(x=>x).ToArray();
+                    var pairs=new System.Collections.Generic.List<(double X,double Y,double Side,Footprint Front,Footprint Edge)>();
+                    foreach(double cx in xs)
+                    foreach(double cy in ys){
+                        Count();
+                        double mx=cx+(portrait?0:5);
+                        var f=new Footprint(new Point(cx,cy-7),fw,fh,0);
+                        if(!Available(f,2))continue;
+                        foreach(double sx in sides){
+                            Count();
+                            if(sx-t/2<mx+a/2+(portrait?48:60))continue;
+                            var e=new Footprint(new Point(sx,cy+12),sw,sh,0);
+                            if(Available(e,2) && !f.Conflicts(e,3))pairs.Add((mx,cy,sx,f,e));
+                        }
+                    }
+                    if(pairs.Count==0)continue;
+                    double minimum=30/Math.Max(isoW,isoH);
+                    foreach(double ratio in new[]{iso,iso*.9,iso*.8,iso*.7,iso*.6,iso*.5,minimum}.Distinct()){
+                        if(ratio>iso || (auto && ratio<minimum))continue;
+                        double iw=isoW*ratio,ih=isoH*ratio;
+                        var cols=zones.Centres(true,iw,5).OrderByDescending(x=>x).ToArray();
+                        var rows=zones.Centres(false,ih,5);
+                        foreach(var pair in pairs)
+                        foreach(double col in new[]{pair.Side}.Concat(cols))
+                        foreach(double row in rows){
+                            Count();
+                            var axon=new Footprint(new Point(col,row),iw,ih,0);
+                            if(Available(axon,5) && !axon.Conflicts(pair.Front,5) && !axon.Conflicts(pair.Edge,5))
+                                return new SheetPlan(pair.X,pair.Y,pair.Side,col,row,k,ratio);
+                        }
+                    }
+                    continue;
+                }
                 foreach(double x in portrait?new[]{w*.42,w*.45,w*.4}:new[]{w*166/420,w*.44,w*.36,w*.49})
                 foreach(double y in portrait?new[]{h*.72,h*.69,h*.75}:new[]{h*192/297,h*.63,h*.61,h*.69,h*.56})
                 foreach(double side in portrait?new[]{w-27,w-30,w-33}:new[]{w*353/420,w*.79,w*.87}){

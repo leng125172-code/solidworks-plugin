@@ -41,7 +41,8 @@ namespace SWOffline.Layout {
             var axes=Centres(iso,portrait?new[]{.72,.66,.60,.48,.30}:new[]{.81,.83,.78,.74,.66,.5,.32,.20},
                 portrait?new[]{.375,.36,.40,.43,.48,.74}:new[]{.385,.36,.41,.44,.50,.58,.68,.76,.24,.18}).ToArray();
             var sideXs=portrait?new[]{.79,.83,.75,.87,.71}:new[]{.60,.57,.63,.66,.70,.75,.82,.89};
-            var scales=chooseScale?new[]{10d,5,2,1,.5,.25,.2,.1,.05,.02,.01}:new[]{fixedScale};
+            var scales=!chooseScale?new[]{fixedScale}:zones.FourCorners?
+                new[]{10d,5,2,1,.75,2d/3,.5,.25,.2,.1,.05,.02,.01}:new[]{10d,5,2,1,.5,.25,.2,.1,.05,.02,.01};
             foreach(double k in scales){
                 double a=width*k,b=height*k,t=thickness*k;
                 if(a+46>w || b+48>h || t+22>w || (chooseScale && Math.Max(a,b)<55))continue;
