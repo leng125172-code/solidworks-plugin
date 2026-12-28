@@ -33,6 +33,7 @@ namespace SWOffline {
             Require(bodies!=null && bodies.Length==1,"请使用单实体安装板。");
             var body=(IBody2)bodies[0];
             var channel=ChannelReader.Read(body);
+            if(channel==null && InspectLayers(body))return;
             var groove=channel==null?UndercutReader.Read(body):null;
             double Limit(int axis,int sign){
                 double x=0,y=0,z=0;

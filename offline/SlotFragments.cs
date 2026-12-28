@@ -1,0 +1,49 @@
+using System;
+using System.IO;
+using System.Linq;
+using Edge=SWOffline.Layout.WindowContour.Edge;
+
+namespace SWOffline.Layout {
+    // A periodic seam may split a trimmed circular edge anywhere inside a slot end.
+    // Join only a single, non-branching, consistently oriented chain.
+    internal static class SlotFragments {
+        static void Need(bool ok){
+            if(!ok)throw new InvalidDataException("G53 槽端圆弧不连续、方向不一致或存在重复。");
+        }
+        static double Length(Point p)=>Math.Sqrt(p.Dot(p));
+        static bool Near(Point a,Point b)=>Length(a-b)<1e-6;
+        static double Angle(Point a,Point b)=>Math.Atan2(a.X*b.Y-a.Y*b.X,a.Dot(b));
+        internal static Edge Join(Edge[] fragments){
+            Need(fragments!=null && fragments.Length>0);
+            var center=fragments[0].Center;
+            double r=Length(fragments[0].A-center);
+            Need(Point.Finite(r) && r>1e-6);
+            var points=fragments.SelectMany(e=>new[]{e.A,e.B}).ToArray();
+            int Degree(Point p)=>points.Count(q=>Near(q,p));
+            var ends=points.Where(p=>Degree(p)==1).ToArray();
+            Need(ends.Length==2 && points.All(p=>Degree(p)<=2));
+            var left=fragments.ToList();
+            var start=ends[0];var current=start;
+            double total=0;
+            while(left.Count>0){
+                int index=left.FindIndex(e=>Near(e.A,current)||Near(e.B,current));
+                Need(index>=0);
+                var arc=left[index];left.RemoveAt(index);
+                var next=Near(current,arc.A)?arc.B:arc.A;
+                Need(Near(arc.Center,center) && !Near(current,next) &&
+                    new[]{arc.A,arc.B,arc.Mid}.All(v=>Math.Abs(Length(v-center)-r)<1e-6));
+                double a=Angle(current-center,arc.Mid-center),b=Angle(arc.Mid-center,next-center);
+                Need(a*b>0 && Math.Abs(a-b)<1e-6 && (total==0 || total*a>0));
+                total+=a+b;
+                current=next;
+            }
+            Need(Near(current,ends[1]));
+            double sweep=Math.Abs(total);
+            double expected=sweep<.75*Math.PI?Math.PI/2:Math.PI;
+            Need(Math.Abs(sweep-expected)<1e-7);
+            var u=start-center;
+            var mid=center+u*Math.Cos(total/2)+new Point(-u.Y,u.X)*Math.Sin(total/2);
+            return new Edge(start,current,center,expected,mid);
+        }
+    }
+}

@@ -118,6 +118,7 @@ namespace SWOffline {
                 ExistingChannel(doc,source,views,channel,profiles.profiles.Single(f=>f.name==profiles.Default));
                 return;
             }
+            if(InspectLayers((IBody2)solids[0]))return;
             var groove=UndercutReader.Read((IBody2)solids[0]);
             if(groove!=null){
                 var settings=new ProfileStore(ProfilePath()).Load(TemplateSeed());

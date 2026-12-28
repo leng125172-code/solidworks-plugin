@@ -13,6 +13,10 @@
     <Compile Include="../../offline/BoreGeometry.cs" />
     <Compile Include="../../offline/WindowContour.cs" />
     <Compile Include="../../offline/SlotProfile.cs" />
+    <Compile Include="../../offline/LayeredPlate.cs" />
+    <Compile Include="../../offline/SlotFragments.cs" />
+    <None Include="../../examples/slot-fragments.csv" Link="slot-fragments.csv" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../offline/LayeredReview.cs" />
     <None Include="../../examples/slot-walls.csv" Link="slot-walls.csv" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../offline/PrintFit.cs" />
     <Compile Include="../../offline/HoleProfile.cs" />

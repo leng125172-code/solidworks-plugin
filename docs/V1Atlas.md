@@ -86,3 +86,16 @@
 4. 此版本仅预览和放弃。待实测投影可见边选择、原生锐角、已有标注去重、改模重开、排版和实际打印。不得按这两项的局部检查认定其他槽型通过。
 
 2021 SP5.1 隔离编译探针 SHA-256 为 `93AFFA754BC2AD504AD21C056069921FBEF96E9B86D0B38BAAD6B07B70801CB9`，工程师 DLL 为 `7A1DA6A9615885ACBCBC5AE6F61C6F182FC22CFB236FA0FC0ACFF39647B8CACB`。两者均未替换冻结包。
+
+### 第 6–7 页 B01–B10 综合板分层复核
+
+清单见第 13–14 页。运行 `tests/run_layered.sh`，FreeCAD 目录配置与通道测试相同。用原有 `examples/slot-plate.step` 直接做毛坯差集，保留未合并的圆柱壁接缝，核对 `examples/slot-fragments.csv`。自建板 150 × 160 × 16 mm。11 个切除体对应 10 个加工位置。23 个圆柱壁中有 9 个出现分段，共 64 条修剪弧。两端弧链按实际中点还原，再逐个核对 `slot-walls.csv` 的整弧、层高和壁面积。
+
+- B07 由两个互不连通的切除体组成。正深 5、背深 6，余厚 5，保留两侧独立的尺寸与加工面。
+- B09 是一个带台肩的切除体。上层 38 × 16 深 4，下层 32 × 8 贯穿。校验台肩面积与上下轮廓面积差。
+- B10 是沿 X 双端开口的燕尾槽。核实上下边界和中间截线，口宽 12，夹角 60°，底部余厚 8。
+- G50–G53 分别拦截差集及槽壁异常、分组与体积错误、未识别的复核类型、弧链缺损或重复。投影包围框相交时采取保守判定，无法确定相向关系则拦截。
+
+已有图和零件入口对带内部层高、直轨和圆弧的板件接入只读槽层复核，位置相对毛坯最小端。按 [临时毛坯接口](https://help.solidworks.com/2025/English/api/sldworksapi/SOLIDWORKS.Interop.sldworks~SOLIDWORKS.Interop.sldworks.IModeler~CreateBodyFromBox3.html) 和 [临时体布尔运算说明](https://help.solidworks.com/2025/English/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IBody2~IOperations2.html)，仅传入新建毛坯与模型副本。必须实测 SW2021 临时体、图纸和模型保存标记、分层表内容与退出稳定性。此阶段不生成综合板关联尺寸，不授予 B01–B11 原生出图、PDF 或打印通过。
+
+本轮 7749 项离线几何检查、12 项脚本测试通过。2021 SP5.1 接口库隔离构建的探针 SHA-256 为 `7BDD63D618D4B10E1A95C7E23FABCA4CD224682A3122AEFBCAF586148B1C2ECC`，工程师 DLL 为 `9A4F783A405D3350D4F8F3F20DB9806C9976167B8CDE74F2BBA9BAF3E3FFB840`。

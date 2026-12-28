@@ -1,0 +1,159 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using SolidWorks.Interop.sldworks;
+using SolidWorks.Interop.swconst;
+using Edge=SWOffline.Layout.WindowContour.Edge;
+
+namespace SWOffline.Layout {
+    // All coordinates of the returned layers are local to the stock minimum.
+    // Operations2 consumes BOTH operands. Never supply the referenced document body.
+    internal static class LayeredReader {
+        static void Need(bool ok,string detail){
+            if(!ok)throw new InvalidDataException("G50 "+detail);
+        }
+        static bool Near(double a,double b)=>Math.Abs(a-b)<1e-6;
+        static double[] Pos(object vertex)=> (double[])((IVertex)vertex).GetPoint();
+        static IEdge[] Edges(IFace2 f)=>((object[])f.GetEdges()).Cast<IEdge>().ToArray();
+        static IFace2[] Faces(IBody2 b)=>((object[])b.GetFaces()).Cast<IFace2>().ToArray();
+        static double Volume(IBody2 body){
+            var mass=(double[])body.GetMassProperties(1);
+            Need(mass!=null && mass.Length>=4 && mass[3]>0,"切除体体积不可读。");
+            return mass[3]*1e9;
+        }
+        static double[] Bounds(IBody2 body,int sign){
+            return Enumerable.Range(0,3).Select(i=>{
+                double x=0,y=0,z=0;
+                Need(body.GetExtremePoint(i==0?sign:0,i==1?sign:0,i==2?sign:0,out x,out y,out z),"缺少板件边界。");
+                return new[]{x,y,z}[i];
+            }).ToArray();
+        }
+        static bool Horizontal(IFace2 f)=>((ISurface)f.GetSurface()).IsPlane() && Near(Math.Abs(((double[])f.Normal)[2]),1);
+
+        // Route only trimmed Z-axis round walls ending inside the stock.
+        // Full circles (drilled holes) and plain through-slots keep their previous paths.
+        internal static LayeredPlate Read(ISldWorks app,IBody2 body){
+            var round=Faces(body).Where(f=>{
+                var s=(ISurface)f.GetSurface();
+                return s.IsCylinder() && Near(Math.Abs(((double[])s.CylinderParams)[5]),1);
+            }).ToArray();
+            if(round.Length==0)return null;
+            var min=Bounds(body,-1);var max=Bounds(body,1);
+            if(!round.SelectMany(Edges).Any(e=>((ICurve)e.GetCurve()).IsCircle() &&
+                e.GetStartVertex()!=null && Pos(e.GetStartVertex())[2]>min[2]+1e-9 &&
+                Pos(e.GetStartVertex())[2]<max[2]-1e-9))return null;
+            // A split counterbore also has arc vertices inside the plate.
+            // Require a corresponding interior straight rail before diverting it.
+            if(!Faces(body).Any(f=>((ISurface)f.GetSurface()).IsPlane() &&
+                Near(((double[])f.Normal)[2],0) && Edges(f).Any(e=>{
+                    if(!((ICurve)e.GetCurve()).IsLine() || e.GetStartVertex()==null || e.GetEndVertex()==null)return false;
+                    var a=Pos(e.GetStartVertex());var b=Pos(e.GetEndVertex());
+                    return a[2]>min[2]+1e-9 && a[2]<max[2]-1e-9 && Math.Abs(a[2]-b[2])<1e-9;
+                })))return null;
+            var size=max.Zip(min,(a,b)=>a-b).ToArray();
+            double volume=Volume(body);
+            var modeler=(IModeler)app.GetModeler();
+            var stock=modeler.CreateBodyFromBox3(new[]{(min[0]+max[0])/2,(min[1]+max[1])/2,min[2],
+                0d,0d,1d,size[0],size[1],size[2]});
+            var tool=body.Copy() as IBody2;
+            Need(stock!=null && tool!=null && !ReferenceEquals(tool,body) && stock.IsTemporaryBody() &&
+                tool.IsTemporaryBody() && stock.Check2()==0 && tool.Check2()==0,"无法建立安全的板件临时副本。");
+            int error=0;
+            var result=stock.Operations2((int)swBodyOperationType_e.SWBODYCUT,tool,out error) as object[];
+            Need(error==0 && result!=null && result.Length>0 && result.All(o=>o is IBody2 b && b.IsTemporaryBody()),
+                "临时毛坯差集失败，请核对实体。");
+            var cuts=result.Cast<IBody2>().Select(b=>ReadCut(b,min,size)).ToArray();
+            return new LayeredPlate(size[0]*1000,size[1]*1000,size[2]*1000,volume,cuts);
+        }
+
+        static LayeredPlate.Void ReadCut(IBody2 cut,double[] min,double[] size){
+            var origin=new Point(min[0]*1000,min[1]*1000);
+            double width=size[0]*1000,thickness=size[2]*1000;
+            double Z(object v){
+                var z=(Pos(v)[2]-min[2])*1000;
+                return Near(z,0)?0:Near(z,thickness)?thickness:z;
+            }
+            Edge Trim(IEdge e){
+                var t=SlotDimensions.Trim(e);
+                return new Edge(t.A-origin,t.B-origin,t.Center-origin,t.Sweep,t.Mid-origin);
+            }
+            var faces=Faces(cut);
+            Need(faces.SelectMany(Edges).All(e=>e.GetStartVertex()!=null && e.GetEndVertex()!=null),
+                "混有独立圆孔，请核对孔槽组合。");
+            var flats=faces.Where(Horizontal).OrderBy(f=>Z(Edges(f)[0].GetStartVertex())).ToArray();
+            var walls=faces.Except(flats).ToArray();
+            Need(flats.Length==2 || flats.Length==3,"槽底或台肩数量异常。");
+            var levels=flats.Select(f=>Z(Edges(f)[0].GetStartVertex())).ToArray();
+            Need(flats.First().GetLoopCount()==1 && flats.Last().GetLoopCount()==1 &&
+                (flats.Length!=3 || flats[1].GetLoopCount()==2),"切除体端面或台肩轮廓异常。");
+            var layers=new List<SlotProfile.Layer>();
+            bool slope=walls.Any(f=>((ISurface)f.GetSurface()).IsPlane() && !Near(((double[])f.Normal)[2],0));
+            if(slope){
+                Need(flats.Length==2 && walls.Length==4 && walls.All(f=>((ISurface)f.GetSurface()).IsPlane() &&
+                    Edges(f).Length==4 && Edges(f).All(e=>((ICurve)e.GetCurve()).IsLine())),
+                    "仅支持直线斜壁的双端燕尾槽。");
+                var bottom=new SlotProfile.Layer(levels[0],levels[0],Edges(flats[0]).Select(Trim).ToArray(),width);
+                var top=new SlotProfile.Layer(levels[1],levels[1],Edges(flats[1]).Select(Trim).ToArray(),width);
+                Need(walls.Count(f=>Near(Math.Abs(((double[])f.Normal)[0]),1))==2 &&
+                    walls.Count(f=>Near(((double[])f.Normal)[0],0))==2,"燕尾槽端面不是正交截面。");
+                // Read the middle section from actual straight wall generators.
+                var mid=new List<Edge>();
+                foreach(var wall in walls){
+                    var pts=Edges(wall).Where(e=>!Near(Z(e.GetStartVertex()),Z(e.GetEndVertex()))).Select(e=>{
+                        var a=Pos(e.GetStartVertex());var b=Pos(e.GetEndVertex());
+                        Need(Near(Math.Abs(a[2]-b[2])*1000,levels[1]-levels[0]),"斜壁未贯通上下边界。");
+                        return new Point((a[0]+b[0])*500,(a[1]+b[1])*500)-origin;
+                    }).ToArray();
+                    Need(pts.Length==2,"斜壁截线异常。");
+                    mid.Add(new Edge(pts[0],pts[1]));
+                }
+                double z=levels.Average();
+                layers.Add(bottom);layers.Add(new SlotProfile.Layer(z,z,mid.ToArray(),width));layers.Add(top);
+            }else{
+                var groups=Enumerable.Range(1,levels.Length-1).Select(i=>new List<Edge>()).ToArray();
+                foreach(var wall in walls){
+                    var surface=(ISurface)wall.GetSurface();
+                    Need(surface.IsPlane() || (surface.IsCylinder() && Near(Math.Abs(((double[])surface.CylinderParams)[5]),1)),
+                        "槽壁并非直壁。");
+                    var edges=Edges(wall);
+                    var ends=edges.Where(e=>Near(Z(e.GetStartVertex()),Z(e.GetEndVertex())))
+                        .OrderBy(e=>Z(e.GetStartVertex())).ToArray();
+                    Need(ends.Length>=2 && edges.Length==ends.Length+2,"槽壁边数异常。");
+                    double low=Z(ends.First().GetStartVertex()),high=Z(ends.Last().GetStartVertex());
+                    int index=Array.FindIndex(levels,z=>Near(z,low));
+                    Need(index>=0 && index<groups.Length && Near(levels[index+1],high) &&
+                        ends.All(e=>Near(Z(e.GetStartVertex()),low) || Near(Z(e.GetStartVertex()),high)),
+                        "无法确定槽壁所在层。");
+                    Edge ReadRim(double z){
+                        var rim=ends.Where(e=>Near(Z(e.GetStartVertex()),z)).ToArray();
+                        if(surface.IsPlane()){
+                            Need(rim.Length==1 && ((ICurve)rim[0].GetCurve()).IsLine(),"平直槽壁边界不符。");
+                            return Trim(rim[0]);
+                        }
+                        Point XY(double[] p)=>new Point(p[0]*1000,p[1]*1000)-origin;
+                        return SlotFragments.Join(rim.Select(e=>{
+                            var curve=(ICurve)e.GetCurve();
+                            Need(curve.IsCircle(),"圆柱槽壁存在非圆边界。");
+                            var data=e.GetCurveParams3();
+                            var mid=(double[])curve.Evaluate2((data.UMinValue+data.UMaxValue)/2,0);
+                            return new Edge(XY(Pos(e.GetStartVertex())),XY(Pos(e.GetEndVertex())),
+                                XY((double[])curve.CircleParams),0,XY(mid));
+                        }).ToArray());
+                    }
+                    var lower=ReadRim(low);
+                    Need(lower.Same(ReadRim(high)),"槽壁的上下轮廓不同。");
+                    var delta=lower.Sweep==0?lower.B-lower.A:lower.A-lower.Center;
+                    double area=Math.Sqrt(delta.Dot(delta))*(lower.Sweep==0?1:lower.Sweep)*(high-low);
+                    Need(Math.Abs(wall.GetArea()*1e6-area)<=Math.Max(1e-5,area*1e-7),"直壁面积与层高不符。");
+                    groups[index].Add(lower);
+                }
+                for(int i=0;i<groups.Length;i++)
+                    layers.Add(new SlotProfile.Layer(levels[i],levels[i+1],groups[i].ToArray(),width));
+                if(flats.Length==3)
+                    Need(Near(flats[1].GetArea()*1e6,Math.Abs(layers[1].Area-layers[0].Area)),"台肩面积不符。");
+            }
+            return new LayeredPlate.Void(Volume(cut),layers.ToArray());
+        }
+    }
+}
