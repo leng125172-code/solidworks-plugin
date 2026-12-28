@@ -1,4 +1,4 @@
-"""Verify the generated single-view combined-coordinate fixture."""
+"""Verify the generated three-view combined-coordinate fixture."""
 from collections import Counter
 from itertools import combinations
 import json
@@ -43,10 +43,12 @@ def check_report(report,mode='mixed'):
     t=report['trial']
     expected=dict(stage='passed',seedX='created',switched='protected',closedDraft='retained',
                   beforeDatum='unchanged',draftDimensions='16',draftDiscard='clean',
-                  existingOutput='protected',draftPair='saved',draftSource='unchanged',draftReopen='16')
+                  coordinateGuard='H21',delivery='absent',draftSource='unchanged',
+                  coordinateViews='16+1+0',holeScales='2/2/0.8',sideHidden='1',isoInitial='1')
+    require(not {'existingOutput','draftPair','draftReopen'}.intersection(t),'unexpected delivery')
     if mode=='mixed':
-        expected.update(protected='8',existingX='present',missingY='created',clear='True',count='17',
-                        mismatch='review',reviewed='17',findings='0',diameter3='6',diameter5='1',source='unchanged')
+        expected.update(protected='8',existingX='present',missingY='created',clear='True',count='18',combinedViews='preserved',
+                        mismatch='review',reviewed='19',findings='0',diameter3='6',diameter5='1',source='unchanged')
     else:
         require('existingX' not in t and 'count' not in t,'additional file operations')
     for field,value in expected.items():
@@ -109,5 +111,5 @@ def check_gb_frame(items, *, mapped=False, updated=False):
 
 if __name__=='__main__':
     check_report(json.loads(Path(sys.argv[1]).read_text(encoding='utf-8-sig')))
-    check_pdf(Path(sys.argv[2]),menu=False)
-    check_pdf(Path(sys.argv[3]), False)
+    from check_holes import check_sheet
+    check_sheet(Path(sys.argv[2]),existing=True)

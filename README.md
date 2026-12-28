@@ -106,11 +106,11 @@ python3 tests/check_dense_pdf.py reports/y-tight.pdf reports/y-spaced.pdf
 
 “复核当前图纸”命令对当前页的尺寸执行只读检查并列出标注名称。它不保存文件、不自动修复问题，也不能判断尺寸是否标全。自动测试直接调用同一读取逻辑，复核与定位交互由下方独立的 review 模式测试。
 
-使用 Poppler 检查本次生成的 combined.pdf 和菜单交付的坐标图 PDF 时，将测试报告和两份 PDF 传给下列脚本。检查依赖本测试环境的中文孔注。
+开发探针的七孔板使用主视、侧视和带隐藏线的轴测图，比例分别为 2:1、2:1 和 0.8:1。含孔图仅预览坐标时显示 H21，禁止交付。已有工程图缺少板厚侧视时显示 V17，保留原图。mixed 在独立副本上额外生成 combined.pdf。使用 Poppler 检查该对照图，菜单正式出图另用 holes 与 frompart 验证。旧版单视图 draft.pdf 仅作反例，归档在本地 reports/legacy-single-view/。
 
 ```bash
 python3 tests/fetch_mixed.py
-python3 tests/check_mixed.py reports/mixed.log reports/combined.pdf reports/draft.pdf
+python3 tests/check_mixed.py reports/mixed.log reports/combined.pdf
 ```
 
 ### 孔注及副本恢复

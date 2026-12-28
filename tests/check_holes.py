@@ -62,6 +62,8 @@ def check(report,mode='holes',*,installed_hash=None):
                       'positions':'preserved','sheetCount':'19',
                       'sideThicknessMm':'8','isoInitial':'1','isoReopened':'1','isoDimensions':'0',
                       'holeScales':'2/2/0.8','sheetMm':'420x297'}
+    if mode=='frompart':
+        expected.update(partCoordinateGuard='H21-discarded')
     if mode in ('engtitlesave','titlesave','frompart'):
         expected.update(titleReopened='linked',titleMissing='rejected',titleRefresh='both',
                         titleOverflow='both rejected',titleFiles='unchanged')

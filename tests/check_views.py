@@ -258,14 +258,14 @@ def check_neighbor(items,hit):
 
 
 def check_sheet(dest,mode,thickness):
+    if mode=='views':
+        from check_holes import check_sheet as check_plate
+        return check_plate(dest,existing=True)
     check_hidden(dest,mode)
     items=words(dest)
     sx,sy=(353,35) if mode=='stepped' else (280,85)
     require([text for text,b in items if abs(b[0]-sx)<30 and abs(b[1]-sy)<30]==[thickness],'side thickness')
-    if mode=='views':
-        check_pdf(dest)
-    else:
-        require(sum('反面' in text for text,b in items)==1,'rear marking')
+    require(sum('反面' in text for text,b in items)==1,'rear marking')
     if mode=='stepped':
         bottom=sorted((b[0],s) for s,b in items if 80<b[0]<230 and 174<b[1]<204)
         right=sorted((-b[1],s) for s,b in items if 272<b[0]<285 and 48<b[1]<159)

@@ -1,4 +1,4 @@
-"""Copy only both synthetic PDFs for the exact successful local mixed run."""
+"""A coordinate-only preview has no deliverable. Fetch the separate synthetic control only."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import argparse
@@ -7,7 +7,8 @@ import re
 import subprocess
 from offline_host import host_alias
 
-from check_mixed import check_report, check_pdf
+from check_mixed import check_report
+from check_holes import check_sheet
 
 
 def fetch(mode='mixed'):
@@ -17,18 +18,14 @@ def fetch(mode='mixed'):
     fixture = data['trial']['fixtureId']
     if not re.fullmatch('[0-9a-f]{32}', fixture):
         raise ValueError('invalid fixture')
+    if mode=='draftonly':
+        return
     root = f'{host_alias()}:AppData/Local/SWOffline/fixtures/{fixture}'
     with TemporaryDirectory(dir=reports) as tmp:
-        files=[('demo-复核/demo-复核.pdf','draft.pdf' if mode=='mixed' else 'draftonly.pdf',False)]
-        if mode=='mixed':
-            files.append(('combined.pdf','combined.pdf',True))
-        for remote,local,notes in files:
-            dest = Path(tmp) / local
-            subprocess.run(['scp', '-q', '-o', 'BatchMode=yes', f'{root}/{remote}', str(dest)],
-                           check=True)
-            check_pdf(dest, notes, menu=not notes)
-        for _,local,_ in files:
-            (Path(tmp) / local).replace(reports / local)
+        dest=Path(tmp)/'combined.pdf'
+        subprocess.run(['scp','-q','-o','BatchMode=yes',f'{root}/combined.pdf',str(dest)],check=True)
+        check_sheet(dest,existing=True)
+        dest.replace(reports/dest.name)
 
 
 if __name__ == '__main__':

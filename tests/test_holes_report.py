@@ -114,7 +114,7 @@ class HoleEvidence(unittest.TestCase):
         report=json.loads((self.folder/'frompart.log').read_text(encoding='utf-8-sig'))
         check(report,'frompart')
         check_sheet(self.folder/'frompart.pdf')
-        for key in ('entryPoint','titleOverflow','titleRefresh','titleFiles','titleReopened','titleMissing','styleHeights','styleDimensions','draftDiscard','draftSource','draftReopen','holeScales','isoReopened','positions'):
+        for key in ('partCoordinateGuard','entryPoint','titleOverflow','titleRefresh','titleFiles','titleReopened','titleMissing','styleHeights','styleDimensions','draftDiscard','draftSource','draftReopen','holeScales','isoReopened','positions'):
             with self.subTest(key=key),self.assertRaises(ValueError):
                 check({**report,'trial':{**report['trial'],key:'missing'}},'frompart')
         for key,bad in [('longName','oldName'),('updatedName','longName'),('wideCode','updatedCode')]:
@@ -185,4 +185,4 @@ class HoleEvidence(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'PDF dimension text size'):
             check_sheet(self.folder/'frompart.pdf',existing=True)
         with self.assertRaises(ValueError):
-            check_pdf(self.folder/'draft.pdf')
+            check_pdf(self.folder/'legacy-single-view/draft.pdf')

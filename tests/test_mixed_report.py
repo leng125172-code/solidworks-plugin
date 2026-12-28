@@ -12,13 +12,17 @@ class MixedReport(unittest.TestCase):
     def test_delivery_evidence(self):
         report = json.loads((self.folder / 'mixed.log').read_text(encoding='utf-8-sig'))
         check_report(report)
-        for key in ('switched', 'closedDraft', 'beforeDatum', 'draftDimensions', 'draftDiscard', 'existingOutput',
-                    'draftPair', 'draftSource', 'draftReopen', 'source'):
+        for key in ('switched', 'closedDraft', 'beforeDatum', 'draftDimensions', 'draftDiscard', 'delivery',
+                    'coordinateGuard', 'coordinateViews', 'sideHidden', 'holeScales', 'combinedViews', 'draftSource', 'source'):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 check_report({**report, 'trial': {**report['trial'], key: 'not tested'}})
 
+        for key in ('draftPair','draftReopen','existingOutput'):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                check_report({**report,'trial':{**report['trial'],key:'saved'}})
+
     def test_swapped_outputs_are_rejected(self):
-        for name, with_holes in [('draft.pdf', True), ('combined.pdf', False)]:
+        for name, with_holes in [('legacy-single-view/draft.pdf', True), ('combined.pdf', False)]:
             with self.subTest(name=name), self.assertRaises(ValueError):
                 check_pdf(self.folder / name, with_holes)
 

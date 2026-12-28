@@ -18,6 +18,7 @@ namespace SWOffline {
             int command=int.Parse(marker[1]);
             Check(marker[0]==pid.ToString() && owner==pid && command>0 && command<=65535,"draftOwner");
             bool? expectDelivery=null;
+            bool expectH21=!withNotes && !slot;
             string missingLabel=null;
             void Click(string caption){
                 IntPtr dialog=IntPtr.Zero,button=IntPtr.Zero;
@@ -35,7 +36,7 @@ namespace SWOffline {
                             EnumChildWindows(dialog,(child,state)=>{
                                 var text=new System.Text.StringBuilder(1024);
                                 if(IsWindowVisible(child) && SendMessageTimeout(child,13,new IntPtr(1024),text,2,500,out var length)!=IntPtr.Zero &&
-                                    text.ToString().Contains("无法交付") && text.ToString().Contains(missingTrial?"D01 ":"S16 ") && (!missingTrial || (text.ToString().Contains(missingLabel) && text.ToString().Contains("原标注位置"))))blocked=true;
+                                    text.ToString().Contains("无法交付") && text.ToString().Contains(expectH21?"H21 ":missingTrial?"D01 ":"S16 ") && (!missingTrial || (text.ToString().Contains(missingLabel) && text.ToString().Contains("原标注位置"))))blocked=true;
                                 return true;
                             },IntPtr.Zero);
                             Check(blocked,"blockedMessage");
@@ -231,6 +232,26 @@ namespace SWOffline {
                 Check(!Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),"noCancelPdf");
                 return;
             }
+            if(control=="frompart" && product==null){
+                Run("确认基准并预览");WaitDone();
+                var preview=app.IActiveDoc2;
+                Check(Temps().Length==1 && preview.GetPathName()==Temps()[0] &&
+                    !Directory.Exists(output),"partCoordinatePreview");
+                var main=new PlateViews((IDrawingDoc)preview).Main;
+                Check(PlateCoordinates.All(main).Count==16 && !PlateCoordinates.All(main).Any(d=>d.IsHoleCallout()),
+                    "partCoordinatesOnly");
+                expectH21=true;
+                expectDelivery=false;
+                Run("继续调整");WaitDone();
+                Check(!Directory.Exists(output) && ReferenceEquals(preview,app.IActiveDoc2),"partCoordinateGuard");
+                expectDelivery=false;
+                Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                Original();
+                Check(!Directory.Exists(output) && !Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),
+                    "partCoordinateNoDelivery");
+                facts["partCoordinateGuard"]="H21-discarded";
+                expectH21=false;
+            }
             int expected=tripleSlot?14:control=="dualslot" || control=="partslots"?12:(control=="panel" || control=="partpanel")?17:(control=="window" || control=="partwindow")?13:slot?(withNotes?11:8):stepped?(withNotes?16:11):withNotes?18:16;
             for(int step=fromPart || control=="dualslot" || control=="panel" || control=="window"?1:withNotes || previewOnly?2:slot?1:0;step<3;step++){
                 Run(withNotes?"确认基准并补孔注":"确认基准并预览");
@@ -290,8 +311,19 @@ namespace SWOffline {
                         Check(false,"previewConflict");
                     }
                     if(blockTrial || missingTrial || control=="repeatFull" || control=="repeatRepair")expectDelivery=true;
+                    if(expectH21){
+                        expectDelivery=false;
+                        if(!stepped){
+                            Check(copyViews.All.Count==3 && originalViews.SequenceEqual(copyViews.Positions()) &&
+                                !copyViews.Thickness(copy,false) && PlateCoordinates.All(copyViews.Iso).Count==0 &&
+                                copyViews.Side.GetDisplayMode2()==1 && copyViews.Iso.GetDisplayMode2()==1 &&
+                                preview.Count==17,"coordinateViews");
+                            facts["coordinateViews"]="16+1+0";
+                        }
+                    }
                     Run("继续调整");WaitDone();
                     Check(!Directory.Exists(output) && Signature(v)==final,"noEarlyPair");
+                    if(expectH21)facts["coordinateGuard"]="H21";
                     if(control=="repeatFull"){
                         Check(signature==originalNames && originalViews.SequenceEqual(copyViews.Positions()) &&
                             preview.Count==19 && !copyViews.Thickness(copy,false),"fullRepeat");
@@ -434,6 +466,15 @@ namespace SWOffline {
                         File.Move(temp,Path.Combine(folder,"retained.SLDDRW"));
                         Original();
                         continue;
+                    }
+                    if(expectH21 && step==2){
+                        expectDelivery=false;
+                        Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                        Original();
+                        Check(!Directory.Exists(output) && Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Length==0,"noCoordinateDelivery");
+                        facts["draftSource"]="unchanged";
+                        facts["delivery"]="absent";
+                        return;
                     }
                     if(step==1){
                         Run("放弃并删除副本");Click("确认放弃");WaitDone();

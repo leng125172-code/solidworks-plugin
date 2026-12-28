@@ -20,7 +20,7 @@ namespace SWOffline {
             internal string[] Protected,Positions;
             internal Dictionary<string,string> ExpectedLabels;
             internal int OpeningCount,Count,AddedNotes,AddedThickness,AddedSlot,IsoMode;
-            internal bool IncludeNotes,HasWindow;
+            internal bool IncludeNotes,HasWindow,CoordinatesOnly;
         }
         Draft pending;
         static void Require(bool condition,string reason){
@@ -105,7 +105,8 @@ namespace SWOffline {
                 "请先保存原工程图，不能从临时副本开始。");
             var views=new PlateViews((IDrawingDoc)doc);
             var view=views.Main;
-            string sideInfo=views.Side==null?"没有侧视图，请人工核对板厚。":"在侧视图检查并补标板厚。";
+            Require(views.Side!=null,$"V17 视图 {view.Name} 缺少表达板厚的侧视图。请补充投影视图并保存后重试，未修改原图。");
+            string sideInfo="在侧视图检查并补标板厚。";
             var pattern=new Pattern(view);
             if(pattern.Rear)sideInfo+="副本主视图将显示背面孔口虚线。";
             var seed=TemplateSeed();
@@ -197,6 +198,7 @@ namespace SWOffline {
             }
             Require(draft.OpeningCount==(plan.Slot?.Count??0) && draft.HasWindow==(plan.Slot?.IsWindow==true),"槽特征发生变化，请重新开始。");
             if(plan.Slot!=null)draft.AddedSlot=plan.Slot.ApplyWidths(application,copy,true,gap,zones);
+            draft.CoordinatesOnly=!draft.IncludeNotes && plan.Holes.Length>0;
             if(draft.IncludeNotes)
                 draft.AddedNotes=plan.Stepped?BoreNotes.Fill(copy,v,bounds,w,h,gap,zones,plan.Slot):
                     new ThroughHoles(v,plan.Holes,plan.Slot).Fill(copy,bounds,w,h,gap,zones,compact:draft.PartSource!=null && w<h);
@@ -234,9 +236,11 @@ namespace SWOffline {
             var drawing=(IDrawingDoc)d.Document;
             var zones=MatchZones(drawing,d.Profile);
             var review=SheetReview.Read(drawing,zones,d.Profile.clearanceMm,d.ExpectedLabels);
-            var ok=d.Ready && review.Count>=d.Count && review.Findings.Count==0;
+            var ok=d.Ready && !d.CoordinatesOnly && review.Count>=d.Count && review.Findings.Count==0;
             var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length-d.AddedNotes-d.AddedThickness-d.AddedSlot} 项，孔注 {d.AddedNotes} 项，{(d.HasWindow?"开窗圆角":"槽宽")} {d.AddedSlot} 项，板厚 {d.AddedThickness} 项。请人工确认孔位、遗漏、加工要求和遮挡。{(zones==null?"未匹配禁放区，请人工核对图框和标题栏。":"已检查所配禁放区，请核对实际图框及标题栏内容。")}\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
                 "无法交付。请使用“复核当前图纸”查看详情或放弃副本。\r\n"+String.Join("\r\n",review.Findings.Take(3));
+            if(d.CoordinatesOnly)
+                message="H21 当前为含孔图纸的坐标预览，未确认全部孔注，无法交付。请放弃副本，核对每个孔的设计要求后重新出图。螺纹、配合等特殊要求未解析时请停止交付。\r\n"+String.Join("\r\n",review.Findings.Take(3));
             if(ok){
                 double width=0,height=0;
                 ((ISheet)drawing.GetCurrentSheet()).GetSize(ref width,ref height);
@@ -260,6 +264,7 @@ namespace SWOffline {
             var layout=new PlateViews(drawing);
             Require(layout.Positions().SequenceEqual(d.Positions),"V12 原有视图发生变化，请核对。");
             Require(layout.Iso==null || layout.Iso.GetDisplayMode2()==d.IsoMode,"请复核轴测图显示模式。");
+            Require(layout.Side!=null,"V17 缺少板厚侧视图，无法交付。");
             layout.Thickness(d.Document,false);
             var view=layout.Main;
             if(d.PartSource!=null){
@@ -274,10 +279,11 @@ namespace SWOffline {
             for(int k=0;k<2;k++)Require(PlateCoordinates.MatchesAxis(application,view,k,plan.Datum[k],plan.Locations(k),plan.Datum,plan.Far),"坐标与模型不一致。");
             Require(d.OpeningCount==(plan.Slot?.Count??0) && d.HasWindow==(plan.Slot?.IsWindow==true),"槽特征发生变化，请重新开始。");
             if(plan.Slot!=null)plan.Slot.Width(application,d.Document,false,d.Profile.clearanceMm);
+            Require(plan.Holes.Length==0 || d.IncludeNotes,"H21 含孔图纸缺少孔注确认，无法交付。");
             if(d.IncludeNotes || PlateCoordinates.All(view).Any(dim=>dim.IsHoleCallout()))
             {
-                if(plan.Stepped)BoreNotes.Verify(view,d.IncludeNotes,plan.Slot);
-                else new ThroughHoles(view,plan.Holes,plan.Slot).Verify(d.IncludeNotes);
+                if(plan.Stepped)BoreNotes.Verify(view,true,plan.Slot);
+                else new ThroughHoles(view,plan.Holes,plan.Slot).Verify(true);
             }
             var stage=d.Output+"-"+Guid.NewGuid().ToString("N")+".tmp";
             var name=Path.Combine(stage,Path.GetFileName(d.Output));

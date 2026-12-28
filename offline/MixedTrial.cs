@@ -21,7 +21,7 @@ namespace SWOffline {
             return d.GetNameForSelection()+" "+Math.Round(d.GetDimension2(0).SystemValue,8)+" "+Math.Round(p[0],6)+" "+Math.Round(p[1],6);
         }).OrderBy(s=>s));
 
-        void Mixed(ref IModelDoc2 doc,IView view,string path,string folder,double x,double y,double w,double h,bool withNotes,bool multiple,bool draftOnly){
+        void Mixed(ref IModelDoc2 doc,IView view,string path,string folder,double x,double y,double w,double h,bool withNotes,bool draftOnly){
             var edges=Visible(view);
             Check(Holes(edges).Length==7,"sevenHoles");
             doc.ClearSelection2(true);
@@ -32,7 +32,7 @@ namespace SWOffline {
             facts["seedX"]=PlateCoordinates.Fill(app,doc,view,0,Side(edges,0),Holes(edges),x,y-offset,w*1000-10);
             Check(facts["seedX"]=="created","seedX");
             Save(doc,path);
-            DraftTrial(doc,view,path,folder,withNotes,multiple);
+            DraftTrial(doc,view,path,folder,withNotes,true);
             if(withNotes || draftOnly)return;
             app.CloseDoc(doc.GetTitle());doc=null;
             var source=File.ReadAllBytes(path);
@@ -41,14 +41,18 @@ namespace SWOffline {
             int err=0,warn=0;
             doc=app.OpenDoc6(copy,3,1,"",ref err,ref warn);
             Check(doc!=null && err==0,"openCopy");
-            view=Views((IDrawingDoc)doc).Single();
+            view=new PlateViews((IDrawingDoc)doc).Main;
             edges=Visible(view);
             var before=Signature(view);
             facts["protected"]=PlateCoordinates.All(view).Count.ToString();
             Check(facts["protected"]=="8","existingCount");
             facts["existingX"]=PlateCoordinates.Fill(app,doc,view,0,Side(edges,0),Holes(edges),x,y-offset,w*1000-10);
             Check(facts["existingX"]=="present" && before==Signature(view),"skipExisting");
-            facts["missingY"]=PlateCoordinates.Fill(app,doc,view,1,Side(edges,1),Holes(edges),x+.05,y,h*1000-10);
+            var datum=new[]{Side(edges,0),Side(edges,1)};
+            var far=new[]{Side(edges,0,true),Side(edges,1,true)};
+            string FillY(IModelDoc2 drawing)=>PlateCoordinates.Fill(app,drawing,view,1,datum[1],Holes(edges),x+.111,y,h*1000-10,
+                datumEdges:datum,farEdges:far);
+            facts["missingY"]=FillY(doc);
             Check(facts["missingY"]=="created","fillY");
             var holes=Holes(edges);
             var unchanged=Signature(view);
@@ -58,27 +62,16 @@ namespace SWOffline {
             facts["mismatch"]="review";
             var after=Signature(view);
             Check(before.Split('|').All(s=>after.Split('|').Contains(s)),"preserve");
-            Check(PlateCoordinates.Fill(app,doc,view,1,Side(edges,1),Holes(edges),x+.05,y,h*1000-10)=="present" && Signature(view)==after,"rerun");
-            foreach(var hole in holes.OrderByDescending(e=>((double[])((ICurve)e.GetCurve()).CircleParams)[6])
-                .GroupBy(e=>Math.Round(((double[])((ICurve)e.GetCurve()).CircleParams)[6],6))){
-                var edge=hole.OrderBy(e=>((double[])((ICurve)e.GetCurve()).CircleParams)[1]).First();
-                doc.ClearSelection2(true);
-                Check(view.SelectEntity(edge,false),"selectCallout");
-                var callout=(IDisplayDimension)((IDrawingDoc)doc).AddHoleCallout2(x-.053,y+(hole.Count()==1?.027:-.015),0);
-                Check(callout!=null && callout.IsHoleCallout(),"addCallout");
-                doc.ClearSelection2(true);
-                doc.ForceRebuild3(false);
-                if(hole.Count()>1){
-                    int prefix=(int)swDimensionTextParts_e.swDimensionTextPrefix;
-                    callout.SetText(prefix,hole.Count()+" x "+callout.GetText(prefix));
-                    doc.ForceRebuild3(false);
-                }
-                facts["hole"+hole.Count()]=String.Join("/",DisplayReader.Read(callout).Text.Select(t=>t.Text));
-            }
+            Check(FillY(doc)=="present" && Signature(view)==after,"rerun");
+            var layout=new PlateViews((IDrawingDoc)doc);
+            var positions=layout.Positions();
+            var notes=new ThroughHoles(view,holes);
+            Check(notes.Fill(doc,(double[])view.GetOutline(),w,h,.75)==2,"addCallouts");
+            Check(layout.Thickness(doc,true),"addPlateThickness");
             after=Signature(view);
             Check(before.Split('|').All(s=>after.Split('|').Contains(s)),"preserveWithHoles");
             var all=PlateCoordinates.All(view);
-            Check(all.Count==17 && all.All(d=>!((IAnnotation)d.GetAnnotation()).IsDangling()),"combinedCount");
+            Check(all.Count==18 && all.All(d=>!((IAnnotation)d.GetAnnotation()).IsDangling()),"combinedCount");
             facts["count"]=all.Count.ToString();
             facts["clear"]=OrdinateLayout.IsClear(all,.25).ToString();
             Check(facts["clear"]=="True","combinedCollision");
@@ -87,8 +80,14 @@ namespace SWOffline {
             app.CloseDoc(doc.GetTitle());doc=null;
             doc=app.OpenDoc6(copy,3,1,"",ref err,ref warn);
             Check(doc!=null && err==0,"reopenCopy");
-            view=Views((IDrawingDoc)doc).Single();
+            view=new PlateViews((IDrawingDoc)doc).Main;
             Check(Signature(view)==after && OrdinateLayout.IsClear(PlateCoordinates.All(view),.25),"persistCombined");
+            var loaded=new PlateViews((IDrawingDoc)doc);
+            Check(loaded.All.Count==3 && positions.SequenceEqual(loaded.Positions()) &&
+                !loaded.Thickness(doc,false) && loaded.Side.GetDisplayMode2()==1 &&
+                loaded.Iso.GetDisplayMode2()==1 && PlateCoordinates.All(loaded.Iso).Count==0,"combinedViews");
+            new ThroughHoles(view,Holes(Visible(view))).Verify(true);
+            facts["combinedViews"]="preserved";
             var reopened=PlateCoordinates.All(view).Where(d=>d.IsHoleCallout()).ToList();
             Check(reopened.Count==2,"holeCount");
             foreach(var c in reopened){
@@ -105,7 +104,7 @@ namespace SWOffline {
             var review=SheetReview.Read((IDrawingDoc)doc);
             facts["reviewed"]=review.Count.ToString();
             facts["findings"]=review.Findings.Count.ToString();
-            Check(review.Count==17 && review.Findings.Count==0,"review");
+            Check(review.Count==19 && review.Findings.Count==0,"review");
             Check(source.SequenceEqual(File.ReadAllBytes(path)),"sourceMutation");
             facts["source"]="unchanged";
         }

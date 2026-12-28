@@ -79,7 +79,8 @@ namespace SWOffline {
             bool precise=mode=="precision" || mode=="profileload";
             bool fromPart=mode=="engtemplate" || mode=="titleblock" || mode=="titlesave" || mode=="a4part" || partWindow || partSlots || precise || mode=="frompart" || mode=="largepart";
             double factor=mode=="largepart"?4:1;
-            bool dense=fromPart || mode=="review" || mode=="dense" || mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views";
+            bool holeSheet=mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views";
+            bool dense=fromPart || mode=="review" || mode=="dense" || holeSheet;
             var partPath=Path.Combine(folder,"demo.SLDPRT");
             var drawingPath=Path.Combine(folder,"demo.SLDDRW");
             string titlePath=null;
@@ -173,7 +174,7 @@ namespace SWOffline {
                         sm.AddToDB=true;
                         for(int i=0;i<6;i++)
                             Check(sm.CreateCircleByRadius((-.020+i*.005)*factor+(precise && i==2?.000125:0),(-.005+i*.005)*factor+(precise && i==2?.000375:0),0,.0015*factor)!=null,"row"+i);
-                        if(fromPart || mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views")Check(sm.CreateCircleByRadius(-.020*factor,.020*factor,0,.0025*factor)!=null,"sharedCoordinates");
+                        if(fromPart || holeSheet)Check(sm.CreateCircleByRadius(-.020*factor,.020*factor,0,.0025*factor)!=null,"sharedCoordinates");
                     } finally { sm.AddToDB=add; }
                 }else Check(sm.CreateCircleByRadius(.010,.005,0,.005)!=null,"circle");
                 sm.InsertSketch(true);
@@ -240,7 +241,7 @@ namespace SWOffline {
                 Check(reload==0 && String.Equals(sheet.GetTemplateName(),format,StringComparison.OrdinalIgnoreCase)
                     && Math.Abs(w*1000-widthMm)<.1 && Math.Abs(h*1000-heightMm)<.1,"sheetFormat");
                 double x=Math.Max(.09,w*.32),y=h*.56;
-                if(stepMenu || mode=="holes" || dual || mode=="slots" || mode=="slotmix" || window){x=.166;y=.192;}
+                if(stepMenu || holeSheet || dual || mode=="slots" || mode=="slotmix" || window){x=.166;y=.192;}
                 // At 2:1 the plate top is 281 mm, leaving only 6 mm inside the A3 frame.
                 if(spaceTrial)y=.231;
                 var front=dr.CreateDrawViewFromModelView3(partPath,names[1],x,y,0);
@@ -268,7 +269,7 @@ namespace SWOffline {
                     facts["stage"]="passed";return facts;
                 }
                 if(dense){
-                    bool holeSheet=mode=="holes";
+                    // Only the explicit collision stress fixtures use a reduced single view.
                     front.ScaleDecimal=holeSheet?2:.5;
                     doc.ForceRebuild3(false);
                     if(mode=="review"){
@@ -276,18 +277,21 @@ namespace SWOffline {
                         facts["stage"]="passed";
                         return facts;
                     }
-                    if(mode=="mixed" || mode=="draftonly" || mode=="holes" || mode=="views"){
-                        if(mode=="views" || holeSheet){
-                            var elevation=dr.CreateDrawViewFromModelView3(partPath,names[4],holeSheet?.353:w*.63,y,0);
-                            var iso=dr.CreateDrawViewFromModelView3(partPath,names[7],holeSheet?.353:w*.64,holeSheet?.104:h*.31,0);
-                            Check(elevation!=null && iso!=null,"multiViews");
-                            elevation.ScaleDecimal=front.ScaleDecimal;
-                            if(holeSheet)Layout.PlateViews.ShowSideEdges(elevation);
-                            iso.ScaleDecimal=holeSheet?.8:.5;
-                            ConfigureNewIso(iso);
-                            doc.ForceRebuild3(false);
-                            facts["matrices"]=String.Join(";",new[]{elevation,iso}.Select(z=>String.Join(",",((double[])z.ModelToViewTransform.ArrayData).Take(9).Select(n=>Math.Round(n,3)))));
-                        }
+                    if(holeSheet){
+                        var elevation=dr.CreateDrawViewFromModelView3(partPath,names[4],.353,y,0);
+                        var iso=dr.CreateDrawViewFromModelView3(partPath,names[7],.353,.104,0);
+                        Check(elevation!=null && iso!=null,"multiViews");
+                        elevation.ScaleDecimal=front.ScaleDecimal;
+                        Layout.PlateViews.ShowSideEdges(elevation);
+                        iso.ScaleDecimal=.8;
+                        ConfigureNewIso(iso);
+                        doc.ForceRebuild3(false);
+                        Check(Math.Abs(front.ScaleDecimal-2)<1e-8 && Math.Abs(elevation.ScaleDecimal-2)<1e-8 &&
+                            Math.Abs(iso.ScaleDecimal-.8)<1e-8 && elevation.GetDisplayMode2()==1 &&
+                            iso.GetDisplayMode2()==1,"holeSheetScales");
+                        facts["holeScales"]="2/2/0.8";
+                        facts["sideHidden"]="1";
+                        facts["matrices"]=String.Join(";",new[]{elevation,iso}.Select(z=>String.Join(",",((double[])z.ModelToViewTransform.ArrayData).Take(9).Select(n=>Math.Round(n,3)))));
                         if(installed){
                             DispatchReview("关闭");
                             facts["reviewMenu"]="opened-closed";
@@ -296,7 +300,7 @@ namespace SWOffline {
                             CoordinateGapTrial(ref doc,front,folder,x,y);
                             facts["stage"]="passed";return facts;
                         }
-                        Mixed(ref doc,front,drawingPath,folder,x,y,w,h,mode!="mixed" && mode!="draftonly",mode=="views" || holeSheet,mode=="draftonly");
+                        Mixed(ref doc,front,drawingPath,folder,x,y,w,h,mode!="mixed" && mode!="draftonly",mode=="draftonly");
                         if(mode=="holes"){
                             app.CloseDoc(doc.GetTitle());doc=null;
                             if(repeat) RepeatTrial(part,folder);
