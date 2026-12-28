@@ -76,6 +76,18 @@ namespace SWOffline.Layout {
                         Near(band.TopLeft,band.Left) && Near(band.TopRight,band.Right);
                     Need((rear || spec.Face==BoreGeometry.Side.Front) &&
                         Math.Abs(delta.X*axis.Y-delta.Y*axis.X)<=1e-6);
+                    if(spec.TipHeight>0){
+                        // The cylindrical depth lives in the native callout.
+                        // The web references the actual apex, never a fictitious floor.
+                        var tip=rear?top:low;
+                        var wall=rear?low:top;
+                        Need(cut.MixedTips.Contains(~id) && bands.Length==2 && Full(wall,spec.Pilot) &&
+                            Near(wall.Low,rear?0:z) && Near(wall.High,rear?z:stock) &&
+                            Near(tip.Low,rear?z:z-spec.TipHeight) && Near(tip.High,rear?z+spec.TipHeight:z) &&
+                            Near(rear?tip.TopLeft:tip.Left,center) && Near(rear?tip.TopRight:tip.Right,center) &&
+                            Near(rear?tip.Left:tip.TopLeft,wall.Left) && Near(rear?tip.Right:tip.TopRight,wall.Right));
+                        continue;
+                    }
                     if(spec.Type==BoreGeometry.Kind.Blind){
                         Need(bands.Length==1 && Full(low,spec.Pilot) &&
                             Near(low.Low,rear?0:z) && Near(low.High,rear?z:stock));

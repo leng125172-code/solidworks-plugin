@@ -49,14 +49,17 @@ namespace SWOffline {
                     bool step=spec.Type==BoreGeometry.Kind.Counterbore;
                     bool rear=spec.Face==BoreGeometry.Side.Rear;
                     bool blind=spec.Type==BoreGeometry.Kind.Blind;
-                    string form=tap?(blind?"盲螺纹孔":"贯穿螺纹孔"):pin?"销孔":step?"圆柱沉孔":blind?"平底盲孔":"普通通孔";
+                    bool tip=spec.TipHeight>0;
+                    double angle=spec.TipAngle>0?spec.TipAngle:360/Math.PI*Math.Atan2(spec.Pilot,2*spec.TipHeight);
+                    string form=tap?(blind?"盲螺纹孔":"贯穿螺纹孔"):pin?"销孔":step?"圆柱沉孔":tip?"钻尖盲孔":blind?"平底盲孔":"普通通孔";
                     string thread=tap?$"M{spec.Nominal:0.######}×{spec.Pitch:0.######}-{spec.Tolerance} "+
                         (blind?$"有效深 {spec.ThreadDepth:0.######}":"贯穿")+"，底孔 ":"";
                     grid.Rows.Add("H"+(i+1),form+(design?.Records==null?"待核":""),$"中心 {hole.X:0.######} / {hole.Y:0.######}",
                         thread+$"Ø{spec.Pilot:0.######}{(pin?spec.Tolerance:"")}"+(blind?"":" 贯穿")+
                             (step?$"，沉孔 Ø{spec.Outer:0.######}":"")+source,
-                        step || blind?(rear?"反面":"正面")+$" 深 {spec.Depth:0.######}":"贯穿",
-                        blind?$"{plate.Thickness-spec.Depth:0.######}":"—",
+                        step || blind?(rear?"反面":"正面")+
+                            (tip?$" 直段 {spec.Depth:0.######}，钻尖 {angle:0.####}°\r\n总深 {spec.Depth+spec.TipHeight:0.######}":$" 深 {spec.Depth:0.######}"):"贯穿",
+                        blind?$"{plate.Thickness-spec.Depth-spec.TipHeight:0.######}":"—",
                         step || blind?(rear?"主视、背视、轴剖":"主视、轴剖"):"主视");
                 }
                 var close=new Button{Text="关闭复核",DialogResult=DialogResult.Cancel,Dock=DockStyle.Bottom,Height=42};

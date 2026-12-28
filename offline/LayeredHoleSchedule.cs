@@ -12,8 +12,10 @@ namespace SWOffline.Layout {
         // Sections use front-to-back coordinates. Blind and counterbore
         // depths are measured from their respective machining faces.
         static HoleProfile Measured(BoreGeometry.Spec s,double thickness){
-            Need(s.Pilot>0 && Point.Finite(s.Pilot) && s.TipHeight==0 && s.TipAngle==0,
-                "分层板孔径无效或含暂不支持的钻尖。");
+            Need(s.Pilot>0 && Point.Finite(s.Pilot) && Point.Finite(s.TipHeight) &&
+                ((s.TipHeight==0 && s.TipAngle==0) ||
+                 (s.Type==Kind.Blind && s.TipHeight>0 && s.TipAngle>=0 && s.TipAngle<180)),
+                "分层板孔径或钻尖数据不符。");
             if(s.Type==Kind.Through){
                 Need(s.Face==Side.Both && s.Outer==0 && s.Depth==0,"分层板通孔数据不符。");
                 return new HoleProfile(thickness,new[]{new Section(0,thickness,s.Pilot,s.Pilot)});
@@ -24,13 +26,23 @@ namespace SWOffline.Layout {
             double split=rear?thickness-s.Depth:s.Depth;
             Need(split>0 && split<thickness,"分层板孔深或余厚无法表示。");
             if(s.Type==Kind.Blind){
-                Need(s.Outer==0,"平底盲孔不能包含台肩。");
-                return new HoleProfile(thickness,new[]{
-                    new Section(rear?split:0,rear?thickness:split,s.Pilot,s.Pilot)
-                });
+                Need(s.Outer==0,"分层板盲孔不能包含台肩。");
+                var wall=new Section(rear?split:0,rear?thickness:split,s.Pilot,s.Pilot);
+                if(s.TipHeight==0)return new HoleProfile(thickness,new[]{wall});
+                double apex=rear?split-s.TipHeight:split+s.TipHeight;
+                Need(rear?apex>0 && apex<split:apex>split && apex<thickness,
+                    "钻尖未保留余厚或锥高无法表示。");
+                var tip=rear?new Section(apex,split,0,s.Pilot):new Section(split,apex,s.Pilot,0);
+                var profile=new HoleProfile(thickness,new[]{wall,tip});
+                // Raw measurements have no angle. Rebinding an annotated bore
+                // must also agree with the angle already attached to it.
+                Need(profile.TipAngle>0 && profile.TipAngle<180 &&
+                    (s.TipAngle==0 || System.Math.Abs(profile.TipAngle-s.TipAngle)<.0001),
+                    "钻尖夹角与实测锥高不符。");
+                return profile;
             }
             Need(s.Type==Kind.Counterbore && s.Outer>s.Pilot && Point.Finite(s.Outer),
-                "分层板仅支持通孔、平底盲孔和贯穿圆柱沉孔。");
+                "分层板仅支持通孔、平底或钻尖盲孔和贯穿圆柱沉孔。");
             double front=rear?s.Pilot:s.Outer,back=rear?s.Outer:s.Pilot;
             return new HoleProfile(thickness,new[]{
                 new Section(0,split,front,front),new Section(split,thickness,back,back)

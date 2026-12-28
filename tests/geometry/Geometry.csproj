@@ -69,6 +69,7 @@
     <None Include="../../examples/sections.csv" Link="sections.csv" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/H13.properties" Link="H13.properties" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/X15.properties" Link="X15.properties" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/mixed-tip.properties" Link="mixed-tip.properties" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../offline/OrdinateSpacing.cs" />
   </ItemGroup>
 </Project>

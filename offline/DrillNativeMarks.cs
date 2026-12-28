@@ -12,7 +12,7 @@ namespace SWOffline.Layout {
         static bool Near(double a,double b)=>Math.Abs(a-b)<1e-5;
 
         internal static int Apply(IModelDoc2 doc,PlateViews views,IView v,LayeredSections cut,
-            LayeredCutLayout layout,double[] origin,double thickness,bool create,SheetZones zones,double gap,int digits){
+            LayeredCutLayout layout,double[] origin,double thickness,bool create,SheetZones zones,double gap,int digits,bool mixed=false){
             var axis=new LayeredDepthAxis(cut,(double[])v.ModelToViewTransform.ArrayData,origin,
                 layout.Scale,layout.Horizontal);
             var owner=new ViewEnvelope(v);
@@ -27,7 +27,7 @@ namespace SWOffline.Layout {
                 v.Name+" 轴剖目标缺失或重复。");
             Point Local(IVertex vertex)=>LayeredCutCheck.Local(cut,(double[])vertex.GetPoint(),origin);
             var rims=LayeredHatches.Verify(v,cut,thickness,origin);
-            foreach(int id in cut.Targets){
+            foreach(int id in mixed?cut.MixedTips:cut.Targets){
                 if(StepWitness.IsShoulder(cut,id)){
                     warnings+=StepNativeMarks.Apply(doc,views,v,cut,id,layout,origin,thickness,create,zones,gap);
                     rims=LayeredHatches.Verify(v,cut,thickness,origin);
@@ -67,7 +67,9 @@ namespace SWOffline.Layout {
                 var tip=rims[witness.VertexRim];
                 var apex=(IVertex)(AtVertex(tip.Ends[0])?tip.Entity.GetStartVertex():tip.Entity.GetEndVertex());
                 Need(apex!=null && AtVertex(Local(apex)),where+" 剖面顶点失效。");
-                double lane=DrillLayout.Rail(cut,id,0,layout.Scale);
+                var lanes=mixed?LayeredDepthPlacement.Plan(cut,~id,"web",layout.Scale):null;
+                Need(!mixed || lanes.Length>0,where+" 钻尖余厚无可用位置。");
+                double lane=mixed?lanes[0]:DrillLayout.Rail(cut,id,0,layout.Scale);
                 var pos=axis.Paper(lane,(stock+z)/2);
                 var fixedMarks=views.All.SelectMany(view=>PlateCoordinates.All(view))
                     .Select(d=>new Mark(d,DisplayReader.Read(d))).ToArray();
@@ -85,13 +87,13 @@ namespace SWOffline.Layout {
                     mark.SetPrecision3(digits,keep,keep,keep);
                     doc.ForceRebuild3(false);
                     Need(Targets(mark) && Correct(mark),where+" 剖面参考深度或参考标识不符。");
-                    var offsets=new[]{2d,-2d,4d}.Select(t=>t*Math.Sign(lane)).ToArray();
+                    var offsets=mixed?lanes.Skip(1).Select(t=>t-lane).ToArray():new[]{2d,-2d,4d}.Select(t=>t*Math.Sign(lane)).ToArray();
                     if(!LayeredMarks.Arrange(doc,mark,fixedMarks,others,zones,gap,axis.Along,offsets,owner))warnings++;
                     Need(Targets(mark) && Correct(mark),where+" 移位后剖面参考深度或引用不符。");
                 }finally{doc.ClearSelection2(true);}
                 rims=LayeredHatches.Verify(v,cut,thickness,origin);
             }
-            Need(PlateCoordinates.All(v).Count==StepWitness.Count(cut),v.Name+" 存在未核实的剖面尺寸。");
+            if(!mixed)Need(PlateCoordinates.All(v).Count==StepWitness.Count(cut),v.Name+" 存在未核实的剖面尺寸。");
             return warnings;
         }
     }

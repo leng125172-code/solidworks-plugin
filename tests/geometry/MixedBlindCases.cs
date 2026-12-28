@@ -71,8 +71,39 @@ internal static class MixedBlindCases {
         assert(offset.Length==2 && chord!=axial && chord.Faces==1 && Near(chord.Area,baseline-8*5) &&
             Near(axial.Voids.Single(v=>v.Site==~0).Area,10*5),"offset chord requires a separate axial target");
         Reject("G62","tangent blind drill",()=>LayeredSections.Read(Plate(Hole(Side.Rear,x:55))));
+        double h=5/Math.Tan(59*Math.PI/180);
+        var pointed=Plate(Hole(Side.Front,tip:h),Hole(Side.Rear,90,8,tip:h));
+        var fields=File.ReadLines(Path.Combine(AppContext.BaseDirectory,"mixed-tip.properties"))
+            .Select(line=>line.Split('=')).ToDictionary(row=>row[0],row=>row[1]);
+        var design=HoleSchedule.Read(key=>fields[key],"Plate",2);
+        var measured=pointed.ModelBores(new double[3]);
+        LayeredHoleSchedule.Apply(measured,16,design,"Plate");
+        assert(measured.All(m=>m.Size.TipAngle==118) && measured[0].Size.Face==Side.Rear &&
+            measured[1].Size.Face==Side.Front,"bind independent mixed-tip example to model bores");
+        var trace=LayeredSections.Read(pointed).Single();
+        assert(trace.MixedTips.SequenceEqual(new[]{0,1}) && trace.Faces==1 && Near(trace.Area,1590-10*h),
+            "both drill tips share pocket plane and retain a continuous web");
+        var loop=new[]{new Point(0,0),new Point(85,0),new Point(85,8),new Point(90,8+h),
+            new Point(95,8),new Point(95,0),new Point(120,0),new Point(120,16),new Point(65,16),
+            new Point(65,11),new Point(60,11-h),new Point(55,11),new Point(55,16),new Point(30,16),
+            new Point(30,6),new Point(10,6),new Point(10,16),new Point(0,16)};
+        LayeredHatchCheck.Check(trace,16,new[]{new LayeredHatchCheck.Face(trace.Area,new[]{loop})});
+        var links=loop.Select((p,i)=>new[]{p,loop[(i+1)%loop.Length]}).ToArray();
+        var linear=LayeredDepthMarks.Read(pointed,trace,links);
+        assert(linear.Length==2 && linear.All(m=>m.Site==0),"no false planar floor at drill points");
+        var rearTip=new AxialWitness(trace,0,16,links);
+        var frontTip=new AxialWitness(trace,1,16,links);
+        assert(frontTip.At(loop[10]) && rearTip.At(loop[3]) && Near(frontTip.Stock,0) && Near(rearTip.Stock,16)
+            && Near(rearTip.Stock-rearTip.Vertex.Y,8-h) && Near(frontTip.Vertex.Y,11-h),"web to apex on correct face");
+        var lanes=new[]{(0,"front"),(0,"web"),(~0,"web"),(~1,"web")}.Select(item=>
+            LayeredDepthPlacement.Plan(trace,item.Item1,item.Item2,1).First()).ToArray();
+        assert(LayeredDepthPlacement.Fits(trace,1) && lanes.All(x=>lanes.Count(y=>Math.Abs(x-y)<6)==1) &&
+            LayeredDepthPlacement.Plan(trace,~0,"shoulder",1).Length==0,"two apex and two pocket lanes");
+        Reject("G62","non-axial conic chord",()=>LayeredSections.Read(Plate(Hole(Side.Rear,x:52,tip:h))));
+        Reject("H35","lost apex rim",()=>new AxialWitness(trace,0,16,links.Where((e,i)=>i!=2).ToArray()));
+        Reject("G66","tip substituted for flat drill",()=>LayeredDepthMarks.Read(plate,trace,links));
         foreach(var invalid in new[]{Hole(Side.Both),Hole(Side.Front,depth:0),Hole(Side.Rear,depth:16),
-            Hole(Side.Front,tip:1),Hole(Side.Rear,outer:12)})
+            Hole(Side.Front,tip:11),Hole(Side.Front,tip:-1),Hole(Side.Rear,outer:12)})
             Reject("G51","invalid flat drill spec",()=>Plate(invalid));
     }
 }

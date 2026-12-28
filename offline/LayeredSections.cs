@@ -15,6 +15,8 @@ namespace SWOffline.Layout {
         internal readonly int Faces;
         internal readonly int[] Sites,Targets,Crossings;
         internal readonly Band[] Voids;
+        // Positive bore indices for the vertex-to-stock witness path.
+        internal readonly int[] MixedTips=Array.Empty<int>();
 
         internal readonly struct Band {
             internal readonly int Site;
@@ -120,6 +122,13 @@ namespace SWOffline.Layout {
                 if(spec.Type==BoreGeometry.Kind.Blind){
                     bool back=spec.Face==BoreGeometry.Side.Rear;
                     Add(pilot,back?0:plate.Thickness-spec.Depth,back?spec.Depth:plate.Thickness);
+                    if(spec.TipHeight>0 && pilot>0){
+                        // Off-axis intersections are conics, not straight flanks.
+                        Need(offset<1e-9);
+                        double z=back?spec.Depth:plate.Thickness-spec.Depth;
+                        voids.Add(back?new Band(~i,z,z+spec.TipHeight,t-pilot,t+pilot,t,t):
+                            new Band(~i,z-spec.TipHeight,z,t,t,t-pilot,t+pilot));
+                    }
                     continue; // The web keeps adjacent material connected.
                 }
                 if(spec.Type==BoreGeometry.Kind.Through)Add(pilot,0,plate.Thickness);
@@ -298,6 +307,8 @@ namespace SWOffline.Layout {
             Crossings=Voids.Select(v=>v.Site).Distinct().ToArray();
             Sites=Crossings.Where(i=>i>=0).ToArray();
             Targets=targets;
+            MixedTips=targets.Where(id=>id<0 && plate.Bores[~id].Size.TipHeight>0)
+                .Select(id=>~id).ToArray();
             Need(Targets.All(t=>Crossings.Contains(t)));
             Area=Length*plate.Thickness-Voids.Sum(v=>v.Area);
             Faces=1+gaps.Count(g=>g.Left>Tol && g.Right<Length-Tol);

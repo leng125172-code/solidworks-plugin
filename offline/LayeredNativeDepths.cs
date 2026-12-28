@@ -13,7 +13,7 @@ namespace SWOffline.Layout {
         // Section edges can be regenerated when a dimension is inserted or
         // moved. Retain only the intended local endpoints across a rebuild.
         internal static int Apply(IModelDoc2 doc,PlateViews views,IView v,LayeredPlate plate,
-            LayeredSections cut,LayeredCutLayout layout,double[] origin,bool create,SheetZones zones,double gap){
+            LayeredSections cut,LayeredCutLayout layout,double[] origin,bool create,SheetZones zones,double gap,int digits){
             var axis=new LayeredDepthAxis(cut,(double[])v.ModelToViewTransform.ArrayData,origin,
                 layout.Scale,layout.Horizontal);
             var horizontal=axis.HorizontalDimension;
@@ -73,7 +73,9 @@ namespace SWOffline.Layout {
                 }finally{doc.ClearSelection2(true);}
                 rims=LayeredHatches.Verify(v,cut,plate.Thickness,origin);
             }
-            Need(PlateCoordinates.All(v).Count==expected.Length,v.Name+" 有未核实的额外尺寸。");
+            if(cut.MixedTips.Length>0)
+                warnings+=DrillNativeMarks.Apply(doc,views,v,cut,layout,origin,plate.Thickness,create,zones,gap,digits,true);
+            Need(PlateCoordinates.All(v).Count==expected.Length+cut.MixedTips.Length,v.Name+" 有未核实的额外尺寸。");
             return warnings;
         }
     }

@@ -129,7 +129,7 @@ namespace SWOffline {
                     Math.Abs((box.Top+box.Bottom)/2-target.Center.Y)<.05,"G64 剖视偏离预留区域。");
                 if(draft==null)LayeredHatches.Verify(view,cuts[i],plate.Thickness,origin);
                 else warnings+=LayeredNativeDepths.Apply(draft.Document,views,view,plate,cuts[i],target,
-                    origin,create,draft.Profile.Zones(),draft.Profile.clearanceMm);
+                    origin,create,draft.Profile.Zones(),draft.Profile.clearanceMm,draft.Profile.decimals);
             }
             return warnings;
         }

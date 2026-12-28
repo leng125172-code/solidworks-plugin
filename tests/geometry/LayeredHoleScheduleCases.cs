@@ -146,6 +146,36 @@ internal static class LayeredHoleScheduleCases {
             Reject("blind with a shoulder",design,Blind(outerDiameter:8));
             Reject("drill point in measured geometry",design,Blind(tipHeight:1.5));
             Reject("drill point in design",Read(tappedRow.Replace("|D4|0|","|D4|118|")),Blind());
+            // 5 mm pilot, 118 degrees, measured at six decimal places.
+            const double cone=1.502152;
+            string Pointed(string row)=>row.Replace("|D4|0|","|D4|118|");
+            foreach(var row in new[]{plain,tappedRow,fittedRow}){
+                var bores=Blind(tipHeight:cone);
+                var schedule=Read(Pointed(row));
+                LayeredHoleSchedule.Apply(bores,16,schedule,"Plate");
+                var size=bores[3].Size;
+                assert(size.Face==face && size.Depth==9.5 && size.TipHeight==cone &&
+                    size.TipAngle==118 && size.NeedsSection && size.Stock==16 &&
+                    size.Purpose==schedule[3].Purpose && size.ThreadDepth==schedule[3].ThreadDepth &&
+                    size.Tolerance==schedule[3].Tolerance,side+" measured tip and linked design");
+                LayeredHoleSchedule.Apply(bores,16,schedule,"Plate");
+                assert(bores[3].Size.Equals(size),side+" tipped bore rebind");
+            }
+            var pointed=Read(Pointed(tappedRow));
+            foreach(double height in new[]{-1,double.NaN,double.PositiveInfinity,1.51,6.5,7})
+                Reject("invalid or stale tip height",pointed,Blind(tipHeight:height));
+            Reject("reversed tipped hole",Read(Pointed(tappedRow).Replace(side,side=="front"?"back":"front")),
+                Blind(tipHeight:cone));
+            var otherAngle=Read(Pointed(tappedRow).Replace("|118|","|120|"));
+            Reject("changed design angle",otherAngle,Blind(tipHeight:cone));
+            var stale=Blind(tipHeight:cone);
+            stale[3].Size=new Spec(stale[3].Size,otherAngle[3]);
+            Reject("stale attached tip angle",pointed,stale);
+            var tipSite=pointed[3].Site;
+            pointed[3]=new Record(tipSite,"Plate","R1",Use.Thread,"D4","6H",6,1,9.5);
+            LayeredHoleSchedule.Apply(Blind(tipHeight:cone),16,pointed,"Plate");
+            pointed[3]=new Record(tipSite,"Plate","R1",Use.Thread,"D4","6H",6,1,9.500001);
+            Reject("thread extends into cone",pointed,Blind(tipHeight:cone));
             var both=Blind();
             both[3].Size=new Spec(Kind.Blind,Side.Both,5,0,9.5);
             Reject("blind without a unique machining face",design,both);

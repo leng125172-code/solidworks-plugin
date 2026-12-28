@@ -16,7 +16,10 @@ namespace SWOffline.Layout {
                 Site=site;
                 Left=bands.Min(b=>Math.Min(b.Left,b.TopLeft))*scale;
                 Right=bands.Max(b=>Math.Max(b.Right,b.TopRight))*scale;
-                if(bands.Length==1)
+                if(site<0 && bands.Length==2 && (bands[0].Left==bands[0].Right ||
+                    bands[1].TopLeft==bands[1].TopRight))
+                    Roles=new[]{"web"};
+                else if(bands.Length==1)
                     Roles=new[]{bands[0].Low==0?"rear":"front","web"};
                 else if(bands[0].High<bands[1].Low)
                     Roles=new[]{"front","rear","web"};
