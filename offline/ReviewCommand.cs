@@ -153,6 +153,11 @@ namespace SWOffline {
                     var pattern=new Pattern(views.Main);
                     Require(pattern.Scheduled!=null,"H20 逐孔清单与工程图不匹配。");
                     BoreNotes.Verify(views.Main,true,pattern.Slot,pattern.Scheduled);
+                    if(pattern.Scheduled.Any(b=>b.Size.NeedsSection)){
+                        var reopened=new Draft{Document=doc,Profile=profile,Drills=ExistingDrills(views,pattern.Scheduled)};
+                        CheckDrillCuts(reopened,views,pattern.Scheduled,zones,false);
+                        return DrillReferences(reopened,views);
+                    }
                 }
                 return null;
             }

@@ -11,7 +11,7 @@ namespace SWOffline {
         sealed class DrillPlan {
             internal bool Vertical;
             internal LayeredCutLayout[] Layout;
-            internal int Count,Marks,Warnings;
+            internal int Count,Marks,Warnings,Retained;
         }
 
         static LayeredSections[] DrillPlanes(IView main,BoreGeometry[] bores,bool vertical,out double thickness){
@@ -26,6 +26,37 @@ namespace SWOffline {
             return LayeredSections.DrillCuts(Span(0),Span(1),thickness,local,vertical);
         }
 
+        static DrillPlan ExistingDrills(PlateViews views,BoreGeometry[] bores){
+            var actual=views.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView).ToArray();
+            Require(actual.Length>0 && actual.All(v=>ReferenceEquals(v.GetBaseView(),views.Main)),
+                "H33 缺少必要轴剖视图或母视图引用有误。");
+            var sections=actual.Select(v=>(IDrSection)v.GetSection()).ToArray();
+            var lines=sections.Select(s=>s.GetLineInfo() as double[]).ToArray();
+            var labels=sections.Select(s=>s.GetLabel()).ToArray();
+            var origin=LayerOrigin(views.Main);
+            DrillPlan found=null;
+            foreach(bool vertical in new[]{false,true}){
+                LayeredSections[] cuts;
+                try{cuts=DrillPlanes(views.Main,bores,vertical,out _);}
+                catch(InvalidDataException e) when(e.Message.StartsWith("H32 ")){continue;}
+                var map=LayeredCutCheck.MatchDrills(cuts,p=>LayerProject(views.Main,origin,p),lines,labels);
+                if(map==null)continue;
+                Require(found==null,"H33 轴剖方向不唯一。");
+                var layout=map.Select((j,i)=>{
+                    var v=actual[j];var box=new ViewEnvelope(v);
+                    var m=v.ModelToViewTransform.ArrayData as double[];
+                    bool horizontal=m!=null && m.Length>7 && Math.Abs(m[7])>.5;
+                    LayeredCutCheck.Orientation(cuts[i],m,horizontal,v.ScaleDecimal);
+                    return LayeredCutLayout.Pinned(new Point((box.Left+box.Right)/2,(box.Top+box.Bottom)/2),
+                        v.ScaleDecimal,horizontal,labels[j]);
+                }).ToArray();
+                found=new DrillPlan{Vertical=vertical,Layout=layout,Count=cuts.Sum(c=>c.Targets.Length),
+                    Marks=bores.Sum(b=>b.Size.SectionMarks),Retained=actual.Sum(v=>PlateCoordinates.All(v).Count)};
+            }
+            Require(found!=null,"H33 轴剖视图缺失、重复、标识冲突或未覆盖设计孔轴。");
+            return found;
+        }
+
         static int CheckDrillCuts(Draft d,PlateViews views,BoreGeometry[] bores,SheetZones zones,bool create){
             var main=views.Main;
             var plan=d.Drills;
@@ -37,7 +68,9 @@ namespace SWOffline {
             int warnings=0;
             for(int i=0;i<cuts.Length;i++){
                 var cut=cuts[i];var target=plan.Layout[i];
-                var matches=actual.Where(v=>v.GetSection() is IDrSection s && s.GetLabel()==CutLabel(i)).ToArray();
+                Require(DrillLayout.Printable(cut,thickness,target.Scale),
+                    "H34 轴剖 "+LayeredCutCheck.Label(plan.Layout,i)+" 比例过小，请放大后复核。");
+                var matches=actual.Where(v=>v.GetSection() is IDrSection s && s.GetLabel()==LayeredCutCheck.Label(plan.Layout,i)).ToArray();
                 Require(matches.Length==1 && ReferenceEquals(matches[0].GetBaseView(),main),"H33 剖面标识或母视图引用有误。");
                 var view=matches[0];
                 LayeredCutCheck.Line(((IDrSection)view.GetSection()).GetLineInfo() as double[],
@@ -58,11 +91,15 @@ namespace SWOffline {
             var pattern=new Pattern(views.Main);
             Require(pattern.HoleStamp==d.HoleStamp,"H20 逐孔设计记录发生变化。");
             CheckDrillCuts(d,views,pattern.Scheduled,zones,false);
+            return DrillReferences(d,views);
+        }
+
+        static Dictionary<string,double> DrillReferences(Draft d,PlateViews views){
             var values=new Dictionary<string,double>(StringComparer.Ordinal);
             foreach(var view in views.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView))
                 foreach(var dim in PlateCoordinates.All(view)){
                     string label=SheetReview.Label(view,dim.GetNameForSelection());
-                    Require(d.ExpectedLabels.ContainsKey(label) && !values.ContainsKey(label),"H35 轴剖尺寸已改名或重复。");
+                    Require((d.ExpectedLabels==null || d.ExpectedLabels.ContainsKey(label)) && !values.ContainsKey(label),"H35 轴剖尺寸已改名或重复。");
                     values.Add(label,dim.GetDimension2(0).SystemValue);
                 }
             Require(values.Count==d.Drills.Marks,"H35 轴剖尺寸数量不符。");
@@ -70,6 +107,15 @@ namespace SWOffline {
         }
 
         PlateViews AddDrillCuts(Draft d,PlateViews views,BoreGeometry[] bores,double w,double h,SheetZones zones){
+            if(views.All.Any(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView)){
+                d.Drills=ExistingDrills(views,bores);
+                d.Drills.Warnings=CheckDrillCuts(d,views,bores,zones,true);
+                d.Document.ForceRebuild3(false);
+                var retained=new PlateViews((IDrawingDoc)d.Document,allowSections:true);
+                Require(d.Positions.SequenceEqual(retained.Positions()),"H33 已有轴剖位置或比例改变。");
+                CheckDrillCuts(d,retained,bores,zones,false);
+                return retained;
+            }
             var occupied=views.All.Select(v=>new ViewEnvelope(v).Box).ToList();
             foreach(var dim in views.All.SelectMany(PlateCoordinates.All)){
                 var mark=new Mark(dim,DisplayReader.Read(dim));

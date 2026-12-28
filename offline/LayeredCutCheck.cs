@@ -40,6 +40,25 @@ namespace SWOffline.Layout {
             return new Point(d.Dot(u),(p[2]-origin[2])*1000);
         }
 
+        // Map model axes to actual sections without depending on view order or A/B/C names.
+        internal static int[] MatchDrills(LayeredSections[] cuts,Func<Point,Point> project,double[][] lines,string[] labels){
+            if(cuts==null || cuts.Length==0 || project==null || lines==null || labels==null ||
+                lines.Length!=cuts.Length || labels.Length!=cuts.Length || labels.Any(string.IsNullOrWhiteSpace) ||
+                labels.Select(l=>l.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=cuts.Length)return null;
+            var result=Enumerable.Repeat(-1,cuts.Length).ToArray();
+            for(int i=0;i<cuts.Length;i++){
+                var a=project(cuts[i].Start);var b=project(cuts[i].End);
+                for(int j=0;j<lines.Length;j++){
+                    try{Line(lines[j],a,b);}
+                    catch(InvalidDataException){continue;}
+                    if(result[i]!=-1)return null;
+                    result[i]=j;
+                }
+                if(result[i]==-1)return null;
+            }
+            return result.Distinct().Count()==cuts.Length?result:null;
+        }
+
         // IDrSection.GetLineInfo returns XYZ endpoint pairs for this
         // labelled section. Never match a nearby parallel cut by order.
         internal static void Line(double[] data,Point start,Point end){

@@ -17,11 +17,6 @@ namespace SWOffline {
                 m[10]*1000+(origin[1]*1000+local.Y)*m[12]);
         }
 
-        static string CutLabel(int i){
-            Require(i>=0 && i<26,"G63 剖切标识超出单页范围。");
-            return ((char)('A'+i)).ToString();
-        }
-
         static LayeredCutLayout[] ExistingLayerCuts(PlateViews views,LayeredPlate plate){
             var actual=views.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView).ToArray();
             if(actual.Length==0)return null;

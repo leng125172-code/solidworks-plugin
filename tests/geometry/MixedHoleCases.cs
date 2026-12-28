@@ -46,6 +46,22 @@ internal static class MixedHoleCases {
             assert(cuts.Length==3 && cuts.Sum(c=>c.Targets.Length)==6 && cuts.Sum(StepWitness.Count)==17 &&
                 bores.Sum(b=>b.Size.SectionMarks)==17,"H13 6 sectioned holes, 17 marks");
             assert(cuts.All(c=>c.Crossings.Length==(vertical?3:4)),"H13 all intersecting walls");
+            // Reopening can reorder views and reverse the recorded line endpoints.
+            Point Project(Point p)=>new Point(42+.75*p.X,58+.75*p.Y);
+            var lines=new[]{2,0,1}.Select(i=>{
+                var a=Project(cuts[i].End);var b=Project(cuts[i].Start);
+                return new[]{a.X*.001,a.Y*.001,0d,b.X*.001,b.Y*.001,0d};
+            }).ToArray();
+            var labels=new[]{"K","B","P"};
+            int[] Match(double[][] traces,string[] names)=>LayeredCutCheck.MatchDrills(cuts,Project,traces,names);
+            assert(Match(lines,labels)?.SequenceEqual(new[]{1,2,0})==true,"H13 existing cuts matched by projection");
+            assert(Match(lines.Take(2).ToArray(),labels.Take(2).ToArray())==null,"H13 missing section");
+            assert(Match(new[]{lines[0],lines[1],lines[1]},labels)==null,"H13 duplicate cut plane");
+            assert(Match(lines,new[]{"K"," k ","P"})==null,"H13 repeated section label");
+            assert(Match(lines,new[]{"K"," ","P"})==null,"H13 missing section label");
+            var skew=lines.Select(row=>row.ToArray()).ToArray();
+            skew[0][vertical?0:1]+=.0001;
+            assert(Match(skew,labels)==null,"H13 section end displaced by 0.1 mm");
             if(!vertical)assert(cuts.Select(StepWitness.Count).SequenceEqual(new[]{8,8,1}),"H13 row marks");
             foreach(var cut in cuts){
                 var rails=cut.Targets.SelectMany(id=>Enumerable.Range(0,DrillLayout.DepthCount(cut,id))
@@ -58,6 +74,8 @@ internal static class MixedHoleCases {
                 assert(DrillLayout.Rail(cuts[0],11,0,1)==126 && DrillLayout.Rail(cuts[0],10,0,1)==144 &&
                     DrillLayout.Rail(other,0,0,1)==126 && DrillLayout.Rail(other,1,0,1)==144,"H13 rail order by actual position");
             }
+            assert(cuts.All(c=>DrillLayout.Printable(c,20,1) && !DrillLayout.Printable(c,20,.1) &&
+                !DrillLayout.Printable(c,20,double.NaN)),"H13 reopened section readability");
             var sheet=DrillLayout.Plan(cuts,20,Array.Empty<Footprint>(),420,297,null,.75);
             double k=plan.Scale;
             var occupied=new[]{new Footprint(new Point(plan.X-5,plan.Y-7),120*k+104,90*k+80,0),

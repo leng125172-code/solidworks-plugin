@@ -156,21 +156,27 @@ namespace SWOffline {
                 ExistingLayers(doc,source,views,layers,options.profiles.Single(f=>f.name==options.Default));
                 return;
             }
-            Require(!sectioned,"V03 请核对已有剖视及母视图。");
             Require(views.Back==null,"V03 当前结构的已有背视图请人工核对。");
             if(channel!=null){
+                Require(!sectioned,"V03 请核对已有剖视及母视图。");
                 var profiles=new ProfileStore(ProfilePath()).Load(TemplateSeed());
                 ExistingChannel(doc,source,views,channel,profiles.profiles.Single(f=>f.name==profiles.Default));
                 return;
             }
             var groove=UndercutReader.Read((IBody2)solids[0]);
             if(groove!=null){
+                Require(!sectioned,"V03 请核对已有剖视及母视图。");
                 var settings=new ProfileStore(ProfilePath()).Load(TemplateSeed());
                 ExistingUndercut(doc,source,views,groove,settings.profiles.Single(f=>f.name==settings.Default));
                 return;
             }
             string sideInfo="在侧视图检查并补标板厚。";
             var pattern=new Pattern(view);
+            if(sectioned){
+                Require(pattern.Scheduled?.Any(b=>b.Size.NeedsSection)==true,"V03 请核对已有剖视及母视图。");
+                var pinned=ExistingDrills(views,pattern.Scheduled);
+                sideInfo+=$"保留 {pinned.Layout.Length} 张已有轴剖视图，仅补缺失尺寸。";
+            }
             if(pattern.Rear)sideInfo+="副本主视图将显示背面孔口虚线。";
             var seed=TemplateSeed();
             var set=new ProfileStore(ProfilePath()).Load(seed);
@@ -200,7 +206,7 @@ namespace SWOffline {
             var copy=draft.Document=application.OpenDoc6(draft.Work,3,1,"",ref err,ref warn);
             Require(copy!=null && IsCurrent(draft) && err==0 && warn==0,$"打开副本时出现错误或警告。{err} / {warn}");
             var drawing=(IDrawingDoc)copy;
-            var layout=new PlateViews(drawing);
+            var layout=new PlateViews(drawing,allowSections:sectioned);
             Require(layout.Positions().SequenceEqual(draft.Positions),"V11 视图位置或比例变化。");
             var v=layout.Main;
             Require(ReferenceEquals(part,v.ReferencedDocument),"零件引用已变化。");
@@ -332,7 +338,7 @@ namespace SWOffline {
             if(drillIssue!=null)review.Add(drillIssue);
             if(d.Profile.fourCorners && zones==null)review.Add("四角模板与当前纸幅或图纸格式不匹配。");
             var ok=d.Ready && (d.DrillReview==null || d.Drills!=null) && !d.CoordinatesOnly && review.Count>=d.Count && review.Findings.Count==0;
-            var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length-d.AddedNotes-d.AddedThickness-d.AddedSlot-(d.Drills?.Marks??0)} 项，孔注 {d.AddedNotes} 项，{(d.HasWindow?"开窗圆角":"槽宽")} {d.AddedSlot} 项，板厚 {d.AddedThickness} 项。请人工确认孔位、遗漏、加工要求和遮挡。{(zones==null?"未匹配禁放区，请人工核对图框和标题栏。":"已检查所配禁放区，请核对实际图框及标题栏内容。")}\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
+            var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length-d.AddedNotes-d.AddedThickness-d.AddedSlot-(d.Drills?.Marks??0)+(d.Drills?.Retained??0)} 项，孔注 {d.AddedNotes} 项，{(d.HasWindow?"开窗圆角":"槽宽")} {d.AddedSlot} 项，板厚 {d.AddedThickness} 项。请人工确认孔位、遗漏、加工要求和遮挡。{(zones==null?"未匹配禁放区，请人工核对图框和标题栏。":"已检查所配禁放区，请核对实际图框及标题栏内容。")}\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
                 "无法交付。请使用“复核当前图纸”查看详情或放弃副本。\r\n"+String.Join("\r\n",review.Findings.Take(3));
             if(d.DrillReview!=null)message=d.DrillReview+"\r\n"+
                 (d.Drills==null?"":$"轴剖面 {d.Drills.Layout.Length} 张、尺寸 {d.Drills.Marks} 项，括号内余厚或锥段深度为参考值。初排待复核 {d.Drills.Warnings} 项。\r\n")+message;

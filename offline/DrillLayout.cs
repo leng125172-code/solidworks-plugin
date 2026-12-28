@@ -38,6 +38,40 @@ namespace SWOffline.Layout {
                 yield return c;
         }
 
+        static LayeredSections.Band[][] Steps(LayeredSections c)=>c.Voids.GroupBy(b=>b.Site).Where(g=>g.Count()>=3)
+            .Select(g=>g.OrderByDescending(b=>b.Right-b.Left).ToArray()).ToArray();
+
+        internal static bool Printable(LayeredSections cut,double thickness,double scale){
+            if(!Point.Finite(scale) || !Point.Finite(thickness))return false;
+            if(thickness*scale<6 || cut.Length*scale<30)return false;
+            foreach(var group in Steps(cut)){
+                double previous=double.PositiveInfinity;
+                foreach(var band in group){
+                    // Compare straight lands only. Both cones are checked
+                    // independently below, including a zero-width apex.
+                    if(band.Left!=band.TopLeft || band.Right!=band.TopRight)continue;
+                    double diameter=band.Right-band.Left;
+                    if((band.High-band.Low)*scale<1 || diameter*scale<3 ||
+                        (previous-diameter)*scale/2<1)return false;
+                    previous=diameter;
+                }
+            }
+            foreach(var b in cut.Voids){
+                double low=b.Right-b.Left,high=b.TopRight-b.TopLeft;
+                if(b.Left==b.TopLeft && b.Right==b.TopRight)continue;
+                double depth=b.High-b.Low;
+                if(depth*scale<1 || Math.Max(low,high)*scale<3)return false;
+                if(low==0 || high==0){
+                    if((low==0?b.Low:thickness-b.High)*scale<.5)return false;
+                }else{
+                    // Countersinks and conical shoulders leave a pilot.
+                    if(Math.Min(low,high)*scale<3 || Math.Abs(low-high)*scale/2<1 ||
+                        (!b.FullTaper(thickness) && (thickness-depth)*scale<1))return false;
+                }
+            }
+            return true;
+        }
+
         internal static LayeredCutLayout[] Plan(LayeredSections[] cuts,double thickness,Footprint[] occupied,
             double w,double h,SheetZones zones,double gap){
             if(cuts==null || cuts.Length>26 || cuts.Any(c=>c==null || !Point.Finite(c.Length) || c.Length<=0) ||
@@ -49,43 +83,14 @@ namespace SWOffline.Layout {
             // depths at the ends, but diameter rails at different X can align.
             // A four-band blind shoulder needs three depth rails (including
             // remaining stock) and room for two diameters and two angles.
-            var steps=cuts.Select(c=>c.Voids.GroupBy(b=>b.Site).Where(g=>g.Count()>=3)
-                .Select(g=>g.OrderByDescending(b=>b.Right-b.Left).ToArray()).ToArray()).ToArray();
+            var steps=cuts.Select(Steps).ToArray();
             var ends=steps.Select((groups,i)=>Math.Max(EndPad+RailPitch*groups.Sum(g=>g.Length-1),
                 6+RailPitch*Math.Max(LaneCount(cuts[i],false),LaneCount(cuts[i],true)))).ToArray();
             // A full taper has one diameter rail on each side of the cut.
             var sides=steps.Select((groups,i)=>SidePad+RailPitch*groups.Select(g=>g.Length)
                 .DefaultIfEmpty(cuts[i].Voids.Any(b=>b.FullTaper(thickness))?1:0).Max()).ToArray();
             var order=Enumerable.Range(0,cuts.Length).OrderByDescending(i=>cuts[i].Length+2*ends[i]).ToArray();
-            bool Readable(double scale){
-                if(thickness*scale<6 || cuts.Any(c=>c.Length*scale<30))return false;
-                foreach(var group in steps.SelectMany(groups=>groups)){
-                    double previous=double.PositiveInfinity;
-                    foreach(var band in group){
-                        // Compare straight lands only. Both cones are checked
-                        // independently below, including a zero-width apex.
-                        if(band.Left!=band.TopLeft || band.Right!=band.TopRight)continue;
-                        double diameter=band.Right-band.Left;
-                        if((band.High-band.Low)*scale<1 || diameter*scale<3 ||
-                            (previous-diameter)*scale/2<1)return false;
-                        previous=diameter;
-                    }
-                }
-                foreach(var b in cuts.SelectMany(c=>c.Voids)){
-                    double low=b.Right-b.Left,high=b.TopRight-b.TopLeft;
-                    if(b.Left==b.TopLeft && b.Right==b.TopRight)continue;
-                    double depth=b.High-b.Low;
-                    if(depth*scale<1 || Math.Max(low,high)*scale<3)return false;
-                    if(low==0 || high==0){
-                        if((low==0?b.Low:thickness-b.High)*scale<.5)return false;
-                    }else{
-                        // Countersinks and conical shoulders leave a pilot.
-                        if(Math.Min(low,high)*scale<3 || Math.Abs(low-high)*scale/2<1 ||
-                            (!b.FullTaper(thickness) && (thickness-depth)*scale<1))return false;
-                    }
-                }
-                return true;
-            }
+            bool Readable(double scale)=>cuts.All(c=>Printable(c,thickness,scale));
             LayeredCutLayout Find(int index,double scale,bool horizontal,List<Footprint> taken){
                 double a=cuts[index].Length*scale+2*ends[index],b=thickness*scale+2*sides[index];
                 double width=horizontal?a:b,height=horizontal?b:a;
