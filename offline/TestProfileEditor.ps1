@@ -52,6 +52,21 @@ function Invoke-Button($label){
     Assert-Editor ($button.Visible -and $button.Enabled) $label
     $button.PerformClick()
 }
+function Assert-Preview {
+    Invoke-Button '预览图框'
+    Invoke-Button '预览图框'
+    $windows=@($form.OwnedForms | Where-Object {$_.GetType().Name -eq 'FramePreview'})
+    Assert-Editor ($windows.Count -eq 1 -and $windows[0].Visible) 'one preview window'
+    $preview=$windows[0]
+    $preview.Refresh()
+    $legend=($preview.Controls | Where-Object {$_ -is [Windows.Forms.TextBox]}).Text
+    (Find-Button $preview '返回配置').PerformClick()
+    Assert-Editor ($preview.IsDisposed) 'close preview'
+    foreach($word in 'DrawingCode','右上偏差与粗糙度','左下技术要求','左上倒置图号','底部标题栏','180°','已记录版本'){
+        Assert-Editor ($legend.Contains($word)) "preview $word"
+    }
+    Assert-Editor ($form.DialogResult -eq 'None') 'preview did not accept changes'
+}
 function Assert-Original {
     Assert-Editor ((Get-Field name).Text -eq 'GB-A3' -and (Get-Field w).Value -eq 420 -and
         (Get-Field automatic).Checked -and !(Get-Field num).Enabled -and (Get-Field text).Value -eq 4 -and
@@ -138,12 +153,15 @@ try {
             Assert-Editor ($form.DialogResult -eq 'None' -and !(Test-Path $file) -and
                 (Get-Field status).Text.Contains('图号')) 'reject inconsistent drawing numbers'
             Edit-MappingCell 0 1 'DrawingCode'
+            Assert-Preview
+            Assert-Editor (!(Test-Path $file)) 'preview did not write profile'
             Invoke-Button '保存配置'
             Assert-Editor ($form.DialogResult -eq 'OK' -and (Test-Path $file)) 'save equal drawing numbers'
         }else{
             $before=(Get-FileHash $file).Hash
             $list.SelectedIndex=2
             Assert-Corners 'DrawingCode'
+            Assert-Preview
             $fixture=Join-Path $dir 'proof.slddrt'
             Assert-Editor ((Get-Field format).ReadOnly -and (Get-Field format).Text -eq $fixture) 'reopen pinned file'
             [IO.File]::WriteAllText($fixture,'test-2')

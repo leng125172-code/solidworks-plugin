@@ -7,6 +7,7 @@ using SWOffline.Layout;
 namespace SWOffline.Profiles {
     internal static class CornerProfile {
         static readonly string[] names={"右上偏差与粗糙度","左下技术要求","左上倒置图号","底部标题栏"};
+        internal static int Role(ReservedArea area)=>Array.IndexOf(names,area.name.Trim());
 
         // Starting dimensions for a new profile only. Actual limits come from the local format.
         internal static DrawingProfile Create(DrawingProfile source,string name){

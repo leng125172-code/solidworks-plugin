@@ -110,6 +110,16 @@ namespace SWOffline.Profiles {
                 foreach(var f in profile.fields)map.Rows.Add(f.target,f.property,f.cell?.x,f.cell?.y,f.cell?.width,f.cell?.height,f.numberPosition);
             } finally {refreshing=false;}
         }
+        void PreviewFrame(){
+            try{
+                CaptureFields();
+                current.CheckEditable();
+                foreach(var old in OwnedForms.OfType<FramePreview>())old.Close();
+                var preview=new FramePreview(current.Copy(current.name));
+                AddOwnedForm(preview);
+                preview.Show();
+            }catch(InvalidDataException ex){status.Text=ex.Message;}
+        }
         void Duplicate(){
             CaptureFields();
             int i=1;
@@ -213,14 +223,15 @@ namespace SWOffline.Profiles {
             var zonesTab=new TabPage("文字禁放区");zonesTab.Controls.Add(zones);tabs.TabPages.Add(zonesTab);
             grid.Controls.Add(tabs,0,9);grid.SetColumnSpan(tabs,3);
             root.Controls.Add(grid,1,0);
-            var footer=new TableLayoutPanel{ColumnCount=3,RowCount=1,Dock=DockStyle.Fill};
+            var footer=new TableLayoutPanel{ColumnCount=4,RowCount=1,Dock=DockStyle.Fill};
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,116));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,96));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,116));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,116));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,96));
             status.Text="仅保存配置，当前图纸不会改变。";
             footer.Controls.Add(status,0,0);
-            footer.Controls.Add(ActionButton("保存配置",Persist,106),1,0);
+            footer.Controls.Add(ActionButton("预览图框",PreviewFrame,106),1,0);
+            footer.Controls.Add(ActionButton("保存配置",Persist,106),2,0);
             var cancel=ActionButton("取消",()=>DialogResult=DialogResult.Cancel,86);
-            footer.Controls.Add(cancel,2,0);CancelButton=cancel;
+            footer.Controls.Add(cancel,3,0);CancelButton=cancel;
             root.Controls.Add(footer,0,1);root.SetColumnSpan(footer,2);
             Controls.Add(root);
             names.SelectedIndexChanged+=(s,e)=>{
