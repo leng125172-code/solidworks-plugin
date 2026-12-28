@@ -20,6 +20,7 @@ def sample(mode):
                        layeredModel='B01-B10',layeredViews='8',layeredCuts='A:2|B:5|C:6,9|D:7',
                        layeredHatches='2,1,3,3',layeredDepths='6,(10)|7,(9)|4,5,(11)|5,6,(5)',
                        layeredCoordinates='6,6,2,2',layeredAngles='30,60',layeredDiscard='clean',
+                       layeredWindowRadius='4-R4贯穿',
                        layeredAssociations='checked',layeredScales='1,1,0.5,0.4|0.5,0.5,0.5,0.5')
     return data
 
@@ -47,6 +48,8 @@ class LayeredReport(unittest.TestCase):
                             ('layeredDepths','6,(10)|7,(9)|4,5,(11)|6,5,(5)'),
                             ('layeredDepths','6,(10)|7,(9)|4,5,(11)|5,6,5'),
                             ('layeredCoordinates','6,2,6,2'),('layeredAngles','60,30'),
+                            ('layeredWindowRadius','3-R4贯穿'),('layeredWindowRadius','4-R5贯穿'),
+                            ('layeredWindowRadius','4-R4'),('layeredWindowRadius','4-R4未贯穿'),
                             ('layeredScales','1,1,0.4,0.5|0.5,0.5,0.5,0.5'),
                             ('layeredViews',8),('entryPoint',next(v for k,v in CASES.items() if k!=mode)),
                             ('draftPair','saved'),('draftIssue','G66'),('delivery','saved')]:
@@ -111,8 +114,8 @@ print(json.dumps(data))
             for mode in CASES:
                 (root/(mode+'.json')).write_text(json.dumps(sample(mode)))
 
-            def dispatch():
-                return subprocess.run(['tests/run_plate.sh',*CASES],cwd=root,env=env,capture_output=True,text=True)
+            def dispatch(modes=CASES):
+                return subprocess.run(['tests/run_plate.sh',*modes],cwd=root,env=env,capture_output=True,text=True)
 
             result=dispatch()
             self.assertEqual(result.returncode,0,result.stderr)
@@ -130,3 +133,14 @@ print(json.dumps(data))
             self.assertIn('layeredDepths',result.stderr)
             self.assertNotIn('Running partlayered',result.stdout)
             self.assertEqual(len(list((root/'reports/runs').glob('partlayered-*'))),1)
+            for mode in CASES:
+                bad=sample(mode)
+                if mode=='layered':
+                    del bad['trial']['layeredWindowRadius']
+                else:
+                    bad['trial']['layeredWindowRadius']='4-R4'
+                (root/(mode+'.json')).write_text(json.dumps(bad))
+                result=dispatch([mode])
+                self.assertNotEqual(result.returncode,0)
+                self.assertIn('layeredWindowRadius',result.stderr)
+                self.assertNotIn('PASS preview only B01-B10 '+mode,result.stdout)

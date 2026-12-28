@@ -85,9 +85,24 @@ namespace SWOffline {
                 bool Angular(IDisplayDimension d)=>d.Type2==(int)swDimensionType_e.swAngularDimension;
                 var degrees=marks.Where(Angular).Select(d=>d.GetDimension2(0).SystemValue*180/Math.PI).ToArray();
                 Values(degrees,angular,"layeredAngles");angles.AddRange(degrees);
-                var lengths=marks.Where(d=>!Angular(d) && d.Type2!=1 && d.Type2!=7 && d.Type2!=8).ToArray();
+                bool Radial(IDisplayDimension d)=>d.Type2==(int)swDimensionType_e.swRadialDimension;
+                var radial=marks.Where(Radial).ToArray();
+                Check(radial.Length==(ReferenceEquals(v,views.Main)?1:0),"layeredRadiusCount");
+                foreach(var dim in radial){
+                    var annotation=(IAnnotation)dim.GetAnnotation();
+                    var edge=(IEdge)((object[])annotation.GetAttachedEntities3()).Single();
+                    var curve=(ICurve)edge.GetCurve();
+                    var c=(double[])curve.CircleParams;
+                    var shot=DisplayReader.Read(dim);
+                    string text=string.Concat(shot.Text.Select(t=>t.Text)).Replace(" ","");
+                    Check(curve.IsCircle() && Near(Math.Abs(c[0]*1000-75),14) && Near(Math.Abs(c[1]*1000-60),7)
+                        && Near(c[2]*1000,16) && Near(c[6]*1000,4) && Near(dim.GetDimension2(0).SystemValue*1000,4)
+                        && !dim.ShowParenthesis && shot.Issues.Count==0 && text=="4-R4贯穿","layeredRadiusLink");
+                    facts["layeredWindowRadius"]=text;
+                }
+                var lengths=marks.Where(d=>!Radial(d) && !Angular(d) && d.Type2!=1 && d.Type2!=7 && d.Type2!=8).ToArray();
                 Values(lengths.Select(d=>d.GetDimension2(0).SystemValue*1000),linear,"layeredLinear");
-                Check(marks.Count==linear.Length+angular.Length+(x?.Length??0)+(y?.Length??0),"layeredCount");
+                Check(marks.Count==linear.Length+angular.Length+radial.Length+(x?.Length??0)+(y?.Length??0),"layeredCount");
             }
             CheckBase(views.Main,new double[]{150,160,10,10,10,8,10,10,22,36,16,12,24,24,33,22,24,24,22},
                 new double[]{30},new double[]{0,13,25,57,63,64.60769515,114},new double[]{0,14,49,60,89,94,140});

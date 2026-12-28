@@ -16,12 +16,12 @@ namespace SWOffline.Layout {
         // Only newly created dimensions may move. Re-read the actual display
         // after each trial and restore the initial position on unresolved conflict.
         internal static bool Arrange(IModelDoc2 doc,IDisplayDimension d,Mark[] fixedMarks,ViewEnvelope[] others,
-                            SheetZones zones,double gap,Point axis,double[] alternatives=null,ViewEnvelope owner=null){
+                            SheetZones zones,double gap,Point axis,double[] alternatives=null,ViewEnvelope owner=null,Func<Mark,bool> inside=null){
             var ann=(IAnnotation)d.GetAnnotation();
             var initial=(double[])ann.GetPosition();
             bool Clear(){
                 var mark=new Mark(d,DisplayReader.Read(d));
-                return mark.Review.Count==0 && (owner==null || !owner.TextHit(mark,gap)) && zones.Conflict(mark.Text.Concat(mark.Lines),gap)==null &&
+                return mark.Review.Count==0 && (inside==null || inside(mark)) && (owner==null || !owner.TextHit(mark,gap)) && zones.Conflict(mark.Text.Concat(mark.Lines),gap)==null &&
                     !others.Any(b=>b.TextHit(mark,gap) || b.LineHit(mark,gap)) &&
                     fixedMarks.All(m=>m.Review.Count==0 && !mark.TextHits(m,gap) &&
                         !mark.Crosses(m,gap) && !m.Crosses(mark,gap) && !mark.LeaderHitsDimension(m,gap));
@@ -213,6 +213,8 @@ namespace SWOffline.Layout {
                 }
                 else Measure(v,span.Axis,span.Value,x,y,normal,span.Open,a,b);
             }
+            foreach(var group in LayeredRadius.Read(plate))
+                if(!LayeredNativeRadius.Apply(app,doc,views,group,group.Back?backRims:mainRims,origin,create,zones,gap))unresolved++;
             return unresolved;
         }
     }

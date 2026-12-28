@@ -187,6 +187,21 @@ internal static class LayeredPlateCases {
 
         LayeredPlate Simple(params Layer[] layers)=>new LayeredPlate(width,height,thickness,
             stock-layers.Sum(Amount),layers.Select(Single).ToArray());
+        var radius=LayeredRadius.Read(baseline).Single();
+        assert(radius.Through && !radius.Back && radius.Corners.Length==4 && radius.Radius==4 &&
+            radius.Width==36 && radius.Height==22 && Near(radius.Corners[0].Center.X,61) &&
+            Near(radius.Corners[0].Center.Y,67) && radius.Matches("4-R4 贯穿"),"B08 radius and upper left corner");
+        assert(radius.Matches("4-R4.00 贯穿") && radius.Matches("4-R4,0贯穿"),"template trailing zeros");
+        foreach(var label in new[]{"4-R4.01贯穿","4-R4 0贯穿","4-R4","R4贯穿","3-R4贯穿","4-R5贯穿","4-R4未贯穿",null})
+            assert(!radius.Matches(label),"reject wrong window label");
+        var twins=LayeredRadius.Read(Simple(Slice(8,dx:-40),Slice(8,dx:40)));
+        assert(twins.Length==2 && twins.All(r=>r.Matches("4-R4贯穿")) &&
+            !Near(twins[0].Center.X,twins[1].Center.X),"separate equal windows");
+        foreach(bool rear in new[]{false,true}){
+            var pocket=LayeredRadius.Read(Simple(rear?Slice(8,high:5):Slice(8,low:11))).Single();
+            assert(!pocket.Through && pocket.Back==rear && Near(pocket.Corners[0].Center.X,rear?89:61) &&
+                !pocket.Matches("4-R4贯穿") && pocket.Matches("4-R4"),"blind window face and label");
+        }
         // Moving the blind slot moves the entire cut, including any other
         // contours it intersects. Reference areas here are hand-calculated.
         LayeredSections MovedCut(double x,int other)=>LayeredSections.Read(
