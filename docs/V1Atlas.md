@@ -56,3 +56,9 @@
 - 检查交付不可用，再继续调整、放弃并删除副本。核对入口源文件字节、原图视图位置、文档数和目录文件清单。保留每轮运行编号、探针哈希和退出检查结果。
 - 离线自检用 `PYTHONPATH=tests python3 -m unittest test_channel_report test_trial_capture test_v1_matrix`。其中测试入口使用模拟 SSH，仅验证路由与证据拒绝逻辑。隔离构建探针 SHA-256 为 `58C586AFEC6DE52ADA8704828859F7F98C6ED033181DBBBF36BF22F561843215`。实际运行以当轮日志为准。
 - 即使预览专项通过，仍需逐项核实剖切位置和实际剖面、改模重开、原生关联更新、异常拦截、正式另存、PDF 视觉复核及打印。不得凭模拟记录或编译结果升级矩阵。
+
+### P05 / P06 剖切线复核 C45
+
+标注前、标注重建后、工程师再次打开复核窗口时，从母视图当前实体重新计算孔轴在纸面的坐标。读取 [IView.GetSectionLineInfo2](https://help.solidworks.com/2025/English/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IView~GetSectionLineInfo2.html) 的剖切线段，按纸面毫米检查所有端点。单条直剖切线可反向、可在中间断开，两端合计须跨越板件。计算允许的数值误差为 0.001 mm，与加工公差无关。读回歧义、偏轴、退化或跨度不足时停止认可该预览，保留放弃副本入口。专项日志必须记录 `channelCut=axis`。
+
+隔离构建使用 2021 SP5.1 接口库。探针 SHA-256 为 `12EFF2E0E6A603EA5F1B9EE57B410E7D2C4B58BDC9E240782EAA8E8FCFBA6FC2`，工程师版 DLL 为 `F0E91E267DC5AACA349D53E13E0B71C468F3517F41D52FADED4D02D4DE48945F`。24 项新增数组测试已通过。待在实际模板验证返回值坐标系、单位、线型与分段，手工平移剖切线并复核错误提示，放弃后确认原图无变化。剖切线校验不能代替剖面材料区域、尺寸关联和打印检查。

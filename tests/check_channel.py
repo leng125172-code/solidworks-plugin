@@ -19,7 +19,7 @@ def check_report(data, mode):
     cross='cross' in mode
     expected=dict(stage='passed',entryPoint='SLDPRT' if mode.startswith('part') else 'SLDDRW',
                   channelModel='P06' if cross else 'P05',channelSectionPlane='XY' if cross else 'XZ',
-                  channelViews='5' if cross else '4',channelDiscard='clean',delivery='blocked',
+                  channelViews='5' if cross else '4',channelCut='axis',channelDiscard='clean',delivery='blocked',
                   channelValues='40,66|4,8,16,20'+('|6,8,33' if cross else ''))
     for key,value in expected.items():
         require(t.get(key)==value,key)

@@ -234,9 +234,7 @@ namespace SWOffline {
         // Compare identities without calling into the old document.
         void ResumeDraft(Draft d){
             if(IsCurrent(d) && d.ChannelPreview){
-                var check=SheetReview.Read((IDrawingDoc)d.Document,d.Profile.Zones(),d.Profile.clearanceMm);
-                var msg=$"通道剖视预览，共 {check.ViewCount} 个视图、{check.Count} 项尺寸。请核对加工面、剖切位置与关联。尚未开放交付。\r\n"+
-                    String.Join("\r\n",check.Findings.Take(3));
+                var msg="通道剖视预览，尚未开放交付。\r\n"+ReviewChannel(d);
                 if(Ask(msg,null,"继续调整",true)==DialogResult.Abort &&
                    Ask("删除本次通道预览副本及其修改？原件保留。","确认放弃")==DialogResult.OK)CloseDraft(d);
                 return;

@@ -7,7 +7,51 @@ using SWOffline.Layout;
 using static SWOffline.Layout.ChannelProfile;
 
 internal static class ChannelSheetCases {
+    static void CheckSectionReadback(Action<bool,string> assert){
+        // GetSectionLineInfo2 reports metres, unlike the expected sheet coordinates in mm.
+        double[] Line(params double[] segments)=>new double[]{1,0,segments.Length/7}
+            .Concat(segments).Concat(new double[25]).ToArray();
+        double[] Change(double[] data,int index,double value){
+            var changed=(double[])data.Clone();changed[index]=value;return changed;
+        }
+        void Check(string name,double[] data,bool valid=false,bool vertical=false,
+                   double at=210,double low=120,double high=252){
+            try{ChannelSheet.CheckCutLine(data,vertical,at,low,high);}
+            catch(InvalidDataException e){
+                assert(!valid && e.Message.StartsWith("C45 ",StringComparison.Ordinal),name);return;
+            }
+            assert(valid,name);
+        }
+        var front=Line(0,.115,.210,0,.257,.210,0);
+        var side=Line(0,.202,.255,0,.202,.245,0, 0,.202,.175,0,.202,.165,0);
+        Check("P05 horizontal",front,true);
+        Check("P05 submicron rounding",Change(front,5,.2100009),true);
+        Check("P06 reverse split vertical",side,true,true,202,170,250);
+        Check("P06 second segment skew",Change(side,14,.2020011),false,true,202,170,250);
+        Check("P06 second segment collapsed",Change(side,15,.175),false,true,202,170,250);
+        Check("P05 off axis",Line(0,.115,.211,0,.257,.211,0));
+        Check("P05 short at start",Change(front,4,.121));
+        Check("P05 short at end",Change(front,7,.251));
+        Check("P05 zero length",Change(front,7,.115));
+        Check("axis swapped",front,vertical:true);
+        Check("nonfinite datum",front,at:double.NaN);
+        Check("nonfinite bound",front,low:double.NegativeInfinity);
+        Check("inverted bounds",front,low:253);
+        Check("missing",null);
+        Check("empty",Array.Empty<double>());
+        Check("no segments",Line());
+        Check("two cuts",Change(front,0,2));
+        Check("fractional segment count",Change(front,2,1.5));
+        Check("wrong segment count",Change(front,2,2));
+        Check("overflow segment count",Change(front,2,double.MaxValue));
+        Check("nonfinite endpoint",Change(front,8,double.NaN));
+        Check("nonfinite annotation",Change(front,front.Length-1,double.PositiveInfinity));
+        Check("tail truncated",front.Take(front.Length-1).ToArray());
+        Check("surplus data",front.Concat(new[]{0d}).ToArray());
+    }
+
     internal static void Run(Action<bool,string> assert){
+        CheckSectionReadback(assert);
         ChannelProfile Read(string id){
             var rows=File.ReadLines(Path.Combine(AppContext.BaseDirectory,"channel-profiles.csv"))
                 .Skip(1).Select(s=>s.Split(',')).Where(row=>row[0]==id).ToArray();

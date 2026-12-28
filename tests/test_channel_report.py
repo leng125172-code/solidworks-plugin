@@ -13,7 +13,7 @@ def sample(mode):
     cross='cross' in mode
     t=dict(stage='passed',entryPoint='SLDPRT' if mode.startswith('part') else 'SLDDRW',
            fixtureId='c'*32,channelModel='P06' if cross else 'P05',channelSectionPlane='XY' if cross else 'XZ',
-           channelViews='5' if cross else '4',channelDiscard='clean',delivery='blocked',
+           channelViews='5' if cross else '4',channelCut='axis',channelDiscard='clean',delivery='blocked',
            channelValues='40,66|4,8,16,20|6,8,33' if cross else '40,66|4,8,16,20')
     data=dict(mode=mode,revision='29.5.1',phase='done',status='passed',probeCleanup=True,monitorPids=[],
               monitorsBefore=0,monitorCorePercent=1.5,loaded=True,unloaded=True,exitOk=True,exitRequested=True,

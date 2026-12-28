@@ -50,6 +50,8 @@ namespace SWOffline {
             var iso=others.Single(v=>Enumerable.Range(0,3).All(i=>Math.Abs(Normal(v,i)-1/Math.Sqrt(3))<1e-6));
             Check(section.GetSection() is IDrSection && Along(section,cross?2:1) &&
                 ReferenceEquals(section.GetBaseView(),cross?side:main),"channelParent");
+            Probe.CheckChannelCut(section);
+            facts["channelCut"]="axis";
             Check(all.All(v=>Math.Abs(v.ScaleDecimal-(v==iso?1:2))<1e-7 &&
                 ((IModelDoc2)v.ReferencedDocument).GetPathName()==Path.Combine(folder,"demo.SLDPRT")),"channelReference");
             void Values(IView view,params int[] expected){

@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 using SolidWorks.Interop.sldworks;
+using SolidWorks.Interop.swconst;
 using SWOffline.Layout;
 using SWOffline.Profiles;
 using Pt=SWOffline.Layout.Point;
@@ -74,14 +75,58 @@ namespace SWOffline {
             for(int i=0;i<boxes.Length;i++)
                 Require(boxes[i].Inside(w*1000,h*1000,5) && zones.Conflict(new[]{boxes[i]},5)==null &&
                     !boxes.Skip(i+1).Any(other=>boxes[i].Conflicts(other,5)),"C40 剖面或投影跨区，请调整纸幅及视图间距。");
+            CheckChannelCut(section);
             ChannelMarks.Add(doc,views.Main,views.Side,top,profile);
             doc.ForceRebuild3(false);
+            CheckChannelCut(section);
             Require(draft.Positions.SequenceEqual(views.Positions()) &&
                 !draft.Protected.Except(AllSignatures(views,draft.Work)).Any(),"C41 原有标注或视图已变化。");
             var check=SheetReview.Read(drawing,zones,draft.Profile.clearanceMm);
             Require(check.ViewCount==all.Count,"C41 需核对新增视图数量。");
             draft.Count=check.Count;
             draft.Ready=true;
+        }
+
+        internal static void CheckChannelCut(IView section){
+            var parent=section.GetBaseView() as IView;
+            if(parent==null || !(section.GetSection() is IDrSection))
+                throw new InvalidDataException("C45 剖视或母视图关联缺失。");
+            var box=new ViewEnvelope(parent);
+            var part=(IPartDoc)parent.ReferencedDocument;
+            var bodies=(object[])part.GetBodies2((int)swBodyType_e.swSolidBody,false);
+            var profile=ChannelReader.Read((IBody2)bodies.Single());
+            if(profile==null || profile.Channels[0].Axis!=0 ||
+               (profile.Channels.Length==2 && profile.Channels[1].Axis!=1))
+                throw new InvalidDataException("C45 当前母视图的孔轴不符合剖切要求。");
+            bool vertical=profile.Channels.Length==2;
+            var m=(double[])parent.ModelToViewTransform.ArrayData;
+            double at=ChannelSheet.CutCoordinate(profile,m,parent.ScaleDecimal);
+            var cut=(double[])section.ModelToViewTransform.ArrayData;
+            if(Math.Abs(Math.Abs(cut[3*profile.SectionNormal+2])-1)>1e-7 ||
+                Math.Abs(section.ScaleDecimal-parent.ScaleDecimal)>1e-7)
+                throw new InvalidDataException("C45 剖视方向或比例已变化。");
+            ChannelSheet.CheckCutLine(parent.GetSectionLineInfo2() as double[],vertical,at,
+                vertical?box.Bottom:box.Left,vertical?box.Top:box.Right);
+        }
+
+        static string ReviewChannel(Draft d){
+            try{
+                if(!d.Ready)throw new InvalidDataException("C45 预览未完成，请放弃副本后重试。");
+                var drawing=(IDrawingDoc)d.Document;
+                var sheet=(IView)drawing.GetFirstView();
+                IView section=null;
+                for(var v=(IView)sheet.GetNextView();v!=null;v=(IView)v.GetNextView()){
+                    if(v.Type!=(int)swDrawingViewTypes_e.swDrawingSectionView)continue;
+                    if(section!=null)throw new InvalidDataException("C45 当前副本存在多个剖视，请核对。");
+                    section=v;
+                }
+                if(section==null)throw new InvalidDataException("C45 通道剖视已缺失。");
+                CheckChannelCut(section);
+                var check=SheetReview.Read(drawing,d.Profile.Zones(),d.Profile.clearanceMm);
+                return $"共 {check.ViewCount} 个视图、{check.Count} 项尺寸。剖切线已核对。请复核加工面与关联。\r\n"+
+                    String.Join("\r\n",check.Findings.Take(3));
+            }catch(InvalidDataException ex){return ex.Message;}
+            catch(Exception){return "C45 无法读取当前通道预览，请核对或放弃副本。";}
         }
 
         IView CutChannel(IModelDoc2 doc,IView parent,ChannelProfile p,Pt target,double scale){

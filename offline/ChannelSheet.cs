@@ -29,6 +29,29 @@ namespace SWOffline.Layout {
             return m[9+idx]*1000+(p.Min[normal]+p.SectionOffset)*m[3*normal+idx]*m[12];
         }
 
+        // IView.GetSectionLineInfo2: one line, layer, segment count, 7 doubles
+        // per segment, two arrow records and two text points plus height.
+        // Some standards leave a gap in the middle of a straight cut.
+        internal static void CheckCutLine(double[] info,bool vertical,double at,double low,double high){
+            const double tolerance=.001;
+            if(info==null || info.Length<35 || !info.All(Point.Finite) || info[0]!=1 ||
+                info[2]*7!=info.Length-28 || (info.Length-28)%7!=0 ||
+                !Point.Finite(at) || !Point.Finite(low) || !Point.Finite(high) || high<=low)
+                throw new InvalidDataException("C45 无法唯一读取母视图的剖切线。");
+            double min=double.PositiveInfinity,max=double.NegativeInfinity;
+            int fixedAxis=vertical?0:1;
+            for(int i=3;i<info.Length-25;i+=7){
+                double a=info[i+2-fixedAxis]*1000,b=info[i+5-fixedAxis]*1000;
+                if(!Point.Finite(a) || !Point.Finite(b) || Math.Abs(a-b)<=tolerance ||
+                    Math.Abs(info[i+1+fixedAxis]*1000-at)>tolerance ||
+                    Math.Abs(info[i+4+fixedAxis]*1000-at)>tolerance)
+                    throw new InvalidDataException("C45 剖切线偏离孔轴或含无效线段。");
+                min=Math.Min(min,Math.Min(a,b));max=Math.Max(max,Math.Max(a,b));
+            }
+            if(min>low+tolerance || max<high-tolerance)
+                throw new InvalidDataException("C45 剖切线未跨越板件。");
+        }
+
         internal static ChannelSheet Choose(ChannelProfile p,double w,double h,SheetZones zones,bool auto,double fixedScale){
             if(p==null || zones==null || !new[]{w,h,fixedScale}.All(v=>Point.Finite(v) && v>0) || !zones.Fits(w,h))
                 throw new InvalidDataException("C34 请核对通道板、纸幅、图框和比例。");
