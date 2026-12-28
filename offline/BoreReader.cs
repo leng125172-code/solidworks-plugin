@@ -34,6 +34,9 @@ namespace SWOffline.Layout {
             var bodies=(object[])((IPartDoc)doc).GetBodies2((int)swBodyType_e.swSolidBody,false);
             Require(bodies!=null && bodies.Length==1,"B04 仅支持单实体板。");
             var body=(IBody2)bodies[0];
+            return ReadProfiles(body,window).Select(ForCallout).ToArray();
+        }
+        internal static AxialProfiles[] ReadProfiles(IBody2 body,bool window=false){
             var corners=((object[])body.GetVertices()).Cast<IVertex>()
                 .Select(v=>((double[])v.GetPoint()).Select(Mm).ToArray()).ToArray();
             Require(window?corners.Length==24:corners.Length==8 && Enumerable.Range(0,3).All(k=>corners.Select(p=>p[k]).Distinct().Count()==2),
@@ -41,26 +44,46 @@ namespace SWOffline.Layout {
             double lo=corners.Min(p=>p[2]),hi=corners.Max(p=>p[2]);
             var faces=((object[])body.GetFaces()).Cast<IFace2>().ToArray();
             var cylinders=faces.Where(f=>((ISurface)f.GetSurface()).IsCylinder()).ToArray();
+            var cones=faces.Where(f=>((ISurface)f.GetSurface()).IsCone()).ToArray();
             var planes=faces.Where(f=>((ISurface)f.GetSurface()).IsPlane()).ToArray();
-            Require(planes.Length+cylinders.Length==faces.Length,"B06 存在锥面或曲面，需人工核对。");
+            Require(planes.Length+cylinders.Length+cones.Length==faces.Length,"B06 存在其他曲面，需人工核对。");
             var rims=cylinders.Select(f=>((object[])f.GetEdges()).Cast<IEdge>().ToArray()).ToArray();
             // SlotDimensions checks the two matching rounded contours before this call.
             var arcs=rims.Where(es=>es.Length==4 && es.All(e=>e.GetStartVertex()!=null) &&
                 es.Count(e=>((ICurve)e.GetCurve()).IsCircle())==2 &&
                 es.Count(e=>((ICurve)e.GetCurve()).IsLine())==2).ToArray();
             Require(arcs.Length==(window?4:0),"B21 窗壁圆弧数量不符。");
-            var walls=rims.Except(arcs).Select(edges=>{
+            AxialProfiles.Wall ReadWall(IEdge[] edges,bool cone){
                 Require(edges.Length==2 && edges.All(e=>e.GetStartVertex()==null && ((ICurve)e.GetCurve()).IsCircle()),
-                    "B07 孔壁并非两个完整圆边。");
-                var rings=edges.Select(e=>(double[])((ICurve)e.GetCurve()).CircleParams).ToArray();
-                var a=rings[0];var b=rings[1];
-                Require(rings.All(c=>Math.Abs(Math.Abs(c[5])-1)<1e-8) &&
-                    new[]{0,1,6}.All(k=>Mm(a[k])==Mm(b[k])),"B08 非同轴圆柱孔。");
-                return new Wall(Mm(a[0]),Mm(a[1]),Mm(2*a[6]),Mm(a[2]),Mm(b[2]));
+                    "B07 孔壁缺少完整圆边，请核对钻尖或相交结构。");
+                var rings=edges.Select(e=>{
+                    var c=(double[])((ICurve)e.GetCurve()).CircleParams;
+                    Require(Math.Abs(Math.Abs(c[5])-1)<1e-8,"B08 非轴向孔壁。");
+                    return new AxialProfiles.Ring(Mm(c[0]),Mm(c[1]),Mm(c[2]),Mm(2*c[6]));
+                }).ToArray();
+                Require((rings[0].Diameter!=rings[1].Diameter)==cone,"B08 孔壁直径与曲面不符。");
+                return new AxialProfiles.Wall(rings[0],rings[1]);
+            }
+            var walls=rims.Except(arcs).Select(es=>ReadWall(es,false)).Concat(
+                cones.Select(f=>ReadWall(((object[])f.GetEdges()).Cast<IEdge>().ToArray(),true))).ToArray();
+            double? removed=null;
+            if(!window){
+                double Span(int i)=>corners.Max(p=>p[i])-corners.Min(p=>p[i]);
+                var mass=(double[])body.GetMassProperties(1);
+                Require(mass!=null && mass.Length>3 && mass[3]>0,"H23 不能确定实体体积。");
+                removed=Span(0)*Span(1)*Span(2)-mass[3]*1e9;
+            }
+            var profiles=AxialProfiles.Classify(hi,lo,walls,removed);
+            int shoulders=profiles.Sum(h=>{
+                var p=h.Profile;
+                var chain=p.Walls;
+                return (p.Through || p.TipAngle>0?0:1)+Enumerable.Range(1,chain.Length-1)
+                    .Count(i=>chain[i-1].B!=chain[i].A);
             });
-            var bores=Classify(lo,hi,walls);
-            Require(planes.Length==(window?10:6)+bores.Count(b=>b.Size.Type!=Kind.Through),"B09 台阶面或孔底数量不符。");
-            return bores;
+            Require(planes.Length==(window?10:6)+shoulders,"B09 台阶面或孔底数量不符。");
+            // Keep the original entity enumeration order for existing coordinates.
+            var bySite=profiles.ToDictionary(h=>(h.X,h.Y));
+            return walls.Select(w=>(w.A.X,w.A.Y)).Distinct().Select(k=>bySite[k]).ToArray();
         }
     }
 }

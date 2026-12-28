@@ -40,6 +40,13 @@ class MixedReport(unittest.TestCase):
     def test_draft_only_cannot_prove_full_run(self):
         report=json.loads((self.folder / 'draftonly.log').read_text(encoding='utf-8-sig'))
         check_report(report,'draftonly')
+        for field,bad in [('sideGuard','H21'),('sideSource','changed'),('sideDelivery','saved')]:
+            trial=dict(report['trial'])
+            trial.pop(field)
+            with self.subTest(missing=field), self.assertRaises(ValueError):
+                check_report({**report,'trial':trial},'draftonly')
+            with self.subTest(wrong=field), self.assertRaises(ValueError):
+                check_report({**report,'trial':{**trial,field:bad}},'draftonly')
         with self.assertRaises(ValueError):
             check_report({**report,'mode':'mixed'})
         with self.assertRaises(ValueError):

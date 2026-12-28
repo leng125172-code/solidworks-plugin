@@ -35,7 +35,7 @@ def verify(data,mode):
     require(data['errorReport'] is False and data['observationSeconds']>=10,'monitor')
     t=data['trial']
     require(t['stage']=='passed' and re.fullmatch('[0-9a-f]{32}',t['fixtureId']),'fixture')
-    if mode in STEP_MODES+CONTROLS:
+    if mode in STEP_MODES+CONTROLS+('bores',):
         check_shutdown(data,unloaded=not external)
     iso='previewIso' if mode in PREVIEWS else 'isoReopened'
     require(t['isoInitial']=='1' and (mode in CONTROLS or t.get(iso)=='1'),'hidden lines mode')
@@ -113,7 +113,8 @@ def verify(data,mode):
                 require(t.get(key)==value,key)
         else:
             for key,value in dict(isoConflict='located',sideLine='located',neighborNoRoom='restored',
-                                  sideConflict='resolved').items():
+                                  sideConflict='resolved',axialStep='12/8/4@1/4/8',
+                                  axialCone='8/4@90',axialGuard='H25x2').items():
                 require(t.get(key)==value,key)
             require(t.get('neighborMoveMm')=='18','expected nearby placement')
             require(t['issues']=='0' and t['reopened']=='6+1+0' and t['changedPair']=='4->5','reopen')

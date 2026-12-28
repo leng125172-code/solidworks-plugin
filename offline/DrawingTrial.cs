@@ -278,6 +278,12 @@ namespace SWOffline {
                         return facts;
                     }
                     if(holeSheet){
+                        if(mode=="draftonly"){
+                            // Keep the rejected single view separate from the corrected three-view input.
+                            var single=Path.Combine(folder,"no-side.SLDDRW");
+                            Save(doc,single);
+                            DraftTrial(doc,front,single,folder,false,false,control:"noSide");
+                        }
                         var elevation=dr.CreateDrawViewFromModelView3(partPath,names[4],.353,y,0);
                         var iso=dr.CreateDrawViewFromModelView3(partPath,names[7],.353,.104,0);
                         Check(elevation!=null && iso!=null,"multiViews");

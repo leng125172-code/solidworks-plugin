@@ -6,6 +6,8 @@ using SWOffline.Layout;
 using Ring = SWOffline.Layout.AxialProfiles.Ring;
 using Wall = SWOffline.Layout.AxialProfiles.Wall;
 using Shape = SWOffline.Layout.HoleProfile.Shape;
+using Kind = SWOffline.Layout.BoreGeometry.Kind;
+using Side = SWOffline.Layout.BoreGeometry.Side;
 
 internal static class AxialCases {
     internal static void Run(Action<bool,string> assert){
@@ -44,6 +46,44 @@ internal static class AxialCases {
                "thread pilot depth and bottom stock");
         assert(Math.Abs(back[11].Profile.Remaining-3.596558)<1e-8 && back[11].Profile.Depth==14,
                "reverse shoulder and drill tip");
+
+        // The callout writer must not flatten a more complex profile to the
+        // nearest legacy Spec. Grouping uses exact equality at 1e-6 mm.
+        void Callout(AxialProfiles h,Kind kind,Side face,double pilot,double outer,double depth){
+            var bore=BoreGeometry.ForCallout(h);
+            var expected=new BoreGeometry.Spec(kind,face,pilot,outer,depth);
+            assert(bore.X==h.X && bore.Y==h.Y && bore.Size.Equals(expected),
+                $"callout at {h.X},{h.Y} {kind} {face} depth {depth}");
+            assert(Math.Abs(bore.Size.RemovedVolume(h.Profile.Thickness)-h.RemovedVolume)<1e-8,
+                "callout preserves removed volume");
+        }
+        void Block(AxialProfiles h){
+            try{BoreGeometry.ForCallout(h);}
+            catch(InvalidDataException e){
+                assert(e.Message.Contains("H25") && e.Message.Contains($"X={h.X}") && e.Message.Contains($"Y={h.Y}"),
+                    "complex callout must identify the affected center");
+                return;
+            }
+            assert(false,"complex bore silently mapped to simple callout "+h.Profile.Type);
+        }
+        foreach(var set in new[]{normal,reversed,back}){
+            bool flipped=ReferenceEquals(set,back);
+            Callout(set[0],Kind.Through,Side.Both,8,0,0);
+            Callout(set[1],Kind.Blind,flipped?Side.Rear:Side.Front,10,0,12);
+            Callout(set[3],Kind.Counterbore,flipped?Side.Rear:Side.Front,7,13,5);
+            Callout(set[4],Kind.Counterbore,flipped?Side.Front:Side.Rear,7,13,5);
+            foreach(var index in new[]{2,5,6,7,10,11})Block(set[index]);
+        }
+        Ring End(double z,double d)=>new Ring(-7.5,19.25,z,d);
+        var entry=new Wall(End(13.7,10.5),End(10.123456,10.5));
+        foreach(bool rear in new[]{false,true}){
+            AxialProfiles Profile(params Wall[] walls)=>AxialProfiles.Classify(rear?-5:13.7,rear?13.7:-5,walls).Single();
+            var face=rear?Side.Rear:Side.Front;
+            Callout(Profile(entry),Kind.Blind,face,10.5,0,3.576544);
+            Callout(Profile(new Wall(End(-5,4.2),End(10.123456,4.2)),entry),Kind.Counterbore,face,4.2,10.5,3.576544);
+            Block(Profile(entry,new Wall(End(10.123456,4.2),End(3,4.2)))); // blind counterbore
+            Block(Profile(entry,new Wall(End(10.123456,10.5),End(8,4.2)),new Wall(End(8,4.2),End(-5,4.2))));
+        }
 
         void Reject(string label,Wall[] walls,double? volume=null){
             try{AxialProfiles.Classify(17,-3,walls,volume);}

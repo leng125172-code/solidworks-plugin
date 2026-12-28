@@ -50,6 +50,7 @@ def check_report(report,mode='mixed'):
         expected.update(protected='8',existingX='present',missingY='created',clear='True',count='18',combinedViews='preserved',
                         mismatch='review',reviewed='19',findings='0',diameter3='6',diameter5='1',source='unchanged')
     else:
+        expected.update(sideGuard='V17',sideSource='unchanged',sideDelivery='no-copy-or-export')
         require('existingX' not in t and 'count' not in t,'additional file operations')
     for field,value in expected.items():
         require(t.get(field)==value,field)

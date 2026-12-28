@@ -16,7 +16,8 @@ namespace SWOffline {
                     Check(sm.CreateCircleByRadius(x*.001,-.013,0,.002)!=null,"lower");
             }finally{sm.AddToDB=old;}
         }
-        void CutBores(IModelDoc2 part,bool panel=false){
+        void CutBores(IModelDoc2 part,bool panel=false,bool axial=false){
+            double draft=0;
             void Cut(int sign,double depth,params double[][] circles){
                 part.ClearSelection2(true);
                 var body=(IBody2)((object[])((IPartDoc)part).GetBodies2(0,false))[0];
@@ -40,8 +41,16 @@ namespace SWOffline {
                 }finally{sm.AddToDB=old;}
                 sm.InsertSketch(true);
                 var cut=part.FeatureManager.FeatureCut3(true,false,false,0,0,depth*.001,0,
-                    false,false,false,false,0,0,false,false,false,false,false,true,true,false,false,false,0,0,false);
+                    draft>0,false,false,false,draft,0,false,false,false,false,false,true,true,false,false,false,0,0,false);
                 Check(cut!=null,"cut"+sign+"x"+depth);
+            }
+            if(axial){
+                // In memory only, on the owned part after closing the association test.
+                Cut(1,1,new double[]{27,13,12});
+                draft=Math.PI/4;
+                Cut(1,2.5,new double[]{-10,-13,8});
+                part.ForceRebuild3(false);
+                return;
             }
             if(panel){
                 Cut(1,3,new double[]{-25,10,10},new double[]{-25,-10,10});
@@ -219,6 +228,28 @@ namespace SWOffline {
             Check(notes.Count(n=>n.StartsWith("2X<MOD-DIAM>5贯穿",StringComparison.Ordinal))==1,"linkedPilot");
             BoreNotes.Verify(changed.Main);
             facts["changedPair"]="4->5";
+            app.CloseDoc(doc.GetTitle());doc=null;
+            app.ActivateDoc3(model.GetTitle(),false,2,ref err);
+            Check(ReferenceEquals(app.IActiveDoc2,model) && model.GetPathName()==Path.Combine(folder,"demo.SLDPRT"),"ownedAxial");
+            CutBores(model,axial:true);
+            var body=(IBody2)((object[])((IPartDoc)model).GetBodies2(0,false))[0];
+            var axes= BoreReader.ReadProfiles(body);
+            var step=axes.Single(a=>a.X==27 && a.Y==13);
+            var cone=axes.Single(a=>a.X==-10 && a.Y==-13);
+            var s=step.Profile;var c=cone.Profile;
+            Check(axes.Length==7 && s.Type==HoleProfile.Shape.Stepped && !s.Rear && s.Through &&
+                s.Walls.Select(a=>a.A).SequenceEqual(new double[]{12,8,4}) &&
+                s.Walls.Select(a=>a.End).SequenceEqual(new double[]{1,4,8}),"stepProfile");
+            Check(c.Type==HoleProfile.Shape.Countersink && c.Through && !c.Rear &&
+                c.Walls[0].A==8 && c.Walls[0].B==4 && c.Walls[0].End==2 &&
+                Math.Abs(c.EntryAngle-90)<.001,"coneProfile");
+            foreach(var axis in new[]{step,cone}){
+                try{BoreGeometry.ForCallout(axis);Check(false,"unsafeSimplification");}
+                catch(InvalidDataException ex) when(ex.Message.StartsWith("H25 ",StringComparison.Ordinal)){}
+            }
+            facts["axialStep"]="12/8/4@1/4/8";
+            facts["axialCone"]="8/4@90";
+            facts["axialGuard"]="H25x2";
         }
     }
 }

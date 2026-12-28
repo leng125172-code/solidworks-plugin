@@ -19,6 +19,7 @@ namespace SWOffline {
             Check(marker[0]==pid.ToString() && owner==pid && command>0 && command<=65535,"draftOwner");
             bool? expectDelivery=null;
             bool expectH21=!withNotes && !slot;
+            string noSideMessage=control=="noSide"?"V17 视图 "+view.Name+" 缺少表达板厚的侧视图。":null;
             string missingLabel=null;
             void Click(string caption){
                 IntPtr dialog=IntPtr.Zero,button=IntPtr.Zero;
@@ -28,6 +29,18 @@ namespace SWOffline {
                     if(dialog!=IntPtr.Zero && (button=FindButton(dialog,caption))!=IntPtr.Zero)break;
                 }
                 try {
+                    if(control=="noSide"){
+                        bool found=false;
+                        if(dialog!=IntPtr.Zero)EnumChildWindows(dialog,(child,state)=>{
+                            var text=new System.Text.StringBuilder(512);
+                            if(IsWindowVisible(child) && SendMessageTimeout(child,13,new IntPtr(512),text,2,500,out var length)!=IntPtr.Zero &&
+                                text.ToString().StartsWith(noSideMessage,StringComparison.Ordinal))found=true;
+                            return true;
+                        },IntPtr.Zero);
+                        Check(found && FindButton(dialog,"确认基准并预览")==IntPtr.Zero &&
+                            FindButton(dialog,"确认基准并补孔注")==IntPtr.Zero &&
+                            FindButton(dialog,"已复核，另存两份")==IntPtr.Zero,"missingSideMessage");
+                    }
                     if(expectDelivery.HasValue){
                         Check(dialog!=IntPtr.Zero && FindButton(dialog,"放弃并删除副本")!=IntPtr.Zero &&
                             (FindButton(dialog,"已复核，另存两份")!=IntPtr.Zero)==expectDelivery.Value,"deliveryAvailability");
@@ -107,6 +120,24 @@ namespace SWOffline {
             void Original(){
                 Check(original.GetPathName()==source && !original.GetSaveFlag() && (fromPart || Signature(view)==signature) &&
                     ReadDrawing().SequenceEqual(before) && Temps().Length==0,"originalIntact");
+            }
+            if(control=="noSide"){
+                var layout=new PlateViews((IDrawingDoc)original);
+                var documents=app.GetDocumentCount();
+                Check(layout.All.Count==1 && layout.Side==null && Holes(Visible(view)).Length==7 &&
+                    ReferenceEquals(original,app.IActiveDoc2),"missingSideInput");
+                Original();
+                Run("返回");WaitDone();Original();
+                Check(ReferenceEquals(original,app.IActiveDoc2) && app.GetDocumentCount()==documents &&
+                    originalViews.SequenceEqual(new PlateViews((IDrawingDoc)original).Positions()),"missingSideActive");
+                Check(!Directory.EnumerateDirectories(folder).Any() &&
+                    !Directory.EnumerateFiles(folder,"*.pdf").Any() &&
+                    Directory.EnumerateFiles(folder,"*.SLDDRW").Where(f=>!Path.GetFileName(f).StartsWith("~$"))
+                        .SequenceEqual(new[]{source},StringComparer.OrdinalIgnoreCase),"missingSideFiles");
+                facts["sideGuard"]="V17";
+                facts["sideSource"]="unchanged";
+                facts["sideDelivery"]="no-copy-or-export";
+                return;
             }
             Run("返回");WaitDone();Original();
             Check(!Directory.Exists(output),"noEarlyExport");

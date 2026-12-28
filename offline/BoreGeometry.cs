@@ -30,33 +30,31 @@ namespace SWOffline.Layout {
         internal double X,Y;
         internal Spec Size;
         internal static double Mm(double m)=>Math.Round(m*1000,6);
-        static void Check(bool ok){
-            if(!ok)throw new InvalidDataException("B01 孔壁不连续、未开口或存在多级孔，请核对剖视图。");
+        internal static BoreGeometry ForCallout(AxialProfiles h){
+            var p=h.Profile;
+            var face=p.Rear?Side.Rear:Side.Front;
+            var first=p.Walls[0];
+            Spec size;
+            if(p.Type==HoleProfile.Shape.Straight && p.TipAngle==0){
+                size=p.Through?new Spec(Kind.Through,Side.Both,first.A,0,0):
+                    new Spec(Kind.Blind,face,first.A,0,Math.Round(p.Depth,6));
+            }else if(p.Type==HoleProfile.Shape.Counterbore && p.Through){
+                size=new Spec(Kind.Counterbore,face,p.Walls[1].A,first.A,Math.Round(first.End,6));
+            }else{
+                var shape=p.Type==HoleProfile.Shape.Countersink?"锥形沉头":
+                    p.Type==HoleProfile.Shape.Taper?"锥孔":
+                    p.Type==HoleProfile.Shape.ConicalShoulder?"锥底台肩":
+                    p.Type==HoleProfile.Shape.Straight?"钻尖盲孔":"阶梯孔";
+                throw new InvalidDataException($"H25 孔中心 X={h.X}，Y={h.Y} mm，{(p.Rear?"反面":"正面")}{shape}，"+
+                    $"{p.Walls.Length} 段，{(p.Through?"贯穿":$"总深 {p.FullDepth:0.######} mm")}。尚未验证对应原生孔注，无法交付。");
+            }
+            return new BoreGeometry{X=h.X,Y=h.Y,Size=size};
         }
         internal static BoreGeometry[] Classify(double bottom,double top,IEnumerable<Wall> source){
-            Check(Point.Finite(bottom) && Point.Finite(top) && top>bottom);
-            var result=new List<BoreGeometry>();
-            foreach(var group in source.GroupBy(w=>new {w.X,w.Y})){
-                var walls=group.OrderBy(w=>w.Low).ToArray();
-                Check(walls.Length<=2 && walls.All(w=>Point.Finite(w.X) && Point.Finite(w.Y) && Point.Finite(w.D)
-                    && w.D>0 && w.Low>=bottom && w.High<=top && w.High>w.Low));
-                var first=walls[0];var last=walls[walls.Length-1];
-                bool front=last.High==top,rear=first.Low==bottom;
-                Check(front || rear);
-                Spec size;
-                if(walls.Length==1){
-                    size=front && rear?new Spec(Kind.Through,Side.Both,first.D,0,0):
-                        new Spec(Kind.Blind,front?Side.Front:Side.Rear,first.D,0,Math.Round(first.High-first.Low,6));
-                }else{
-                    Check(front && rear && first.High==last.Low && first.D!=last.D);
-                    var outer=first.D>last.D?first:last;
-                    size=new Spec(Kind.Counterbore,first.D>last.D?Side.Rear:Side.Front,Math.Min(first.D,last.D),
-                        outer.D,Math.Round(outer.High-outer.Low,6));
-                }
-                result.Add(new BoreGeometry{X=first.X,Y=first.Y,Size=size});
-            }
-            Check(result.Count>0);
-            return result.ToArray();
+            if(!(top>bottom))throw new InvalidDataException("B01 请核对板面方向。");
+            return AxialProfiles.Classify(top,bottom,source.Select(w=>new AxialProfiles.Wall(
+                new AxialProfiles.Ring(w.X,w.Y,w.Low,w.D),new AxialProfiles.Ring(w.X,w.Y,w.High,w.D))))
+                .Select(ForCallout).ToArray();
         }
     }
 }
