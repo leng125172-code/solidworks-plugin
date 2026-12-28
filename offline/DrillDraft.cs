@@ -26,7 +26,7 @@ namespace SWOffline {
             return LayeredSections.DrillCuts(Span(0),Span(1),thickness,local,vertical);
         }
 
-        static DrillPlan ExistingDrills(PlateViews views,BoreGeometry[] bores){
+        static DrillPlan ExistingDrills(PlateViews views,BoreGeometry[] bores,bool allowPartial=false){
             var actual=views.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView).ToArray();
             Require(actual.Length>0 && actual.All(v=>ReferenceEquals(v.GetBaseView(),views.Main)),
                 "H33 缺少必要轴剖视图或母视图引用有误。");
@@ -39,10 +39,11 @@ namespace SWOffline {
                 LayeredSections[] cuts;
                 try{cuts=DrillPlanes(views.Main,bores,vertical,out _);}
                 catch(InvalidDataException e) when(e.Message.StartsWith("H32 ")){continue;}
-                var map=LayeredCutCheck.MatchDrills(cuts,p=>LayerProject(views.Main,origin,p),lines,labels);
+                var map=LayeredCutCheck.MatchDrills(cuts,p=>LayerProject(views.Main,origin,p),lines,labels,allowPartial);
                 if(map==null)continue;
                 Require(found==null,"H33 轴剖方向不唯一。");
                 var layout=map.Select((j,i)=>{
+                    if(j<0)return null;
                     var v=actual[j];var box=new ViewEnvelope(v);
                     var m=v.ModelToViewTransform.ArrayData as double[];
                     bool horizontal=m!=null && m.Length>7 && Math.Abs(m[7])>.5;
@@ -107,8 +108,10 @@ namespace SWOffline {
         }
 
         PlateViews AddDrillCuts(Draft d,PlateViews views,BoreGeometry[] bores,double w,double h,SheetZones zones){
-            if(views.All.Any(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView)){
-                d.Drills=ExistingDrills(views,bores);
+            var prior=views.All.Any(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView)?
+                ExistingDrills(views,bores,allowPartial:true):null;
+            if(prior!=null && prior.Layout.All(x=>x!=null)){
+                d.Drills=prior;
                 d.Drills.Warnings=CheckDrillCuts(d,views,bores,zones,true);
                 d.Document.ForceRebuild3(false);
                 var retained=new PlateViews((IDrawingDoc)d.Document,allowSections:true);
@@ -125,15 +128,16 @@ namespace SWOffline {
             LayeredSections[] chosen=null;
             string reason="";
             foreach(bool vertical in new[]{false,true}){
+                if(prior!=null && vertical!=prior.Vertical)continue;
                 LayeredSections[] cuts;
                 double thickness;
                 try{cuts=DrillPlanes(views.Main,bores,vertical,out thickness);}
                 catch(InvalidDataException ex) when(ex.Message.StartsWith("H32 ")){reason=ex.Message;continue;}
-                var layout=DrillLayout.Plan(cuts,thickness,occupied.ToArray(),w,h,zones,d.Profile.clearanceMm);
+                var layout=DrillLayout.Plan(cuts,thickness,occupied.ToArray(),w,h,zones,d.Profile.clearanceMm,prior?.Layout);
                 if(layout==null)continue;
                 if(chosen!=null && chosen.Length<=cuts.Length)continue;
                 chosen=cuts;
-                d.Drills=new DrillPlan{Vertical=vertical,Layout=layout,Count=cuts.Sum(c=>c.Targets.Length),Marks=bores.Sum(b=>b.Size.SectionMarks)};
+                d.Drills=new DrillPlan{Vertical=vertical,Layout=layout,Count=cuts.Sum(c=>c.Targets.Length),Marks=bores.Sum(b=>b.Size.SectionMarks),Retained=prior?.Retained??0};
             }
             Require(chosen!=null,"H34 无可用轴剖面，请核对剖切方向、比例及图框净距。"+reason);
             AddNativeCuts(d.Document,views.Main,chosen,d.Drills.Layout);

@@ -174,8 +174,9 @@ namespace SWOffline {
             var pattern=new Pattern(view);
             if(sectioned){
                 Require(pattern.Scheduled?.Any(b=>b.Size.NeedsSection)==true,"V03 请核对已有剖视及母视图。");
-                var pinned=ExistingDrills(views,pattern.Scheduled);
-                sideInfo+=$"保留 {pinned.Layout.Length} 张已有轴剖视图，仅补缺失尺寸。";
+                var pinned=ExistingDrills(views,pattern.Scheduled,allowPartial:true);
+                int keep=pinned.Layout.Count(x=>x!=null);
+                sideInfo+=$"选择补孔注时保留 {keep} 张已有轴剖，补建 {pinned.Layout.Length-keep} 张及缺失尺寸。";
             }
             if(pattern.Rear)sideInfo+="副本主视图将显示背面孔口虚线。";
             var seed=TemplateSeed();

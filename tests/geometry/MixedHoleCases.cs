@@ -62,6 +62,16 @@ internal static class MixedHoleCases {
             var skew=lines.Select(row=>row.ToArray()).ToArray();
             skew[0][vertical?0:1]+=.0001;
             assert(Match(skew,labels)==null,"H13 section end displaced by 0.1 mm");
+            int[] Partial(params double[][] traces)=>LayeredCutCheck.MatchDrills(cuts,Project,traces,
+                labels.Take(traces.Length).ToArray(),allowPartial:true);
+            assert(Partial(lines[0],lines[1])?.SequenceEqual(new[]{1,-1,0})==true,"H13 preserve two sections, add middle plane");
+            assert(Partial()==null,"H13 empty set cannot establish existing orientation");
+            assert(Partial(lines[0],lines[0])==null,"H13 duplicate partial plane");
+            assert(Partial(skew[0])==null,"H13 partial skew trace");
+            var offset=lines[0].ToArray();
+            offset[vertical?0:1]+=.001;
+            offset[vertical?3:4]+=.001;
+            assert(Partial(lines[1],offset)==null,"H13 unmatched partial plane");
             if(!vertical)assert(cuts.Select(StepWitness.Count).SequenceEqual(new[]{8,8,1}),"H13 row marks");
             foreach(var cut in cuts){
                 var rails=cut.Targets.SelectMany(id=>Enumerable.Range(0,DrillLayout.DepthCount(cut,id))
@@ -88,6 +98,32 @@ internal static class MixedHoleCases {
                 var used=occupied.Concat(fit.Select(p=>p.Box)).ToArray();
                 assert(used.Length==6 && used.All(p=>zones.Conflict(new[]{p},2)==null) &&
                     used.Select((p,i)=>used.Skip(i+1).All(other=>!p.Conflicts(other,5))).All(v=>v),"H13 four zones and six views");
+                // A retained label after the missing plane must be reserved before assigning new names.
+                var pinned=new[]{LayeredCutLayout.Pinned(fit[0].Center,fit[0].Scale,fit[0].Horizontal,"K"),
+                    null,LayeredCutLayout.Pinned(fit[2].Center,fit[2].Scale,fit[2].Horizontal,"A")};
+                LayeredCutLayout[] Repack()=>DrillLayout.Plan(cuts,20,occupied,420,297,zones,.75,pinned:pinned);
+                var restored=Repack();
+                assert(restored!=null && new[]{0,2}.All(i=>restored[i].Center.X==fit[i].Center.X &&
+                    restored[i].Center.Y==fit[i].Center.Y && restored[i].Horizontal==fit[i].Horizontal &&
+                    restored[i].Scale==fit[i].Scale && restored[i].ExistingLabel==pinned[i].ExistingLabel),
+                    "H13 retained section positions, directions, scales and labels");
+                assert(restored[1].ExistingLabel==null && LayeredCutCheck.Label(restored,1)=="B",
+                    "H13 new label skips existing A");
+                assert(zones.Conflict(new[]{restored[1].Box},5)==null &&
+                    occupied.Concat(new[]{restored[0].Box,restored[2].Box}).All(box=>!restored[1].Box.Conflicts(box,5)),
+                    "H13 new plane avoids retained sections, surrounding views and four zones");
+                pinned[0]=null;
+                var pair=Repack();
+                assert(pair!=null && LayeredCutCheck.Label(pair,0)=="B" && LayeredCutCheck.Label(pair,1)=="C" &&
+                    LayeredCutCheck.Label(pair,2)=="A" && pair[2].Center.X==fit[2].Center.X &&
+                    pair[2].Center.Y==fit[2].Center.Y && !pair[0].Box.Conflicts(pair[1].Box,5),
+                    "H13 two missing planes with last label reserved");
+                var full=new Footprint(new Point(210,148.5),420,297,0);
+                assert(DrillLayout.Plan(cuts,20,new[]{full},420,297,zones,.75,pinned)==null &&
+                    pinned[0]==null && pinned[1]==null && pinned[2].ExistingLabel=="A",
+                    "H13 no partial plan or mutation on occupied sheet");
+                pinned[2]=LayeredCutLayout.Pinned(fit[2].Center,.1,fit[2].Horizontal,"A");
+                assert(Repack()==null,"H13 reject unreadable retained scale without silently rescaling");
             }
             assert(sheet!=null && sheet.All(p=>p.Scale>=1),"H13 readable on blank A3");
         }

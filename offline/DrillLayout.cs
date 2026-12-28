@@ -73,10 +73,11 @@ namespace SWOffline.Layout {
         }
 
         internal static LayeredCutLayout[] Plan(LayeredSections[] cuts,double thickness,Footprint[] occupied,
-            double w,double h,SheetZones zones,double gap){
+            double w,double h,SheetZones zones,double gap,LayeredCutLayout[] pinned=null){
             if(cuts==null || cuts.Length>26 || cuts.Any(c=>c==null || !Point.Finite(c.Length) || c.Length<=0) ||
                 occupied==null || occupied.Any(p=>p==null) || !new[]{thickness,w,h,gap}.All(Point.Finite) ||
                 thickness<=0 || w<=0 || h<=0 || gap<0 || zones!=null && !zones.Fits(w,h))return null;
+            if(pinned!=null && pinned.Length!=cuts.Length)return null;
             if(cuts.Length==0)return Array.Empty<LayeredCutLayout>();
             double clearance=Math.Max(5,gap);
             // Multiple stepped holes in one section have separate shoulder
@@ -89,11 +90,30 @@ namespace SWOffline.Layout {
             // A full taper has one diameter rail on each side of the cut.
             var sides=steps.Select((groups,i)=>SidePad+RailPitch*groups.Select(g=>g.Length)
                 .DefaultIfEmpty(cuts[i].Voids.Any(b=>b.FullTaper(thickness))?1:0).Max()).ToArray();
-            var order=Enumerable.Range(0,cuts.Length).OrderByDescending(i=>cuts[i].Length+2*ends[i]).ToArray();
-            bool Readable(double scale)=>cuts.All(c=>Printable(c,thickness,scale));
-            LayeredCutLayout Find(int index,double scale,bool horizontal,List<Footprint> taken){
+            (double Width,double Height) Size(int index,double scale,bool horizontal){
                 double a=cuts[index].Length*scale+2*ends[index],b=thickness*scale+2*sides[index];
-                double width=horizontal?a:b,height=horizontal?b:a;
+                return horizontal?(a,b):(b,a);
+            }
+            var saved=new LayeredCutLayout[cuts.Length];
+            var fixedBoxes=new List<Footprint>(occupied);
+            var labels=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for(int i=0;i<cuts.Length;i++){
+                var old=pinned?[i];
+                if(old==null)continue;
+                if(string.IsNullOrWhiteSpace(old.ExistingLabel) || !labels.Add(old.ExistingLabel.Trim()) ||
+                    !Printable(cuts[i],thickness,old.Scale))return null;
+                // Reserve space for missing native marks as well as the measured existing marks.
+                var (width,height)=Size(i,old.Scale,old.Horizontal);
+                var box=new Footprint(old.Center,width,height,0);
+                fixedBoxes.Add(box);
+                saved[i]=new LayeredCutLayout(old.Center,old.Scale,old.Horizontal,box,old.ExistingLabel);
+            }
+            var order=Enumerable.Range(0,cuts.Length).Where(i=>saved[i]==null)
+                .OrderByDescending(i=>cuts[i].Length+2*ends[i]).ToArray();
+            if(order.Length==0)return saved;
+            bool Readable(double scale)=>order.All(i=>Printable(cuts[i],thickness,scale));
+            LayeredCutLayout Find(int index,double scale,bool horizontal,List<Footprint> taken){
+                var (width,height)=Size(index,scale,horizontal);
                 if(width+2*clearance>w || height+2*clearance>h)return null;
                 var xs=Centers(w,width,true,zones,clearance).ToArray();
                 foreach(double y in Centers(h,height,false,zones,clearance))
@@ -114,8 +134,8 @@ namespace SWOffline.Layout {
                 // the last short cut above it. Also try the next-longest first.
                 foreach(var sequence in order.Length>=3?new[]{order,new[]{order[1],order[0]}.Concat(order.Skip(2)).ToArray()}:new[]{order})
                 foreach(bool preferHorizontal in new[]{true,false}){
-                    var plan=new LayeredCutLayout[cuts.Length];
-                    var taken=new List<Footprint>(occupied);
+                    var plan=saved.ToArray();
+                    var taken=new List<Footprint>(fixedBoxes);
                     foreach(int i in sequence){
                         var slot=Find(i,scale,preferHorizontal,taken)??
                             Find(i,scale,!preferHorizontal,taken);

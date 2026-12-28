@@ -41,22 +41,24 @@ namespace SWOffline.Layout {
         }
 
         // Map model axes to actual sections without depending on view order or A/B/C names.
-        internal static int[] MatchDrills(LayeredSections[] cuts,Func<Point,Point> project,double[][] lines,string[] labels){
+        internal static int[] MatchDrills(LayeredSections[] cuts,Func<Point,Point> project,double[][] lines,string[] labels,bool allowPartial=false){
             if(cuts==null || cuts.Length==0 || project==null || lines==null || labels==null ||
-                lines.Length!=cuts.Length || labels.Length!=cuts.Length || labels.Any(string.IsNullOrWhiteSpace) ||
-                labels.Select(l=>l.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=cuts.Length)return null;
+                lines.Length==0 || lines.Length>cuts.Length || (!allowPartial && lines.Length!=cuts.Length) ||
+                labels.Length!=lines.Length || labels.Any(string.IsNullOrWhiteSpace) ||
+                labels.Select(l=>l.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=lines.Length)return null;
             var result=Enumerable.Repeat(-1,cuts.Length).ToArray();
+            var used=new bool[lines.Length];
             for(int i=0;i<cuts.Length;i++){
                 var a=project(cuts[i].Start);var b=project(cuts[i].End);
                 for(int j=0;j<lines.Length;j++){
                     try{Line(lines[j],a,b);}
                     catch(InvalidDataException){continue;}
-                    if(result[i]!=-1)return null;
+                    if(result[i]!=-1 || used[j])return null;
+                    used[j]=true;
                     result[i]=j;
                 }
-                if(result[i]==-1)return null;
             }
-            return result.Distinct().Count()==cuts.Length?result:null;
+            return used.All(x=>x)?result:null;
         }
 
         // IDrSection.GetLineInfo returns XYZ endpoint pairs for this
