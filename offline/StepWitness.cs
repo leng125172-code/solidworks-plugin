@@ -7,7 +7,7 @@ namespace SWOffline.Layout {
     // Full cylindrical or tapered walls on the verified axial cut. A diameter is
     // measured across a pair of opposite walls. Every shoulder dimension
     // starts at the entrance face, even when a neighbour has the same value.
-    internal sealed class StepWitness {
+    internal sealed partial class StepWitness {
         internal readonly int First,Second,Index;
         internal readonly bool Diameter,Through,Rear;
         internal readonly double Value,Center;
@@ -19,14 +19,15 @@ namespace SWOffline.Layout {
             First=first;Second=second;Index=index;Diameter=diameter;Through=through;Rear=rear;Value=value;Center=center;
         }
         static bool Near(double a,double b)=>Math.Abs(a-b)<1e-5;
-        internal static bool IsStep(LayeredSections cut,int id)=>cut.Voids.Count(b=>b.Site==~id)>=3;
+        internal static bool IsStep(LayeredSections cut,int id)=>cut.Voids.Count(b=>b.Site==~id)>=3 && !IsShoulder(cut,id);
         internal static bool IsTaper(LayeredSections cut,int id){
             var bands=cut.Voids.Where(b=>b.Site==~id).ToArray();
             return bands.Length==1 && !Near(bands[0].Right-bands[0].Left,bands[0].TopRight-bands[0].TopLeft);
         }
-        internal static int Count(LayeredSections cut)=>cut.Targets.Sum(id=>IsTaper(cut,id)?2:IsStep(cut,id)?
+        internal static int Count(LayeredSections cut)=>cut.Targets.Sum(id=>IsShoulder(cut,id)?7:IsTaper(cut,id)?2:IsStep(cut,id)?
             2*cut.Voids.Count(b=>b.Site==~id)-1:1);
         internal static StepWitness[] Read(LayeredSections cut,int id,double thickness,Point[][] edges){
+            if(IsShoulder(cut,id))return Shoulder(cut,id,thickness,edges);
             void Need(bool ok){
                 if(!ok && IsTaper(cut,id))throw new InvalidDataException($"H39 第 {id+1} 孔两侧锥壁不唯一。");
                 if(!ok)throw new InvalidDataException($"H37 第 {id+1} 孔的孔壁、台肩或入口基准不唯一。");

@@ -27,6 +27,8 @@ namespace SWOffline.Layout {
             double clearance=Math.Max(5,gap);
             // Multiple stepped holes in one section have separate shoulder
             // depths at the ends, but diameter rails at different X can align.
+            // A four-band blind shoulder needs three depth rails (including
+            // remaining stock) and room for two diameters and two angles.
             var steps=cuts.Select(c=>c.Voids.GroupBy(b=>b.Site).Where(g=>g.Count()>=3)
                 .Select(g=>g.OrderByDescending(b=>b.Right-b.Left).ToArray()).ToArray()).ToArray();
             var ends=steps.Select(groups=>EndPad+RailPitch*groups.Sum(g=>g.Length-1)).ToArray();
@@ -39,6 +41,9 @@ namespace SWOffline.Layout {
                 foreach(var group in steps.SelectMany(groups=>groups)){
                     double previous=double.PositiveInfinity;
                     foreach(var band in group){
+                        // Compare straight lands only. Both cones are checked
+                        // independently below, including a zero-width apex.
+                        if(band.Left!=band.TopLeft || band.Right!=band.TopRight)continue;
                         double diameter=band.Right-band.Left;
                         if((band.High-band.Low)*scale<1 || diameter*scale<3 ||
                             (previous-diameter)*scale/2<1)return false;
@@ -53,7 +58,7 @@ namespace SWOffline.Layout {
                     if(low==0 || high==0){
                         if((low==0?b.Low:thickness-b.High)*scale<.5)return false;
                     }else{
-                        // Only a countersink leaves a cylindrical pilot.
+                        // Countersinks and conical shoulders leave a pilot.
                         if(Math.Min(low,high)*scale<3 || Math.Abs(low-high)*scale/2<1 ||
                             (!b.FullTaper(thickness) && (thickness-depth)*scale<1))return false;
                     }

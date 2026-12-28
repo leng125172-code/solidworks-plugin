@@ -133,7 +133,8 @@ namespace SWOffline.Layout {
         }
 
         // Straight drill sections use plate-local XY. A non-axial cut
-        // through a tip, a countersink or a full taper gives a curved boundary.
+        // through a tip, a countersink, a conical shoulder or a full taper
+        // gives a curved boundary.
         internal LayeredSections(double length,double thickness,double y,BoreGeometry[] bores,bool vertical=false){
             void Check(bool ok){
                 if(!ok)throw new InvalidDataException("H32 孔剖面偏轴、相切或材料边界不明确。");
@@ -149,11 +150,11 @@ namespace SWOffline.Layout {
                 var b=bores[i];var s=b.Size;
                 double t=vertical?b.Y:b.X,offset=Math.Abs((vertical?b.X:b.Y)-y);
                 bool sink=s.Type==BoreGeometry.Kind.Countersink,stepped=s.Type==BoreGeometry.Kind.Stepped;
-                bool taper=s.Type==BoreGeometry.Kind.Taper;
+                bool taper=s.Type==BoreGeometry.Kind.Taper,shoulder=s.Type==BoreGeometry.Kind.Shoulder;
                 double pilot=s.Pilot/2,r=Math.Max(pilot,s.Outer/2);
                 Check(pilot>Tol && Point.Finite(r) && Point.Finite(offset) && Math.Abs(offset-r)>Tol);
                 if(offset>r)continue;
-                Check(sink || stepped || taper || (s.Outer==0 && (s.Type==BoreGeometry.Kind.Through || s.Type==BoreGeometry.Kind.Blind)));
+                Check(sink || stepped || taper || shoulder || (s.Outer==0 && (s.Type==BoreGeometry.Kind.Through || s.Type==BoreGeometry.Kind.Blind)));
                 double half=Math.Sqrt((r-offset)*(r+offset)),a=t-half,d=t+half;
                 Check(a>Tol && d<length-Tol && voids.All(v=>Math.Max(v.Right,v.TopRight)<a-Tol ||
                     Math.Min(v.Left,v.TopLeft)>d+Tol));
@@ -199,7 +200,26 @@ namespace SWOffline.Layout {
                 Check((rear || s.Face==BoreGeometry.Side.Front) && s.Depth>Tol && s.TipHeight>=0 &&
                     s.Depth+s.TipHeight<thickness-Tol);
                 double z=rear?s.Depth:thickness-s.Depth;
-                if(sink){
+                if(shoulder){
+                    // Depths start at the large opening. The shoulder narrows
+                    // to the pilot, whereas only the drill tip meets the axis.
+                    var chain=s.Steps;
+                    Check(offset<1e-9 && r>pilot+Tol && s.TipHeight>Tol &&
+                        chain!=null && chain.Length==3 && Math.Abs(chain[0].Start)<1e-9 &&
+                        Math.Abs(chain[2].End-s.Depth)<1e-9);
+                    double previous=0;
+                    for(int j=0;j<3;j++){
+                        var wall=chain[j];
+                        Check(Math.Abs(wall.Start-previous)<1e-9 && wall.End-wall.Start>Tol &&
+                            wall.A==(j==2?s.Pilot:s.Outer) && wall.B==(j==0?s.Outer:s.Pilot));
+                        double low=rear?wall.Start:thickness-wall.End;
+                        double high=rear?wall.End:thickness-wall.Start;
+                        double lower=(rear?wall.A:wall.B)/2,upper=(rear?wall.B:wall.A)/2;
+                        voids.Add(new Band(~i,low,high,t-lower,t+lower,t-upper,t+upper));
+                        previous=wall.End;
+                    }
+                    a=t-pilot;d=t+pilot;
+                }else if(sink){
                     // Require the centre plane even when only the flare is hit.
                     // The pilot splits the stock; its entry cone does not add a third island.
                     Check(offset<1e-9 && r>pilot+Tol && s.TipHeight==0);
@@ -210,8 +230,7 @@ namespace SWOffline.Layout {
                     targets.Add(i);
                     islands++;
                     continue;
-                }
-                voids.Add(new Band(~i,rear?0:z,rear?z:thickness,a,d,a,d));
+                }else voids.Add(new Band(~i,rear?0:z,rear?z:thickness,a,d,a,d));
                 if(s.TipHeight==0)continue;
                 Check(offset<1e-9);
                 targets.Add(i);

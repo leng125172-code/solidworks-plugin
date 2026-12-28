@@ -45,14 +45,17 @@ namespace SWOffline.Layout {
 
         static bool SameWalls(HoleProfile a,HoleProfile b){
             bool sink=a.Type==HoleProfile.Shape.Countersink;
+            bool shoulder=a.Type==HoleProfile.Shape.ConicalShoulder;
             if(sink && !(Math.Abs(a.EntryAngle-b.EntryAngle)<.0001))return false;
+            if(shoulder && !(Math.Abs(a.ShoulderAngle-b.ShoulderAngle)<.0001))return false;
+            int transition=sink?1:shoulder?2:-1;
             for(int i=0;i<a.Walls.Length;i++){
                 var x=a.Walls[i];var y=b.Walls[i];
                 // Only the internal cone/cylinder boundary is a derived depth.
                 // The two rings are read at six-place model precision.
                 if(x.A!=y.A || x.B!=y.B ||
-                    Math.Abs(x.Start-y.Start)>=(sink && i==1?1.0001e-6:1e-9) ||
-                    Math.Abs(x.End-y.End)>=(sink && i==0?1.0001e-6:1e-9))return false;
+                    Math.Abs(x.Start-y.Start)>=(i==transition?1.0001e-6:1e-9) ||
+                    Math.Abs(x.End-y.End)>=(i+1==transition?1.0001e-6:1e-9))return false;
             }
             return true;
         }
@@ -108,6 +111,8 @@ namespace SWOffline.Layout {
                 int index=keys.FindIndex(k=>k.Purpose==r.Purpose && k.Tolerance==r.Tolerance &&
                     k.Nominal==r.Nominal && k.Pitch==r.Pitch && k.ThreadDepth==r.ThreadDepth &&
                     Math.Abs(k.Site.Profile.EntryAngle-r.Site.Profile.EntryAngle)<1e-7 &&
+                    Math.Abs(k.Site.Profile.ShoulderAngle-r.Site.Profile.ShoulderAngle)<1e-7 &&
+                    Math.Abs(k.Site.Profile.TipAngle-r.Site.Profile.TipAngle)<1e-7 &&
                     Same(k.Site.Profile,s.Profile));
                 if(index<0){
                     index=groups.Count;

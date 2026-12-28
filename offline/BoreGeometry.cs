@@ -6,7 +6,7 @@ using System.Linq;
 namespace SWOffline.Layout {
     // Coordinates and diameters in mm. In the unrotated front view +Z faces the viewer.
     internal sealed class BoreGeometry {
-        internal enum Kind { Through, Blind, Counterbore, Countersink, Stepped, Taper }
+        internal enum Kind { Through, Blind, Counterbore, Countersink, Stepped, Taper, Shoulder }
         internal enum Side { Both, Front, Rear }
         internal readonly struct Wall {
             internal readonly double X,Y,D,Low,High;
@@ -19,10 +19,10 @@ namespace SWOffline.Layout {
             internal readonly Side Face;
             internal readonly double Pilot,Outer,Depth,TipHeight,TipAngle,Stock,EntryAngle;
             internal readonly HoleProfile.Section[] Steps;
-            internal bool NeedsSection=>Type==Kind.Taper || TipHeight>0 || Type==Kind.Countersink || Type==Kind.Stepped;
-            internal int SectionMarks=>Type==Kind.Taper?2:Type==Kind.Stepped?2*Steps.Length-1:NeedsSection?1:0;
+            internal bool NeedsSection=>Type==Kind.Shoulder || Type==Kind.Taper || TipHeight>0 || Type==Kind.Countersink || Type==Kind.Stepped;
+            internal int SectionMarks=>Type==Kind.Shoulder?7:Type==Kind.Taper?2:Type==Kind.Stepped?2*Steps.Length-1:NeedsSection?1:0;
             internal bool HasDiameter(double d)=>d==Pilot || d==Outer || (Steps!=null && Steps.Any(w=>w.A==d));
-            internal bool HasMouth=>Type==Kind.Taper || Type==Kind.Stepped || Type==Kind.Counterbore || Type==Kind.Countersink;
+            internal bool HasMouth=>Type==Kind.Shoulder || Type==Kind.Taper || Type==Kind.Stepped || Type==Kind.Counterbore || Type==Kind.Countersink;
             internal readonly HoleDesign.Use Purpose;
             internal readonly string Tolerance;
             internal readonly double Nominal,Pitch,ThreadDepth;
@@ -34,6 +34,8 @@ namespace SWOffline.Layout {
                 Purpose=r.Purpose;Tolerance=r.Tolerance;Nominal=r.Nominal;Pitch=r.Pitch;ThreadDepth=r.ThreadDepth;
             }
             internal double RemovedVolume(double thickness){
+                if(Type==Kind.Shoulder)return Math.PI/12*(Pilot*Pilot*TipHeight+
+                    Steps.Sum(s=>(s.A*s.A+s.A*s.B+s.B*s.B)*(s.End-s.Start)));
                 if(Type==Kind.Taper)return Math.PI/12*thickness*(Outer*Outer+Outer*Pilot+Pilot*Pilot);
                 if(Type==Kind.Stepped)return Math.PI/4*Steps.Sum(s=>s.A*s.A*(s.End-s.Start));
                 var volume=Pilot*Pilot*(Type==Kind.Blind?Depth:thickness);
@@ -41,6 +43,10 @@ namespace SWOffline.Layout {
                 if(Type==Kind.Counterbore)volume+=(Outer*Outer-Pilot*Pilot)*Depth;
                 if(Type==Kind.Countersink)volume+=(Outer-Pilot)*(Outer+2*Pilot)*Depth/3;
                 return Math.PI*volume/4;
+            }
+            internal Spec(Side face,HoleProfile p):this(Kind.Shoulder,face,p.Walls.Last().A,
+                p.Walls[0].A,p.Depth,Math.Round(p.FullDepth-p.Depth,6)){
+                Steps=p.Walls;
             }
             internal Spec(Side face,HoleProfile.Section[] steps):this(){
                 Type=Kind.Stepped;Face=face;Steps=steps;
@@ -61,6 +67,15 @@ namespace SWOffline.Layout {
                 (s.TipAngle>0?"钻尖"+Num(s.TipAngle)+"°":"");
         }
         internal string TipReview(){
+            if(Size.Type==Kind.Shoulder){
+                var cone=Size.Steps[1];
+                return (Size.Face==Side.Rear?"反面":"正面")+" X="+Num(X)+" Y="+Num(Y)+
+                    "，Ø"+Num(Size.Outer)+" 深 "+Num(cone.Start)+"，锥肩 "+
+                    Num(Math.Round(360/Math.PI*Math.Atan2(cone.A-cone.B,2*(cone.End-cone.Start)),4))+
+                    "° 至深 "+Num(cone.End)+"，Ø"+Num(Size.Pilot)+" 深 "+Num(Size.Depth)+
+                    "，钻尖 "+Num(Size.TipAngle)+"°，总深 "+Num(Size.Depth+Size.TipHeight)+
+                    "，余厚 "+Num(Size.Stock-Size.Depth-Size.TipHeight)+" mm";
+            }
             if(Size.Type==Kind.Taper)
                 return (Size.Face==Side.Rear?"反面":"正面")+" X="+Num(X)+" Y="+Num(Y)+
                     "，贯穿锥孔，大端 Ø"+Num(Size.Outer)+"，小端 Ø"+Num(Size.Pilot)+
@@ -88,6 +103,7 @@ namespace SWOffline.Layout {
                 lower.Contains("<hw-csang>") && !lower.Contains("<HOLE-SPOT>");
         }
         internal static string Expected(Spec s,int count){
+            if(s.Type==Kind.Shoulder)throw new InvalidDataException("H40 锥底台肩须分段关联轴剖尺寸。");
             if(s.Type==Kind.Taper)throw new InvalidDataException("H39 锥孔必须关联轴剖面两端直径。");
             if(s.Type==Kind.Stepped)throw new InvalidDataException("H37 多级孔必须逐级关联剖面尺寸。");
             var fit=Supplement(s);
@@ -117,6 +133,8 @@ namespace SWOffline.Layout {
             if(p.Type==HoleProfile.Shape.Straight && (p.TipAngle==0 || allowScheduledSection)){
                 size=p.Through?new Spec(Kind.Through,Side.Both,first.A,0,0):
                     new Spec(Kind.Blind,face,first.A,0,Math.Round(p.Depth,6),Math.Round(p.FullDepth-p.Depth,6));
+            }else if(allowScheduledSection && p.Type==HoleProfile.Shape.ConicalShoulder && !p.Through && p.TipAngle>0){
+                size=new Spec(face,p);
             }else if(allowScheduledSection && p.Type==HoleProfile.Shape.Taper && p.Through){
                 size=new Spec(Kind.Taper,face,first.B,first.A,p.Thickness);
             }else if(allowScheduledSection && p.Type==HoleProfile.Shape.Stepped && p.Through){

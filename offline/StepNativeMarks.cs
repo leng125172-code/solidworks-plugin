@@ -8,9 +8,10 @@ namespace SWOffline.Layout {
     internal static class StepNativeMarks {
         internal static int Apply(IModelDoc2 doc,PlateViews views,IView v,LayeredSections cut,int id,
             LayeredCutLayout layout,double[] origin,double thickness,bool create,SheetZones zones,double gap){
+            bool shoulder=StepWitness.IsShoulder(cut,id);
             bool taper=StepWitness.IsTaper(cut,id);
             void Check(bool valid,string reason){
-                if(!valid)throw new InvalidDataException($"{(taper?"H39":"H38")} {v.Name} 第 {id+1} 孔 "+reason);
+                if(!valid)throw new InvalidDataException($"{(shoulder?"H40":taper?"H39":"H38")} {v.Name} 第 {id+1} 孔 "+reason);
             }
             var axis=new LayeredDepthAxis(cut,(double[])v.ModelToViewTransform.ArrayData,origin,layout.Scale,layout.Horizontal);
             var owner=new ViewEnvelope(v);
@@ -18,12 +19,12 @@ namespace SWOffline.Layout {
             var rims=LayeredHatches.Verify(v,cut,thickness,origin);
             StepWitness[] Read()=>StepWitness.Read(cut,id,thickness,rims.Select(r=>r.Ends).ToArray());
             int warnings=0;
-            int prior=cut.Targets.TakeWhile(i=>i!=id).Where(i=>StepWitness.IsStep(cut,i))
+            int prior=cut.Targets.TakeWhile(i=>i!=id).Where(i=>StepWitness.IsStep(cut,i) || StepWitness.IsShoulder(cut,i))
                 .Sum(i=>cut.Voids.Count(b=>b.Site==~i)-1);
             var expected=Read();
             int shoulders=(expected.Length-1)/2;
             foreach(var key in expected){
-                var item=Read().Single(m=>m.Index==key.Index && m.Diameter==key.Diameter);
+                var item=Read().Single(m=>m.Index==key.Index && m.Diameter==key.Diameter && m.Angular==key.Angular);
                 var first=rims[item.First];var second=rims[item.Second];
                 bool horizontal=item.Diameter?layout.Horizontal:!layout.Horizontal;
                 Point Local(IVertex vertex)=>LayeredCutCheck.Local(cut,(double[])vertex.GetPoint(),origin);
@@ -33,7 +34,14 @@ namespace SWOffline.Layout {
                 // Sloping edges are not parallel. Select the two true vertices
                 // at the SAME stock face, never a minimum distance between lines.
                 bool At(Point p,double sign)=>item.EndVertex(p,sign,thickness);
+                bool Junction(Point p)=>item.DepthVertex.HasValue &&
+                    Math.Abs(p.X-item.DepthVertex.Value.X)<1e-6 && Math.Abs(p.Y-item.DepthVertex.Value.Y)<1e-6;
                 object Reference(LayeredHatches.Rim rim,double sign){
+                    if(item.DepthVertex.HasValue && sign>0){
+                        var end=(IVertex)(Junction(rim.Ends[0])?rim.Entity.GetStartVertex():rim.Entity.GetEndVertex());
+                        Check(end!=null && Junction(Local(end)),"直段终点失效。");
+                        return end;
+                    }
                     if(!taper)return rim.Entity;
                     var vertex=(IVertex)(At(rim.Ends[0],sign)?rim.Entity.GetStartVertex():rim.Entity.GetEndVertex());
                     Check(vertex!=null && At(Local(vertex),sign),"锥孔端点失效。");
@@ -41,6 +49,12 @@ namespace SWOffline.Layout {
                 }
                 bool Attached(IDisplayDimension d){
                     var refs=((IAnnotation)d.GetAnnotation()).GetAttachedEntities3() as object[];
+                    if(item.DepthVertex.HasValue){
+                        if(refs==null || refs.Length!=2)return false;
+                        var vertex=refs.OfType<IVertex>().FirstOrDefault();
+                        var datum=refs.OfType<IEdge>().FirstOrDefault();
+                        return vertex!=null && datum!=null && Junction(Local(vertex)) && Edge(datum,first.Ends);
+                    }
                     if(taper){
                         if(refs==null || refs.Length!=2 || !(refs[0] is IVertex u) || !(refs[1] is IVertex w))return false;
                         var p=Local(u);var q=Local(w);
@@ -52,11 +66,17 @@ namespace SWOffline.Layout {
                 bool Correct(IDisplayDimension d){
                     if(d.IsHoleCallout() || d.GetOverride() || d.ShowParenthesis ||
                         ((IAnnotation)d.GetAnnotation()).IsDangling() ||
-                        (d.Type2!=(int)swDimensionType_e.swLinearDimension &&
+                        (item.Angular?d.Type2!=(int)swDimensionType_e.swAngularDimension:d.Type2!=(int)swDimensionType_e.swLinearDimension &&
                          d.Type2!=(int)(horizontal?swDimensionType_e.swHorLinearDimension:swDimensionType_e.swVertLinearDimension)))
                         return false;
                     var dim=d.GetDimension2(0);
-                    if(dim==null || Math.Abs(dim.SystemValue*1000-item.Value)>1e-6)return false;
+                    if(dim==null || !Point.Finite(dim.SystemValue))return false;
+                    if(item.Angular){
+                        double angle=dim.SystemValue*180/Math.PI;
+                        return Math.Abs(angle-item.Value)<.0001 &&
+                            StepWitness.AngleText(DisplayReader.Read(d).Text.Select(t=>t.Text).ToArray(),angle);
+                    }
+                    if(Math.Abs(dim.SystemValue*1000-item.Value)>1e-6)return false;
                     var parts=DisplayReader.Read(d).Text.Select(t=>t.Text).ToArray();
                     return item.Diameter?StepWitness.DiameterText(parts,dim.SystemValue,item.Through):
                         parts.Length==1 && NominalText.Matches(parts[0],dim.SystemValue);
@@ -66,12 +86,17 @@ namespace SWOffline.Layout {
                 Check(create && existing.Length==0,"已有剖面深度或直径缺失、重复、被覆盖或引用不符。");
                 double scale=layout.Scale;
                 Point Position(double extra){
+                    if(item.Angular){
+                        // The included angles open towards the entry face.
+                        double distance=18+8*item.Index+extra;
+                        return axis.Paper(item.Center*scale,item.Rear?-distance/scale:thickness+distance/scale);
+                    }
                     if(item.Diameter){
-                        double offset=8+6*(taper || item.Through?0:shoulders-1-item.Index)+extra;
-                        bool low=taper?item.BottomEnd:item.Rear!=item.Through;
+                        double offset=8+6*(taper || shoulder || item.Through?0:shoulders-1-item.Index)+extra;
+                        bool low=taper || shoulder?item.BottomEnd:item.Rear!=item.Through;
                         return axis.Paper(item.Center*scale,low?-offset/scale:thickness+offset/scale);
                     }
-                    double rail=8+6*(prior+item.Index)+extra;
+                    double rail=8+6*(prior+item.Index+(shoulder?1:0))+extra;
                     return axis.Paper(item.Center>cut.Length/2?cut.Length*scale+rail:-rail,
                         item.Rear?item.Value/2:thickness-item.Value/2);
                 }
@@ -81,7 +106,8 @@ namespace SWOffline.Layout {
                 doc.ClearSelection2(true);
                 try{
                     Check(v.SelectEntity(Reference(first,-1),false) && v.SelectEntity(Reference(second,1),true),"无法选择剖面实体边。");
-                    var mark=(IDisplayDimension)(horizontal?doc.AddHorizontalDimension2(pos.X*.001,pos.Y*.001,0):
+                    var mark=(IDisplayDimension)(item.Angular?doc.AddDimension2(pos.X*.001,pos.Y*.001,0):
+                        horizontal?doc.AddHorizontalDimension2(pos.X*.001,pos.Y*.001,0):
                         doc.AddVerticalDimension2(pos.X*.001,pos.Y*.001,0));
                     Check(mark!=null && Attached(mark),"新增尺寸未关联指定剖面实体。");
                     doc.ClearSelection2(true);

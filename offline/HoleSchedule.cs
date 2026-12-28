@@ -28,6 +28,27 @@ namespace SWOffline.Layout {
                     CultureInfo.InvariantCulture,out result) && Point.Finite(result),key,"尺寸超出范围。");
             return result;
         }
+        static HoleProfile.Section[] Shoulder(string key,string text,double thickness,double pilot,double depth,
+                double tipAngle,bool back,out double shoulderAngle){
+            var fields=text.Split('@');
+            Require(fields.Length==3,key,"锥底台肩须填写大径、入口直段深度和台肩夹角。");
+            double large=Number(key,fields[0]),land=Number(key,fields[1]);
+            shoulderAngle=Number(key,fields[2]);
+            Require(large>pilot && land>0 && land<depth && shoulderAngle>0 && shoulderAngle<180 &&
+                tipAngle>0 && tipAngle<180,key,"锥底台肩的大径、直段深度、台肩夹角或末端钻尖角不符。");
+            // Both straight depths are measured from the same machining face.
+            double transition=land+(large-pilot)/(2*Math.Tan(shoulderAngle*Math.PI/360));
+            double apex=depth+pilot/(2*Math.Tan(tipAngle*Math.PI/360));
+            Require(transition>land && transition<depth && apex>depth && apex<thickness,key,
+                "台肩过渡与小径直段冲突，或钻尖超出板厚。");
+            var chain=new[]{
+                new HoleProfile.Section(0,land,large,large),
+                new HoleProfile.Section(land,transition,large,pilot),
+                new HoleProfile.Section(transition,depth,pilot,pilot),
+                new HoleProfile.Section(depth,apex,pilot,0)
+            };
+            return back?chain.Reverse().Select(s=>new HoleProfile.Section(thickness-s.End,thickness-s.Start,s.B,s.A)).ToArray():chain;
+        }
         static HoleProfile.Section Taper(string key,string text,double thickness,double small,bool back){
             var pair=text.Split('@');
             Require(pair.Length==2,key,"贯穿锥孔须提供大端直径和锥度分母。");
@@ -70,13 +91,13 @@ namespace SWOffline.Layout {
             const string header="SWP_Holes";
             Require(get!=null && !String.IsNullOrWhiteSpace(config) && count>0,header,"缺少当前配置或实际孔位。");
             var h=Fields(get,header,4);
-            bool hasTaper=h[0]=="5",hasSteps=hasTaper || h[0]=="4",
+            bool hasShoulder=h[0]=="6",hasTaper=hasShoulder || h[0]=="5",hasSteps=hasTaper || h[0]=="4",
                 hasSink=hasSteps || h[0]=="3",hasAngle=hasSink || h[0]=="2";
             Require((h[0]=="1" || hasAngle) && h[1]==config && h[2].Length>0 &&
                     h[3]==count.ToString(CultureInfo.InvariantCulture),header,"版本、配置、修订或实际孔数不符。");
             var records=Enumerable.Range(1,count).Select(i=>{
                 var key="SWP_Hole_"+i.ToString(CultureInfo.InvariantCulture);
-                var f=Fields(get,key,hasTaper?19:hasSteps?18:hasSink?17:hasAngle?15:14);
+                var f=Fields(get,key,hasShoulder?20:hasTaper?19:hasSteps?18:hasSink?17:hasAngle?15:14);
                 double N(int j)=>Number(key,f[j]);
                 bool back=f[4]=="back",through=f[5]=="through";
                 double t=N(3),d=N(6),depth=N(7),threadDepth=N(11);
@@ -90,7 +111,13 @@ namespace SWOffline.Layout {
                 var cut=new HoleProfile.Section(back?t-depth:0,back?t:depth,d,d);
                 Require(!back || sink || stepped || taper || (cut.Start>0 && cut.Start<t),key,"反面深度无法表示。");
                 var sections=new[]{cut};
-                if(taper){
+                bool shoulder=hasShoulder && f[19]!="-";
+                double shoulderAngle=0;
+                if(shoulder){
+                    Require(!through && use==HoleDesign.Use.Plain && !sink && !stepped && !taper,key,
+                        "锥底台肩须为带钻尖的普通盲孔，不能混填沉头、阶梯孔或锥孔。");
+                    sections=Shoulder(key,f[19],t,d,depth,angle,back,out shoulderAngle);
+                }else if(taper){
                     Require(through && use==HoleDesign.Use.Plain && !sink && !stepped && angle==0,key,
                         "连续锥孔须为普通贯穿孔，不可混填钻尖、沉头或台肩。");
                     sections=new[]{Taper(key,f[18],t,d,back)};
@@ -120,6 +147,9 @@ namespace SWOffline.Layout {
                 HoleProfile profile;
                 try{profile=new HoleProfile(t,sections);}
                 catch(InvalidDataException e){throw new InvalidDataException("H20 "+key+" 孔剖面无法解析。",e);}
+                Require(!shoulder || (profile.Type==HoleProfile.Shape.ConicalShoulder && profile.Rear==back &&
+                    Math.Abs(profile.ShoulderAngle-shoulderAngle)<1e-7 && Math.Abs(profile.TipAngle-angle)<1e-7),
+                    key,"台肩夹角或钻尖角无法准确表示。");
                 Require(!stepped || (profile.Type==HoleProfile.Shape.Stepped && profile.Through &&
                     profile.Rear==back),key,"多级阶梯孔加工面或孔型不符。");
                 Require(!sink || (profile.Type==HoleProfile.Shape.Countersink && profile.Rear==back &&

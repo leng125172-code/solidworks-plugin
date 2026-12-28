@@ -18,6 +18,8 @@ namespace SWOffline.Layout {
                 if(!ok)throw new InvalidDataException($"H35 第 {id+1} 孔的轴剖顶点或板面边不唯一。");
             }
             var slopes=cut.Voids.Where(b=>b.Site==~id && !Near(b.Left,b.TopLeft)).ToArray();
+            if(StepWitness.IsShoulder(cut,id))
+                slopes=slopes.Where(b=>Near(b.Left,b.Right) || Near(b.TopLeft,b.TopRight)).ToArray();
             Need(slopes.Length==1);
             var band=slopes[0];
             bool front=band.TopLeft<band.Left;
