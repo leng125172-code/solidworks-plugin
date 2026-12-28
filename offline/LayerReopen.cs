@@ -26,7 +26,7 @@ namespace SWOffline {
                 "G73 请核对综合板引用配置、模型保存状态及主侧轴测视图。");
             var bodies=((IPartDoc)part).GetBodies2(0,false) as object[];
             Require(bodies!=null && bodies.Length==1,"G73 综合板须引用一个实体。");
-            var plate=LayeredReader.Read(application,(IBody2)bodies[0]);
+            var plate=LayeredReader.Read(application,(IBody2)bodies[0],ModelHoleSchedule.HasSchedule(part,config));
             Require(plate!=null && (!plate.NeedsBack || views.Back!=null),"G73 综合板结构不匹配或缺少背视图。");
             if(plate.NeedsBack)PlateViews.CheckRearEdges(views.Main);
             if(profile.fourCorners || profile.fields.Count>0)TitleFields.Bind(doc,part,config,profile,false);

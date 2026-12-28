@@ -10,7 +10,7 @@ using Kind=SWOffline.Layout.SlotProfile.Kind;
 internal static class InclinedThroughCases {
     const double Height=80,Thickness=12,Pitch=16,Radius=3;
     static bool Near(double a,double b)=>Math.Abs(a-b)<1e-6;
-    static LayeredPlate Make(double[] degrees,Kind kind,bool reverse){
+    static LayeredPlate Make(double[] degrees,Kind kind,bool reverse,BoreGeometry[] bores=null,double extra=0){
         double width=40*degrees.Length;
         var cuts=degrees.Select((angle,i)=>{
             double rad=angle*Math.PI/180;
@@ -27,7 +27,7 @@ internal static class InclinedThroughCases {
             return new Cut((Pitch*2*Radius+Math.PI*Radius*Radius)*(kind==Kind.Through?Thickness:5),new[]{layer});
         }).ToArray();
         if(reverse)Array.Reverse(cuts);
-        return new LayeredPlate(width,Height,Thickness,width*Height*Thickness-cuts.Sum(c=>c.Volume),cuts);
+        return new LayeredPlate(width,Height,Thickness,width*Height*Thickness-cuts.Sum(c=>c.Volume)-extra,cuts,bores??Array.Empty<BoreGeometry>());
     }
 
     internal static void Run(Action<bool,string> assert){
@@ -39,6 +39,7 @@ internal static class InclinedThroughCases {
             entry.ObserveRails(vectors,3);
             assert(entry.NeedsLayers==(direction.X*direction.Y!=0),"inclined split arcs vs axis aligned route");
         }
+        MixedBores(assert);
         var seed=Path.Combine(AppContext.BaseDirectory,"../../../../../offline/templates.json");
         var templates=new ProfileStore(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString())).Load(seed);
         foreach(var angles in new[]{new[]{30d},new[]{-60d},new[]{0d,90,45},
@@ -114,5 +115,32 @@ internal static class InclinedThroughCases {
                 Near(depth.FrontDepth,rear?0:5) && Near(depth.RearDepth,rear?5:0),
                 "same inclined footprint with retained web must not carry through suffix");
         }
+    }
+    static void MixedBores(Action<bool,string> assert){
+        // Axis-aligned slots with a blind floor and a rear counterbore, no window.
+        var axes=new[]{0d,90d};
+        var blind=new BoreGeometry{X=20,Y=15,Size=new BoreGeometry.Spec(
+            BoreGeometry.Kind.Blind,BoreGeometry.Side.Front,8,0,6)};
+        var rear=new BoreGeometry{X=60,Y=15,Size=new BoreGeometry.Spec(
+            BoreGeometry.Kind.Counterbore,BoreGeometry.Side.Rear,6,12,4)};
+        double removed=Math.PI*(16*6+9*8+36*4);
+        var pair=Make(axes,Kind.Through,false,new[]{rear,blind},removed);
+        assert(pair.NeedsBack && pair.Bores.Length==2 && pair.Sites.Length==2 &&
+            LayeredLocations.Read(pair).Length==4 && LayeredWidths.Read(pair).Length==2 &&
+            LayeredLengths.Read(pair).Length==2,"axis slots keep independent annotations with rear recess");
+        assert(pair.Matches(Make(axes,Kind.Through,true,new[]{blind,rear},removed)),
+            "mixed slot and bore ordering independent");
+        var front=new BoreGeometry{X=60,Y=15,Size=new BoreGeometry.Spec(
+            BoreGeometry.Kind.Counterbore,BoreGeometry.Side.Front,6,12,4)};
+        var flipped=Make(axes,Kind.Through,false,new[]{blind,front},removed);
+        assert(!flipped.NeedsBack && !pair.Matches(flipped),"opposite machining side changes the draft");
+        void RejectPair(BoreGeometry[] holes,double volume){
+            try{Make(axes,Kind.Through,false,holes,volume);}
+            catch(InvalidDataException){return;}
+            throw new Exception("accepted stale or intersecting slot and bore plate");
+        }
+        RejectPair(new[]{blind},removed);
+        RejectPair(new[]{blind,rear},removed+1);
+        RejectPair(new[]{blind,new BoreGeometry{X=60,Y=40,Size=rear.Size}},removed);
     }
 }

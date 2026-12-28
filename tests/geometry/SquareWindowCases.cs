@@ -24,8 +24,26 @@ internal static class SquareWindowCases {
         foreach(var opening in new[]{slots,entrances}){
             assert(opening.Route(true,Array.Empty<(double,double,double)>()),"mixed taper or drill point");
             assert(opening.Route(false,stepped),"mixed three-stage bore");
-            assert(!opening.Route(false,new[]{stepped[0],stepped[1],stepped[1],(55d,75d,4d)}),
-                "separate bore and split counterbore preserve old path");
+        }
+        var plain=new[]{stepped[0],stepped[0],(55d,75d,4d)};
+        var counterbore=new[]{stepped[0],stepped[1],stepped[1],(55d,75d,4d)};
+        slots.Observe(true,2,4,4);
+        slots.ObserveRing(-.006,-.006,.010);
+        slots.ObserveRing(.010,-.006,.010);
+        assert(!slots.Route(false,plain),"slot plus distinct through bores and repeated radii stay on plain route");
+        assert(slots.Route(false,plain,true),"scheduled through bores with slot require design-aware route");
+        assert(slots.Route(false,counterbore),"slot plus two coaxial radii needs layered route");
+        assert(!entrances.Route(false,counterbore),"one equal rounded window retains existing counterbore route");
+        var holesOnly=new WindowEntrances();
+        holesOnly.ObserveRing(.004,-.006,.010);
+        assert(!holesOnly.Route(false,counterbore,true),"scheduled counterbore without slots remains on hole route");
+        foreach(double floor in new[]{-.004,.008}){
+            var blind=new WindowEntrances();
+            blind.ObserveRing(floor,-.006,.010);
+            blind.Observe(false,2,4,4);
+            blind.Observe(true,2,4,4);
+            blind.ObserveRing(.010,-.006,.010);
+            assert(blind.Route(false,plain),"slot with an interior circular floor retains front or rear depth evidence");
         }
         slots.Observe(false,4,4,4,4,4);
         slots.Observe(true,4,4,4,4,4);

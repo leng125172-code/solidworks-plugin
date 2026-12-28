@@ -135,7 +135,7 @@ namespace SWOffline {
             var declared=SectionRoute(model,view.ReferencedConfiguration,doc);
             if(declared==SectionDesign.Layers){
                 Require(views.Top==null && views.Details.Count==0,"G73 综合板出现未支持的视图。");
-                var plate=LayeredReader.Read(application,(IBody2)solids[0]);
+                var plate=LayeredReader.Read(application,(IBody2)solids[0],ModelHoleSchedule.HasSchedule(model,view.ReferencedConfiguration));
                 Require(plate!=null,"G73 综合板交付记录与当前实体不符。");
                 var settings=new ProfileStore(ProfilePath()).Load(TemplateSeed());
                 ExistingLayers(doc,source,views,plate,settings.profiles.Single(f=>f.name==settings.Default));
@@ -189,7 +189,7 @@ namespace SWOffline {
                 return;
             }
             var channel=ChannelReader.Read((IBody2)solids[0]);
-            var layers=channel==null?LayeredReader.Read(application,(IBody2)solids[0]):null;
+            var layers=channel==null?LayeredReader.Read(application,(IBody2)solids[0],ModelHoleSchedule.HasSchedule(model,view.ReferencedConfiguration)):null;
             if(layers!=null){
                 var options=new ProfileStore(ProfilePath()).Load(TemplateSeed());
                 ExistingLayers(doc,source,views,layers,options.profiles.Single(f=>f.name==options.Default));

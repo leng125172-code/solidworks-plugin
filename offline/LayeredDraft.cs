@@ -141,7 +141,7 @@ namespace SWOffline {
             if(d.Profile.fourCorners)TitleFields.Bind(d.Document,model,d.PartConfiguration,d.Profile,false);
             var bodies=((IPartDoc)model).GetBodies2(0,false) as object[];
             Require(bodies!=null && bodies.Length==1,"G57 当前模型不是单实体。");
-            var current=LayeredReader.Read(application,(IBody2)bodies[0]);
+            var current=LayeredReader.Read(application,(IBody2)bodies[0],ModelHoleSchedule.HasSchedule(model,d.PartConfiguration));
             Require(d.Layers.Matches(current),"G57 槽层、余厚或外形已变化，请重新预览。");
             CheckLayerCuts(layout,current,d.LayerCuts,d);
             LayeredMarks.Apply(application,d.Document,layout,current,false,d.Profile.Zones(),d.Profile.clearanceMm,d.HoleStamp);

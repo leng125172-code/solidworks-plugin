@@ -34,14 +34,20 @@ namespace SWOffline.Layout {
         // Inspect each entrance separately. A single ordinary rounded through
         // window keeps its ordinary workflow unless a hole needs axial sections.
         // The temporary stock difference below proves depth and wall geometry.
-        static bool WindowCandidate(IFace2[] faces,IFace2[] round,double bottom,double top){
+        static bool WindowCandidate(IFace2[] faces,IFace2[] round,double bottom,double top,bool scheduled){
             var openings=new WindowEntrances();
             foreach(var face in faces.Where(Horizontal)){
                 if(!(face.GetLoops() is object[] loops))continue;
-                foreach(var loop in loops.Cast<ILoop2>().Where(l=>!l.IsOuter())){
+                foreach(var loop in loops.Cast<ILoop2>()){
                     if(!(loop.GetEdges() is object[] raw) || raw.Length==0)continue;
                     var edges=raw.Cast<IEdge>().ToArray();
                     var curves=edges.Select(e=>(ICurve)e.GetCurve()).ToArray();
+                    // A blind floor has an outer loop, a shoulder may have both.
+                    if(edges.Length==1 && edges[0].GetStartVertex()==null && curves[0].IsCircle()){
+                        openings.ObserveRing(((double[])curves[0].CircleParams)[2],bottom,top);
+                        continue;
+                    }
+                    if(loop.IsOuter())continue;
                     if(curves.Any(c=>!c.IsCircle() && !c.IsLine()))continue;
                     if(edges.Any(e=>e.GetStartVertex()==null))continue;
                     double z=Pos(edges[0].GetStartVertex())[2];
@@ -63,11 +69,11 @@ namespace SWOffline.Layout {
             return openings.Route(faces.Any(f=>((ISurface)f.GetSurface()).IsCone()),round.Select(f=>{
                 var c=(double[])((ISurface)f.GetSurface()).CylinderParams;
                 return (c[0]*1000,c[1]*1000,c[6]*1000);
-            }));
+            }),scheduled);
         }
 
-        // Full circles (drilled holes) and axis-aligned through-slots keep their previous paths.
-        static bool Candidate(IBody2 body,out double[] min,out double[] max){
+        // Hole-only plates and ordinary unscheduled through-slot plates retain their paths.
+        static bool Candidate(IBody2 body,bool scheduled,out double[] min,out double[] max){
             var faces=Faces(body);
             var round=faces.Where(f=>{
                 var s=(ISurface)f.GetSurface();
@@ -75,7 +81,7 @@ namespace SWOffline.Layout {
             }).ToArray();
             min=Bounds(body,-1);max=Bounds(body,1);
             double bottom=min[2],top=max[2];
-            bool window=WindowCandidate(faces,round,min[2],max[2]);
+            bool window=WindowCandidate(faces,round,min[2],max[2],scheduled);
             if(!window && !round.SelectMany(Edges).Any(e=>((ICurve)e.GetCurve()).IsCircle() &&
                 e.GetStartVertex()!=null && Pos(e.GetStartVertex())[2]>bottom+1e-9 &&
                 Pos(e.GetStartVertex())[2]<top-1e-9))return false;
@@ -92,9 +98,9 @@ namespace SWOffline.Layout {
 
         // Unsealed documents need only the entrance checks. Avoid constructing
         // temporary solids in the general read-only review command.
-        internal static bool Candidate(IBody2 body)=>Candidate(body,out _,out _);
-        internal static LayeredPlate Read(ISldWorks app,IBody2 body){
-            if(!Candidate(body,out var min,out var max))return null;
+        internal static bool Candidate(IBody2 body,bool scheduled)=>Candidate(body,scheduled,out _,out _);
+        internal static LayeredPlate Read(ISldWorks app,IBody2 body,bool scheduled=false){
+            if(!Candidate(body,scheduled,out var min,out var max))return null;
             var size=max.Zip(min,(a,b)=>a-b).ToArray();
             double volume=Volume(body);
             var modeler=(IModeler)app.GetModeler();

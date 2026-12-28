@@ -145,7 +145,7 @@ namespace SWOffline {
                 if(!scheduled && (bodies==null || bodies.Length!=1))continue;
                 Require(bodies!=null && bodies.Length==1,"H20 无法确认逐孔清单对应的单实体。");
                 var body=(IBody2)bodies[0];
-                Require(!LayeredReader.Candidate(body),
+                Require(!LayeredReader.Candidate(body,scheduled),
                     "G73 检测到可能的综合板结构，缺少交付摘要。请从已有图补标入口重新核对槽窗、加工面及剖视后另存。");
                 if(!scheduled)continue;
                 var views=new PlateViews(drawing,true,true);
