@@ -33,6 +33,7 @@ foreach(var parts in new[]{new[]{"(10)"},new[]{"(","10",")"},new[]{"(10",")"},ne
 foreach(var parts in new[]{new[]{"10"},new[]{"(1","0)"},new[]{"(10"},new[]{"10)"},new[]{"(11)"},new[]{"(10)贯穿"}})
     Assert(!NominalText.Matches(parts,.01,true),"bad reference dimension");
 CornerCases.Run(Assert);
+InlineSlotCases.Run(Assert);
 var titleCell=new TitleCell{x=361,y=29,width=48,height=18};
 titleCell.Validate(420,297,"title");
 Assert(titleCell.Contains(361,29,409,47),"cell exact fit");
@@ -191,16 +192,14 @@ foreach(bool alongY in new[]{true,false}){
     }
     foreach(int lane in new[]{5,33}){
         var conflict=MoveSlot(alongY?lane:40,alongY,alongY?40:lane);
-        try{WindowContour.Split(pair.Concat(conflict).ToArray());Assert(false,"third lane overlaps");}
-        catch(InvalidDataException){checks++;}
+        Assert(WindowContour.Split(pair.Concat(conflict).ToArray()).Length==3,"third projected lane can be staggered");
     }
     foreach(var distance in new[]{9,10}){
         var close=MoveSlot(alongY?distance:40,alongY,alongY?40:distance);
-        try{WindowContour.Split(primary.Concat(close).ToArray());Assert(false,"parallel width lane overlaps");}
-        catch(InvalidDataException){checks++;}
+        Assert(WindowContour.Split(primary.Concat(close).ToArray()).Length==2,"width projection alone is not a cut intersection");
     }
 }
-foreach(var bad in new[]{MoveSlot(40,false),MoveSlot(15,true),MoveSlot(25,true),slot,rect}){
+foreach(var bad in new[]{MoveSlot(30,false),MoveSlot(15,true),MoveSlot(25,true),slot,rect}){
     try{WindowContour.Split(slot.Concat(bad).ToArray());Assert(false,"unsafe pair accepted");}
     catch(InvalidDataException){checks++;}
 }

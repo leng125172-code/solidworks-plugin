@@ -243,11 +243,18 @@ namespace SWOffline.Layout {
             var center=(IMathPoint)math.CreatePoint(new[]{(shape.Left+shape.Right)*.0005,(shape.Top+shape.Bottom)*.0005,0.0});
             var at=(double[])((IMathPoint)center.MultiplyTransform(view.ModelToViewTransform)).ArrayData;
             double top=P(Datum[0].GetStartVertex())[1]-P(Datum[0].GetEndVertex())[1];
+            int axis=horizontal?0:1;
+            double low=(horizontal?bounds[0]-.018:pos[1]-Math.Abs(top)*view.ScaleDecimal/2-.010)-at[axis];
+            double high=(horizontal?bounds[2]+.018:pos[1]+Math.Abs(top)*view.ScaleDecimal/2+.010)-at[axis];
+            var offsets=parallel?shape.WidthOffsets(contours,view.ScaleDecimal,low*1000,high*1000,gap):
+                new[]{(horizontal?low:high)*1000};
+            Check(offsets.Length>0,"S17 并排槽宽无法避让，请增加首尾槽之间的图面空间。");
+            double first=at[axis]+offsets[0]*.001;
             doc.ClearSelection2(true);
             try{
                 Check(view.SelectEntity(pair[0],false) && view.SelectEntity(pair[1],true),"S14 槽边选择失败。");
-                var d=current=(IDisplayDimension)(horizontal?doc.AddVerticalDimension2(bounds[0]-.018,at[1],0):
-                    doc.AddHorizontalDimension2(at[0],pos[1]+Math.Abs(top)*view.ScaleDecimal/2+.010,0));
+                var d=current=(IDisplayDimension)(horizontal?doc.AddVerticalDimension2(first,at[1],0):
+                    doc.AddHorizontalDimension2(at[0],first,0));
                 Check(d!=null && Near(d.GetDimension2(0).SystemValue,width),"S15 槽宽尺寸无效。");
                 d.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix," 贯穿");
             }finally{doc.ClearSelection2(true);}
@@ -260,9 +267,10 @@ namespace SWOffline.Layout {
                 ((ISheet)((IDrawingDoc)doc).GetCurrentSheet()).GetSize(ref w,ref h);
                 bool clear=false;
                 // Leave space for the PDF font box below the overall dimension.
-                foreach(double delta in new[]{0,.0055,.011,.0165,.022}){
-                    if(delta>0){
-                        if(!anchor.SetPosition2(origin[0]-(horizontal?delta:0),origin[1]+(horizontal?0:delta),origin[2]))continue;
+                foreach(double offset in offsets){
+                    double delta=(offset-offsets[0])*.001;
+                    if(delta!=0){
+                        if(!anchor.SetPosition2(origin[0]+(horizontal?delta:0),origin[1]+(horizontal?0:delta),origin[2]))continue;
                         doc.ForceRebuild3(false);
                     }
                     var mark=new Mark(current,DisplayReader.Read(current));

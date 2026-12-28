@@ -47,15 +47,46 @@ namespace SWOffline.Layout {
             for(int i=0;i<shapes.Length;i++)
             for(int j=i+1;j<shapes.Length;j++){
                 var a=shapes[i];var b=shapes[j];
-                // A parallel pair shares the same dimension lane. Reject stacked
-                // projections on that lane even when the cuts themselves are apart.
-                bool horizontal=a.Right-a.Left>a.Top-a.Bottom;
-                if(horizontal==(b.Right-b.Left>b.Top-b.Bottom))
-                    Require(horizontal ? a.Top+Tol<b.Bottom || b.Top+Tol<a.Bottom :
-                        a.Right+Tol<b.Left || b.Right+Tol<a.Left);
+                // Physical separation includes the two semicircular tips.
+                // Width projection conflicts are resolved in drawing space.
                 Require(a.Right+Tol<b.Left || b.Right+Tol<a.Left || a.Top+Tol<b.Bottom || b.Top+Tol<a.Bottom);
             }
             return loops.ToArray();
+        }
+        // Model axis along the slot, positive right/up. Return sheet offsets
+        // in mm from the transformed centre, independent of COM loop order.
+        internal double[] WidthOffsets(WindowContour[] all,double scale,double low,double high,double gap){
+            Require(ArcCount==2 && Point.Finite(scale) && scale>0 && low<0 && high>0 && gap>=0);
+            bool horizontal=Right-Left>Top-Bottom;
+            double Start(WindowContour c)=>horizontal?c.Left:c.Bottom;
+            double End(WindowContour c)=>horizontal?c.Right:c.Top;
+            var center=(Start(this)+End(this))/2;
+            double before=double.NegativeInfinity,after=double.PositiveInfinity;
+            foreach(var c in all){
+                if(c==this || horizontal!=(c.Right-c.Left>c.Top-c.Bottom))continue;
+                double separation=horizontal?Math.Max(c.Bottom-Top,Bottom-c.Top):Math.Max(c.Left-Right,Left-c.Right);
+                if(separation*scale>gap+Tol)continue;
+                if(End(c)<Start(this))before=Math.Max(before,End(c));
+                else if(Start(c)>End(this))after=Math.Min(after,Start(c));
+            }
+            var candidates=new List<double>();
+            // Preserve the original side on ordinary parallel plates. For an
+            // inline pair, each end faces out so extensions do not retrace.
+            for(int i=0;i<5;i++){
+                if(horizontal && double.IsNegativeInfinity(before))candidates.Add(low-5.5*i);
+                if(!horizontal && double.IsPositiveInfinity(after))candidates.Add(high+5.5*i);
+            }
+            if(candidates.Count==0){
+                if(double.IsNegativeInfinity(before) || double.IsPositiveInfinity(after)){
+                    for(int i=0;i<5;i++)candidates.Add(horizontal?high+5.5*i:low-5.5*i);
+                }else{
+                    // Middle members need an actual gap between tips. Never
+                    // route through the neighbouring opening to reach a margin.
+                    if((Start(this)-before)*scale>=12+2*gap)candidates.Add(((before+Start(this))/2-center)*scale);
+                    if((after-End(this))*scale>=12+2*gap)candidates.Add(((after+End(this))/2-center)*scale);
+                }
+            }
+            return candidates.ToArray();
         }
         internal WindowContour(Edge[] contour){
             Require(contour.Length==4 || contour.Length==8);
