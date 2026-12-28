@@ -23,6 +23,7 @@
     <Compile Include="../../offline/OrdinateSubset.cs" />
     <Compile Include="../../offline/LayeredHoleSchedule.cs" />
     <Compile Include="../../offline/LayeredPlate.cs" />
+    <Compile Include="../../offline/LayerRecord.cs" />
     <Compile Include="../../offline/LayeredSheet.cs" />
     <Compile Include="../../offline/LayeredWidths.cs" />
     <Compile Include="../../offline/LayeredRadius.cs" />

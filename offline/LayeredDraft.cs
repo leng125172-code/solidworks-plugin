@@ -97,6 +97,7 @@ namespace SWOffline {
             CheckLayers(d);
             d.ExpectedLabels=new System.Collections.Generic.Dictionary<string,string>(StringComparer.Ordinal);
             d.Count=AllSignatures(new PlateViews(drawing,true,true),d.Work,d.ExpectedLabels).Length;
+            if(DesignValue(doc,"",SectionDesign.Layers)!=null)LayerSeal(d,false);
             d.Ready=true;
         }
 
@@ -135,6 +136,8 @@ namespace SWOffline {
             Require(!model.GetSaveFlag() && model.GetPathName()==d.PartSource && layout.Main.ReferencedConfiguration==d.PartConfiguration &&
                 model.ConfigurationManager.ActiveConfiguration.Name==layout.Main.ReferencedConfiguration,
                 "G57 模型或配置已改变。");
+            SectionRoute(model,d.PartConfiguration,d.Document);
+            if(d.Ready && DesignValue(d.Document,"",SectionDesign.Layers)!=null)LayerSeal(d,false);
             if(d.Profile.fourCorners)TitleFields.Bind(d.Document,model,d.PartConfiguration,d.Profile,false);
             var bodies=((IPartDoc)model).GetBodies2(0,false) as object[];
             Require(bodies!=null && bodies.Length==1,"G57 当前模型不是单实体。");
@@ -204,9 +207,11 @@ namespace SWOffline {
             }
             Verify();
             if(d.Axial!=null)VerifyDesignDigest(d.Document,AxialKey,d.Axial.Record,true,"J13");
+            else LayerSeal(d,true);
             SavePair(d,()=>{
                 Verify();
                 if(d.Axial!=null)VerifyDesignDigest(d.Document,AxialKey,d.Axial.Record,false,"J13");
+                else LayerSeal(d,false);
                 Require(IsCurrent(d) && !d.Document.GetSaveFlag(),"G72 导出后副本有未保存的更改。");
             });
         }

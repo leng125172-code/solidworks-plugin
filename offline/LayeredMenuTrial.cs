@@ -154,6 +154,14 @@ namespace SWOffline {
             var expectedAreas=new[]{1934.2205450853,2732.5154598998,2057.0495827718,1677.0495827718};
             var body=(IBody2)((object[])((IPartDoc)views.Main.ReferencedDocument).GetBodies2(0,false)).Single();
             var plate=LayeredReader.Read(app,body);
+            if(delivered!=null){
+                var props=doc.Extension.get_CustomPropertyManager("");
+                var status=props.Get6(SectionDesign.Layers,false,out var raw,out var value,out var resolved,out var linked);
+                var expected=LayerRecord.Create(plate,views.Main.ReferencedConfiguration,null,60,views.Iso.GetDisplayMode2());
+                Check(status==(int)swCustomInfoGetResult_e.swCustomInfoGetResult_ResolvedValue &&
+                    resolved && !linked && raw==value && value==ScheduleSeal.Digest(expected),"layeredReopenDigest");
+                facts["layeredReopenDigest"]="checked";
+            }
             var inclined=LayeredLengths.Read(plate).Single(s=>s.Axis=='A' && !s.Back);
             var center=LayeredSlotCenter.Resolve(app,doc,views.Main,plate,inclined,LayeredReader.Bounds(body,-1),false);
             for(int axis=0;axis<2;axis++){

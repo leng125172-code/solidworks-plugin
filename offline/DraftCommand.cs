@@ -132,6 +132,14 @@ namespace SWOffline {
             var solids=(object[])((IPartDoc)model).GetBodies2(0,false);
             Require(solids!=null && solids.Length==1,"请使用单实体安装板。");
             var declared=SectionRoute(model,view.ReferencedConfiguration,doc);
+            if(declared==SectionDesign.Layers){
+                Require(views.Top==null && views.Details.Count==0,"G73 综合板出现未支持的视图。");
+                var plate=LayeredReader.Read(application,(IBody2)solids[0]);
+                Require(plate!=null,"G73 综合板交付记录与当前实体不符。");
+                var settings=new ProfileStore(ProfilePath()).Load(TemplateSeed());
+                ExistingLayers(doc,source,views,plate,settings.profiles.Single(f=>f.name==settings.Default));
+                return;
+            }
             Require(views.Details.Count==0 || declared==ShaftKey,"J18 请人工核对当前结构的局部视图，原图已保留。");
             bool sealedShaft=DesignValue(doc,"",ShaftKey)!=null;
             bool sealedAxial=DesignValue(doc,"",AxialKey)!=null;

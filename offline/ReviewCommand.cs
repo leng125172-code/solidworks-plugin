@@ -130,41 +130,32 @@ namespace SWOffline {
         // A reopened file has no pending draft or cached design stamp.
         // Check its native notes against the current configuration, read only.
         System.Collections.Generic.Dictionary<string,double> ReviewScheduledNotes(IModelDoc2 doc,IDrawingDoc drawing,SheetZones zones,DrawingProfile profile){
-            double gap=profile.clearanceMm;
+            var inspected=new System.Collections.Generic.HashSet<IModelDoc2>();
             var sheet=(IView)drawing.GetFirstView();
             for(var v=(IView)sheet.GetNextView();v!=null;v=(IView)v.GetNextView()){
                 if(!(v.ReferencedDocument is IPartDoc) || string.IsNullOrWhiteSpace(v.ReferencedConfiguration))continue;
                 var part=(IModelDoc2)v.ReferencedDocument;
                 SectionRoute(part,v.ReferencedConfiguration,doc,true);
-                if(!ModelHoleSchedule.HasSchedule(part,v.ReferencedConfiguration))continue;
-                var views=new PlateViews(drawing,true,true);
+                bool scheduled=ModelHoleSchedule.HasSchedule(part,v.ReferencedConfiguration);
+                if(!scheduled && !inspected.Add(part))
+                    continue;
                 Require(part.ConfigurationManager.ActiveConfiguration.Name==v.ReferencedConfiguration,
                     "H20 当前零件配置与工程图不同，无法核对孔注。");
                 var bodies=((IPartDoc)part).GetBodies2(0,false) as object[];
+                if(!scheduled && (bodies==null || bodies.Length!=1))continue;
                 Require(bodies!=null && bodies.Length==1,"H20 无法确认逐孔清单对应的单实体。");
                 var body=(IBody2)bodies[0];
-                var plate=LayeredReader.Read(application,body);
-                if(plate!=null){
-                    var design=new ModelHoleSchedule.LayerDesign(part,v.ReferencedConfiguration,plate);
-                    LayeredBoreNotes.Apply(doc,views,body,design.Bores,false,zones,gap);
-                    if(design.Bores.Any(b=>b.Size.NeedsSection)){
-                        // A shoulder has no ordinary hole note. Verify the actual
-                        // section and all its dimensions even without a pending preview.
-                        var pinned=ExistingLayerCuts(views,plate);
-                        Require(pinned!=null && pinned.All(p=>p!=null && !String.IsNullOrWhiteSpace(p.ExistingLabel)),
-                            "G64 缺少逐孔设计所需的轴剖视图或标识。");
-                        CheckLayerCuts(views,plate,pinned,new Draft{Document=doc,Profile=profile},create:false);
-                        return LayerReferences(views,plate);
-                    }
-                }else{
-                    var pattern=new Pattern(views.Main);
-                    Require(pattern.Scheduled!=null,"H20 逐孔清单与工程图不匹配。");
-                    BoreNotes.Verify(views.Main,true,pattern.Slot,pattern.Scheduled);
-                    if(pattern.Scheduled.Any(b=>b.Size.NeedsSection)){
-                        var reopened=new Draft{Document=doc,Profile=profile,Drills=ExistingDrills(views,pattern.Scheduled)};
-                        CheckDrillCuts(reopened,views,pattern.Scheduled,zones,false);
-                        return DrillReferences(reopened,views);
-                    }
+                Require(!LayeredReader.Candidate(body),
+                    "G73 检测到可能的综合板结构，缺少交付摘要。请从已有图补标入口重新核对槽窗、加工面及剖视后另存。");
+                if(!scheduled)continue;
+                var views=new PlateViews(drawing,true,true);
+                var pattern=new Pattern(views.Main);
+                Require(pattern.Scheduled!=null,"H20 逐孔清单与工程图不匹配。");
+                BoreNotes.Verify(views.Main,true,pattern.Slot,pattern.Scheduled);
+                if(pattern.Scheduled.Any(b=>b.Size.NeedsSection)){
+                    var reopened=new Draft{Document=doc,Profile=profile,Drills=ExistingDrills(views,pattern.Scheduled)};
+                    CheckDrillCuts(reopened,views,pattern.Scheduled,zones,false);
+                    return DrillReferences(reopened,views);
                 }
                 return null;
             }
@@ -190,7 +181,10 @@ namespace SWOffline {
                 bool layered=current && (pending.Layers!=null || pending.Axial!=null);
                 try{
                     ModelHoleSchedule.CheckSeal(doc,current?pending.HoleStamp:null);
-                    if(!current && DesignValue(doc,"",AxialKey)!=null){
+                    if(!current && DesignValue(doc,"",SectionDesign.Layers)!=null){
+                        layered=true;
+                        refs=ReviewDeliveredLayers(doc,profile,zones);
+                    }else if(!current && DesignValue(doc,"",AxialKey)!=null){
                         ReviewDeliveredAxial(doc,profile,zones);
                         layered=true;
                     }else if(current && pending.Shaft!=null)CheckShaft(doc,pending,out _,indices);

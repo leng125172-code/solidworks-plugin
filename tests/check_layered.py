@@ -31,10 +31,11 @@ def check_report(data, mode):
             require(trial.get('delivery')=='published','delivery')
             require(trial.get('draftPair')=='saved','draftPair')
             require(trial.get('draftReopen')=='checked','draftReopen')
+            require(trial.get('layeredReopenDigest')=='checked','layeredReopenDigest')
             require('layeredDiscard' not in trial,'unexpected layeredDiscard')
         else:
             trial=check_preview_session(data,mode)
-            require(not any(key in trial for key in (*FILES.values(),'layeredText')),'unexpected pair artifacts')
+            require(not any(key in trial for key in (*FILES.values(),'layeredText','layeredReopenDigest')),'unexpected pair artifacts')
             require(trial.get('layeredDiscard')=='clean','layeredDiscard')
         seconds=data['observationSeconds']
         require(type(seconds) in (int,float) and math.isfinite(seconds),'observation period')

@@ -67,25 +67,34 @@ namespace SWOffline.Layout {
         }
 
         // Full circles (drilled holes) and axis-aligned through-slots keep their previous paths.
-        internal static LayeredPlate Read(ISldWorks app,IBody2 body){
+        static bool Candidate(IBody2 body,out double[] min,out double[] max){
             var faces=Faces(body);
             var round=faces.Where(f=>{
                 var s=(ISurface)f.GetSurface();
                 return s.IsCylinder() && Near(Math.Abs(((double[])s.CylinderParams)[5]),1);
             }).ToArray();
-            var min=Bounds(body,-1);var max=Bounds(body,1);
+            min=Bounds(body,-1);max=Bounds(body,1);
+            double bottom=min[2],top=max[2];
             bool window=WindowCandidate(faces,round,min[2],max[2]);
             if(!window && !round.SelectMany(Edges).Any(e=>((ICurve)e.GetCurve()).IsCircle() &&
-                e.GetStartVertex()!=null && Pos(e.GetStartVertex())[2]>min[2]+1e-9 &&
-                Pos(e.GetStartVertex())[2]<max[2]-1e-9))return null;
+                e.GetStartVertex()!=null && Pos(e.GetStartVertex())[2]>bottom+1e-9 &&
+                Pos(e.GetStartVertex())[2]<top-1e-9))return false;
             // A split counterbore also has arc vertices inside the plate.
             // Require a corresponding interior straight rail before diverting it.
             if(!window && !faces.Any(f=>((ISurface)f.GetSurface()).IsPlane() &&
                 Near(((double[])f.Normal)[2],0) && Edges(f).Any(e=>{
                     if(!((ICurve)e.GetCurve()).IsLine() || e.GetStartVertex()==null || e.GetEndVertex()==null)return false;
                     var a=Pos(e.GetStartVertex());var b=Pos(e.GetEndVertex());
-                    return a[2]>min[2]+1e-9 && a[2]<max[2]-1e-9 && Math.Abs(a[2]-b[2])<1e-9;
-                })))return null;
+                    return a[2]>bottom+1e-9 && a[2]<top-1e-9 && Math.Abs(a[2]-b[2])<1e-9;
+                })))return false;
+            return true;
+        }
+
+        // Unsealed documents need only the entrance checks. Avoid constructing
+        // temporary solids in the general read-only review command.
+        internal static bool Candidate(IBody2 body)=>Candidate(body,out _,out _);
+        internal static LayeredPlate Read(ISldWorks app,IBody2 body){
+            if(!Candidate(body,out var min,out var max))return null;
             var size=max.Zip(min,(a,b)=>a-b).ToArray();
             double volume=Volume(body);
             var modeler=(IModeler)app.GetModeler();

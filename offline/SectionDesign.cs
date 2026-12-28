@@ -6,7 +6,7 @@ namespace SWOffline.Layout {
     // Select only by explicit configuration properties. A drawing digest may
     // confirm the selected branch, but cannot supply the missing design.
     internal static class SectionDesign {
-        internal const string Axial="SWPlate_AxialDigest",Shaft="SWPlate_ShaftDigest",
+        internal const string Layers="SWPlate_LayerDigest",Axial="SWPlate_AxialDigest",Shaft="SWPlate_ShaftDigest",
             Channel="SWPlate_ChannelDigest",Groove="SWPlate_UndercutDigest";
         static readonly string[] AxialFields={"SWP_EdgeFinish","SWP_Pocket","SWP_Raised",
             "SWP_Relief","SWP_Seal","SWP_Keyway"};
@@ -26,6 +26,12 @@ namespace SWOffline.Layout {
             if(records.Length>1 || keys.Length>1 || records.Length!=0 && global.Concat(config).Any(n=>
                 n.Equals("SWP_Holes",StringComparison.OrdinalIgnoreCase) || n.StartsWith("SWP_Hole_",StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidDataException("J13 剖面设计、逐孔清单或交付摘要冲突。");
+            // Layered plates derive geometry from the body and may also carry a hole schedule.
+            if(drawing.Contains(Layers,StringComparer.OrdinalIgnoreCase)){
+                if(keys.Length!=0 || records.Length!=0)
+                    throw new InvalidDataException("J13 综合板摘要与其他剖面设计冲突。");
+                return Layers;
+            }
             string key=records.Length==0?null:Family(records[0]);
             if(keys.Length!=0 && key!=keys[0])
                 throw new InvalidDataException("J13 交付摘要与当前零件设计类型不一致，请检查配置和设计记录。");

@@ -20,6 +20,8 @@ internal static class AxialSectionCases {
             var drawing=new[]{digest.ToLowerInvariant()};
             assert(SectionDesign.Route(empty,local,empty,false)==digest,"first fill "+prop);
             assert(SectionDesign.Route(empty,local,drawing,true)==digest,"approved "+prop);
+            Reject(empty,local,new[]{SectionDesign.Layers},"mixed layer design "+prop);
+            Reject(empty,empty,new[]{SectionDesign.Layers,digest},"mixed layer digest "+prop);
             Reject(empty,local,empty,"missing digest "+prop);
             Reject(empty,empty,drawing,"missing design "+prop);
             Reject(local,empty,drawing,"global record "+prop);
@@ -30,6 +32,9 @@ internal static class AxialSectionCases {
             Reject(empty,new[]{prop,prop=="SWP_Seal"?"SWP_Keyway":"SWP_Seal"},drawing,"two records "+prop);
         }
         assert(SectionDesign.Route(empty,new[]{"SWP_Holes","SWP_Hole_1"},empty,true)==null,"ordinary hole schedule");
+        foreach(var local in new[]{empty,new[]{"SWP_Holes","SWP_Hole_1"}})
+            assert(SectionDesign.Route(empty,local,new[]{SectionDesign.Layers.ToLowerInvariant()},true)==SectionDesign.Layers,
+                "sealed layered plate with optional schedule");
         foreach(bool vertical in new[]{true,false}){
             var m=new double[13];
             m[vertical?4:0]=1;m[vertical?2:5]=1;m[vertical?6:7]=-1;

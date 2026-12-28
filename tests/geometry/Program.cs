@@ -458,6 +458,7 @@ ChannelSheetCases.Run(Assert);
 UndercutCases.Run(Assert);
 UndercutDesignCases.Run(Assert);
 LayeredPlateCases.Run(Assert);
+LayerRecordCases.Run(Assert);
 DensePlateCases.Run(Assert);
 MixedBlindCases.Run(Assert);
 MixedSinkCases.Run(Assert);

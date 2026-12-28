@@ -35,7 +35,7 @@ def sample(mode):
                        layeredAssociations='checked',layeredScales='1,1,0.5,0.4|0.5,0.5,0.5,0.5')
     if mode.endswith('pair'):
         text,pdf,drawing=artifacts()
-        data['trial'].update(delivery='published',draftPair='saved',draftReopen='checked',
+        data['trial'].update(delivery='published',draftPair='saved',draftReopen='checked',layeredReopenDigest='checked',
                              layeredText=text,layeredPdfSha256=sha256(pdf).hexdigest(),
                              layeredDrawingSha256=sha256(drawing).hexdigest())
     else:
@@ -78,7 +78,7 @@ class LayeredReport(unittest.TestCase):
     def test_mixed_delivery_evidence(self):
         for mode in CASES:
             data=sample(mode)
-            extra={'layeredDiscard':'clean'} if mode.endswith('pair') else {'draftPair':'saved','draftReopen':'checked'}
+            extra={'layeredDiscard':'clean'} if mode.endswith('pair') else {'draftPair':'saved','draftReopen':'checked','layeredReopenDigest':'checked'}
             for key,value in extra.items():
                 with self.subTest(mode=mode,key=key),self.assertRaises(ValueError):
                     check_report({**data,'trial':{**data['trial'],key:value}},mode)
