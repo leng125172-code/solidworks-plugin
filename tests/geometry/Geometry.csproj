@@ -17,6 +17,9 @@
     <Compile Include="../../offline/PrintFit.cs" />
     <Compile Include="../../offline/HoleProfile.cs" />
     <Compile Include="../../offline/AxialProfiles.cs" />
+    <Compile Include="../../offline/ChannelProfile.cs" />
+    <None Include="../../examples/channel-profiles.csv" Link="channel-profiles.csv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/channel-sections.csv" Link="channel-sections.csv" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../offline/HoleDesign.cs" />
     <None Include="../../examples/sections.csv" Link="sections.csv" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../offline/OrdinateSpacing.cs" />

@@ -32,6 +32,7 @@ namespace SWOffline {
             var bodies=(object[])((IPartDoc)part).GetBodies2(0,false);
             Require(bodies!=null && bodies.Length==1,"请使用单实体安装板。");
             var body=(IBody2)bodies[0];
+            ChannelReader.CheckBeforeDraft(body);
             double Limit(int axis,int sign){
                 double x=0,y=0,z=0;
                 Require(body.GetExtremePoint(axis==0?sign:0,axis==1?sign:0,axis==2?sign:0,out x,out y,out z),

@@ -21,3 +21,16 @@
 ## 重建
 
 在 examples 下依次运行 FreeCAD Python 脚本 hole_plate.py、slot_plate.py、grooves.py，再用系统 Python 与 pycairo、Noto Sans CJK SC 运行 holes.py、plate_sheet.py、slot_sheet.py。在仓库根目录用含 ReportLab、pypdf 的 Python 运行 `tests/v1_atlas.py --write`。需安装 DroidSansFallbackFull、DejaVuSans 和 Poppler。重建时逐页渲染对比 8 张原始矢量参考页，再检查清单和签核页。仅在评审后提交 PDF 和哈希。严禁用工程师原图或非脱敏素材替换自建参考。
+
+### 第 8 页 P05 / P06 深孔与交叉孔
+
+验收清单在第 15 页。运行 `tests/run_channels.sh` 复测本地几何；如系统 Python 缺少 FreeCAD 模块，将 `FREECAD_USR` 指到包含 bin/python 和 lib/FreeCAD.so 的目录。需先按下节生成自建 STEP。此命令不启动 CAD，也不更改冻结包。
+
+|样件|实际入口与出口|通过孔轴的剖切面|应保留的材料|
+|---|---|---|---|
+|P05 deep.step|X 轴两端 Ø4，跨度 66|沿 Y 从最小端 20 mm 处取 XZ 截面|两块 66 × 6，合计 792 mm²|
+|P06 cross.step|X 轴 Ø4 跨度 66，Y 轴 Ø6 跨度 40|沿 Z 从最小端 8 mm 处取 XY 截面|四块 30 × 18，合计 2160 mm²|
+
+只凭孔口顺序无法认定进刀面。两端圆边与孔壁须同轴同径，交叉孔须检查轴线共面及交叠体积。错层分离、相切、偏心相通和缺失出口均不能套用共面贯穿图。偏心相通仍需另建剖面和判据。
+
+`examples/channel_probe.py --check` 直接读回两份 STEP，另建八个内存对照，按当前几何内核对照两份 CSV。更换内核发生差异时先核查模型和精度，再评审是否更新数据。C# 检查器只接收外包围盒、实体体积和孔口信息，另用实际布尔切片核对剖面方向、位置、区域边界和面积。开口次序反转、平移、同径和轴向置换另验。读取器在两个菜单入口预检侧向孔壁，C31/C32 表示截面或实体不满足条件，C33 表示识别后尚需原生剖视与关联标注。没有对应的安装版原生交付证据时，保持矩阵原状态。

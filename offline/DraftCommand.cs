@@ -106,6 +106,12 @@ namespace SWOffline {
             var views=new PlateViews((IDrawingDoc)doc);
             var view=views.Main;
             Require(views.Side!=null,$"V17 视图 {view.Name} 缺少表达板厚的侧视图。请补充投影视图并保存后重试，未修改原图。");
+            var model=(IModelDoc2)view.ReferencedDocument;
+            Require(model.ConfigurationManager.ActiveConfiguration.Name==view.ReferencedConfiguration,
+                "B03 请先解析当前零件配置。");
+            var solids=(object[])((IPartDoc)model).GetBodies2(0,false);
+            Require(solids!=null && solids.Length==1,"请使用单实体安装板。");
+            ChannelReader.CheckBeforeDraft((IBody2)solids[0]);
             string sideInfo="在侧视图检查并补标板厚。";
             var pattern=new Pattern(view);
             if(pattern.Rear)sideInfo+="副本主视图将显示背面孔口虚线。";

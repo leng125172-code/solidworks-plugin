@@ -335,4 +335,5 @@ foreach(bool verticalDim in new[]{false,true}){
     Assert(!tip.Conflicts(Stub(224,217.65,45),.75),"wide gap unchanged");
 }
 AxialCases.Run(Assert);
+ChannelCases.Run(Assert);
 Console.WriteLine($"PASS {checks} geometry checks");

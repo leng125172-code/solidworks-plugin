@@ -171,7 +171,8 @@ def check():
     lock=DOC/'V1Atlas.sha256'
     files=[ATLAS,DOC/'V1Matrix.csv']+[ROOT/'examples'/s for s in (
         'holes.py','plate_sheet.py','hole_plate.py','sections.csv','grooves.py',
-        'slot_plate.py','slot_sheet.py','slot-walls.csv')]
+        'slot_plate.py','slot_sheet.py','slot-walls.csv',
+        'channel_probe.py','channel-profiles.csv','channel-sections.csv')]
     write=sys.argv[1:]==['--write']
     if write:
         with TemporaryDirectory(dir=DOC) as tmp:
@@ -196,6 +197,8 @@ def cases(modes):
     extras={'draftonly':['V18','V19'],'mixed':['V18']}
     by_id={row['ID']:(n,row) for n,(_,group) in enumerate(plan(),9) for row in group}
     for mode in modes:
+        if mode in by_id:
+            index[mode]=by_id[mode]
         matches=[index[mode]] if mode in index else [by_id[key] for key in extras.get(mode,[])]
         if not matches:
             print(mode,'仅作专项对照，不能替代图号验收')
