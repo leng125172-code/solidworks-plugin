@@ -113,6 +113,7 @@ internal static class LayeredPlateCases {
             var plate=new LayeredPlate(width,height,thickness,solid,cuts);
             assert(plate.Sites.Length==10,"ten sites from eleven removed solids");
             VerifyLengths(plate);
+            LayeredSectionCases.Check(plate,assert);
             VerifyLocations(plate);
             SlotProfile Site(double x,double y)=>plate.Sites.Single(s=>
                 Near(s.Layers[0].Center.X,x) && Near(s.Layers[0].Center.Y,y));
@@ -182,6 +183,23 @@ internal static class LayeredPlateCases {
 
         LayeredPlate Simple(params Layer[] layers)=>new LayeredPlate(width,height,thickness,
             stock-layers.Sum(Amount),layers.Select(Single).ToArray());
+        // Moving the blind slot moves the entire cut, including any other
+        // contours it intersects. Reference areas here are hand-calculated.
+        LayeredSections MovedCut(double x,int other)=>LayeredSections.Read(
+            Simple(Slice(2,dx:x-75,dy:other==1 || other==3?-40:0),Slice(other))).Single();
+        var miss=MovedCut(43,1);
+        assert(miss.Faces==1 && Near(miss.Area,2500),"clear of other slot");
+        var arc=MovedCut(40,4);
+        assert(arc.Faces==1 && Near(arc.Area,2500),"clear of vertical slot");
+        var roundedCut=MovedCut(59,8);
+        assert(roundedCut.Faces==2 && Near(roundedCut.Area,2500-16*(14+2*Math.Sqrt(12))),
+            "cut through two quarter arcs, ignore other side of circles");
+        var trimmed=MovedCut(119,3);
+        assert(trimmed.Faces==2 && Near(trimmed.Area,2500-16*8),"open end circular chord");
+        foreach(var pair in new[]{(x:57d,id:8),(x:29d,id:4),(x:117d,id:3)}){
+            try{MovedCut(pair.x,pair.id);throw new Exception("accepted tangent cut");}
+            catch(InvalidDataException ex){assert(ex.Message.StartsWith("G62 "),"tangent or coincident wall intercepted");}
+        }
         assert(!Simple(Slice(2)).NeedsBack && Simple(Slice(6)).NeedsBack,"back view based on entry");
         assert(!Simple(Slice(7,1),Slice(7)).Matches(Simple(Slice(7,1,low:9.5),Slice(7))),
             "same projected width with changed web blocked");

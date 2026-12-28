@@ -171,7 +171,7 @@ def check():
     lock=DOC/'V1Atlas.sha256'
     files=[ATLAS,DOC/'V1Matrix.csv']+[ROOT/'examples'/s for s in (
         'holes.py','plate_sheet.py','hole_plate.py','sections.csv','grooves.py',
-        'slot_plate.py','slot_sheet.py','slot-walls.csv',
+        'slot_plate.py','slot_sheet.py','slot-walls.csv','slot-fragments.csv','slot-sections.csv',
         'channel_probe.py','channel-profiles.csv','channel-sections.csv')]
     write=sys.argv[1:]==['--write']
     if write:

@@ -30,6 +30,7 @@ namespace SWOffline {
                     grid.Columns[n].SortMode=DataGridViewColumnSortMode.NotSortable;
                 }
                 var cuts=LayeredDepths.Read(plate);
+                var sections=LayeredSections.Read(plate);
                 for(int i=0;i<plate.Sites.Length;i++){
                     var r=new LayeredReview(plate.Sites[i]);
                     var cut=cuts.SingleOrDefault(d=>d.Site==i);
@@ -39,11 +40,16 @@ namespace SWOffline {
                     grid.Rows.Add(i+1,r.Form,r.Location,r.Size,r.Faces,r.Web,section);
                 }
                 var close=new Button{Text="关闭复核",DialogResult=DialogResult.Cancel,Dock=DockStyle.Bottom,Height=42};
-                dialog.Controls.Add(grid);dialog.Controls.Add(title);dialog.Controls.Add(close);
+                var tabs=new TabControl{Dock=DockStyle.Fill};
+                var table=new TabPage("结构与基准");
+                table.Controls.Add(grid);
+                tabs.TabPages.Add(table);
+                if(sections.Length>0)tabs.TabPages.Add(LayeredSectionPanel.Create(plate,sections));
+                dialog.Controls.Add(tabs);dialog.Controls.Add(title);dialog.Controls.Add(close);
                 if(plan!=null){
                     var preview=new Button{Text="确认基准并预览",DialogResult=DialogResult.OK,Dock=DockStyle.Bottom,Height=42};
                     dialog.Controls.Add(preview);
-                    grid.BringToFront();
+                    tabs.BringToFront();
                 }
                 dialog.CancelButton=close;
                 return dialog.ShowDialog(new Owner(((IFrame)application.Frame()).GetHWndx64()))==DialogResult.OK;

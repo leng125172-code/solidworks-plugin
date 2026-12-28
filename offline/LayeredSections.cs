@@ -1,0 +1,145 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using Kind=SWOffline.Layout.SlotProfile.Kind;
+using Layer=SWOffline.Layout.SlotProfile.Layer;
+
+namespace SWOffline.Layout {
+    // One section per distinct cutting plane. Distances along the cut start
+    // at the stock boundary. Areas are in model mm², independent of scale.
+    internal sealed class LayeredSections {
+        const double Tol=1e-6;
+        internal readonly Point Start,End;
+        internal readonly double Length,Area;
+        internal readonly int Faces;
+        internal readonly int[] Sites,Targets;
+        internal readonly Band[] Voids;
+
+        internal readonly struct Band {
+            internal readonly int Site;
+            internal readonly double Low,High,Left,Right,TopLeft,TopRight;
+            internal double Area=>(Right-Left+TopRight-TopLeft)*(High-Low)/2;
+            internal Band(int site,double low,double high,double a,double b,double c,double d){
+                Site=site;Low=low;High=high;Left=a;Right=b;TopLeft=c;TopRight=d;
+                Need(high>low && a<=b+Tol && c<=d+Tol && Area>Tol);
+            }
+        }
+        static void Need(bool ok){
+            if(!ok)throw new InvalidDataException("G62 整板剖切线与轮廓相切、重合或切除范围不明确。");
+        }
+        static double Norm(Point p)=>Math.Sqrt(p.Dot(p));
+        static bool Same(Point a,Point b)=>Norm(a-b)<Tol;
+        static bool SameCut(LayeredDepths a,LayeredDepths b)=>
+            (Same(a.Start,b.Start) && Same(a.End,b.End)) || (Same(a.Start,b.End) && Same(a.End,b.Start));
+
+        // Intersect the infinite line with a verified convex trimmed contour.
+        // Endpoints shared by two edges count just once.
+        static double[] Chord(Layer layer,Point start,Point u,double length){
+            var n=new Point(-u.Y,u.X);
+            var hits=new List<double>();
+            void Hit(double t){
+                Need(t>=-Tol && t<=length+Tol);
+                if(!hits.Any(v=>Math.Abs(t-v)<Tol))hits.Add(Math.Max(0,Math.Min(length,t)));
+            }
+            foreach(var e in layer.Boundary){
+                var a=e.A-start;var b=e.B-start;
+                double h=a.Dot(n),k=b.Dot(n);
+                if(e.Sweep==0){
+                    Need(Math.Abs(h)>Tol || Math.Abs(k)>Tol);
+                    if(Math.Abs(h)<=Tol)Hit(a.Dot(u));
+                    else if(Math.Abs(k)<=Tol)Hit(b.Dot(u));
+                    else if(h*k<0)Hit((a+(b-a)*(h/(h-k))).Dot(u));
+                    continue;
+                }
+                var c=e.Center-start;
+                var mid=e.Mid-e.Center;
+                double r=Norm(mid),d=c.Dot(n);
+                if(Math.Abs(d)>r+Tol)continue;
+                double half=Math.Sqrt(Math.Max(0,r*r-d*d));
+                foreach(double t in new[]{c.Dot(u)-half,c.Dot(u)+half}){
+                    // The supporting circle's far side is not part of this trim.
+                    if((u*t-c).Dot(mid)<r*r*Math.Cos(e.Sweep/2)-Tol*r)continue;
+                    Need(half>Tol);
+                    Hit(t);
+                }
+            }
+            Need(hits.Count==0 || hits.Count==2);
+            return hits.OrderBy(x=>x).ToArray();
+        }
+
+        // A full-length dovetail is an expanding interval in Y towards the
+        // floor. Split the trapezoid where its sides cross the stock ends.
+        static IEnumerable<Band> Taper(int site,SlotProfile p,Point start,Point u,double length){
+            var baseLayer=p.Layers.First();var mouth=p.Layers.Last();
+            double lo=baseLayer.Low,hi=mouth.High,y=mouth.Center.Y;
+            double Width(double z)=>baseLayer.Width+(mouth.Width-baseLayer.Width)*(z-lo)/(hi-lo);
+            double At(double w)=>lo+(hi-lo)*(w-baseLayer.Width)/(mouth.Width-baseLayer.Width);
+            var levels=new List<double>{lo,hi};
+            foreach(double at in new[]{start.Y,start.Y+u.Y*length}){
+                double z=At(2*Math.Abs(at-y));
+                if(z>lo+Tol && z<hi-Tol && !levels.Any(v=>Math.Abs(v-z)<Tol))levels.Add(z);
+            }
+            levels.Sort();
+            double Clip(double x)=>Math.Max(0,Math.Min(length,x));
+            double Side(double z,int sign)=>Clip((y-start.Y)/u.Y+sign*Width(z)/(2*Math.Abs(u.Y)));
+            for(int i=1;i<levels.Count;i++){
+                double a=levels[i-1],b=levels[i];
+                if(Math.Abs(u.Y)<1e-10){
+                    Need(Math.Abs(2*Math.Abs(start.Y-y)-mouth.Width)>Tol &&
+                        Math.Abs(2*Math.Abs(start.Y-y)-baseLayer.Width)>Tol);
+                    if(2*Math.Abs(start.Y-y)<Width((a+b)/2))yield return new Band(site,a,b,0,length,0,length);
+                }else if(Side(a,1)-Side(a,-1)>Tol)
+                    yield return new Band(site,a,b,Side(a,-1),Side(a,1),Side(b,-1),Side(b,1));
+            }
+        }
+
+        LayeredSections(LayeredPlate plate,LayeredDepths[] group){
+            Start=group[0].Start;End=group[0].End;Length=Norm(End-Start);
+            Need(Length>Tol);
+            var u=(End-Start)*(1/Length);
+            var voids=new List<Band>();
+            var gaps=new List<(double Left,double Right)>();
+            for(int i=0;i<plate.Sites.Length;i++){
+                var site=plate.Sites[i];
+                if(site.Type==Kind.Dovetail){
+                    voids.AddRange(Taper(i,site,Start,u,Length));
+                    continue;
+                }
+                int count=0;
+                double left=0,right=Length;
+                foreach(var layer in site.Layers){
+                    var hit=Chord(layer,Start,u,Length);
+                    if(hit.Length==0)continue;
+                    count++;
+                    left=Math.Max(left,hit[0]);right=Math.Min(right,hit[1]);
+                    voids.Add(new Band(i,layer.Low,layer.High,hit[0],hit[1],hit[0],hit[1]));
+                }
+                // The validated plate has disjoint site envelopes. Only a
+                // continuous through path can separate two material islands.
+                if((site.Type==Kind.Through || site.Type==Kind.Stepped) && count==site.Layers.Length){
+                    Need(right-left>Tol);
+                    gaps.Add((left,right));
+                }
+            }
+            Voids=voids.OrderBy(v=>v.Left).ThenBy(v=>v.Low).ToArray();
+            Sites=Voids.Select(v=>v.Site).Distinct().ToArray();
+            Targets=group.Select(g=>g.Site).ToArray();
+            Need(Targets.All(t=>Sites.Contains(t)));
+            Area=Length*plate.Thickness-Voids.Sum(v=>v.Area);
+            Faces=1+gaps.Count(g=>g.Left>Tol && g.Right<Length-Tol);
+            Need(Area>Tol && Point.Finite(Area));
+        }
+        internal static LayeredSections[] Read(LayeredPlate plate){
+            var left=LayeredDepths.Read(plate).Where(d=>d.Type!=Kind.Dovetail).ToList();
+            var cuts=new List<LayeredSections>();
+            while(left.Count>0){
+                var first=left[0];
+                var group=left.Where(d=>SameCut(first,d)).ToArray();
+                left.RemoveAll(d=>SameCut(first,d));
+                cuts.Add(new LayeredSections(plate,group));
+            }
+            return cuts.ToArray();
+        }
+    }
+}
