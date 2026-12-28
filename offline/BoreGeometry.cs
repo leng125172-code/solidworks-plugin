@@ -18,14 +18,36 @@ namespace SWOffline.Layout {
             internal readonly Kind Type;
             internal readonly Side Face;
             internal readonly double Pilot,Outer,Depth;
+            internal readonly HoleDesign.Use Purpose;
+            internal readonly string Tolerance;
+            internal readonly double Nominal,Pitch,ThreadDepth;
+            internal Spec(Spec size,HoleDesign.Record r):this(size.Type,size.Face,size.Pilot,size.Outer,size.Depth){
+                Purpose=r.Purpose;Tolerance=r.Tolerance;Nominal=r.Nominal;Pitch=r.Pitch;ThreadDepth=r.ThreadDepth;
+            }
             internal double RemovedVolume(double thickness){
                 var volume=Pilot*Pilot*(Type==Kind.Blind?Depth:thickness);
                 if(Type==Kind.Counterbore)volume+=(Outer*Outer-Pilot*Pilot)*Depth;
                 return Math.PI*volume/4;
             }
-            internal Spec(Kind kind,Side side,double pilot,double outer,double depth){
+            internal Spec(Kind kind,Side side,double pilot,double outer,double depth):this(){
                 Type=kind;Face=side;Pilot=pilot;Outer=outer;Depth=depth;
             }
+        }
+        static string Num(double n)=>n.ToString("0.######",System.Globalization.CultureInfo.InvariantCulture);
+        internal static string Expected(Spec s,int count){
+            var side=s.Face==Side.Rear?"反面":"";
+            if(s.Purpose==HoleDesign.Use.Thread){
+                // Require the native callout to carry the actual thread. Never
+                // replace a pilot diameter with a literal thread designation.
+                return (count>1?count+"X":"")+side+"M"+Num(s.Nominal)+"X"+Num(s.Pitch)+"-"+s.Tolerance+
+                    (s.Type==Kind.Through?"贯穿":"<HOLE-DEPTH>"+Num(s.ThreadDepth)+"<MOD-DIAM>"+Num(s.Pilot)+"<HOLE-DEPTH>"+Num(s.Depth));
+            }
+            var fit=s.Purpose==HoleDesign.Use.Pin?"销孔配合"+s.Tolerance:"";
+            var label=(count>1?count+"X":"")+(s.Type==Kind.Blind?side:"")+"<MOD-DIAM>"+Num(s.Pilot);
+            if(s.Type==Kind.Blind)return label+"<HOLE-DEPTH>"+Num(s.Depth)+fit;
+            label+="贯穿";
+            if(s.Type==Kind.Counterbore)label+=side+"<HOLE-SPOT><MOD-DIAM>"+Num(s.Outer)+"<HOLE-DEPTH>"+Num(s.Depth);
+            return label+fit;
         }
         internal double X,Y;
         internal Spec Size;

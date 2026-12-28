@@ -24,6 +24,7 @@ namespace SWOffline {
             internal string[] Protected,Positions;
             internal Dictionary<string,string> ExpectedLabels;
             internal int OpeningCount,Count,AddedNotes,AddedThickness,AddedSlot,IsoMode;
+            internal string HoleStamp;
             internal bool IncludeNotes,HasWindow,CoordinatesOnly;
         }
         Draft pending;
@@ -52,6 +53,8 @@ namespace SWOffline {
         sealed class Pattern {
             internal IEdge[] Holes,Datum,Far=new IEdge[2];
             internal bool Stepped,Rear;
+            internal string HoleStamp;
+            internal BoreGeometry[] Scheduled;
             internal SlotDimensions Slot;
             internal IEdge[] Locations(int axis)=>Slot==null?Holes:Slot.Locations(axis);
             internal Pattern(IView v){
@@ -63,6 +66,8 @@ namespace SWOffline {
                 if(edges.Any(e=>((ICurve)e.GetCurve()).IsCircle() && e.GetStartVertex()!=null)){
                     Slot=new SlotDimensions(v,edges);
                     Stepped=Slot.Stepped;Rear=Slot.Rear;Holes=Slot.Holes;Datum=Slot.Datum;Far=Slot.Far;
+                    HoleStamp=ModelHoleSchedule.Bind(v,Slot.Bores);
+                    if(HoleStamp!=null){Scheduled=Slot.Bores;Stepped=true;}
                     return;
                 }
                 Require(lines.Length==4 && Holes.Length>0 && lines.Length+Holes.Length==edges.Length,
@@ -71,6 +76,8 @@ namespace SWOffline {
                 var bores=BoreReader.Read(v);
                 Rear=bores.Any(b=>b.Size.Face==BoreGeometry.Side.Rear);
                 Stepped=bores.Any(b=>b.Size.Type!=BoreGeometry.Kind.Through);
+                HoleStamp=ModelHoleSchedule.Bind(v,bores);
+                if(HoleStamp!=null){Scheduled=bores;Stepped=true;}
                 Holes=BoreReader.Openings(Holes,bores);
                 double[] A(IEdge e)=>(double[])((IVertex)e.GetStartVertex()).GetPoint();
                 double[] B(IEdge e)=>(double[])((IVertex)e.GetEndVertex()).GetPoint();
@@ -150,11 +157,11 @@ namespace SWOffline {
                 Ask($"视图 {view.Name}，一处四圆角矩形通窗、{pattern.Holes.Length} 个圆孔。请确认板左边为 X 零点、下边为 Y 零点。\r\n将标注窗边坐标、四处相同圆角及贯穿。{sideInfo}补孔注前请核对加工方向、螺纹、配合和特殊公差。仅在副本中补标。","确认基准并预览",offerNotes:pattern.Holes.Length>0):
                 pattern.Slot!=null?
                 Ask($"视图 {view.Name}，{pattern.Slot.Count} 处腰形通槽、{pattern.Holes.Length} 个圆孔。将补齐缺失的外形坐标。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n将定位两端圆心并标注槽宽及贯穿。{sideInfo}补孔注前请确认无螺纹、销孔配合或特殊要求。\r\n\r\n仅在副本中补标。调整后再次运行本命令，复核交付或放弃。","确认基准并预览",offerNotes:pattern.Holes.Length>0):
-                Ask($"视图 {view.Name}，共 {pattern.Holes.Length} 个圆孔。将补齐缺失的外形坐标。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n按 {profile.name} 的净距 {gap} mm 排列新增坐标，保留原图格式。{sideInfo}孔注按几何合并。请确认无螺纹、销孔配合及特殊公差，并核对加工方向。有特殊要求时仅预览坐标。\r\n\r\n将在原目录建立临时副本。调整后再次运行此命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
+                Ask($"视图 {view.Name}，共 {pattern.Holes.Length} 个圆孔。将补齐缺失的外形坐标。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n按 {profile.name} 的净距 {gap} mm 排列新增坐标，保留原图格式。{sideInfo}有逐孔清单时按设计分组，请核对加工面和修订。无清单时仅可确认普通孔，特殊要求未解析时仅预览坐标。\r\n\r\n将在原目录建立临时副本。调整后再次运行此命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
             if(answer!=DialogResult.OK && answer!=DialogResult.Yes)return;
             Require(ReferenceEquals(doc,application.IActiveDoc2) && !doc.GetSaveFlag(),"原图状态已变更。");
             var dir=Path.GetDirectoryName(source);
-            var draft=new Draft{Profile=profile,OpeningCount=pattern.Slot?.Count??0,HasWindow=pattern.Slot?.IsWindow==true,IncludeNotes=answer==DialogResult.Yes,Positions=views.Positions(),Protected=AllSignatures(views,source),
+            var draft=new Draft{HoleStamp=pattern.HoleStamp,Profile=profile,OpeningCount=pattern.Slot?.Count??0,HasWindow=pattern.Slot?.IsWindow==true,IncludeNotes=answer==DialogResult.Yes,Positions=views.Positions(),Protected=AllSignatures(views,source),
                 Work=Path.Combine(dir,"SWDraft-"+Guid.NewGuid().ToString("N")+".SLDDRW"),
                 Output=Path.Combine(dir,Path.GetFileNameWithoutExtension(source)+"-复核")};
             var part=(IModelDoc2)view.ReferencedDocument;
@@ -189,6 +196,7 @@ namespace SWOffline {
                 copy.ForceRebuild3(false);
             }
             var plan=new Pattern(v);
+            Require(plan.HoleStamp==draft.HoleStamp,"H20 逐孔设计已变更，请重新预览。");
             double w=0,h=0;
             ((ISheet)drawing.GetCurrentSheet()).GetSize(ref w,ref h);
             var bounds=(double[])v.GetOutline();
@@ -229,7 +237,7 @@ namespace SWOffline {
             if(plan.Slot!=null)draft.AddedSlot=plan.Slot.ApplyWidths(application,copy,true,gap,zones);
             draft.CoordinatesOnly=!draft.IncludeNotes && plan.Holes.Length>0;
             if(draft.IncludeNotes)
-                draft.AddedNotes=plan.Stepped?BoreNotes.Fill(copy,v,bounds,w,h,gap,zones,plan.Slot):
+                draft.AddedNotes=plan.Stepped?BoreNotes.Fill(copy,v,bounds,w,h,gap,zones,plan.Slot,plan.Scheduled):
                     new ThroughHoles(v,plan.Holes,plan.Slot).Fill(copy,bounds,w,h,gap,zones,compact:draft.PartSource!=null && w<h);
             draft.AddedThickness=layout.Thickness(copy,true)?1:0;
             // Capture only strings, without retaining COM references or locking manual layout.
@@ -322,6 +330,7 @@ namespace SWOffline {
                 TitleFields.Bind(d.Document,(IModelDoc2)view.ReferencedDocument,view.ReferencedConfiguration,d.Profile,false);
             }
             var plan=new Pattern(view);
+            Require(plan.HoleStamp==d.HoleStamp,"H20 逐孔设计已变更，请重新预览。");
             if(plan.Rear)PlateViews.CheckRearEdges(view);
             Require(!d.Protected.Except(AllSignatures(layout,d.Work)).Any(),"已有尺寸被改动，请核对。");
             for(int k=0;k<2;k++)Require(PlateCoordinates.MatchesAxis(application,view,k,plan.Datum[k],plan.Locations(k),plan.Datum,plan.Far),"坐标与模型不一致。");
@@ -330,7 +339,7 @@ namespace SWOffline {
             Require(plan.Holes.Length==0 || d.IncludeNotes,"H21 含孔图纸缺少孔注确认，无法交付。");
             if(d.IncludeNotes || PlateCoordinates.All(view).Any(dim=>dim.IsHoleCallout()))
             {
-                if(plan.Stepped)BoreNotes.Verify(view,true,plan.Slot);
+                if(plan.Stepped)BoreNotes.Verify(view,true,plan.Slot,plan.Scheduled);
                 else new ThroughHoles(view,plan.Holes,plan.Slot).Verify(true);
             }
             SavePair(d,()=>Require(IsCurrent(d),"副本已切换，未发布。"));

@@ -288,6 +288,55 @@ RejectProfile(new Cut(0,12,10,10),new Cut(12,20,10,0));
     BadIntent(10,new Record(sites[10],config,revision,Use.Thread,basis,"6H",10,1.5,17));
     BadIntent(10,new Record(sites[10],config,revision,Use.Thread,basis,"6H",10,1.5,double.NaN));
 }
+{
+    const string cfg="Plate-A";
+    var props=new System.Collections.Generic.Dictionary<string,string>{
+        ["SWP_Holes"]="1|Plate-A|R3|4",
+        ["SWP_Hole_1"]="A|10|15|20|front|through|8|20|plain|0|0|0||D1",
+        ["SWP_Hole_2"]="B|30|15|20|front|through|8|20|pin|8|0|0|H7|D2",
+        ["SWP_Hole_3"]="C|50|15|20|back|blind|8.5|16|thread|10|1.5|12|6H|D3",
+        ["SWP_Hole_4"]="D|70|15|20|front|through|8.5|20|thread|10|1.5|20|6H|D4"
+    };
+    string Get(string key)=>props.TryGetValue(key,out var value)?value:null;
+    var records=HoleSchedule.Read(Get,cfg,4);
+    Assert(records.Length==4 && records.All(r=>r.Configuration==cfg && r.Revision=="R3"),"configuration-specific schedule");
+    var pin=records.Single(r=>r.Site.Id=="B");
+    var rearTap=records.Single(r=>r.Site.Id=="C");
+    Assert(pin.Purpose==Use.Pin && pin.Tolerance=="H7" && pin.Nominal==8 && pin.Basis=="D2","explicit pin basis");
+    Assert(rearTap.Site.Profile.Rear && !rearTap.Site.Profile.Through && rearTap.Site.Profile.Depth==16 &&
+        rearTap.Site.Profile.Remaining==4 && rearTap.Site.Profile.Walls[0].A==8.5 && rearTap.ThreadDepth==12 &&
+        rearTap.Pitch==1.5 && rearTap.Purpose==Use.Thread,"rear flat blind tap separates drill and thread depth");
+    Assert(HoleDesign.Group(records.Select(r=>r.Site).ToArray(),records,cfg,"R3").Length==4,
+        "plain and pin of same diameter stay separate");
+    var ordinarySpec=new BoreGeometry.Spec(BoreGeometry.Kind.Through,BoreGeometry.Side.Both,8,0,0);
+    var tapSpec=new BoreGeometry.Spec(BoreGeometry.Kind.Blind,BoreGeometry.Side.Rear,8.5,0,16);
+    var labels=new[]{new BoreGeometry.Spec(ordinarySpec,records[0]),new BoreGeometry.Spec(ordinarySpec,pin),
+        new BoreGeometry.Spec(tapSpec,rearTap),new BoreGeometry.Spec(
+            new BoreGeometry.Spec(BoreGeometry.Kind.Through,BoreGeometry.Side.Both,8.5,0,0),records[3])};
+    Assert(labels.GroupBy(x=>x).Count()==4,"native bore grouping preserves fit");
+    Assert(BoreGeometry.Expected(labels[0],2)=="2X<MOD-DIAM>8贯穿","plain quantity");
+    Assert(BoreGeometry.Expected(labels[1],1)=="<MOD-DIAM>8贯穿销孔配合H7","pin fit");
+    Assert(BoreGeometry.Expected(labels[2],1)=="反面M10X1.5-6H<HOLE-DEPTH>12<MOD-DIAM>8.5<HOLE-DEPTH>16","rear tap and pilot");
+    Assert(BoreGeometry.Expected(labels[3],1)=="M10X1.5-6H贯穿","through tap");
+    RejectRow("SWP_Hole_4",Get("SWP_Hole_4").Replace("6H","6h"));
+    void RejectRow(string key,string replacement){
+        try{HoleSchedule.Read(k=>k==key?replacement:Get(k),cfg,4);Assert(false,"accepted schedule "+key+" "+replacement);}
+        catch(InvalidDataException ex){Assert(ex.Message.StartsWith("H20"),"schedule error code");}
+    }
+    foreach(var header in new[]{null,"2|Plate-A|R3|4","1|Plate-B|R3|4","1|Plate-A||4","1|Plate-A|R3|3"})
+        RejectRow("SWP_Holes",header);
+    RejectRow("SWP_Hole_2",null);
+    RejectRow("SWP_Hole_1",Get("SWP_Hole_1").Replace("0||","0|H7|"));
+    RejectRow("SWP_Hole_2",Get("SWP_Hole_2").Replace("B|","A|"));
+    RejectRow("SWP_Hole_2",Get("SWP_Hole_2").Replace("|30|","|10|"));
+    RejectRow("SWP_Hole_2",Get("SWP_Hole_2").Replace("H7",""));
+    foreach(var row in new[]{("8.5","8,5"),("8.5","NaN"),("back","side"),("blind","through"),
+        ("|16|","|20|"),("|12|","|17|"),("D3",""),("D3","D3|extra"),("thread","unknown")})
+        RejectRow("SWP_Hole_3",Get("SWP_Hole_3").Replace(row.Item1,row.Item2));
+    RejectRow("SWP_Hole_4",Get("SWP_Hole_4").Replace("front","back"));
+    RejectRow("SWP_Hole_4",Get("SWP_Hole_4").Replace("|20|thread","|12|thread"));
+    RejectRow("SWP_Hole_4",Get("SWP_Hole_4").Replace("1.5|20","1.5|12"));
+}
 var slotRows=File.ReadLines(Path.Combine(AppContext.BaseDirectory,"slot-walls.csv")).Skip(1)
     .Select(row=>row.Split(',').Select(s=>double.Parse(s,System.Globalization.CultureInfo.InvariantCulture)).ToArray()).ToArray();
 SlotProfile ReadSlot(int number){

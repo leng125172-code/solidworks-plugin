@@ -43,6 +43,7 @@ namespace SWOffline.Layout {
 
         internal static int Apply(ISldWorks app,IModelDoc2 doc,PlateViews views,LayeredPlate plate,bool create,SheetZones zones,double gap){
             int unresolved=0;
+            ModelHoleSchedule.Bind(views.Main,null);
             var part=(IPartDoc)views.Main.ReferencedDocument;
             var body=(IBody2)((object[])part.GetBodies2(0,false)).Single();
             var origin=LayeredReader.Bounds(body,-1);

@@ -49,6 +49,7 @@
     <None Include="../../examples/channel-profiles.csv" Link="channel-profiles.csv" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/channel-sections.csv" Link="channel-sections.csv" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../offline/HoleDesign.cs" />
+    <Compile Include="../../offline/HoleSchedule.cs" />
     <None Include="../../examples/sections.csv" Link="sections.csv" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../offline/OrdinateSpacing.cs" />
   </ItemGroup>

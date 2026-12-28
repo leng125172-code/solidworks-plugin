@@ -9,19 +9,12 @@ using static SWOffline.Layout.BoreGeometry;
 namespace SWOffline.Layout {
     internal static class BoreNotes {
         static string Num(double n)=>n.ToString("0.######",System.Globalization.CultureInfo.InvariantCulture);
-        internal static string Expected(Spec s,int count){
-            var side=s.Face==Side.Rear?"反面":"";
-            var label=(count>1?count+"X":"")+(s.Type==Kind.Blind?side:"")+"<MOD-DIAM>"+Num(s.Pilot);
-            if(s.Type==Kind.Blind)return label+"<HOLE-DEPTH>"+Num(s.Depth);
-            label+="贯穿";
-            if(s.Type==Kind.Counterbore)label+=side+"<HOLE-SPOT><MOD-DIAM>"+Num(s.Outer)+"<HOLE-DEPTH>"+Num(s.Depth);
-            return label;
-        }
+        internal static string Expected(Spec s,int count)=>BoreGeometry.Expected(s,count);
         internal static string Label(IDisplayDimension d){
             var shot=DisplayReader.Read(d);
-            if(!d.IsHoleCallout() || shot.Issues.Any() || ((IAnnotation)d.GetAnnotation()).IsDangling())
+            if(d.GetOverride() || !d.IsHoleCallout() || shot.Issues.Any() || ((IAnnotation)d.GetAnnotation()).IsDangling())
                 throw new InvalidDataException("B10 孔注读取失败或关联悬空。");
-            return String.Concat(shot.Text.Select(t=>t.Text)).Replace(" ","").ToUpperInvariant();
+            return String.Concat(shot.Text.Select(t=>t.Text)).Replace(" ","").Replace("x","X").Replace("×","X");
         }
         internal static bool IsOpening(IEdge edge,BoreGeometry bore,double faceZ){
             var curve=(ICurve)edge.GetCurve();
@@ -56,6 +49,12 @@ namespace SWOffline.Layout {
                 note.SetText(above,qty+definition);
                 qty="";
             }
+            if(bore.Size.Purpose==HoleDesign.Use.Pin){
+                int lower=(int)swDimensionTextParts_e.swDimensionTextCalloutBelow;
+                if(!String.IsNullOrWhiteSpace(note.GetText(lower)))
+                    throw new InvalidDataException("H20 销孔下行已有内容，无法安全添加配合。");
+                note.SetText(lower,"销孔配合 "+bore.Size.Tolerance);
+            }
             var prefix=qty+(bore.Size.Face==Side.Rear?"反面 ":"");
             if(prefix.Length>0){
                 var slot=(int)swDimensionTextParts_e.swDimensionTextPrefix;
@@ -65,8 +64,8 @@ namespace SWOffline.Layout {
 
             return note;
         }
-        internal static int Fill(IModelDoc2 doc,IView view,double[] bounds,double w,double h,double gap,SheetZones zones=null,SlotDimensions opening=null){
-            var groups=(opening?.Bores??BoreReader.Read(view)).GroupBy(b=>b.Size).ToArray();
+        internal static int Fill(IModelDoc2 doc,IView view,double[] bounds,double w,double h,double gap,SheetZones zones=null,SlotDimensions opening=null,BoreGeometry[] scheduled=null){
+            var groups=(scheduled??opening?.Bores??BoreReader.Read(view)).GroupBy(b=>b.Size).ToArray();
             var existing=PlateCoordinates.All(view);
             var matched=Inspect(view,groups,existing,false);
             if(existing.Any(d=>!d.IsHoleCallout() && d.Type2==(int)swDimensionType_e.swDiameterDimension))
@@ -114,11 +113,11 @@ namespace SWOffline.Layout {
                 fixedItems.Add(note);
                 added++;
             }
-            Verify(view,true,opening);
+            Verify(view,true,opening,scheduled);
             return added;
         }
-        internal static void Verify(IView view,bool complete=true,SlotDimensions opening=null){
-            Inspect(view,(opening?.Bores??BoreReader.Read(view)).GroupBy(b=>b.Size),PlateCoordinates.All(view),complete);
+        internal static void Verify(IView view,bool complete=true,SlotDimensions opening=null,BoreGeometry[] scheduled=null){
+            Inspect(view,(scheduled??opening?.Bores??BoreReader.Read(view)).GroupBy(b=>b.Size),PlateCoordinates.All(view),complete);
         }
         static HashSet<Spec> Inspect(IView view,IEnumerable<IGrouping<Spec,BoreGeometry>> groups,
                                      IEnumerable<IDisplayDimension> dimensions,bool complete){
@@ -135,7 +134,7 @@ namespace SWOffline.Layout {
                 if(found.Length!=1)throw new InvalidDataException("B14 孔注与孔型或数量不匹配。");
                 var z=FaceZ(body,group.Key);
                 var targets=((IAnnotation)found[0].Dimension.GetAnnotation()).GetAttachedEntities3() as object[];
-                if(targets==null || !targets.OfType<IEdge>().Any(e=>group.Any(b=>IsOpening(e,b,z))))
+                if(targets==null || targets.Length!=1 || !(targets[0] is IEdge edge) || !group.Any(b=>IsOpening(edge,b,z)))
                     throw new InvalidDataException("B15 孔注未关联到正确加工面的孔口。");
                 notes.Remove(found[0]);
                 matched.Add(group.Key);

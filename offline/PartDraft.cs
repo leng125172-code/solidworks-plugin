@@ -120,7 +120,7 @@ namespace SWOffline {
                 Require(ReferenceEquals(application.IActiveDoc2,doc) && !File.Exists(work) &&
                     doc.Extension.SaveAs(work,0,1,null,ref err,ref warn) && err==0 && warn==0 && doc.GetPathName()==work,
                     "临时工程图保存失败或存在警告。");
-                var draft=new Draft{Document=doc,Work=work,Profile=p,PartSource=source,PartConfiguration=config,
+                var draft=new Draft{HoleStamp=pattern.HoleStamp,Document=doc,Work=work,Profile=p,PartSource=source,PartConfiguration=config,
                     Output=Path.Combine(dir,Path.GetFileNameWithoutExtension(source)+"-复核"),
                     Positions=views.Positions(),Protected=AllSignatures(views,work),IsoMode=iso.GetDisplayMode2(),
                     OpeningCount=pattern.Slot?.Count??0,HasWindow=pattern.Slot?.IsWindow==true,
