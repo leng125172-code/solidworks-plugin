@@ -46,8 +46,13 @@ namespace SWOffline {
             if(zones==null){ConfirmLayers(plate,null,"G54 请匹配纸幅及图框后再预览。");return;}
             var plan=PlanLayers(plate,settings,views);
             if(plan==null)return;
-            OpenPreviewCopy(doc,source,views,settings,null,()=>ConfirmLayers(plate,plan),
-                (draft,layout)=>PopulateLayers(draft,layout,plan,zones),plate);
+            var design=new ModelHoleSchedule.LayerDesign((IModelDoc2)views.Main.ReferencedDocument,
+                views.Main.ReferencedConfiguration,plate);
+            OpenPreviewCopy(doc,source,views,settings,null,()=>ConfirmLayers(plate,plan,design:design),
+                (draft,layout)=>{
+                    draft.HoleStamp=design.Stamp;
+                    PopulateLayers(draft,layout,plan,zones);
+                },plate);
         }
 
         void PopulateLayers(Draft d,PlateViews views,LayeredSheet plan,SheetZones zones){
@@ -86,7 +91,7 @@ namespace SWOffline {
                     "G57 投影视图越界或重叠。");
             d.Positions=layout.Positions();
             d.IsoMode=layout.Iso.GetDisplayMode2();
-            d.LayerWarnings=LayeredMarks.Apply(application,doc,layout,d.Layers,true,zones,d.Profile.clearanceMm);
+            d.LayerWarnings=LayeredMarks.Apply(application,doc,layout,d.Layers,true,zones,d.Profile.clearanceMm,d.HoleStamp);
             d.LayerWarnings+=CheckLayerCuts(layout,d.Layers,d.LayerCuts,d,true);
             doc.ForceRebuild3(false);
             CheckLayers(d);
@@ -114,7 +119,7 @@ namespace SWOffline {
             var current=LayeredReader.Read(application,(IBody2)bodies[0]);
             Require(d.Layers.Matches(current),"G57 槽层、余厚或外形已变化，请重新预览。");
             CheckLayerCuts(layout,current,d.LayerCuts,d);
-            LayeredMarks.Apply(application,d.Document,layout,current,false,d.Profile.Zones(),d.Profile.clearanceMm);
+            LayeredMarks.Apply(application,d.Document,layout,current,false,d.Profile.Zones(),d.Profile.clearanceMm,d.HoleStamp);
         }
 
         // A fresh read allows manual positioning but never a missing or substituted dimension.
@@ -139,6 +144,9 @@ namespace SWOffline {
                     "当前结构未规划剖视，请核对剖面需求。";
                 summary=$"综合板尺寸复核　{check.ViewCount} 个视图，{check.Count} 项尺寸，{plate.Bores.Length} 条独立孔注。初排待调 {d.LayerWarnings} 项。\r\n{depth}\r\n";
             }
+            if(d.Layers!=null && d.Layers.Bores.Length>0)
+                summary+=d.HoleStamp==null?"孔用途按预览时人工确认的普通孔复核。\r\n":
+                    "已核对逐孔清单、加工面及螺纹和配合要求，请确认依据有效。\r\n";
             if(Directory.Exists(d.Output) || File.Exists(d.Output))
                 throw new InvalidDataException(summary+"G71 目标已存在，未覆盖。"+d.Output);
             if(check.Findings.Count>0)

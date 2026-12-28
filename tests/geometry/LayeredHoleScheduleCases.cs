@@ -1,0 +1,120 @@
+using System;
+using System.IO;
+using System.Linq;
+using SWOffline.Layout;
+using Kind=SWOffline.Layout.BoreGeometry.Kind;
+using Side=SWOffline.Layout.BoreGeometry.Side;
+using Spec=SWOffline.Layout.BoreGeometry.Spec;
+using Record=SWOffline.Layout.HoleDesign.Record;
+using Edge=SWOffline.Layout.WindowContour.Edge;
+using Use=SWOffline.Layout.HoleDesign.Use;
+
+internal static class LayeredHoleScheduleCases {
+    internal static void Run(Action<bool,string> assert){
+        const string pin="H1|-20|10|16|front|through|6|16|pin|6|0|0|H7|D1|0|0|0|-|-|-|-";
+        const string thread="H2|0|10|16|front|through|5|16|thread|6|1|16|6H|D2|0|0|0|-|-|-|-";
+        const string front="H3|20|10|16|front|through|6.6|16|plain|0|0|0||D3|0|0|0|-|-|-|11@6.8";
+        const string rear="H4|40|10|16|back|through|6.6|16|plain|0|0|0||D4|0|0|0|-|-|-|11@6.8";
+        Record[] Read(string last=rear){
+            var rows=new[]{pin,thread,front,last};
+            return HoleSchedule.Read(key=>key=="SWP_Holes"?"7|Plate|R1|4":
+                rows[int.Parse(key.Substring("SWP_Hole_".Length))-1],"Plate",4);
+        }
+        BoreGeometry At(double x,Spec size)=>new BoreGeometry{X=x,Y=10,Size=size};
+        BoreGeometry[] Model()=>new[]{
+            At(-20,new Spec(Kind.Through,Side.Both,6,0,0)),
+            At(0,new Spec(Kind.Through,Side.Both,5,0,0)),
+            At(20,new Spec(Kind.Counterbore,Side.Front,6.6,11,6.8)),
+            At(40,new Spec(Kind.Counterbore,Side.Rear,6.6,11,6.8))
+        };
+        // X15 design data uses model XY, dimensions use the stock's minimum
+        // corner. Independent STEP readback in tests/check_x15.py.
+        {
+            var properties=File.ReadLines(Path.Combine(AppContext.BaseDirectory,"X15.properties"))
+                .Select(row=>row.Split('=')).ToDictionary(parts=>parts[0],parts=>parts[1]);
+            var design=HoleSchedule.Read(key=>properties[key],"Plate",5);
+            var a=new Point(10,10);var b=new Point(45,10);var c=new Point(45,30);var d=new Point(10,30);
+            var window=new SlotProfile.Layer(0,16,new[]{new Edge(a,b),new Edge(b,c),new Edge(c,d),new Edge(d,a)},120);
+            var slot=new SlotProfile.Layer(0,16,new[]{
+                new Edge(new(65,15),new(95,15)),new Edge(new(95,25),new(65,25)),
+                new Edge(new(65,15),new(65,25),new(65,20),Math.PI,new(60,20)),
+                new Edge(new(95,15),new(95,25),new(95,20),Math.PI,new(100,20))
+            },120);
+            var local=Model().Append(At(60,new Spec(Kind.Through,Side.Both,8,0,0)))
+                .Select(h=>new BoreGeometry{X=h.X+40,Y=h.Y+40,Size=h.Size}).Reverse().ToArray();
+            var board=new LayeredPlate(120,80,16,132850.615625,new[]{slot,window}
+                .Select(l=>new LayeredPlate.Void(l.Area*16,new[]{l})).ToArray(),local);
+            var measured=board.ModelBores(new[]{-.04,-.04,-.008});
+            LayeredHoleSchedule.Apply(measured,16+1e-14,design,"Plate");
+            var cut=LayeredSections.Read(board).Single();
+            assert(cut.Faces==6 && Math.Abs(cut.Area-1344.96)<1e-6 &&
+                cut.Targets.SequenceEqual(new[]{~2,~3}) && cut.Start.Y==50,"X15 model-space design, local section");
+            assert(board.Bores.All(h=>h.Size.Purpose==Use.Plain) &&
+                measured.Select(h=>h.Size.Purpose).SequenceEqual(new[]{Use.Pin,Use.Thread,Use.Plain,Use.Plain,Use.Plain}),
+                "X15 keep measured plate independent of scheduled annotations");
+            var tapped=measured[1].Size;
+            const string native="<hw-threaddesc>-<hw-threadclass><hw-thru>";
+            const string rendered="M6X1-6H贯穿";
+            assert(BoreGeometry.LabelMatches(tapped,1,rendered,native,"") &&
+                !BoreGeometry.LabelMatches(tapped,1,rendered,rendered,"") &&
+                !BoreGeometry.LabelMatches(tapped,1,"<MOD-DIAM>5贯穿",native,""),"X15 reject literal or pilot-only thread");
+            assert(BoreGeometry.LabelMatches(measured[0].Size,1,"<MOD-DIAM>6贯穿销孔配合H7",
+                "<MOD-DIAM><hw-diam><hw-thru>","销孔配合H7"),"X15 linked pin");
+        }
+        var model=Model();
+        var records=Read();
+        LayeredHoleSchedule.Apply(model,16,records,"Plate");
+        var fit=model[0].Size;
+        var tap=model[1].Size;
+        assert(fit.Purpose==Use.Pin && fit.Nominal==6 && fit.Tolerance=="H7","pin fit from design");
+        assert(tap.Purpose==Use.Thread && tap.Pilot==5 && tap.Nominal==6 && tap.Pitch==1 &&
+            tap.ThreadDepth==16 && tap.Tolerance=="6H","thread with measured pilot");
+        assert(model[2].Size.Face==Side.Front && model[3].Size.Face==Side.Rear &&
+            model.Skip(2).All(b=>b.Size.Purpose==Use.Plain && b.Size.Type==Kind.Counterbore &&
+                b.Size.Depth==6.8 && b.Size.Outer==11 && b.Size.Pilot==6.6 && b.Size.Stock==16),
+            "counterbore depth remains relative to each face");
+        var reversed=Model().Reverse().ToArray();
+        LayeredHoleSchedule.Apply(reversed,16,records.Reverse().ToArray(),"Plate");
+        assert(reversed.Reverse().Select(b=>b.Size).SequenceEqual(model.Select(b=>b.Size)),
+            "named openings already paired in model order");
+
+        void Reject(string name,Record[] design,BoreGeometry[] actual,double thickness=16,string config="Plate"){
+            var before=actual?.Select(b=>b?.Size).ToArray();
+            try{LayeredHoleSchedule.Apply(actual,thickness,design,config);}
+            catch(InvalidDataException e){
+                assert(e.Message.StartsWith("H20 ",StringComparison.Ordinal) &&
+                    (actual==null || before.SequenceEqual(actual.Select(b=>b?.Size))),"atomic rejection: "+name);
+                return;
+            }
+            assert(false,"accepted "+name);
+        }
+        foreach(var bad in new[]{rear.Replace("back","front"),rear.Replace("40|10","41|10"),
+            rear.Replace("40|10","40|10.000001"),rear.Replace("|6.6|","|6.5|"),
+            rear.Replace("11@6.8","10@6.8"),rear.Replace("11@6.8","11@9.2"),
+            rear.Replace("11@6.8","11@6.800001"),rear.Replace("back","front").Replace("11@6.8","-")})
+            Reject("last opening mismatch",Read(bad),Model());
+        Reject("swapped named openings",new[]{records[0],records[1],records[3],records[2]},Model());
+        Reject("duplicate reference",new[]{records[0],records[1],records[2],records[2]},Model());
+        Reject("wrong configuration",records,Model(),16,"Other");
+        Reject("changed thickness",records,Model(),17);
+        Reject("nonfinite thickness",records,Model(),double.NaN);
+        Reject("missing records",null,Model());
+        Reject("missing model",records,null);
+        Reject("missing one record",records.Take(3).ToArray(),Model());
+        Reject("empty schedule",Array.Empty<Record>(),Array.Empty<BoreGeometry>());
+        var lastSite=records[3].Site;
+        foreach(var invalid in new Record[]{null,new Record(null,"Plate","R1",Use.Plain,"D4"),
+            new Record(lastSite,"Plate","R2",Use.Plain,"D4"),new Record(lastSite,"Plate","R1",Use.Plain,""),
+            new Record(lastSite,"Plate","R1",Use.Pin,"D4","H7",6.6)})
+            Reject("invalid final record",new[]{records[0],records[1],records[2],invalid},Model());
+        var partial=Read();
+        partial[1]=new Record(partial[1].Site,"Plate","R1",Use.Thread,"D2","6H",6,1,12);
+        Reject("partial through thread",partial,Model());
+        var missing=Model();
+        missing[3]=null;
+        Reject("missing measured hole",records,missing);
+        var unsupported=Model();
+        unsupported[3].Size=new Spec(Kind.Countersink,Side.Rear,6.6,11,6.8);
+        Reject("conical recess as cylindrical",records,unsupported);
+    }
+}

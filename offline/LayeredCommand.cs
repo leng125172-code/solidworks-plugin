@@ -8,7 +8,7 @@ using SWOffline.Layout;
 
 namespace SWOffline {
     public sealed partial class Probe {
-        bool ConfirmLayers(LayeredPlate plate,LayeredSheet plan,string error=null){
+        bool ConfirmLayers(LayeredPlate plate,LayeredSheet plan,string error=null,ModelHoleSchedule.LayerDesign design=null){
             using(var dialog=new Form{Text="安装板助手 · 槽层复核",Width=1120,Height=610,
                 StartPosition=FormStartPosition.CenterParent,MinimizeBox=false}){
                 var title=new Label{Dock=DockStyle.Top,Height=84,Padding=new Padding(12),
@@ -42,11 +42,15 @@ namespace SWOffline {
                 }
                 for(int i=0;i<plate.Bores.Length;i++){
                     var hole=plate.Bores[i];
-                    var spec=hole.Size;
+                    var spec=design==null?hole.Size:design.Bores[i].Size;
+                    var record=design?.Records?[i];
+                    bool tap=spec.Purpose==HoleDesign.Use.Thread,pin=spec.Purpose==HoleDesign.Use.Pin;
+                    string source=record==null?"":$"\r\n{record.Site.Id} · 依据 {record.Basis}";
                     bool step=spec.Type==BoreGeometry.Kind.Counterbore;
                     bool rear=spec.Face==BoreGeometry.Side.Rear;
-                    grid.Rows.Add("H"+(i+1),step?"圆柱沉孔":"通孔",$"中心 {hole.X:0.######} / {hole.Y:0.######}",
-                        $"Ø{spec.Pilot:0.######} 贯穿"+(step?$"，沉孔 Ø{spec.Outer:0.######}":""),
+                    grid.Rows.Add("H"+(i+1),tap?"贯穿螺纹孔":pin?"销孔":step?"圆柱沉孔":design?.Records==null?"通孔待核":"普通通孔",$"中心 {hole.X:0.######} / {hole.Y:0.######}",
+                        (tap?$"M{spec.Nominal:0.######}×{spec.Pitch:0.######}-{spec.Tolerance} 贯穿，底孔 Ø{spec.Pilot:0.######}":
+                            $"Ø{spec.Pilot:0.######}{(pin?spec.Tolerance:"")} 贯穿"+(step?$"，沉孔 Ø{spec.Outer:0.######}":""))+source,
                         step?(rear?"反面":"正面")+$" 深 {spec.Depth:0.######}":"贯穿","—",step?(rear?"主视、背视、轴剖":"主视、轴剖"):"主视");
                 }
                 var close=new Button{Text="关闭复核",DialogResult=DialogResult.Cancel,Dock=DockStyle.Bottom,Height=42};
@@ -60,7 +64,9 @@ namespace SWOffline {
                     var preview=new Button{Text="确认基准并预览",DialogResult=DialogResult.OK,Dock=DockStyle.Bottom,Height=42};
                     dialog.Controls.Add(preview);
                     if(plate.Bores.Length>0){
-                        var verified=new CheckBox{Text="已按设计资料逐孔核对，均为普通通孔或圆柱沉孔，无螺纹、配合或其他特殊要求。逐孔标注。",
+                        var verified=new CheckBox{Text=design?.Records!=null?
+                            $"已核对逐孔清单修订 {design.Records[0].Revision} 的孔口、用途、规格及设计依据。逐孔标注。":
+                            "已按设计资料逐孔核对，均为普通通孔或圆柱沉孔，无螺纹、配合或其他特殊要求。逐孔标注。",
                             Dock=DockStyle.Bottom,Height=44};
                         preview.Enabled=false;
                         verified.CheckedChanged+=(sender,args)=>preview.Enabled=verified.Checked;

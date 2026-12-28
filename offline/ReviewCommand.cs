@@ -121,6 +121,33 @@ namespace SWOffline {
             public IntPtr Handle {get;}
             public Owner(long handle){Handle=new IntPtr(handle);}
         }
+        // A reopened file has no pending draft or cached design stamp.
+        // Check its native notes against the current configuration, read only.
+        void ReviewScheduledNotes(IModelDoc2 doc,IDrawingDoc drawing,SheetZones zones,double gap){
+            var sheet=(IView)drawing.GetFirstView();
+            for(var v=(IView)sheet.GetNextView();v!=null;v=(IView)v.GetNextView()){
+                if(!(v.ReferencedDocument is IPartDoc) || string.IsNullOrWhiteSpace(v.ReferencedConfiguration))continue;
+                var part=(IModelDoc2)v.ReferencedDocument;
+                if(!ModelHoleSchedule.HasSchedule(part,v.ReferencedConfiguration))continue;
+                var views=new PlateViews(drawing,true,true);
+                Require(part.ConfigurationManager.ActiveConfiguration.Name==v.ReferencedConfiguration,
+                    "H20 当前零件配置与工程图不同，无法核对孔注。");
+                var bodies=((IPartDoc)part).GetBodies2(0,false) as object[];
+                Require(bodies!=null && bodies.Length==1,"H20 无法确认逐孔清单对应的单实体。");
+                var body=(IBody2)bodies[0];
+                var plate=LayeredReader.Read(application,body);
+                if(plate!=null){
+                    var design=new ModelHoleSchedule.LayerDesign(part,v.ReferencedConfiguration,plate);
+                    LayeredBoreNotes.Apply(doc,views,body,design.Bores,false,zones,gap);
+                }else{
+                    var pattern=new Pattern(views.Main);
+                    Require(pattern.Scheduled!=null,"H20 逐孔清单与工程图不匹配。");
+                    BoreNotes.Verify(views.Main,true,pattern.Slot,pattern.Scheduled);
+                }
+                return;
+            }
+        }
+
         public void ReviewSheet(){
             if(CanReview()!=1)return;
             reviewing=true;
@@ -142,6 +169,12 @@ namespace SWOffline {
                 var data=SheetReview.Read(drawing,zones,profile.clearanceMm,expected,drill ||
                     ((pending?.Layers!=null || pending?.Axial!=null) && IsCurrent(pending)),refs,profile.decimals);
                 if(drillIssue!=null)data.Add(drillIssue);
+                if(pending==null || !IsCurrent(pending)){
+                    try{ReviewScheduledNotes(doc,drawing,zones,profile.clearanceMm);}
+                    catch(InvalidDataException e){data.Add(e.Message);}
+                    catch(InvalidOperationException){data.Add("H20 无法唯一核对逐孔清单和工程图引用。");}
+                    catch(COMException){data.Add("H20 逐孔设计或孔注读取失败，请解析引用后重试。");}
+                }
                 if(profile.fourCorners && zones==null)data.Add("四角模板与当前纸幅或图纸格式不匹配，无法复核四区。");
                 if(pending!=null && IsCurrent(pending) && (pending.Layers!=null || pending.Axial!=null)){
                     try{

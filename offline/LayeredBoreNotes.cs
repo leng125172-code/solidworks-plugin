@@ -22,16 +22,24 @@ namespace SWOffline.Layout {
                     var refs=((IAnnotation)d.GetAnnotation()).GetAttachedEntities3() as object[];
                     var edges=(refs??Array.Empty<object>()).OfType<IEdge>().ToArray();
                     var ids=Enumerable.Range(0,holes.Length).Where(i=>edges.Any(e=>BoreNotes.IsOpening(e,holes[i],z[i]))).ToArray();
-                    if(v!=views.Main || d.GetOverride() || edges.Length!=1 || ids.Length!=1 || seen[ids[0]] ||
-                        BoreNotes.Label(d)!=BoreNotes.Expected(holes[ids[0]].Size,1))
+                    if(v!=views.Main || d.GetOverride() || refs==null || refs.Length!=1 ||
+                        edges.Length!=1 || ids.Length!=1 || seen[ids[0]])
                         throw new InvalidDataException("H28 组合板孔注重复、合并、改写或加工面关联不明。");
+                    var size=holes[ids[0]].Size;
+                    bool special=size.Purpose!=HoleDesign.Use.Plain;
+                    string Definition(swDimensionTextParts_e part)=>special?d.GetText((int)part):null;
+                    if(!BoreGeometry.LabelMatches(size,1,BoreNotes.Label(d),
+                        Definition(swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition),
+                        Definition(swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition)))
+                        throw new InvalidDataException($"H28 组合板 H{ids[0]+1} 孔注、设计规格或原生关联变量不符。");
                     seen[ids[0]]=true;
                 }
                 return seen;
             }
             var present=Inspect();
             if(present.All(p=>p))return 0;
-            if(!create)throw new InvalidDataException("H29 组合板缺少孔注。");
+            if(!create)throw new InvalidDataException("H29 组合板缺少孔注 "+
+                string.Join("、",Enumerable.Range(0,holes.Length).Where(i=>!present[i]).Select(i=>"H"+(i+1))));
             var neighbors=ViewEnvelope.Others(views,views.Main);
             var fixedItems=views.All.SelectMany(PlateCoordinates.All).ToList();
             double w=0,h=0;

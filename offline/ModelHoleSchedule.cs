@@ -17,9 +17,31 @@ namespace SWOffline.Layout {
                 n.StartsWith("SWP_Hole_",StringComparison.OrdinalIgnoreCase)).ToArray();
         }
         // Never silently route a partially configured schedule to geometry-only grouping.
-        internal static string Bind(IView view,BoreGeometry[] bores){
-            var doc=(IModelDoc2)view.ReferencedDocument;
-            var config=view.ReferencedConfiguration;
+        internal static string Bind(IView view,BoreGeometry[] bores)=>
+            Bind((IModelDoc2)view.ReferencedDocument,view.ReferencedConfiguration,bores,null,out _);
+
+        // LayeredReader has already accounted for the other removed solids.
+        // Keep the scheduled model-space copies separate from local cut geometry.
+        internal sealed class LayerDesign {
+            internal readonly BoreGeometry[] Bores;
+            internal readonly string Stamp;
+            internal readonly HoleDesign.Record[] Records;
+            internal LayerDesign(IModelDoc2 part,string config,LayeredPlate plate){
+                var bodies=((IPartDoc)part).GetBodies2((int)swBodyType_e.swSolidBody,false) as object[];
+                Need(bodies!=null && bodies.Length==1,"分层板须为单实体。");
+                Bores=plate.ModelBores(LayeredReader.Bounds((IBody2)bodies[0],-1));
+                Stamp=Bind(part,config,Bores,plate.Thickness,out var records);
+                Records=records;
+            }
+        }
+
+        internal static bool HasSchedule(IModelDoc2 part,string config)=>
+            Names(part.Extension.get_CustomPropertyManager("")).Length!=0 ||
+            Names(part.Extension.get_CustomPropertyManager(config)).Length!=0;
+
+        static string Bind(IModelDoc2 doc,string config,BoreGeometry[] bores,double? thickness,
+                           out HoleDesign.Record[] ordered){
+            ordered=null;
             Need(!String.IsNullOrWhiteSpace(config) && doc.ConfigurationManager.ActiveConfiguration.Name==config,
                 "当前配置与工程图引用不符。");
             Need(Names(doc.Extension.get_CustomPropertyManager("")).Length==0,"逐孔清单必须保存在引用配置，不能使用文档级属性。");
@@ -42,20 +64,25 @@ namespace SWOffline.Layout {
             var records=HoleSchedule.Read(k=>fields.TryGetValue(k,out var v)?v:null,config,bores.Length);
             var part=(IPartDoc)doc;
             var body=(IBody2)((object[])part.GetBodies2((int)swBodyType_e.swSolidBody,false)).Cast<object>().Single();
-            var axes=BoreReader.ReadProfiles(body,!bores.Any(b=>b.Size.NeedsSection) && ((object[])body.GetVertices()).Length==24);
-            var sites=new List<HoleDesign.Site>();
+            var mapped=new HoleDesign.Record[bores.Length];
             foreach(var record in records){
                 var id=record.Site.Id;
                 var edge=part.GetEntityByName(id,(int)swSelectType_e.swSelEDGES) as IEdge;
                 Need(edge!=null,"找不到命名孔口边 "+id);
-                var hits=bores.Where(b=>BoreNotes.IsOpening(edge,b,BoreNotes.FaceZ(body,b.Size))).ToArray();
-                Need(hits.Length==1,"孔口或加工面不符 "+id);
-                var hit=hits[0];
-                var axis=axes.Single(a=>a.X==hit.X && a.Y==hit.Y);
-                sites.Add(new HoleDesign.Site(id,hit.X,hit.Y,axis.Profile));
-                hit.Size=new BoreGeometry.Spec(hit.Size,record);
+                var hits=Enumerable.Range(0,bores.Length).Where(i=>
+                    BoreNotes.IsOpening(edge,bores[i],BoreNotes.FaceZ(body,bores[i].Size))).ToArray();
+                Need(hits.Length==1 && mapped[hits[0]]==null,"孔口重复或加工面不符 "+id);
+                mapped[hits[0]]=record;
             }
-            HoleDesign.Group(sites.ToArray(),records,config,records[0].Revision);
+            if(thickness.HasValue)LayeredHoleSchedule.Apply(bores,thickness.Value,mapped,config);
+            else{
+                var axes=BoreReader.ReadProfiles(body,!bores.Any(b=>b.Size.NeedsSection) && ((object[])body.GetVertices()).Length==24);
+                var sites=bores.Select((hit,i)=>new HoleDesign.Site(mapped[i].Site.Id,hit.X,hit.Y,
+                    axes.Single(a=>a.X==hit.X && a.Y==hit.Y).Profile)).ToArray();
+                HoleDesign.Group(sites,mapped,config,mapped[0].Revision);
+                for(int i=0;i<bores.Length;i++)bores[i].Size=new BoreGeometry.Spec(bores[i].Size,mapped[i]);
+            }
+            ordered=mapped;
             return String.Join("\n",fields.OrderBy(p=>p.Key,StringComparer.Ordinal).Select(p=>p.Key+"="+p.Value));
         }
     }

@@ -20,6 +20,7 @@
     <Compile Include="../../offline/WindowEntrances.cs" />
     <Compile Include="../../offline/SlotProfile.cs" />
     <Compile Include="../../offline/OrdinateSubset.cs" />
+    <Compile Include="../../offline/LayeredHoleSchedule.cs" />
     <Compile Include="../../offline/LayeredPlate.cs" />
     <Compile Include="../../offline/LayeredSheet.cs" />
     <Compile Include="../../offline/LayeredWidths.cs" />
@@ -67,6 +68,7 @@
     <Compile Include="../../offline/HoleSchedule.cs" />
     <None Include="../../examples/sections.csv" Link="sections.csv" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/H13.properties" Link="H13.properties" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/X15.properties" Link="X15.properties" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../offline/OrdinateSpacing.cs" />
   </ItemGroup>
 </Project>

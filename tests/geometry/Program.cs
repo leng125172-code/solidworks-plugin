@@ -455,6 +455,7 @@ UndercutCases.Run(Assert);
 LayeredPlateCases.Run(Assert);
 DensePlateCases.Run(Assert);
 OrdinateSubsetCases.Run(Assert);
+LayeredHoleScheduleCases.Run(Assert);
 InclinedThroughCases.Run(Assert);
 WindowCornersCases.Run(Assert);
 DraftPairCases.Run(Assert);

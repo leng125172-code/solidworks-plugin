@@ -42,9 +42,11 @@ namespace SWOffline.Layout {
             return false;
         }
 
-        internal static int Apply(ISldWorks app,IModelDoc2 doc,PlateViews views,LayeredPlate plate,bool create,SheetZones zones,double gap){
+        internal static int Apply(ISldWorks app,IModelDoc2 doc,PlateViews views,LayeredPlate plate,bool create,SheetZones zones,double gap,string stamp){
             int unresolved=0;
-            ModelHoleSchedule.Bind(views.Main,null);
+            var design=new ModelHoleSchedule.LayerDesign((IModelDoc2)views.Main.ReferencedDocument,
+                views.Main.ReferencedConfiguration,plate);
+            if(design.Stamp!=stamp)throw new InvalidDataException("H20 逐孔设计或修订已变化，请重新确认。");
             var part=(IPartDoc)views.Main.ReferencedDocument;
             var body=(IBody2)((object[])part.GetBodies2(0,false)).Single();
             var origin=LayeredReader.Bounds(body,-1);
@@ -170,7 +172,7 @@ namespace SWOffline.Layout {
                 mainRims=new LayeredRims(views.Main,origin,plate.Thickness);
                 if(plate.NeedsBack)backRims=new LayeredRims(views.Back,origin,0);
             }
-            var bores=plate.ModelBores(origin);
+            var bores=design.Bores;
             var holes=Array.Empty<IEdge>();
             if(bores.Length>0){
                 var circles=((object[])views.Main.GetVisibleEntities2(views.Main.RootDrawingComponent.Component,

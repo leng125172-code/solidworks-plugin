@@ -40,6 +40,7 @@ namespace SWOffline {
             var layers=axial==null && shaft==null && channel==null?LayeredReader.Read(application,body):null;
             var layerPlan=layers==null?null:PlanLayers(layers,p,null);
             if(layers!=null && layerPlan==null)return;
+            var layerDesign=layers==null?null:new ModelHoleSchedule.LayerDesign(part,config,layers);
             var groove=axial==null && shaft==null && channel==null && layers==null?UndercutReader.Read(body):null;
             double Limit(int axis,int sign){
                 double x=0,y=0,z=0;
@@ -74,7 +75,7 @@ namespace SWOffline {
             var titleCheck=p.fields.Any(m=>m.cell==null)?"部分标题栏字段未设文字区，请人工检查越界。":"请核对标题栏。";
             var answer=axial!=null?(ConfirmAxial(axial)?DialogResult.OK:DialogResult.Cancel):
                 shaft!=null?(ConfirmShaft(shaft)?DialogResult.OK:DialogResult.Cancel):
-                layers!=null?(ConfirmLayers(layers,layerPlan)?DialogResult.OK:DialogResult.Cancel):
+                layers!=null?(ConfirmLayers(layers,layerPlan,design:layerDesign)?DialogResult.OK:DialogResult.Cancel):
                 groove!=null?(ConfirmUndercut(groove)?DialogResult.OK:DialogResult.Cancel):
                 channel!=null?(ConfirmChannel(channel)?DialogResult.OK:DialogResult.Cancel):Ask($"从当前零件新建 {p.name} 工程图，主视和侧视比例 {ratioText}。请确认标准正视图为加工正面，左边为 X 零点、下边为 Y 零点。\r\n核对孔加工方向、螺纹、配合和特殊公差。如有歧义，请只预览坐标。尺寸字高 {p.textHeightMm} mm，线性精度 {p.decimals} 位。{titleCheck}\r\n生成后再次运行本命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
             if(answer!=DialogResult.OK && answer!=DialogResult.Yes)return;
@@ -124,7 +125,7 @@ namespace SWOffline {
                         doc.Extension.SaveAs(work,0,1,null,ref saveError,ref saveWarning) &&
                         saveError==0 && saveWarning==0 && doc.GetPathName()==work,"C38 临时图保存失败。");
                     var preview=pending=new Draft{Axial=axial,Shaft=shaft,Document=doc,Work=work,Profile=p,
-                        Output=Path.Combine(dir,Path.GetFileNameWithoutExtension(source)+"-复核"),ChannelPreview=channel!=null,Groove=groove,Layers=layers,
+                        Output=Path.Combine(dir,Path.GetFileNameWithoutExtension(source)+"-复核"),ChannelPreview=channel!=null,Groove=groove,Layers=layers,HoleStamp=layerDesign?.Stamp,
                         Positions=views.Positions(),Protected=AllSignatures(views,work)};
                     if(axial!=null)PopulateAxial(preview,views,axialPlan,zones);
                     else if(shaft!=null)ShaftPreview(preview,views,zones,true);
