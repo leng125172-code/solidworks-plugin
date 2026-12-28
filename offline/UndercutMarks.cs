@@ -30,9 +30,12 @@ namespace SWOffline.Layout {
                 bool Matches(IDisplayDimension d){
                     var ann=(IAnnotation)d.GetAnnotation();
                     var refs=ann.GetAttachedEntities3() as object[];
-                    return !ann.IsDangling() && !d.IsHoleCallout() && refs!=null && refs.Length==edges.Length &&
+                    return !ann.IsDangling() && !d.IsHoleCallout() && !d.GetOverride() && !d.ShowParenthesis && refs!=null && refs.Length==edges.Length &&
                         edges.All(e=>refs.OfType<IEdge>().Any(r=>ChannelMarks.Same(e,r))) &&
-                        (d.Type2==(int)swDimensionType_e.swAngularDimension)==angle &&
+                        (angle?d.Type2==(int)swDimensionType_e.swAngularDimension:
+                            d.Type2==(int)swDimensionType_e.swLinearDimension ||
+                            d.Type2==(int)(direction=='H'?swDimensionType_e.swHorLinearDimension:swDimensionType_e.swVertLinearDimension)) &&
+                        (!angle || create || StepWitness.AngleText(DisplayReader.Read(d).Text.Select(t=>t.Text).ToArray(),value)) &&
                         Near(d.GetDimension2(0).SystemValue*(angle?180/Math.PI:1000),value);
                 }
                 var old=PlateCoordinates.All(view);

@@ -21,7 +21,7 @@ def sample(mode):
     front,side,angle={'G02':('10,15,40,66','6,11,16,20','none'),
                       'G03':('12,14,40,66','8,16','60')}[specimen]
     data['trial']=dict(stage='passed',entryPoint=entry,fixtureId='e'*32,delivery='blocked',
-                       grooveModel=specimen,grooveDiscard='clean',grooveViews='3',
+                       grooveModel=specimen,grooveDiscard='clean',grooveViews='4',grooveSectionMm2='480.000' if specimen=='G02' else '507.050',
                        grooveFront=front,grooveSide=side,grooveAngle=angle,grooveAssociations='checked')
     return data
 

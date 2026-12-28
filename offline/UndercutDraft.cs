@@ -8,19 +8,23 @@ using SWOffline.Profiles;
 
 namespace SWOffline {
     public sealed partial class Probe {
-        bool ConfirmUndercut(UndercutProfile p){
+        bool ConfirmUndercut(UndercutProfile p,string config,string record){
+            var info=record==null?"缺少 SWP_Undercut 设计记录，仅可预览。":UndercutDesign.Verify(p,config,record);
             var shape=p.Tee?$"T 形槽，底宽 {p.Bottom:0.###}，颈深 {p.NeckDepth:0.###}":
                 $"燕尾槽，斜面与槽底夹角 {p.Angle:0.###}°";
             return Ask($"{shape}。口宽 {p.Opening:0.###}，总深 {p.Depth:0.###} mm。\r\n"+
-                "请确认正 Z 面开口、沿 X 通长、从 Y 最小端定位。只在临时图中生成尺寸，复核后可放弃。",
+                "请确认正 Z 面开口、沿 X 通长、从 Y 最小端定位。仅修改临时副本。\r\n"+info,
                 "确认基准并预览")==DialogResult.OK;
         }
 
         void ExistingUndercut(IModelDoc2 doc,string source,PlateViews original,UndercutProfile p,DrawingProfile settings){
             var zones=MatchZones((IDrawingDoc)doc,settings);
             Require(zones!=null,"G44 请先匹配纸幅、图框和禁放区。");
-            OpenPreviewCopy(doc,source,original,settings,p,()=>ConfirmUndercut(p),
-                (draft,views)=>PopulateUndercut(draft,views,zones));
+            var config=original.Main.ReferencedConfiguration;
+            var record=ReadGrooveRecord((IModelDoc2)original.Main.ReferencedDocument,config,p);
+            if(DesignValue(doc,"",GrooveKey)!=null)VerifyDesignDigest(doc,GrooveKey,record,false,"G46");
+            OpenPreviewCopy(doc,source,original,settings,p,()=>ConfirmUndercut(p,config,record),
+                (draft,views)=>{draft.GrooveRecord=record;PopulateUndercut(draft,views,zones);});
         }
 
         static void VerifyUndercut(Draft d,PlateViews views){
@@ -44,6 +48,10 @@ namespace SWOffline {
             var doc=d.Document;
             var drawing=(IDrawingDoc)doc;
             var p=d.Groove;
+            var model=(IModelDoc2)views.Main.ReferencedDocument;
+            d.PartSource=model.GetPathName();
+            d.PartConfiguration=views.Main.ReferencedConfiguration;
+            Require(ReadGrooveRecord(model,d.PartConfiguration,p)==d.GrooveRecord,"G46 预览前设计变更。");
             if(views.Iso==null){
                 var part=(IModelDoc2)views.Main.ReferencedDocument;
                 var names=(string[])part.GetModelViewNames();
@@ -54,7 +62,7 @@ namespace SWOffline {
                 iso.ScaleDecimal=plan.IsoScale;
                 PlateViews.SetIsoLines(iso,d.Profile.isoHiddenLines);
                 doc.ForceRebuild3(false);
-                views=new PlateViews(drawing);
+                views=new PlateViews(drawing,allowSections:true);
                 Require(!d.Positions.Except(views.Positions()).Any(),"G44 原有投影视图变化。");
                 d.Positions=views.Positions();
             }
@@ -64,21 +72,16 @@ namespace SWOffline {
                     !boxes.Skip(i+1).Any(b=>boxes[i].Conflicts(b,5)),"G44 槽视图越界或重叠。");
             UndercutMarks.Apply(doc,views,p,true);
             doc.ForceRebuild3(false);
-            VerifyUndercut(d,new PlateViews(drawing));
+            AddGrooveSection(d,views,zones);
+            var complete=new PlateViews(drawing,allowSections:true);
+            Require(!d.Positions.Except(complete.Positions()).Any(),"G44 原有投影视图变化。");
+            d.Positions=complete.Positions();
+            d.IsoMode=complete.Iso.GetDisplayMode2();
+            VerifyUndercut(d,complete);
+            VerifyGrooveCut(complete,p);
+            d.ExpectedLabels=new System.Collections.Generic.Dictionary<string,string>(StringComparer.Ordinal);
+            d.Count=AllSignatures(complete,d.Work,d.ExpectedLabels).Length;
             d.Ready=true;
-        }
-
-        static string ReviewUndercut(Draft d){
-            const string title="双端槽预览，尚未开放交付。\r\n";
-            try{
-                if(!d.Ready)return title+"G44 预览未完成，请放弃副本后重试。";
-                var drawing=(IDrawingDoc)d.Document;
-                VerifyUndercut(d,new PlateViews(drawing));
-                var check=SheetReview.Read(drawing,d.Profile.Zones(),d.Profile.clearanceMm);
-                return title+$"槽边关联已核对，共 {check.ViewCount} 个视图、{check.Count} 项尺寸。请复核加工面及排版。\r\n"+
-                    String.Join("\r\n",check.Findings.Take(3));
-            }catch(InvalidDataException e){return title+e.Message;}
-            catch(Exception){return title+"G44 读取失败，请核对或放弃副本。";}
         }
     }
 }

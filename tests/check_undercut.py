@@ -14,7 +14,7 @@ def check_report(data, mode):
     require(mode in MODES,'undercut mode')
     trial=check_preview_session(data,mode)
     tee=mode in ('teeslot','partteeslot')
-    expected=dict(grooveDiscard='clean',grooveAssociations='checked',grooveViews='3',
+    expected=dict(grooveDiscard='clean',grooveAssociations='checked',grooveViews='4',grooveSectionMm2='480.000' if tee else '507.050',
                   grooveModel='G02' if tee else 'G03',
                   grooveFront='10,15,40,66' if tee else '12,14,40,66',
                   grooveSide='6,11,16,20' if tee else '8,16',

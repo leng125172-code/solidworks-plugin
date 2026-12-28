@@ -62,6 +62,7 @@
     <None Update="shaft-bands.csv" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../offline/ChannelSheet.cs" />
     <Compile Include="../../offline/UndercutProfile.cs" />
+    <Compile Include="../../offline/UndercutDesign.cs" />
     <None Include="../../examples/undercut-sections.csv" Link="undercut-sections.csv" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../offline/ChannelSection.cs" />
     <None Include="../../examples/channel-profiles.csv" Link="channel-profiles.csv" CopyToOutputDirectory="PreserveNewest" />
@@ -73,6 +74,8 @@
     <None Include="../../examples/X15.properties" Link="X15.properties" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/P05.properties" Link="P05.properties" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/P06.properties" Link="P06.properties" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/G02.properties" Link="G02.properties" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/G03.properties" Link="G03.properties" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/mixed-tip.properties" Link="mixed-tip.properties" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/mixed-sink.properties" Link="mixed-sink.properties" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/mixed-shoulder.properties" Link="mixed-shoulder.properties" CopyToOutputDirectory="PreserveNewest" />

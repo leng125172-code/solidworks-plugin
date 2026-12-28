@@ -18,6 +18,29 @@ internal static class UndercutCases {
             var left=End("0");var right=End("1");
             double x0=rows.Min(r=>Num(r,3)),x1=rows.Max(r=>Num(r,3)),volume=rows.Select(r=>Num(r,6)).Distinct().Single();
             assert(left.Length==(tee?12:8) && right.Length==left.Length && x0==0 && x1==66,name+" STEP ends");
+            void Section(UndercutProfile p,Point[] first,Point[] last,double stockVolume){
+                var cut=LayeredSections.Undercut(p);
+                double thickness=p.Z1-p.Z0,area=stockVolume/(p.X1-p.X0);
+                assert(Near(cut.Start.X,(p.X1-p.X0)/2) && Near(cut.End.X,cut.Start.X) &&
+                    Near(cut.Start.Y,0) && Near(cut.End.Y,p.Y1-p.Y0) && Near(cut.Length,p.Y1-p.Y0) &&
+                    cut.Faces==1 && cut.Voids.Length==(tee?2:1) && cut.Targets.Length==0 && Near(cut.Area,area),
+                    name+" material area and local mid-X trace");
+                var origin=new Point(p.Y0,p.Z0);
+                void Check(Point[] loop,double measured)=>LayeredHatchCheck.Check(cut,thickness,
+                    new[]{new LayeredHatchCheck.Face(measured,new[]{loop.Select(q=>q-origin).ToArray()})});
+                Check(first,area);
+                Check(last,area);
+                void RejectCut(Point[] loop,double measured,string reason){
+                    try{Check(loop,measured);}
+                    catch(InvalidDataException e){assert(e.Message.StartsWith("G65 ",StringComparison.Ordinal),name+" "+reason);return;}
+                    throw new Exception(name+" accepted "+reason);
+                }
+                // Translation of only the groove leaves removed area unchanged.
+                RejectCut(first.Select(q=>q.X>p.Y0 && q.X<p.Y1?new Point(q.X+.25,q.Y):q).ToArray(),
+                    area,"same-area displaced groove");
+                RejectCut(last,area+1,"incorrect hatch area");
+            }
+            Section(new UndercutProfile(x0,x1,left,right,volume),left,right,volume);
             void Validate(UndercutProfile p,double dx=0,double dy=0,double dz=0,double offset=0){
                 assert(p.Tee==tee && Near(p.X0,x0+dx) && Near(p.X1,x1+dx) &&
                     Near(p.Y0,-20+dy) && Near(p.Y1,20+dy) && Near(p.Z0,dz) && Near(p.Z1,16+dz),
@@ -43,12 +66,15 @@ internal static class UndercutCases {
                 Validate(new UndercutProfile(x0,x1,a,b.Reverse().ToArray(),volume));
             }
             Point[] Moved(Point[] loop)=>loop.Select(p=>new Point(p.X+32.25+(Math.Abs(p.X)<20?3.5:0),p.Y-10.5)).ToArray();
-            Validate(new UndercutProfile(x0-83,x1-83,Moved(left),Moved(right),volume),-83,32.25,-10.5,3.5);
+            var shifted=new UndercutProfile(x0-83,x1-83,Moved(left),Moved(right),volume);
+            Validate(shifted,-83,32.25,-10.5,3.5);
+            Section(shifted,Moved(left),Moved(right),volume);
             // Vary the stock length, neck and flank angle independently of the atlas dimensions.
             Point[] Resized(Point[] loop)=>loop.Select(p=>new Point(
                 Math.Abs(p.X)>=20?p.X:Math.Sign(p.X)*(Math.Abs(p.X)<10?4:11),
                 p.Y==0 || p.Y==16?p.Y:tee && p.Y==10?13:9)).ToArray();
             var resized=new UndercutProfile(-6,44,Resized(left),Resized(right),50*(640-(tee?112:105)));
+            Section(resized,Resized(left),Resized(right),50*(640-(tee?112:105)));
             assert(resized.Tee==tee && Near(resized.Depth,7) && Near(resized.NeckDepth,tee?3:0) &&
                 Near(resized.Opening,8) && Near(resized.Bottom,22) && Near(resized.Angle,tee?0:45),
                 name+" changed dimensions");

@@ -299,6 +299,29 @@ namespace SWOffline.Layout {
             Check(Area>Tol && Point.Finite(Area));
         }
 
+        // G02/G03 are constant extrusions. Slice normal to X halfway between
+        // the two validated end faces. Dimensions stay on the visible end.
+        internal static LayeredSections Undercut(UndercutProfile p)=>new LayeredSections(p);
+        LayeredSections(UndercutProfile p){
+            Need(p!=null);
+            double x=(p.X1-p.X0)/2,center=p.Center-p.Y0,thickness=p.Z1-p.Z0;
+            Length=p.Y1-p.Y0;
+            Start=new Point(x,0);
+            End=new Point(x,Length);
+            double floor=thickness-p.Depth,shoulder=thickness-p.NeckDepth;
+            Band Widths(double low,double high,double lower,double upper)=>
+                new Band(0,low,high,center-lower/2,center+lower/2,center-upper/2,center+upper/2);
+            Voids=p.Tee?new[]{Widths(floor,shoulder,p.Bottom,p.Bottom),
+                Widths(shoulder,thickness,p.Opening,p.Opening)}:
+                new[]{Widths(floor,thickness,p.Bottom,p.Opening)};
+            Sites=new[]{0};
+            Crossings=new[]{0};
+            Targets=Array.Empty<int>();
+            Faces=1;
+            Area=Length*thickness-Voids.Sum(b=>b.Area);
+            Need(Area>Tol && Point.Finite(Area));
+        }
+
         internal static LayeredSections[] DrillCuts(double width,double height,double thickness,
             BoreGeometry[] local,bool vertical){
             var targets=local.Where(b=>b.Size.NeedsSection).ToArray();

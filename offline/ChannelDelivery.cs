@@ -9,31 +9,34 @@ using SWOffline.Profiles;
 
 namespace SWOffline {
     public sealed partial class Probe {
-        static string ChannelValue(IModelDoc2 doc,string config,string key){
+        static string DesignValue(IModelDoc2 doc,string config,string key){
             var props=doc.Extension.get_CustomPropertyManager(config);
             int status=props.Get6(key,false,out var raw,out var value,out var resolved,out var linked);
             if(status==(int)swCustomInfoGetResult_e.swCustomInfoGetResult_NotPresent)return null;
             Require(status==(int)swCustomInfoGetResult_e.swCustomInfoGetResult_ResolvedValue && resolved &&
-                !linked && !string.IsNullOrWhiteSpace(value) && raw==value,"C46 通道属性必须是已解析的固定文本。");
+                !linked && !string.IsNullOrWhiteSpace(value) && raw==value,"C46 设计属性必须是已解析的固定文本。");
             return value;
         }
 
         static string ReadChannelRecord(IModelDoc2 part,string config,ChannelProfile profile){
             Require(part.ConfigurationManager.ActiveConfiguration.Name==config &&
-                ChannelValue(part,"","SWP_Channel")==null && !ModelHoleSchedule.HasSchedule(part,config),
+                DesignValue(part,"","SWP_Channel")==null && DesignValue(part,"","SWP_Undercut")==null &&
+                DesignValue(part,config,"SWP_Undercut")==null && !ModelHoleSchedule.HasSchedule(part,config),
                 "C46 配置不一致、存在文档级通道属性或逐孔清单冲突。");
-            string record=ChannelValue(part,config,"SWP_Channel");
+            string record=DesignValue(part,config,"SWP_Channel");
             if(record!=null)ChannelDesign.Verify(profile,config,record);
             return record;
         }
 
         const string ChannelKey="SWPlate_ChannelDigest";
-        static void ChannelSeal(IModelDoc2 doc,string record,bool create){
+        static void ChannelSeal(IModelDoc2 doc,string record,bool create)=>
+            VerifyDesignDigest(doc,ChannelKey,record,create,"C46");
+        static void VerifyDesignDigest(IModelDoc2 doc,string key,string record,bool create,string code){
             string digest=ScheduleSeal.Digest(record);
-            if(create && digest!=null && ChannelValue(doc,"",ChannelKey)==null)
-                Require(doc.Extension.get_CustomPropertyManager("").Add3(ChannelKey,
-                    (int)swCustomInfoType_e.swCustomInfoText,digest,0)==0,"C46 无法保存通道设计摘要。");
-            Require(ChannelValue(doc,"",ChannelKey)==digest,"C46 通道设计记录缺失、变更或交付摘要不符。");
+            if(create && digest!=null && DesignValue(doc,"",key)==null)
+                Require(doc.Extension.get_CustomPropertyManager("").Add3(key,
+                    (int)swCustomInfoType_e.swCustomInfoText,digest,0)==0,code+" 无法保存设计摘要。");
+            Require(DesignValue(doc,"",key)==digest,code+" 设计记录缺失、变更或交付摘要不符。");
         }
 
         static string[] CheckChannelDrawing(IModelDoc2 doc,Draft draft,out string summary){

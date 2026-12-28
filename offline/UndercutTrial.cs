@@ -64,10 +64,10 @@ namespace SWOffline {
             Check(doc is IDrawingDoc && !ReferenceEquals(original,doc) &&
                 Directory.GetFiles(folder,"SWDraft-*.SLDDRW").Single()==doc.GetPathName(),"grooveCopy");
             var drawing=(IDrawingDoc)doc;
-            var views=new PlateViews(drawing);
+            var views=new PlateViews(drawing,allowSections:true);
             double w=0,h=0;
             ((ISheet)drawing.GetCurrentSheet()).GetSize(ref w,ref h);
-            Check(Math.Abs(w-.420)<1e-6 && Math.Abs(h-.297)<1e-6 && views.All.Count==3 &&
+            Check(Math.Abs(w-.420)<1e-6 && Math.Abs(h-.297)<1e-6 && views.All.Count==4 &&
                 views.Iso!=null && views.Side!=null && Math.Abs(views.Main.ScaleDecimal-2)<1e-7 &&
                 Math.Abs(views.Side.ScaleDecimal-2)<1e-7 && views.All.All(v=>
                 ((IModelDoc2)v.ReferencedDocument).GetPathName()==Path.Combine(folder,"demo.SLDPRT")),"grooveViews");
@@ -95,6 +95,11 @@ namespace SWOffline {
             facts["grooveFront"]=Values(views.Main,tee?10:12,tee?15:14,40,66);
             facts["grooveSide"]=Values(views.Side,tee?new[]{6,11,16,20}:new[]{8,16});
             Values(views.Iso);
+            var model=(IPartDoc)views.Main.ReferencedDocument;
+            var groove=UndercutReader.Read((IBody2)((object[])model.GetBodies2(0,false)).Single());
+            var area=Probe.VerifyGrooveCut(views,groove);
+            Check(Math.Abs(area-(tee?480:640-96-64/Math.Sqrt(3)))<1e-5,"grooveSection");
+            facts["grooveSectionMm2"]=area.ToString("0.000",System.Globalization.CultureInfo.InvariantCulture);
             Check(angles==(tee?0:1),"grooveAngles");
             facts["grooveAngle"]=angles==0?"none":"60";
             facts["grooveViews"]=views.All.Count.ToString();

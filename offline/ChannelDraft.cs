@@ -23,7 +23,7 @@ namespace SWOffline {
             var plan=ChannelSheet.Choose(profile,settings.widthMm,settings.heightMm,zones,false,scale);
             string config=original.Main.ReferencedConfiguration;
             string record=ReadChannelRecord((IModelDoc2)original.Main.ReferencedDocument,config,profile);
-            if(ChannelValue(doc,"",ChannelKey)!=null)ChannelSeal(doc,record,false);
+            if(DesignValue(doc,"",ChannelKey)!=null)ChannelSeal(doc,record,false);
             OpenPreviewCopy(doc,source,original,settings,null,()=>ConfirmChannel(profile,config,record),
                 (draft,views)=>PopulateChannel(draft,views,profile,plan,zones,record));
         }
@@ -42,7 +42,7 @@ namespace SWOffline {
             int err=0,warn=0;
             var copy=draft.Document=application.OpenDoc6(path,3,1,"",ref err,ref warn);
             Require(copy!=null && err==0 && warn==0 && IsCurrent(draft),"C38 预览副本打开失败。");
-            var views=new PlateViews((IDrawingDoc)copy,layers!=null || axial!=null,layers!=null || draft.ChannelPreview,allowTop:draft.ChannelPreview);
+            var views=new PlateViews((IDrawingDoc)copy,layers!=null || axial!=null,layers!=null || groove!=null || draft.ChannelPreview,allowTop:draft.ChannelPreview);
             Require(ReferenceEquals(original.Main.ReferencedDocument,views.Main.ReferencedDocument) &&
                 original.Main.ReferencedConfiguration==views.Main.ReferencedConfiguration &&
                 positions.SequenceEqual(views.Positions()) && marks.SequenceEqual(AllSignatures(views,path)),

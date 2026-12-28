@@ -26,7 +26,7 @@ namespace SWOffline {
             internal string[] Protected,Positions;
             internal Dictionary<string,string> ExpectedLabels;
             internal int OpeningCount,Count,AddedNotes,AddedThickness,AddedSlot,IsoMode;
-            internal string HoleStamp,DrillReview,ChannelRecord;
+            internal string HoleStamp,DrillReview,ChannelRecord,GrooveRecord;
             internal DrillPlan Drills;
             internal bool IncludeNotes,HasWindow,CoordinatesOnly;
         }
@@ -131,7 +131,15 @@ namespace SWOffline {
                 "B03 请先解析当前零件配置。");
             var solids=(object[])((IPartDoc)model).GetBodies2(0,false);
             Require(solids!=null && solids.Length==1,"请使用单实体安装板。");
-            if(views.Top!=null || ChannelValue(doc,"",ChannelKey)!=null){
+            if(DesignValue(doc,"",GrooveKey)!=null){
+                Require(views.Top==null && views.Back==null && DesignValue(doc,"",ChannelKey)==null,"G46 双端槽图纸类型不符。");
+                var measured=UndercutReader.Read((IBody2)solids[0]);
+                Require(measured!=null,"G46 已交付槽板的实体不匹配。");
+                var options=new ProfileStore(ProfilePath()).Load(TemplateSeed());
+                ExistingUndercut(doc,source,views,measured,options.profiles.Single(f=>f.name==options.Default));
+                return;
+            }
+            if(views.Top!=null || DesignValue(doc,"",ChannelKey)!=null){
                 var passage=ChannelReader.Read((IBody2)solids[0]);
                 Require(passage!=null && views.Back==null,"C45 请核对通道视图与模型。");
                 var options=new ProfileStore(ProfilePath()).Load(TemplateSeed());
@@ -171,7 +179,6 @@ namespace SWOffline {
             }
             var groove=UndercutReader.Read((IBody2)solids[0]);
             if(groove!=null){
-                Require(!sectioned,"V03 请核对已有剖视及母视图。");
                 var settings=new ProfileStore(ProfilePath()).Load(TemplateSeed());
                 ExistingUndercut(doc,source,views,groove,settings.profiles.Single(f=>f.name==settings.Default));
                 return;
@@ -312,8 +319,7 @@ namespace SWOffline {
                 return;
             }
             if(IsCurrent(d) && d.Groove!=null){
-                if(Ask(ReviewUndercut(d),null,"继续调整",true)==DialogResult.Abort &&
-                   Ask("删除本次槽预览副本及其修改？原件保留。","确认放弃")==DialogResult.OK)CloseDraft(d);
+                FinishUndercut(d);
                 return;
             }
             if(IsCurrent(d) && d.ChannelPreview){
