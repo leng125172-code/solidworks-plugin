@@ -213,6 +213,12 @@ namespace SWOffline {
                 var data=SheetReview.Read(drawing,zones,profile.clearanceMm,expected,drill || layered ||
                     refs!=null,refs,profile.decimals,indices);
                 if(drillIssue!=null)data.Add(drillIssue);
+                // Layer and axial reopen paths already validate their own title links.
+                if(!current && !layered && profile.fields.Count>0){
+                    try{TitleFields.ReviewReopened(doc,profile);}
+                    catch(InvalidDataException e){data.Add(e.Message);}
+                    catch(COMException){data.Add("T04 标题栏读取失败，请解析视图引用后重新复核。");}
+                }
                 if(profile.fourCorners && zones==null)data.Add("四角模板与当前纸幅或图纸格式不匹配，无法复核四区。");
                 if(current && layered && pending.Ready && data.Count!=pending.Count)
                     data.Add("G57 尺寸数量已变化，请核对新增或缺失项。");

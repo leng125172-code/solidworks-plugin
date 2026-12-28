@@ -64,8 +64,7 @@ namespace SWOffline.Profiles {
                     var b=other.cell;
                     if(b==null)continue;
                     // Shared borders are allowed, including decimal millimetre roundoff.
-                    if(Math.Min(a.x+a.width,b.x+b.width)-Math.Max(a.x,b.x)>1e-8 &&
-                       Math.Min(a.y+a.height,b.y+b.height)-Math.Max(a.y,b.y)>1e-8){
+                    if(a.Overlaps(b)){
                         var error=new InvalidDataException("标题栏文字区重叠，请检查 "+other.target+" 和 "+f.target);
                         error.Data["titleRow"]=i;
                         throw error;

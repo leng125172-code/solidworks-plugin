@@ -33,6 +33,7 @@ foreach(var parts in new[]{new[]{"(10)"},new[]{"(","10",")"},new[]{"(10",")"},ne
 foreach(var parts in new[]{new[]{"10"},new[]{"(1","0)"},new[]{"(10"},new[]{"10)"},new[]{"(11)"},new[]{"(10)贯穿"}})
     Assert(!NominalText.Matches(parts,.01,true),"bad reference dimension");
 CornerCases.Run(Assert);
+TitleBindingCases.Run(Assert);
 InlineSlotCases.Run(Assert);
 ShaftCases.Run(Assert);
 ShaftDetailCases.Run(Assert);
