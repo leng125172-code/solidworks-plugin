@@ -6,7 +6,7 @@ using System.Linq;
 namespace SWOffline.Layout {
     // Coordinates and diameters in mm. In the unrotated front view +Z faces the viewer.
     internal sealed class BoreGeometry {
-        internal enum Kind { Through, Blind, Counterbore, Countersink, Stepped }
+        internal enum Kind { Through, Blind, Counterbore, Countersink, Stepped, Taper }
         internal enum Side { Both, Front, Rear }
         internal readonly struct Wall {
             internal readonly double X,Y,D,Low,High;
@@ -19,10 +19,10 @@ namespace SWOffline.Layout {
             internal readonly Side Face;
             internal readonly double Pilot,Outer,Depth,TipHeight,TipAngle,Stock,EntryAngle;
             internal readonly HoleProfile.Section[] Steps;
-            internal bool NeedsSection=>TipHeight>0 || Type==Kind.Countersink || Type==Kind.Stepped;
-            internal int SectionMarks=>Type==Kind.Stepped?2*Steps.Length-1:NeedsSection?1:0;
+            internal bool NeedsSection=>Type==Kind.Taper || TipHeight>0 || Type==Kind.Countersink || Type==Kind.Stepped;
+            internal int SectionMarks=>Type==Kind.Taper?2:Type==Kind.Stepped?2*Steps.Length-1:NeedsSection?1:0;
             internal bool HasDiameter(double d)=>d==Pilot || d==Outer || (Steps!=null && Steps.Any(w=>w.A==d));
-            internal bool HasMouth=>Type==Kind.Stepped || Type==Kind.Counterbore || Type==Kind.Countersink;
+            internal bool HasMouth=>Type==Kind.Taper || Type==Kind.Stepped || Type==Kind.Counterbore || Type==Kind.Countersink;
             internal readonly HoleDesign.Use Purpose;
             internal readonly string Tolerance;
             internal readonly double Nominal,Pitch,ThreadDepth;
@@ -34,6 +34,7 @@ namespace SWOffline.Layout {
                 Purpose=r.Purpose;Tolerance=r.Tolerance;Nominal=r.Nominal;Pitch=r.Pitch;ThreadDepth=r.ThreadDepth;
             }
             internal double RemovedVolume(double thickness){
+                if(Type==Kind.Taper)return Math.PI/12*thickness*(Outer*Outer+Outer*Pilot+Pilot*Pilot);
                 if(Type==Kind.Stepped)return Math.PI/4*Steps.Sum(s=>s.A*s.A*(s.End-s.Start));
                 var volume=Pilot*Pilot*(Type==Kind.Blind?Depth:thickness);
                 volume+=Pilot*Pilot*TipHeight/3;
@@ -60,6 +61,10 @@ namespace SWOffline.Layout {
                 (s.TipAngle>0?"钻尖"+Num(s.TipAngle)+"°":"");
         }
         internal string TipReview(){
+            if(Size.Type==Kind.Taper)
+                return (Size.Face==Side.Rear?"反面":"正面")+" X="+Num(X)+" Y="+Num(Y)+
+                    "，贯穿锥孔，大端 Ø"+Num(Size.Outer)+"，小端 Ø"+Num(Size.Pilot)+
+                    "，锥度 1:"+Num(Size.Depth/(Size.Outer-Size.Pilot));
             if(Size.Type==Kind.Stepped)
                 return (Size.Face==Side.Rear?"反面":"正面")+" X="+Num(X)+" Y="+Num(Y)+"，"+
                     String.Join("，",Size.Steps.Take(Size.Steps.Length-1).Select(s=>
@@ -83,6 +88,7 @@ namespace SWOffline.Layout {
                 lower.Contains("<hw-csang>") && !lower.Contains("<HOLE-SPOT>");
         }
         internal static string Expected(Spec s,int count){
+            if(s.Type==Kind.Taper)throw new InvalidDataException("H39 锥孔必须关联轴剖面两端直径。");
             if(s.Type==Kind.Stepped)throw new InvalidDataException("H37 多级孔必须逐级关联剖面尺寸。");
             var fit=Supplement(s);
             var side=s.Face==Side.Rear?"反面":"";
@@ -111,6 +117,8 @@ namespace SWOffline.Layout {
             if(p.Type==HoleProfile.Shape.Straight && (p.TipAngle==0 || allowScheduledSection)){
                 size=p.Through?new Spec(Kind.Through,Side.Both,first.A,0,0):
                     new Spec(Kind.Blind,face,first.A,0,Math.Round(p.Depth,6),Math.Round(p.FullDepth-p.Depth,6));
+            }else if(allowScheduledSection && p.Type==HoleProfile.Shape.Taper && p.Through){
+                size=new Spec(Kind.Taper,face,first.B,first.A,p.Thickness);
             }else if(allowScheduledSection && p.Type==HoleProfile.Shape.Stepped && p.Through){
                 size=new Spec(face,p.Walls);
             }else if(allowScheduledSection && p.Type==HoleProfile.Shape.Countersink && p.Through){

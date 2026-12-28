@@ -30,7 +30,9 @@ namespace SWOffline.Layout {
             var steps=cuts.Select(c=>c.Voids.GroupBy(b=>b.Site).Where(g=>g.Count()>=3)
                 .Select(g=>g.OrderByDescending(b=>b.Right-b.Left).ToArray()).ToArray()).ToArray();
             var ends=steps.Select(groups=>EndPad+RailPitch*groups.Sum(g=>g.Length-1)).ToArray();
-            var sides=steps.Select(groups=>SidePad+RailPitch*groups.Select(g=>g.Length).DefaultIfEmpty().Max()).ToArray();
+            // A full taper has one diameter rail on each side of the cut.
+            var sides=steps.Select((groups,i)=>SidePad+RailPitch*groups.Select(g=>g.Length)
+                .DefaultIfEmpty(cuts[i].Voids.Any(b=>b.FullTaper(thickness))?1:0).Max()).ToArray();
             var order=Enumerable.Range(0,cuts.Length).OrderByDescending(i=>cuts[i].Length+2*ends[i]).ToArray();
             bool Readable(double scale){
                 if(thickness*scale<6 || cuts.Any(c=>c.Length*scale<30))return false;
@@ -51,10 +53,9 @@ namespace SWOffline.Layout {
                     if(low==0 || high==0){
                         if((low==0?b.Low:thickness-b.High)*scale<.5)return false;
                     }else{
-                        // The narrower end is the pilot. Keep the cylindrical
-                        // length and each sloping flank legible on paper.
+                        // Only a countersink leaves a cylindrical pilot.
                         if(Math.Min(low,high)*scale<3 || Math.Abs(low-high)*scale/2<1 ||
-                            (thickness-depth)*scale<1)return false;
+                            (!b.FullTaper(thickness) && (thickness-depth)*scale<1))return false;
                     }
                 }
                 return true;

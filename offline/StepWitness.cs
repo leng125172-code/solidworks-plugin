@@ -4,26 +4,46 @@ using System.IO;
 using System.Linq;
 
 namespace SWOffline.Layout {
-    // Full cylindrical walls on the verified axial cut. A diameter is
+    // Full cylindrical or tapered walls on the verified axial cut. A diameter is
     // measured across a pair of opposite walls. Every shoulder dimension
     // starts at the entrance face, even when a neighbour has the same value.
     internal sealed class StepWitness {
         internal readonly int First,Second,Index;
         internal readonly bool Diameter,Through,Rear;
         internal readonly double Value,Center;
-        internal string Suffix=>Through?"贯穿":"";
+        // For a continuous taper index 0 is always the large end.
+        internal bool BottomEnd=>Rear!=(Index==1);
+        internal bool EndVertex(Point p,double sign,double thickness)=>
+            Math.Abs(p.X-Center-sign*Value/2)<1e-6 && Math.Abs(p.Y-(BottomEnd?0:thickness))<1e-6;
         StepWitness(int first,int second,int index,bool diameter,bool through,bool rear,double value,double center){
             First=first;Second=second;Index=index;Diameter=diameter;Through=through;Rear=rear;Value=value;Center=center;
         }
         static bool Near(double a,double b)=>Math.Abs(a-b)<1e-5;
         internal static bool IsStep(LayeredSections cut,int id)=>cut.Voids.Count(b=>b.Site==~id)>=3;
-        internal static int Count(LayeredSections cut)=>cut.Targets.Sum(id=>IsStep(cut,id)?
+        internal static bool IsTaper(LayeredSections cut,int id){
+            var bands=cut.Voids.Where(b=>b.Site==~id).ToArray();
+            return bands.Length==1 && !Near(bands[0].Right-bands[0].Left,bands[0].TopRight-bands[0].TopLeft);
+        }
+        internal static int Count(LayeredSections cut)=>cut.Targets.Sum(id=>IsTaper(cut,id)?2:IsStep(cut,id)?
             2*cut.Voids.Count(b=>b.Site==~id)-1:1);
         internal static StepWitness[] Read(LayeredSections cut,int id,double thickness,Point[][] edges){
             void Need(bool ok){
+                if(!ok && IsTaper(cut,id))throw new InvalidDataException($"H39 第 {id+1} 孔两侧锥壁不唯一。");
                 if(!ok)throw new InvalidDataException($"H37 第 {id+1} 孔的孔壁、台肩或入口基准不唯一。");
             }
             var bands=cut.Voids.Where(b=>b.Site==~id).OrderByDescending(b=>b.Right-b.Left).ToArray();
+            if(IsTaper(cut,id)){
+                var wall=bands.Single();
+                double bottom=wall.Right-wall.Left,top=wall.TopRight-wall.TopLeft;
+                if(!Near(wall.Low,0) || !Near(wall.High,thickness) || !(Math.Min(bottom,top)>0) ||
+                    !Near(wall.Left+wall.Right,wall.TopLeft+wall.TopRight) || edges==null ||
+                    edges.Any(e=>e==null || e.Length!=2))
+                    throw new InvalidDataException("H39 锥孔必须是同轴、贯穿全厚的单一锥面。");
+                int left=Pair(new Point(wall.Left,0),new Point(wall.TopLeft,thickness));
+                int outer=Pair(new Point(wall.Right,0),new Point(wall.TopRight,thickness));
+                return new[]{0,1}.Select(i=>new StepWitness(left,outer,i,true,false,bottom>top,
+                    i==0?Math.Max(top,bottom):Math.Min(top,bottom),(wall.Left+wall.Right)/2)).ToArray();
+            }
             Need(bands.Length>=3 && edges!=null && edges.All(e=>e!=null && e.Length==2));
             var first=bands[0];
             bool rear=Near(first.Low,0);

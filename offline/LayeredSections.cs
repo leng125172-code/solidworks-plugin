@@ -20,6 +20,8 @@ namespace SWOffline.Layout {
             internal readonly int Site;
             internal readonly double Low,High,Left,Right,TopLeft,TopRight;
             internal double Area=>(Right-Left+TopRight-TopLeft)*(High-Low)/2;
+            internal bool FullTaper(double thickness)=>Low==0 && High==thickness &&
+                Right>Left && TopRight>TopLeft && TopLeft!=Left && TopRight!=Right;
             internal Band(int site,double low,double high,double a,double b,double c,double d){
                 Site=site;Low=low;High=high;Left=a;Right=b;TopLeft=c;TopRight=d;
                 Need(high>low && a<=b+Tol && c<=d+Tol && Area>Tol);
@@ -131,7 +133,7 @@ namespace SWOffline.Layout {
         }
 
         // Straight drill sections use plate-local XY. A non-axial cut
-        // through a tip or a countersink gives a curved boundary.
+        // through a tip, a countersink or a full taper gives a curved boundary.
         internal LayeredSections(double length,double thickness,double y,BoreGeometry[] bores,bool vertical=false){
             void Check(bool ok){
                 if(!ok)throw new InvalidDataException("H32 孔剖面偏轴、相切或材料边界不明确。");
@@ -147,10 +149,11 @@ namespace SWOffline.Layout {
                 var b=bores[i];var s=b.Size;
                 double t=vertical?b.Y:b.X,offset=Math.Abs((vertical?b.X:b.Y)-y);
                 bool sink=s.Type==BoreGeometry.Kind.Countersink,stepped=s.Type==BoreGeometry.Kind.Stepped;
+                bool taper=s.Type==BoreGeometry.Kind.Taper;
                 double pilot=s.Pilot/2,r=Math.Max(pilot,s.Outer/2);
                 Check(pilot>Tol && Point.Finite(r) && Point.Finite(offset) && Math.Abs(offset-r)>Tol);
                 if(offset>r)continue;
-                Check(sink || stepped || (s.Outer==0 && (s.Type==BoreGeometry.Kind.Through || s.Type==BoreGeometry.Kind.Blind)));
+                Check(sink || stepped || taper || (s.Outer==0 && (s.Type==BoreGeometry.Kind.Through || s.Type==BoreGeometry.Kind.Blind)));
                 double half=Math.Sqrt((r-offset)*(r+offset)),a=t-half,d=t+half;
                 Check(a>Tol && d<length-Tol && voids.All(v=>Math.Max(v.Right,v.TopRight)<a-Tol ||
                     Math.Min(v.Left,v.TopLeft)>d+Tol));
@@ -159,6 +162,17 @@ namespace SWOffline.Layout {
                     voids.Add(new Band(~i,0,thickness,a,d,a,d));islands++;continue;
                 }
                 bool rear=s.Face==BoreGeometry.Side.Rear;
+                if(taper){
+                    // One continuous flank from stock face to stock face.
+                    // The larger rim is at local Z=0 only for a rear entry.
+                    Check(offset<1e-9 && (rear || s.Face==BoreGeometry.Side.Front) &&
+                        s.TipHeight==0 && r>pilot+Tol && Math.Abs(s.Depth-thickness)<1e-9);
+                    voids.Add(rear?new Band(~i,0,thickness,a,d,t-pilot,t+pilot):
+                        new Band(~i,0,thickness,t-pilot,t+pilot,a,d));
+                    targets.Add(i);
+                    islands++;
+                    continue;
+                }
                 if(stepped){
                     // Every depth is measured from the same entry face. A
                     // through pilot divides the material once, not per land.

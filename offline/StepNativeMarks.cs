@@ -8,8 +8,9 @@ namespace SWOffline.Layout {
     internal static class StepNativeMarks {
         internal static int Apply(IModelDoc2 doc,PlateViews views,IView v,LayeredSections cut,int id,
             LayeredCutLayout layout,double[] origin,double thickness,bool create,SheetZones zones,double gap){
+            bool taper=StepWitness.IsTaper(cut,id);
             void Check(bool valid,string reason){
-                if(!valid)throw new InvalidDataException($"H38 {v.Name} 第 {id+1} 孔 "+reason);
+                if(!valid)throw new InvalidDataException($"{(taper?"H39":"H38")} {v.Name} 第 {id+1} 孔 "+reason);
             }
             var axis=new LayeredDepthAxis(cut,(double[])v.ModelToViewTransform.ArrayData,origin,layout.Scale,layout.Horizontal);
             var owner=new ViewEnvelope(v);
@@ -29,8 +30,22 @@ namespace SWOffline.Layout {
                 bool Edge(IEdge e,Point[] pair)=>((ICurve)e.GetCurve()).IsLine() &&
                     e.GetStartVertex() is IVertex a && e.GetEndVertex() is IVertex b &&
                     LayeredDepthMarks.SameEdge(Local(a),Local(b),pair);
+                // Sloping edges are not parallel. Select the two true vertices
+                // at the SAME stock face, never a minimum distance between lines.
+                bool At(Point p,double sign)=>item.EndVertex(p,sign,thickness);
+                object Reference(LayeredHatches.Rim rim,double sign){
+                    if(!taper)return rim.Entity;
+                    var vertex=(IVertex)(At(rim.Ends[0],sign)?rim.Entity.GetStartVertex():rim.Entity.GetEndVertex());
+                    Check(vertex!=null && At(Local(vertex),sign),"锥孔端点失效。");
+                    return vertex;
+                }
                 bool Attached(IDisplayDimension d){
                     var refs=((IAnnotation)d.GetAnnotation()).GetAttachedEntities3() as object[];
+                    if(taper){
+                        if(refs==null || refs.Length!=2 || !(refs[0] is IVertex u) || !(refs[1] is IVertex w))return false;
+                        var p=Local(u);var q=Local(w);
+                        return At(p,-1) && At(q,1) || At(p,1) && At(q,-1);
+                    }
                     return refs!=null && refs.Length==2 && refs[0] is IEdge a && refs[1] is IEdge b &&
                         ((Edge(a,first.Ends) && Edge(b,second.Ends)) || (Edge(b,first.Ends) && Edge(a,second.Ends)));
                 }
@@ -48,12 +63,12 @@ namespace SWOffline.Layout {
                 }
                 var existing=PlateCoordinates.All(v).Where(Attached).ToArray();
                 if(existing.Length==1 && Correct(existing[0]))continue;
-                Check(create && existing.Length==0,"已有台肩深度或直径缺失、重复、被覆盖或引用不符。");
+                Check(create && existing.Length==0,"已有剖面深度或直径缺失、重复、被覆盖或引用不符。");
                 double scale=layout.Scale;
                 Point Position(double extra){
                     if(item.Diameter){
-                        double offset=8+6*(item.Through?0:shoulders-1-item.Index)+extra;
-                        bool low=item.Rear!=item.Through;
+                        double offset=8+6*(taper || item.Through?0:shoulders-1-item.Index)+extra;
+                        bool low=taper?item.BottomEnd:item.Rear!=item.Through;
                         return axis.Paper(item.Center*scale,low?-offset/scale:thickness+offset/scale);
                     }
                     double rail=8+6*(prior+item.Index)+extra;
@@ -65,17 +80,17 @@ namespace SWOffline.Layout {
                     .Select(d=>new Mark(d,DisplayReader.Read(d))).ToArray();
                 doc.ClearSelection2(true);
                 try{
-                    Check(v.SelectEntity(first.Entity,false) && v.SelectEntity(second.Entity,true),"无法选择剖面实体边。");
+                    Check(v.SelectEntity(Reference(first,-1),false) && v.SelectEntity(Reference(second,1),true),"无法选择剖面实体边。");
                     var mark=(IDisplayDimension)(horizontal?doc.AddHorizontalDimension2(pos.X*.001,pos.Y*.001,0):
                         doc.AddVerticalDimension2(pos.X*.001,pos.Y*.001,0));
-                    Check(mark!=null && Attached(mark),"新增尺寸未关联指定台阶。");
+                    Check(mark!=null && Attached(mark),"新增尺寸未关联指定剖面实体。");
                     doc.ClearSelection2(true);
                     if(item.Diameter){
                         mark.SetText((int)swDimensionTextParts_e.swDimensionTextPrefix,"<MOD-DIAM>");
                         if(item.Through)mark.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix," 贯穿");
                     }
                     doc.ForceRebuild3(false);
-                    Check(Attached(mark) && Correct(mark),"台阶尺寸、直径符号或贯穿状态不符，请检查模板精度。");
+                    Check(Attached(mark) && Correct(mark),"剖面尺寸、直径符号或贯穿状态不符，请检查模板精度。");
                     if(!LayeredMarks.Arrange(doc,mark,fixedMarks,others,zones,gap,Position(1)-pos,
                         new[]{2d,4,-2},owner))warnings++;
                     Check(Attached(mark) && Correct(mark),"移动后尺寸或实体引用已变化。");

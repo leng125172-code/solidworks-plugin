@@ -28,7 +28,7 @@ namespace SWOffline.Layout {
             Point Local(IVertex vertex)=>LayeredCutCheck.Local(cut,(double[])vertex.GetPoint(),origin);
             var rims=LayeredHatches.Verify(v,cut,thickness,origin);
             foreach(int id in cut.Targets){
-                if(StepWitness.IsStep(cut,id)){
+                if(StepWitness.IsStep(cut,id) || StepWitness.IsTaper(cut,id)){
                     warnings+=StepNativeMarks.Apply(doc,views,v,cut,id,layout,origin,thickness,create,zones,gap);
                     rims=LayeredHatches.Verify(v,cut,thickness,origin);
                     continue;

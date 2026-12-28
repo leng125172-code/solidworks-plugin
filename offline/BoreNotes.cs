@@ -78,7 +78,7 @@ namespace SWOffline.Layout {
             // separate section dimensions for a multi-shoulder bore.
             if(scheduled==null && all.Any(b=>b.Size.NeedsSection))
                 throw new InvalidDataException("H37 轴剖孔缺少逐孔设计依据。");
-            return all.Where(b=>b.Size.Type!=Kind.Stepped).GroupBy(b=>b.Size).ToArray();
+            return all.Where(b=>b.Size.Type!=Kind.Stepped && b.Size.Type!=Kind.Taper).GroupBy(b=>b.Size).ToArray();
         }
         internal static int Fill(IModelDoc2 doc,IView view,double[] bounds,double w,double h,double gap,SheetZones zones=null,SlotDimensions opening=null,BoreGeometry[] scheduled=null){
             var groups=Groups(view,opening,scheduled);

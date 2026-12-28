@@ -28,6 +28,20 @@ namespace SWOffline.Layout {
                     CultureInfo.InvariantCulture,out result) && Point.Finite(result),key,"尺寸超出范围。");
             return result;
         }
+        static HoleProfile.Section Taper(string key,string text,double thickness,double small,bool back){
+            var pair=text.Split('@');
+            Require(pair.Length==2,key,"贯穿锥孔须提供大端直径和锥度分母。");
+            double large=Number(key,pair[0]),denominator=Number(key,pair[1]);
+            Require(large>small && denominator>0,key,"锥孔大端须大于小端，锥度分母须为正。");
+            // The design specifies 1:n by diameter change, not radial change.
+            // Check the design decimals before reducing the cone to two rims.
+            try{
+                Require(((decimal)large-(decimal)small)*(decimal)denominator==(decimal)thickness,
+                    key,"贯穿锥孔两端直径、板厚与锥度不一致。");
+            }catch(OverflowException e){throw new InvalidDataException("H20 "+key+" 锥孔数据超出范围。",e);}
+            return back?new HoleProfile.Section(0,thickness,small,large)
+                       :new HoleProfile.Section(0,thickness,large,small);
+        }
         static HoleProfile.Section[] Steps(string key,string text,double thickness,double pilot,bool back){
             var items=text.Split('/');
             Require(items.Length>=2,key,"多级阶梯孔至少需要两级台肩。");
@@ -56,26 +70,31 @@ namespace SWOffline.Layout {
             const string header="SWP_Holes";
             Require(get!=null && !String.IsNullOrWhiteSpace(config) && count>0,header,"缺少当前配置或实际孔位。");
             var h=Fields(get,header,4);
-            bool hasSteps=h[0]=="4",hasSink=hasSteps || h[0]=="3",hasAngle=hasSink || h[0]=="2";
+            bool hasTaper=h[0]=="5",hasSteps=hasTaper || h[0]=="4",
+                hasSink=hasSteps || h[0]=="3",hasAngle=hasSink || h[0]=="2";
             Require((h[0]=="1" || hasAngle) && h[1]==config && h[2].Length>0 &&
                     h[3]==count.ToString(CultureInfo.InvariantCulture),header,"版本、配置、修订或实际孔数不符。");
             var records=Enumerable.Range(1,count).Select(i=>{
                 var key="SWP_Hole_"+i.ToString(CultureInfo.InvariantCulture);
-                var f=Fields(get,key,hasSteps?18:hasSink?17:hasAngle?15:14);
+                var f=Fields(get,key,hasTaper?19:hasSteps?18:hasSink?17:hasAngle?15:14);
                 double N(int j)=>Number(key,f[j]);
                 bool back=f[4]=="back",through=f[5]=="through";
                 double t=N(3),d=N(6),depth=N(7),threadDepth=N(11);
                 double angle=hasAngle?N(14):0,outer=hasSink?N(15):0,included=hasSink?N(16):0;
-                bool sink=outer!=0 || included!=0,stepped=hasSteps && f[17]!="-";
+                bool sink=outer!=0 || included!=0,stepped=hasSteps && f[17]!="-",taper=hasTaper && f[18]!="-";
                 Require((back || f[4]=="front") && (through || f[5]=="blind") &&
-                        d>0 && depth>0 && (through?(!back || sink || stepped) && depth==t:depth<t),key,"加工面、贯穿状态、直径或深度不符。");
+                        d>0 && depth>0 && (through?(!back || sink || stepped || taper) && depth==t:depth<t),key,"加工面、贯穿状态、直径或深度不符。");
                 Require(f[8]=="plain" || f[8]=="pin" || f[8]=="thread",key,"缺少明确的孔用途。");
                 var use=f[8]=="thread"?HoleDesign.Use.Thread:f[8]=="pin"?HoleDesign.Use.Pin:HoleDesign.Use.Plain;
                 Require(!through || use!=HoleDesign.Use.Thread || threadDepth==t,key,"贯穿螺纹必须覆盖全厚。");
                 var cut=new HoleProfile.Section(back?t-depth:0,back?t:depth,d,d);
-                Require(!back || sink || stepped || (cut.Start>0 && cut.Start<t),key,"反面深度无法表示。");
+                Require(!back || sink || stepped || taper || (cut.Start>0 && cut.Start<t),key,"反面深度无法表示。");
                 var sections=new[]{cut};
-                if(stepped){
+                if(taper){
+                    Require(through && use==HoleDesign.Use.Plain && !sink && !stepped && angle==0,key,
+                        "连续锥孔须为普通贯穿孔，不可混填钻尖、沉头或台肩。");
+                    sections=new[]{Taper(key,f[18],t,d,back)};
+                }else if(stepped){
                     Require(through && use==HoleDesign.Use.Plain && !sink && angle==0,key,
                         "多级阶梯孔须为普通通孔，钻尖及锥形沉头字段须为零。");
                     sections=Steps(key,f[17],t,d,back);
