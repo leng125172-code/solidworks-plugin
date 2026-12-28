@@ -10,6 +10,8 @@ namespace SWOffline.Layout {
         SheetPlan(double x,double y,double side,double isoX,double isoY,double scale,double iso){
             X=x;Y=y;SideX=side;IsoX=isoX;IsoY=isoY;Scale=scale;IsoScale=iso;
         }
+        internal static SheetPlan FromChannel(ChannelSheet s)=>
+            new SheetPlan(s.Main.X,s.Main.Y,s.Side.X,s.Iso.X,s.Iso.Y,s.Scale,s.IsoScale);
         internal static SheetPlan Choose(double width,double height,double thickness,double w,double h,
                                          SheetZones zones,bool auto,double fixedScale){
             if(!new[]{width,height,thickness,w,h,fixedScale}.All(v=>Point.Finite(v)&&v>0) || !zones.Fits(w,h))

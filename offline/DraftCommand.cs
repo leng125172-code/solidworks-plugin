@@ -16,7 +16,7 @@ namespace SWOffline {
             internal string Work,Output,PartSource,PartConfiguration;
             internal IModelDoc2 Document;
             internal DrawingProfile Profile;
-            internal bool Ready;
+            internal bool Ready,ChannelPreview;
             internal string[] Protected,Positions;
             internal Dictionary<string,string> ExpectedLabels;
             internal int OpeningCount,Count,AddedNotes,AddedThickness,AddedSlot,IsoMode;
@@ -111,7 +111,12 @@ namespace SWOffline {
                 "B03 请先解析当前零件配置。");
             var solids=(object[])((IPartDoc)model).GetBodies2(0,false);
             Require(solids!=null && solids.Length==1,"请使用单实体安装板。");
-            ChannelReader.CheckBeforeDraft((IBody2)solids[0]);
+            var channel=ChannelReader.Read((IBody2)solids[0]);
+            if(channel!=null){
+                var profiles=new ProfileStore(ProfilePath()).Load(TemplateSeed());
+                ExistingChannel(doc,source,views,channel,profiles.profiles.Single(f=>f.name==profiles.Default));
+                return;
+            }
             string sideInfo="在侧视图检查并补标板厚。";
             var pattern=new Pattern(view);
             if(pattern.Rear)sideInfo+="副本主视图将显示背面孔口虚线。";
@@ -228,6 +233,14 @@ namespace SWOffline {
         // The old RCW can be disconnected after a manual close or Save As.
         // Compare identities without calling into the old document.
         void ResumeDraft(Draft d){
+            if(IsCurrent(d) && d.ChannelPreview){
+                var check=SheetReview.Read((IDrawingDoc)d.Document,d.Profile.Zones(),d.Profile.clearanceMm);
+                var msg=$"通道剖视预览，共 {check.ViewCount} 个视图、{check.Count} 项尺寸。请核对加工面、剖切位置与关联。尚未开放交付。\r\n"+
+                    String.Join("\r\n",check.Findings.Take(3));
+                if(Ask(msg,null,"继续调整",true)==DialogResult.Abort &&
+                   Ask("删除本次通道预览副本及其修改？原件保留。","确认放弃")==DialogResult.OK)CloseDraft(d);
+                return;
+            }
             if(IsCurrent(d)){FinishDraft(d);return;}
             var open=application.GetOpenDocumentByName(d.Work);
             if(open!=null && ReferenceEquals(open,d.Document)){

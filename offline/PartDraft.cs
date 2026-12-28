@@ -32,7 +32,7 @@ namespace SWOffline {
             var bodies=(object[])((IPartDoc)part).GetBodies2(0,false);
             Require(bodies!=null && bodies.Length==1,"请使用单实体安装板。");
             var body=(IBody2)bodies[0];
-            ChannelReader.CheckBeforeDraft(body);
+            var channel=ChannelReader.Read(body);
             double Limit(int axis,int sign){
                 double x=0,y=0,z=0;
                 Require(body.GetExtremePoint(axis==0?sign:0,axis==1?sign:0,axis==2?sign:0,out x,out y,out z),
@@ -40,12 +40,14 @@ namespace SWOffline {
                 return new[]{x,y,z}[axis]*1000;
             }
             double Span(int axis)=>Limit(axis,1)-Limit(axis,-1);
-            var plan=SheetPlan.Choose(Span(0),Span(1),Span(2),p.widthMm,p.heightMm,p.Zones(),
+            var channelPlan=channel==null?null:ChannelSheet.Choose(channel,p.widthMm,p.heightMm,p.Zones(),
+                p.autoScale,p.scaleNumerator/p.scaleDenominator);
+            var plan=channelPlan!=null?SheetPlan.FromChannel(channelPlan):SheetPlan.Choose(Span(0),Span(1),Span(2),p.widthMm,p.heightMm,p.Zones(),
                 p.autoScale,p.scaleNumerator/p.scaleDenominator);
             var scale=plan.Scale;
             var ratioText=scale>=1?$"{scale:0.####}:1":$"1:{1/scale:0.####}";
             var titleCheck=p.fields.Any(m=>m.cell==null)?"部分标题栏字段未设文字区，请人工检查越界。":"请核对标题栏。";
-            var answer=Ask($"从当前零件新建 {p.name} 工程图，主视和侧视比例 {ratioText}。请确认标准正视图为加工正面，左边为 X 零点、下边为 Y 零点。\r\n核对孔加工方向、螺纹、配合和特殊公差。如有歧义，请只预览坐标。尺寸字高 {p.textHeightMm} mm，线性精度 {p.decimals} 位。{titleCheck}\r\n生成后再次运行本命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
+            var answer=channel!=null?(ConfirmChannel(channel)?DialogResult.OK:DialogResult.Cancel):Ask($"从当前零件新建 {p.name} 工程图，主视和侧视比例 {ratioText}。请确认标准正视图为加工正面，左边为 X 零点、下边为 Y 零点。\r\n核对孔加工方向、螺纹、配合和特殊公差。如有歧义，请只预览坐标。尺寸字高 {p.textHeightMm} mm，线性精度 {p.decimals} 位。{titleCheck}\r\n生成后再次运行本命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
             if(answer!=DialogResult.OK && answer!=DialogResult.Yes)return;
             Require(ReferenceEquals(part,application.IActiveDoc2) && !part.GetSaveFlag() &&
                 part.GetPathName()==source && part.ConfigurationManager.ActiveConfiguration.Name==config,"零件已变化。");
@@ -87,6 +89,16 @@ namespace SWOffline {
                     Require(boxes[i].Inside(w*1000,h*1000,5) && zones.Conflict(new[]{boxes[i]},5)==null &&
                         !boxes.Skip(i+1).Any(b=>boxes[i].Conflicts(b,5)),"视图空间不足，请减小模板比例或更换纸幅。");
                 TitleFields.Bind(doc,part,config,p,true);
+                if(channel!=null){
+                    int saveError=0,saveWarning=0;
+                    Require(ReferenceEquals(application.IActiveDoc2,doc) && !File.Exists(work) &&
+                        doc.Extension.SaveAs(work,0,1,null,ref saveError,ref saveWarning) &&
+                        saveError==0 && saveWarning==0 && doc.GetPathName()==work,"C38 通道临时图保存失败。");
+                    var preview=pending=new Draft{Document=doc,Work=work,Profile=p,ChannelPreview=true,
+                        Positions=views.Positions(),Protected=AllSignatures(views,work)};
+                    PopulateChannel(preview,views,channel,channelPlan,zones);
+                    return;
+                }
                 var pattern=new Pattern(main);
                 var bounds=new ViewEnvelope(main);
                 doc.ClearSelection2(true);

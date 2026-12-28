@@ -71,9 +71,5 @@ namespace SWOffline.Layout {
                 cylinders.All(c=>profile.Channels.Any(p=>Matches(c,p))),"通道孔口与内部孔壁轴线不一致。");
             return profile;
         }
-        internal static void CheckBeforeDraft(IBody2 body){
-            var profile=Read(body);
-            if(profile!=null)throw new InvalidDataException(profile.Review());
-        }
     }
 }

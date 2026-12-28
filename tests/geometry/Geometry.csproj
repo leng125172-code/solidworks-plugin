@@ -18,6 +18,7 @@
     <Compile Include="../../offline/HoleProfile.cs" />
     <Compile Include="../../offline/AxialProfiles.cs" />
     <Compile Include="../../offline/ChannelProfile.cs" />
+    <Compile Include="../../offline/ChannelSheet.cs" />
     <None Include="../../examples/channel-profiles.csv" Link="channel-profiles.csv" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/channel-sections.csv" Link="channel-sections.csv" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../offline/HoleDesign.cs" />

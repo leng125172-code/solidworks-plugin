@@ -336,4 +336,5 @@ foreach(bool verticalDim in new[]{false,true}){
 }
 AxialCases.Run(Assert);
 ChannelCases.Run(Assert);
+ChannelSheetCases.Run(Assert);
 Console.WriteLine($"PASS {checks} geometry checks");
