@@ -38,8 +38,11 @@ namespace SWOffline.Layout {
         static bool Present(string value)=>!String.IsNullOrWhiteSpace(value);
         static bool Same(HoleProfile a,HoleProfile b)=>
             a.Type==b.Type && a.Through==b.Through && a.Rear==b.Rear &&
-            a.Thickness==b.Thickness && a.FullDepth==b.FullDepth &&
-            a.Walls.SequenceEqual(b.Walls);
+            Math.Abs(a.Thickness-b.Thickness)<1e-9 && (a.TipAngle>0)==(b.TipAngle>0) &&
+            Math.Abs(a.FullDepth-b.FullDepth)<=(a.TipAngle>0?1.0001e-6:1e-9) &&
+            Math.Abs(a.TipAngle-b.TipAngle)<.0001 && a.Walls.Length==b.Walls.Length &&
+            a.Walls.Zip(b.Walls,(x,y)=>x.A==y.A && x.B==y.B &&
+                Math.Abs(x.Start-y.Start)<1e-9 && Math.Abs(x.End-y.End)<1e-9).All(equal=>equal);
 
         static void Validate(Site site,Record r){
             var p=site.Profile;

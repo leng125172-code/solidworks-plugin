@@ -34,13 +34,12 @@ namespace SWOffline.Layout {
             var bodies=(object[])((IPartDoc)doc).GetBodies2((int)swBodyType_e.swSolidBody,false);
             Require(bodies!=null && bodies.Length==1,"B04 仅支持单实体板。");
             var body=(IBody2)bodies[0];
-            return ReadProfiles(body,window).Select(ForCallout).ToArray();
+            return ReadProfiles(body,window).Select(h=>ForCallout(h,!window)).ToArray();
         }
         internal static AxialProfiles[] ReadProfiles(IBody2 body,bool window=false){
             var corners=((object[])body.GetVertices()).Cast<IVertex>()
                 .Select(v=>((double[])v.GetPoint()).Select(Mm).ToArray()).ToArray();
-            Require(window?corners.Length==24:corners.Length==8 && Enumerable.Range(0,3).All(k=>corners.Select(p=>p[k]).Distinct().Count()==2),
-                "B05 仅支持矩形外轮廓。");
+            Require(corners.Length>=8,"B05 缺少板件角点。");
             double lo=corners.Min(p=>p[2]),hi=corners.Max(p=>p[2]);
             var faces=((object[])body.GetFaces()).Cast<IFace2>().ToArray();
             var cylinders=faces.Where(f=>((ISurface)f.GetSurface()).IsCylinder()).ToArray();
@@ -64,8 +63,25 @@ namespace SWOffline.Layout {
                 Require((rings[0].Diameter!=rings[1].Diameter)==cone,"B08 孔壁直径与曲面不符。");
                 return new AxialProfiles.Wall(rings[0],rings[1]);
             }
-            var walls=rims.Except(arcs).Select(es=>ReadWall(es,false)).Concat(
-                cones.Select(f=>ReadWall(((object[])f.GetEdges()).Cast<IEdge>().ToArray(),true))).ToArray();
+            AxialProfiles.Wall Cone(IFace2 f){
+                var edges=((object[])f.GetEdges()).Cast<IEdge>().ToArray();
+                if(edges.Length!=1 || window)return ReadWall(edges,true);
+                var curve=(ICurve)edges[0].GetCurve();
+                Require(edges[0].GetStartVertex()==null && curve!=null && curve.IsCircle(),
+                    "H30 不能确认完整钻尖圆边。");
+                var c=(double[])curve.CircleParams;
+                Require(Math.Abs(Math.Abs(c[5])-1)<1e-8,"H30 非轴向钻尖。");
+                double[] Closest(double z)=>(f.GetClosestPointOn(c[0],c[1],z*.001) as double[])?.Take(3).Select(Mm).ToArray();
+                var rim=new AxialProfiles.Ring(Mm(c[0]),Mm(c[1]),Mm(c[2]),Mm(2*c[6]));
+                return AxialProfiles.DrillTip(rim,lo,hi,f.GetArea()*1e6,Closest(lo),Closest(hi));
+            }
+            var walls=rims.Except(arcs).Select(es=>ReadWall(es,false)).Concat(cones.Select(Cone)).ToArray();
+            // Some kernels expose an apex vertex. No unrelated internal
+            // vertex may be discarded to satisfy the eight-corner test.
+            var stock=corners.Where(p=>!walls.Any(w=>w.B.Diameter==0 && p[0]==w.B.X &&
+                p[1]==w.B.Y && p[2]==w.B.Z)).ToArray();
+            Require(window?stock.Length==24:stock.Length==8 && stock.Select(p=>(p[0],p[1],p[2])).Distinct().Count()==8 &&
+                Enumerable.Range(0,3).All(k=>stock.Select(p=>p[k]).Distinct().Count()==2),"B05 仅支持矩形外轮廓。");
             double? removed=null;
             if(!window){
                 double Span(int i)=>corners.Max(p=>p[i])-corners.Min(p=>p[i]);

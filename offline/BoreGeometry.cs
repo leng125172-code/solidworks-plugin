@@ -17,32 +17,49 @@ namespace SWOffline.Layout {
         internal readonly struct Spec {
             internal readonly Kind Type;
             internal readonly Side Face;
-            internal readonly double Pilot,Outer,Depth;
+            internal readonly double Pilot,Outer,Depth,TipHeight,TipAngle,Stock;
             internal readonly HoleDesign.Use Purpose;
             internal readonly string Tolerance;
             internal readonly double Nominal,Pitch,ThreadDepth;
             internal Spec(Spec size,HoleDesign.Record r):this(size.Type,size.Face,size.Pilot,size.Outer,size.Depth){
+                TipHeight=size.TipHeight;Stock=r.Site.Profile.Thickness;
+                TipAngle=Math.Round(r.Site.Profile.TipAngle,6);
                 Purpose=r.Purpose;Tolerance=r.Tolerance;Nominal=r.Nominal;Pitch=r.Pitch;ThreadDepth=r.ThreadDepth;
             }
             internal double RemovedVolume(double thickness){
                 var volume=Pilot*Pilot*(Type==Kind.Blind?Depth:thickness);
+                volume+=Pilot*Pilot*TipHeight/3;
                 if(Type==Kind.Counterbore)volume+=(Outer*Outer-Pilot*Pilot)*Depth;
                 return Math.PI*volume/4;
             }
-            internal Spec(Kind kind,Side side,double pilot,double outer,double depth):this(){
+            internal Spec(Kind kind,Side side,double pilot,double outer,double depth,double tipHeight=0):this(){
+                TipHeight=tipHeight;
                 Type=kind;Face=side;Pilot=pilot;Outer=outer;Depth=depth;
             }
         }
         static string Num(double n)=>n.ToString("0.######",System.Globalization.CultureInfo.InvariantCulture);
+        internal static string Supplement(Spec s){
+            if((s.TipHeight>0)!=(s.TipAngle>0))
+                throw new InvalidDataException("H20 钻尖与设计清单不一致。");
+            return (s.Purpose==HoleDesign.Use.Pin?"销孔配合"+s.Tolerance:"")+
+                (s.TipAngle>0?"钻尖"+Num(s.TipAngle)+"°":"");
+        }
+        internal string TipReview(){
+            var tap=Size.Purpose==HoleDesign.Use.Thread?"螺纹有效深 "+Num(Size.ThreadDepth)+"，":"";
+            var total=Size.Depth+Size.TipHeight;
+            return (Size.Face==Side.Rear?"反面":"正面")+" X="+Num(X)+" Y="+Num(Y)+"，"+tap+
+                "直壁深 "+Num(Size.Depth)+"，钻尖 "+Num(Size.TipAngle)+"°，总深 "+Num(total)+
+                "，余厚 "+Num(Size.Stock-total)+" mm";
+        }
         internal static string Expected(Spec s,int count){
+            var fit=Supplement(s);
             var side=s.Face==Side.Rear?"反面":"";
             if(s.Purpose==HoleDesign.Use.Thread){
                 // Require the native callout to carry the actual thread. Never
                 // replace a pilot diameter with a literal thread designation.
                 return (count>1?count+"X":"")+side+"M"+Num(s.Nominal)+"X"+Num(s.Pitch)+"-"+s.Tolerance+
-                    (s.Type==Kind.Through?"贯穿":"<HOLE-DEPTH>"+Num(s.ThreadDepth)+"<MOD-DIAM>"+Num(s.Pilot)+"<HOLE-DEPTH>"+Num(s.Depth));
+                    (s.Type==Kind.Through?"贯穿":"<HOLE-DEPTH>"+Num(s.ThreadDepth)+"<MOD-DIAM>"+Num(s.Pilot)+"<HOLE-DEPTH>"+Num(s.Depth))+fit;
             }
-            var fit=s.Purpose==HoleDesign.Use.Pin?"销孔配合"+s.Tolerance:"";
             var label=(count>1?count+"X":"")+(s.Type==Kind.Blind?side:"")+"<MOD-DIAM>"+Num(s.Pilot);
             if(s.Type==Kind.Blind)return label+"<HOLE-DEPTH>"+Num(s.Depth)+fit;
             label+="贯穿";
@@ -52,14 +69,15 @@ namespace SWOffline.Layout {
         internal double X,Y;
         internal Spec Size;
         internal static double Mm(double m)=>Math.Round(m*1000,6);
-        internal static BoreGeometry ForCallout(AxialProfiles h){
+        internal static BoreGeometry ForCallout(AxialProfiles h)=>ForCallout(h,false);
+        internal static BoreGeometry ForCallout(AxialProfiles h,bool allowScheduledTip){
             var p=h.Profile;
             var face=p.Rear?Side.Rear:Side.Front;
             var first=p.Walls[0];
             Spec size;
-            if(p.Type==HoleProfile.Shape.Straight && p.TipAngle==0){
+            if(p.Type==HoleProfile.Shape.Straight && (p.TipAngle==0 || allowScheduledTip)){
                 size=p.Through?new Spec(Kind.Through,Side.Both,first.A,0,0):
-                    new Spec(Kind.Blind,face,first.A,0,Math.Round(p.Depth,6));
+                    new Spec(Kind.Blind,face,first.A,0,Math.Round(p.Depth,6),Math.Round(p.FullDepth-p.Depth,6));
             }else if(p.Type==HoleProfile.Shape.Counterbore && p.Through){
                 size=new Spec(Kind.Counterbore,face,p.Walls[1].A,first.A,Math.Round(first.End,6));
             }else{

@@ -31,6 +31,24 @@ namespace SWOffline.Layout {
             }
         }
 
+        // The nearest point on a complete conical tip from beyond its apex
+        // is on the axis. Require that observation from exactly one stock face
+        // and verify the entire lateral area, not just the parent cone.
+        internal static Wall DrillTip(Ring rim,double lo,double hi,double area,double[] lower,double[] upper){
+            bool Apex(double[] p,int sign)=>p!=null && p.Length>=3 && p.Take(3).All(Point.Finite) &&
+                Math.Abs(p[0]-rim.X)<=1e-6 && Math.Abs(p[1]-rim.Y)<=1e-6 &&
+                p[2]>lo && p[2]<hi && sign*(p[2]-rim.Z)>1e-6;
+            bool low=Apex(lower,-1),high=Apex(upper,1);
+            if(!rim.Valid || rim.Diameter<=0 || !(lo<rim.Z && rim.Z<hi) || low==high ||
+                !Point.Finite(area) || area<=0)
+                throw new InvalidDataException($"H30 孔中心 X={rim.X}，Y={rim.Y} 的钻尖不唯一或已越界。");
+            double z=(low?lower:upper)[2],r=rim.Diameter/2,h=z-rim.Z;
+            double expected=Math.PI*r*Math.Sqrt(r*r+h*h);
+            if(Math.Abs(expected-area)>Math.Max(.0001,expected*1e-6))
+                throw new InvalidDataException($"H30 孔中心 X={rim.X}，Y={rim.Y} 的钻尖锥面不完整。");
+            return new Wall(rim,new Ring(rim.X,rim.Y,z,0));
+        }
+
         internal readonly double X,Y,RemovedVolume;
         internal readonly HoleProfile Profile;
         // Keep the original front coordinate system and include the drill tip

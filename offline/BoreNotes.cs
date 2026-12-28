@@ -49,11 +49,19 @@ namespace SWOffline.Layout {
                 note.SetText(above,qty+definition);
                 qty="";
             }
-            if(bore.Size.Purpose==HoleDesign.Use.Pin){
+            var supplement=Supplement(bore.Size);
+            if(supplement.Length>0){
                 int lower=(int)swDimensionTextParts_e.swDimensionTextCalloutBelow;
-                if(!String.IsNullOrWhiteSpace(note.GetText(lower)))
-                    throw new InvalidDataException("H20 销孔下行已有内容，无法安全添加配合。");
-                note.SetText(lower,"销孔配合 "+bore.Size.Tolerance);
+                var prefixText="";
+                if(!String.IsNullOrWhiteSpace(note.GetText(lower))){
+                    // Keep the original native pilot/depth variables on a two-line tap.
+                    var definition=note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition);
+                    if(bore.Size.Purpose!=HoleDesign.Use.Thread || String.IsNullOrWhiteSpace(definition) ||
+                        !definition.Contains("<") || definition==note.GetText(lower))
+                        throw new InvalidDataException("H20 孔注下行已有内容，无法安全保留原有定义。");
+                    prefixText=definition+" ";
+                }
+                note.SetText(lower,prefixText+supplement);
             }
             var prefix=qty+(bore.Size.Face==Side.Rear?"反面 ":"");
             if(prefix.Length>0){

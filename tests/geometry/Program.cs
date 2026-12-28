@@ -323,7 +323,7 @@ RejectProfile(new Cut(0,12,10,10),new Cut(12,20,10,0));
         try{HoleSchedule.Read(k=>k==key?replacement:Get(k),cfg,4);Assert(false,"accepted schedule "+key+" "+replacement);}
         catch(InvalidDataException ex){Assert(ex.Message.StartsWith("H20"),"schedule error code");}
     }
-    foreach(var header in new[]{null,"2|Plate-A|R3|4","1|Plate-B|R3|4","1|Plate-A||4","1|Plate-A|R3|3"})
+    foreach(var header in new[]{null,"3|Plate-A|R3|4","1|Plate-B|R3|4","1|Plate-A||4","1|Plate-A|R3|3"})
         RejectRow("SWP_Holes",header);
     RejectRow("SWP_Hole_2",null);
     RejectRow("SWP_Hole_1",Get("SWP_Hole_1").Replace("0||","0|H7|"));
@@ -336,6 +336,40 @@ RejectProfile(new Cut(0,12,10,10),new Cut(12,20,10,0));
     RejectRow("SWP_Hole_4",Get("SWP_Hole_4").Replace("front","back"));
     RejectRow("SWP_Hole_4",Get("SWP_Hole_4").Replace("|20|thread","|12|thread"));
     RejectRow("SWP_Hole_4",Get("SWP_Hole_4").Replace("1.5|20","1.5|12"));
+    RejectRow("SWP_Hole_3",Get("SWP_Hole_3")+"|118");
+}
+{
+    const string row="H11|50|15|20|front|blind|8.5|16|thread|10|1.5|12|6H|D11";
+    Record ReadTap(string value)=>HoleSchedule.Read(k=>k=="SWP_Holes"?"2|Plate-A|R4|1":
+        k=="SWP_Hole_1"?value:null,"Plate-A",1).Single();
+    void RejectTap(Action run,string reason){
+        try{run();Assert(false,"accepted "+reason);}
+        catch(InvalidDataException e){Assert(e.Message.StartsWith("H20"),"H20 expected for "+reason);}
+    }
+    RejectTap(()=>ReadTap(row),"missing v2 angle");
+    foreach(var angle in new[]{"","-1","180","181","NaN","90"})
+        RejectTap(()=>ReadTap(row+"|"+angle),"invalid or breaking tip "+angle);
+    RejectTap(()=>ReadTap(row.Replace("|12|","|17|")+"|118"),"effective thread entering drill point");
+    RejectTap(()=>ReadTap(row.Replace("blind|8.5|16","through|8.5|20").Replace("|12|","|20|")+"|118"),
+        "tip on through thread");
+    foreach(bool back in new[]{false,true}){
+        string entry=back?row.Replace("front","back"):row;
+        var design=ReadTap(entry+"|118");
+        var p=design.Site.Profile;
+        Assert(p.Rear==back && !p.Through && p.Depth==16 && design.ThreadDepth==12 &&
+            Math.Abs(p.TipAngle-118)<1e-6 && Math.Abs(p.FullDepth-18.553657631)<1e-8 &&
+            Math.Abs(p.Remaining-1.446342369)<1e-8,"H11 thread, wall and apex depths "+back);
+        Site[][] Match(HoleProfile actual)=>HoleDesign.Group(new[]{new Site("H11",50,15,actual)},
+            new[]{design},"Plate-A","R4");
+        var measured=new HoleProfile(20,back?
+            new[]{new Cut(1.446342,4,0,8.5),new Cut(4,20,8.5,8.5)}:
+            new[]{new Cut(0,16,8.5,8.5),new Cut(16,18.553658,8.5,0)});
+        Assert(Match(measured).Single().Single().Profile==measured,"six-place H11 apex "+back);
+        var flat=ReadTap(entry+"|0");
+        Assert(flat.Site.Profile.TipAngle==0 && flat.Site.Profile.Remaining==4,"explicit flat bottom "+back);
+        RejectTap(()=>Match(flat.Site.Profile),"missing drill point");
+        RejectTap(()=>Match(ReadTap(entry+"|120").Site.Profile),"different drill angle");
+    }
 }
 var slotRows=File.ReadLines(Path.Combine(AppContext.BaseDirectory,"slot-walls.csv")).Skip(1)
     .Select(row=>row.Split(',').Select(s=>double.Parse(s,System.Globalization.CultureInfo.InvariantCulture)).ToArray()).ToArray();

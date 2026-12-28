@@ -24,7 +24,7 @@ namespace SWOffline {
             internal string[] Protected,Positions;
             internal Dictionary<string,string> ExpectedLabels;
             internal int OpeningCount,Count,AddedNotes,AddedThickness,AddedSlot,IsoMode;
-            internal string HoleStamp;
+            internal string HoleStamp,DrillReview;
             internal bool IncludeNotes,HasWindow,CoordinatesOnly;
         }
         Draft pending;
@@ -235,6 +235,10 @@ namespace SWOffline {
             }
             Require(draft.OpeningCount==(plan.Slot?.Count??0) && draft.HasWindow==(plan.Slot?.IsWindow==true),"槽特征发生变化，请重新开始。");
             if(plan.Slot!=null)draft.AddedSlot=plan.Slot.ApplyWidths(application,copy,true,gap,zones);
+            var tips=plan.Scheduled?.Where(b=>b.Size.TipHeight>0).ToArray();
+            if(tips!=null && tips.Length>0)
+                draft.DrillReview="H31 有 "+tips.Length+" 处钻尖待核验轴剖面，本次仅供预览。以下为预览时读数。\r\n"+
+                    String.Join("\r\n",tips.Take(3).Select(b=>b.TipReview()))+(tips.Length>3?"\r\n仅列前三处。":"");
             draft.CoordinatesOnly=!draft.IncludeNotes && plan.Holes.Length>0;
             if(draft.IncludeNotes)
                 draft.AddedNotes=plan.Stepped?BoreNotes.Fill(copy,v,bounds,w,h,gap,zones,plan.Slot,plan.Scheduled):
@@ -289,9 +293,10 @@ namespace SWOffline {
             var zones=MatchZones(drawing,d.Profile);
             var review=SheetReview.Read(drawing,zones,d.Profile.clearanceMm,d.ExpectedLabels);
             if(d.Profile.fourCorners && zones==null)review.Add("四角模板与当前纸幅或图纸格式不匹配。");
-            var ok=d.Ready && !d.CoordinatesOnly && review.Count>=d.Count && review.Findings.Count==0;
+            var ok=d.Ready && d.DrillReview==null && !d.CoordinatesOnly && review.Count>=d.Count && review.Findings.Count==0;
             var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length-d.AddedNotes-d.AddedThickness-d.AddedSlot} 项，孔注 {d.AddedNotes} 项，{(d.HasWindow?"开窗圆角":"槽宽")} {d.AddedSlot} 项，板厚 {d.AddedThickness} 项。请人工确认孔位、遗漏、加工要求和遮挡。{(zones==null?"未匹配禁放区，请人工核对图框和标题栏。":"已检查所配禁放区，请核对实际图框及标题栏内容。")}\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
                 "无法交付。请使用“复核当前图纸”查看详情或放弃副本。\r\n"+String.Join("\r\n",review.Findings.Take(3));
+            if(d.DrillReview!=null)message=d.DrillReview;
             if(d.CoordinatesOnly)
                 message="H21 当前为含孔图纸的坐标预览，未确认全部孔注，无法交付。请放弃副本，核对每个孔的设计要求后重新出图。螺纹、配合等特殊要求未解析时请停止交付。\r\n"+String.Join("\r\n",review.Findings.Take(3));
             if(ok){

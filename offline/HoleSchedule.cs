@@ -22,7 +22,7 @@ namespace SWOffline.Layout {
         }
         static double Number(string key,string text){
             // The model reader preserves six decimal places in millimetres.
-            Require(Regex.IsMatch(text,@"\A-?[0-9]+(?:\.[0-9]{1,6})?\z"),key,"尺寸需为毫米十进制数。");
+            Require(Regex.IsMatch(text,@"\A-?[0-9]+(?:\.[0-9]{1,6})?\z"),key,"尺寸和角度必须为十进制数。");
             double result;
             Require(Double.TryParse(text,NumberStyles.AllowLeadingSign|NumberStyles.AllowDecimalPoint,
                     CultureInfo.InvariantCulture,out result) && Point.Finite(result),key,"尺寸超出范围。");
@@ -32,11 +32,12 @@ namespace SWOffline.Layout {
             const string header="SWP_Holes";
             Require(get!=null && !String.IsNullOrWhiteSpace(config) && count>0,header,"缺少当前配置或实际孔位。");
             var h=Fields(get,header,4);
-            Require(h[0]=="1" && h[1]==config && h[2].Length>0 &&
+            bool hasAngle=h[0]=="2";
+            Require((h[0]=="1" || hasAngle) && h[1]==config && h[2].Length>0 &&
                     h[3]==count.ToString(CultureInfo.InvariantCulture),header,"版本、配置、修订或实际孔数不符。");
             var records=Enumerable.Range(1,count).Select(i=>{
                 var key="SWP_Hole_"+i.ToString(CultureInfo.InvariantCulture);
-                var f=Fields(get,key,14);
+                var f=Fields(get,key,hasAngle?15:14);
                 double N(int j)=>Number(key,f[j]);
                 bool back=f[4]=="back",through=f[5]=="through";
                 double t=N(3),d=N(6),depth=N(7),threadDepth=N(11);
@@ -47,7 +48,22 @@ namespace SWOffline.Layout {
                 Require(!through || use!=HoleDesign.Use.Thread || threadDepth==t,key,"贯穿螺纹必须覆盖全厚。");
                 var cut=new HoleProfile.Section(back?t-depth:0,back?t:depth,d,d);
                 Require(!back || (cut.Start>0 && cut.Start<t),key,"反面深度无法表示。");
-                var site=new HoleDesign.Site(f[0],N(1),N(2),new HoleProfile(t,new[]{cut}));
+                var sections=new[]{cut};
+                // V2 stores the included angle. The straight wall ends at depth,
+                // even when the tip extends farther into the remaining stock.
+                double angle=hasAngle?N(14):0;
+                if(angle!=0){
+                    Require(!through && angle>0 && angle<180,key,"钻尖仅适用于盲孔，夹角须在 0° 与 180° 之间。");
+                    double apex=depth+d/(2*Math.Tan(angle*Math.PI/360));
+                    Require(apex>depth && apex<t && (!back || t-apex<cut.Start),key,"钻尖余厚不足或深度无法表示。");
+                    var tip=back?new HoleProfile.Section(t-apex,cut.Start,0,d)
+                                :new HoleProfile.Section(depth,apex,d,0);
+                    sections=new[]{cut,tip};
+                }
+                HoleProfile profile;
+                try{profile=new HoleProfile(t,sections);}
+                catch(InvalidDataException e){throw new InvalidDataException("H20 "+key+" 孔剖面无法解析。",e);}
+                var site=new HoleDesign.Site(f[0],N(1),N(2),profile);
                 return new HoleDesign.Record(site,config,h[2],use,f[13],f[12],N(9),N(10),threadDepth);
             }).ToArray();
             HoleDesign.Group(records.Select(r=>r.Site).ToArray(),records,config,h[2]);

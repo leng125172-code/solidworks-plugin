@@ -74,6 +74,40 @@ internal static class AxialCases {
             Callout(set[4],Kind.Counterbore,flipped?Side.Front:Side.Rear,7,13,5);
             foreach(var index in new[]{2,5,6,7,10,11})Block(set[index]);
         }
+        foreach(int sign in new[]{1,-1}){
+            double z=sign*2.553658;
+            var rim=new Ring(75,15,0,8.5);
+            var apex=new[]{75d,15d,z};
+            var off=new[]{77d,15d,0d};
+            var area=Math.PI*4.25*Math.Sqrt(4.25*4.25+z*z);
+            Wall Observe(double a,double[] hit,double[] other)=>AxialProfiles.DrillTip(rim,-4,4,a,
+                sign<0?hit:other,sign>0?hit:other);
+            var tip=Observe(area,apex,off);
+            assert(tip.B.Diameter==0 && tip.B.Z==z,"measured drill tip");
+            void Bad(double a,double[] hit,double[] other){
+                try{Observe(a,hit,other);assert(false,"accepted invalid cone");}
+                catch(InvalidDataException e){assert(e.Message.StartsWith("H30"),"invalid drill cone");}
+            }
+            Bad(area/2,apex,off);
+            Bad(area,apex,new[]{75d,15d,-z});
+            Bad(area,off,off);
+            Bad(area,new[]{75d,15d,sign*4d},off);
+            Bad(area,new[]{75d,15d,double.NaN},off);
+            var axis=(sign<0?normal:back)[10];
+            var size=BoreGeometry.ForCallout(axis,true).Size;
+            assert(size.TipHeight==2.553658 && size.Depth==16 &&
+                Math.Abs(size.RemovedVolume(20)-axis.RemovedVolume)<1e-8,"pilot cone volume");
+            try{BoreGeometry.Expected(size,1);assert(false,"unscheduled tip was labelled");}
+            catch(InvalidDataException e){assert(e.Message.StartsWith("H20"),"tip requires schedule");}
+            var record=HoleSchedule.Read(k=>k=="SWP_Holes"?"2|plate|R1|1":
+                "T|75|15|20|"+(sign<0?"front":"back")+"|blind|8.5|16|thread|10|1.5|12|6H|design|118","plate",1).Single();
+            HoleDesign.Group(new[]{new HoleDesign.Site("T",axis.X,axis.Y,axis.Profile)},new[]{record},"plate","R1");
+            var scheduled=new BoreGeometry.Spec(size,record);
+            var review=new BoreGeometry{X=axis.X,Y=axis.Y,Size=scheduled}.TipReview();
+            assert(review.Contains("螺纹有效深 12，直壁深 16，钻尖 118°，总深 18.553658，余厚 1.446342 mm"),"H11 review");
+            assert(BoreGeometry.Expected(scheduled,1)==(sign<0?"":"反面")+
+                "M10X1.5-6H<HOLE-DEPTH>12<MOD-DIAM>8.5<HOLE-DEPTH>16钻尖118°","scheduled drill tap");
+        }
         Ring End(double z,double d)=>new Ring(-7.5,19.25,z,d);
         var entry=new Wall(End(13.7,10.5),End(10.123456,10.5));
         foreach(bool rear in new[]{false,true}){
