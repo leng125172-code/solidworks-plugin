@@ -441,6 +441,7 @@ ShoulderWitnessCases.Run(Assert);
 CounterPlaneCases.Run(Assert);
 CounterScheduleCases.Run(Assert);
 MixedHoleCases.Run(Assert);
+TapDefinitionCases.Run(Assert);
 ChannelCases.Run(Assert);
 ChannelSheetCases.Run(Assert);
 UndercutCases.Run(Assert);

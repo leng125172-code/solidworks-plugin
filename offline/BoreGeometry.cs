@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace SWOffline.Layout {
     // Coordinates and diameters in mm. In the unrotated front view +Z faces the viewer.
-    internal sealed class BoreGeometry {
+    internal sealed partial class BoreGeometry {
         internal enum Kind { Through, Blind, Counterbore, Countersink, Stepped, Taper, Shoulder }
         internal enum Side { Both, Front, Rear }
         internal readonly struct Wall {

@@ -14,6 +14,7 @@
     <Compile Include="../../offline/CornerProfile.cs" />
     <Compile Include="../../offline/SheetPlan.cs" />
     <Compile Include="../../offline/BoreGeometry.cs" />
+    <Compile Include="../../offline/TapDefinitions.cs" />
     <Compile Include="../../offline/WindowContour.cs" />
     <Compile Include="../../offline/WindowCorners.cs" />
     <Compile Include="../../offline/WindowEntrances.cs" />

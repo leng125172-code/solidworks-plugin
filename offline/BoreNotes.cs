@@ -56,10 +56,16 @@ namespace SWOffline.Layout {
                 if(!String.IsNullOrWhiteSpace(note.GetText(lower))){
                     // Keep the original native pilot/depth variables on a two-line tap.
                     var definition=note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition);
-                    if(bore.Size.Purpose!=HoleDesign.Use.Thread || String.IsNullOrWhiteSpace(definition) ||
+                    if((bore.Size.Purpose!=HoleDesign.Use.Thread && bore.Size.Purpose!=HoleDesign.Use.Pin) ||
+                        String.IsNullOrWhiteSpace(definition) ||
                         !definition.Contains("<") || definition==note.GetText(lower))
                         throw new InvalidDataException("H20 孔注下行已有内容，无法安全保留原有定义。");
                     prefixText=definition+" ";
+                }
+                if(bore.Size.Purpose==HoleDesign.Use.Pin || bore.Size.Purpose==HoleDesign.Use.Thread){
+                    var upper=note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition);
+                    if(!ValidDefinition(bore.Size,upper,prefixText+supplement))
+                        throw new InvalidDataException("H41 螺纹或销孔缺少关联变量，请核对原生孔定义和模板。");
                 }
                 note.SetText(lower,prefixText+supplement);
             }
@@ -140,18 +146,21 @@ namespace SWOffline.Layout {
             var body=Body(view);
             // Snapshot labels once per inspection. Only managed keys escape
             // this method. A post-write verification always starts fresh.
-            var notes=dimensions.Where(d=>d.IsHoleCallout())
-                .Select(d=>new {Dimension=d,Text=Label(d)}).ToList();
+            var expectedGroups=groups.ToArray();
+            bool definitions=expectedGroups.Any(g=>g.Key.Purpose!=HoleDesign.Use.Plain ||
+                g.Key.Type==Kind.Countersink);
+            var notes=dimensions.Where(d=>d.IsHoleCallout()).Select(d=>new {
+                Dimension=d,Text=Label(d),
+                Above=definitions?d.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition):null,
+                Below=definitions?d.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition):null
+            }).ToList();
             var matched=new HashSet<Spec>();
-            foreach(var group in groups){
-                var text=Expected(group.Key,group.Count());
-                var found=notes.Where(n=>n.Text==text).ToArray();
+            foreach(var group in expectedGroups){
+                var found=notes.Where(n=>LabelMatches(group.Key,group.Count(),n.Text,n.Above,n.Below)).ToArray();
                 if(!complete && found.Length==0)continue;
                 if(found.Length!=1)throw new InvalidDataException("B14 孔注与孔型或数量不匹配。");
                 if(group.Key.Type==Kind.Countersink){
-                    var d=found[0].Dimension;
-                    if(!SinkDefinitions(d.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition),
-                        d.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition)))
+                    if(!SinkDefinitions(found[0].Above,found[0].Below))
                         throw new InvalidDataException("H36 锥形沉头的孔径、大径或夹角未保留原生变量。");
                 }
                 var z=FaceZ(body,group.Key);
