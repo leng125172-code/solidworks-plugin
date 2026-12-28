@@ -24,6 +24,10 @@ namespace SWOffline {
 
         void AddLayerCuts(IModelDoc2 doc,IView main,LayeredPlate plate,LayeredCutLayout[] plan){
             var cuts=LayeredCutCheck.Required(plate,plan);
+            AddNativeCuts(doc,main,cuts,plan);
+        }
+
+        void AddNativeCuts(IModelDoc2 doc,IView main,LayeredSections[] cuts,LayeredCutLayout[] plan){
             if(cuts.Length==0)return;
             Require(cuts.Length==plan.Length && cuts.Length<=26,"G63 横剖布局与切面数不符。");
             var drawing=(IDrawingDoc)doc;

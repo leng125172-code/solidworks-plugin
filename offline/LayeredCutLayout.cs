@@ -26,9 +26,11 @@ namespace SWOffline.Layout {
                 Bottom<other.Top+Gap && Top>other.Bottom-Gap;
         }
 
-        LayeredCutLayout(Rect rect,double scale,bool horizontal){
-            Center=rect.Center;Scale=scale;Horizontal=horizontal;Box=rect.Box;
+        internal LayeredCutLayout(Point center,double scale,bool horizontal,Footprint box){
+            Center=center;Scale=scale;Horizontal=horizontal;Box=box;
         }
+        LayeredCutLayout(Rect rect,double scale,bool horizontal)
+            :this(rect.Center,scale,horizontal,rect.Box){}
 
         internal static LayeredCutLayout[] Plan(LayeredPlate plate,LayeredSheet layout,
                                                  double w,double h,SheetZones zones){

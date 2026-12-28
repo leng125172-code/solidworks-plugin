@@ -4,6 +4,13 @@ using System.Linq;
 
 namespace SWOffline.Layout {
     internal static class NominalText {
+        // Only a verified apex-to-stock reference may use the sheet's display
+        // rounding. The model value remains independently checked at full precision.
+        internal static bool DrillReference(string[] fragments,double metres,int digits){
+            if(digits<0 || digits>8 || !Point.Finite(metres) || metres<=0)return false;
+            double printed=Math.Round(metres*1000,digits,MidpointRounding.AwayFromZero);
+            return printed>0 && Matches(fragments,printed*.001,true);
+        }
         // Reference widths can have the suffix inside or outside the
         // parentheses. Never join separate numeric fragments into a new value.
         internal static bool Through(string[] fragments,double metres,bool reference){

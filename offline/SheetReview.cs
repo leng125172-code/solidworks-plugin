@@ -22,7 +22,7 @@ namespace SWOffline.Layout {
 
         internal static string Label(IView view,string id)=>view.Name+" / "+id;
 
-        internal static SheetReview Read(IDrawingDoc drawing,SheetZones zones=null,double gap=0,Dictionary<string,string> expected=null,bool layered=false) {
+        internal static SheetReview Read(IDrawingDoc drawing,SheetZones zones=null,double gap=0,Dictionary<string,string> expected=null,bool layered=false,Dictionary<string,double> drillRefs=null,int drillDigits=-1) {
             var report=new SheetReview();
             bool unsafeFont=DimensionStyle.UnsafePdfDocument((IModelDoc2)drawing);
             if(unsafeFont)report.Add(DimensionStyle.PdfWarning);
@@ -81,8 +81,12 @@ namespace SWOffline.Layout {
                         type==swDimensionType_e.swHorLinearDimension || type==swDimensionType_e.swVertLinearDimension)){
                         var dim=d.GetDimension2(0);
                         var fragments=snapshot.Text.Select(f=>f.Text).ToArray();
+                        bool drill=dim!=null && drillRefs!=null && d.ShowParenthesis &&
+                            view.Type==(int)swDrawingViewTypes_e.swDrawingSectionView &&
+                            drillRefs.TryGetValue(label,out double verified) && Math.Abs(verified-dim.SystemValue)<1e-12 &&
+                            NominalText.DrillReference(fragments,verified,drillDigits);
                         if(dim==null || d.GetOverride() ||
-                            (!NominalText.Matches(fragments,dim.SystemValue,d.ShowParenthesis) &&
+                            (!drill && !NominalText.Matches(fragments,dim.SystemValue,d.ShowParenthesis) &&
                              !(d.ShowParenthesis && type!=swDimensionType_e.swOrdinateDimension &&
                                type!=swDimensionType_e.swHorOrdinateDimension && type!=swDimensionType_e.swVertOrdinateDimension &&
                                NominalText.Through(fragments,dim.SystemValue,true))))

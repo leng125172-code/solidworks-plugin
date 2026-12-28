@@ -30,6 +30,7 @@
     <Compile Include="../../offline/LayeredDepthPlacement.cs" />
     <Compile Include="../../offline/LayeredSections.cs" />
     <Compile Include="../../offline/LayeredCutCheck.cs" />
+    <Compile Include="../../offline/DrillLayout.cs" />
     <Compile Include="../../offline/LayeredCutLayout.cs" />
     <Compile Include="../../offline/LayeredHatchCheck.cs" />
     <None Include="../../examples/slot-sections.csv" Link="slot-sections.csv" CopyToOutputDirectory="PreserveNewest" />

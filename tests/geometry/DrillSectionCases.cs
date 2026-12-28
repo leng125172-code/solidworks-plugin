@@ -1,0 +1,45 @@
+using System;
+using System.IO;
+using System.Linq;
+using SWOffline.Layout;
+using Face=SWOffline.Layout.LayeredHatchCheck.Face;
+
+internal static class DrillSectionCases {
+    internal static void Run(Action<bool,string> assert){
+        const double web=.001446342369;
+        assert(NominalText.DrillReference(new[]{"(","1.45",")"},web,2),"bracketed rounded stock");
+        assert(!NominalText.Matches(new[]{"(1.45)"},web,true),"ordinary reference remains exact");
+        foreach(string wrong in new[]{"1.45","(1.44)","(1.4)","(1.45)贯穿","(1.4501)"})
+            assert(!NominalText.DrillReference(new[]{wrong},web,2),"invalid web "+wrong);
+        assert(!NominalText.DrillReference(new[]{"(0)"},.00003,1),"cannot present zero web");
+        BoreGeometry Tap(double x,double y,bool rear=false)=>new BoreGeometry{X=x,Y=y,
+            Size=new BoreGeometry.Spec(BoreGeometry.Kind.Blind,rear?BoreGeometry.Side.Rear:BoreGeometry.Side.Front,8.5,0,16,2.553658)};
+        void Block(Action test,string label){
+            try{test();assert(false,"accepted "+label);}
+            catch(InvalidDataException e){assert(e.Message.StartsWith("G65") || e.Message.StartsWith("H32"),label);}
+        }
+        foreach(bool rear in new[]{false,true})foreach(bool vertical in new[]{false,true}){
+            var bore=Tap(75,15,rear);
+            var cut=LayeredSections.DrillCuts(120,90,20,new[]{bore},vertical).Single();
+            double center=vertical?15:75,end=vertical?90:120;
+            double area=20*end-8.5*(16+2.553658/2);
+            assert(cut.Length==end && Math.Abs(cut.Area-area)<1e-8 && cut.Faces==1 &&
+                cut.Targets.SequenceEqual(new[]{0}),"H11 section and remaining area");
+            Point P(double x,double y)=>new Point(x,rear?20-y:y);
+            Point[] Loop(double dx)=>new[]{P(0,0),P(end,0),P(end,20),P(center+4.25,20),
+                P(center+4.25,4),P(center+dx,1.446342),P(center-4.25,4),P(center-4.25,20),P(0,20)};
+            LayeredHatchCheck.Check(cut,20,new[]{new Face(area,new[]{Loop(0)})});
+            Block(()=>LayeredHatchCheck.Check(cut,20,new[]{new Face(area,new[]{Loop(.25)})}),"same-area shifted apex");
+            Block(()=>LayeredHatchCheck.Check(cut,20,new[]{new Face(area,new[]{Loop(0).Where((p,i)=>i!=5).ToArray()})}),"missing apex");
+        }
+        var holes=new[]{Tap(15,15),Tap(50,15,true),new BoreGeometry{X=80,Y=15,
+            Size=new BoreGeometry.Spec(BoreGeometry.Kind.Through,BoreGeometry.Side.Both,6,0,0)}};
+        var shared=LayeredSections.DrillCuts(120,90,20,holes,false).Single();
+        assert(shared.Targets.Length==2 && shared.Faces==2 && shared.Voids.Length==5,"shared section and through bore");
+        var offset=new[]{Tap(15,15),Tap(50,16)};
+        Block(()=>LayeredSections.DrillCuts(120,90,20,offset,false),"off-axis conic");
+        assert(LayeredSections.DrillCuts(120,90,20,offset,true).Length==2,"other direction avoids off-axis cut");
+        Block(()=>LayeredSections.DrillCuts(120,90,20,new[]{Tap(15,15),Tap(60,19.25)},false),"tangent");
+        Block(()=>LayeredSections.DrillCuts(120,90,20,new[]{Tap(15,15),Tap(22,15)},false),"overlapping openings");
+    }
+}

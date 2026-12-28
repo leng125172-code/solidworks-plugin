@@ -130,6 +130,64 @@ namespace SWOffline.Layout {
             }
         }
 
+        // Straight drill sections use plate-local XY. A non-axial cut
+        // through a tip gives a curved boundary, never a smaller triangle.
+        internal LayeredSections(double length,double thickness,double y,BoreGeometry[] bores,bool vertical=false){
+            void Check(bool ok){
+                if(!ok)throw new InvalidDataException("H32 钻尖剖面偏轴、相切或材料边界不明确。");
+            }
+            Check(length>Tol && thickness>Tol && bores!=null && bores.Length>0);
+            Start=vertical?new Point(y,0):new Point(0,y);
+            End=vertical?new Point(y,length):new Point(length,y);
+            Length=length;
+            var voids=new List<Band>();
+            var targets=new List<int>();
+            int islands=1;
+            for(int i=0;i<bores.Length;i++){
+                var b=bores[i];var s=b.Size;
+                double t=vertical?b.Y:b.X,offset=Math.Abs((vertical?b.X:b.Y)-y);
+                double r=s.Pilot/2;
+                Check(r>Tol && Point.Finite(offset) && Math.Abs(offset-r)>Tol);
+                if(offset>r)continue;
+                Check(s.Type==BoreGeometry.Kind.Through || s.Type==BoreGeometry.Kind.Blind);
+                double half=Math.Sqrt((r-offset)*(r+offset)),a=t-half,d=t+half;
+                Check(a>Tol && d<length-Tol && voids.All(v=>Math.Max(v.Right,v.TopRight)<a-Tol ||
+                    Math.Min(v.Left,v.TopLeft)>d+Tol));
+                if(s.Type==BoreGeometry.Kind.Through){
+                    Check(s.TipHeight==0);
+                    voids.Add(new Band(~i,0,thickness,a,d,a,d));islands++;continue;
+                }
+                bool rear=s.Face==BoreGeometry.Side.Rear;
+                Check((rear || s.Face==BoreGeometry.Side.Front) && s.Depth>Tol && s.TipHeight>=0 &&
+                    s.Depth+s.TipHeight<thickness-Tol);
+                double z=rear?s.Depth:thickness-s.Depth;
+                voids.Add(new Band(~i,rear?0:z,rear?z:thickness,a,d,a,d));
+                if(s.TipHeight==0)continue;
+                Check(offset<1e-9);
+                targets.Add(i);
+                voids.Add(rear?new Band(~i,z,z+s.TipHeight,a,d,t,t):
+                    new Band(~i,z-s.TipHeight,z,t,t,a,d));
+            }
+            Check(targets.Count>0);
+            Targets=targets.ToArray();Sites=Array.Empty<int>();
+            Voids=voids.OrderBy(v=>v.Left).ThenBy(v=>v.Low).ToArray();
+            Crossings=Voids.Select(v=>v.Site).Distinct().ToArray();
+            Area=Length*thickness-Voids.Sum(v=>v.Area);
+            Faces=islands;
+            Check(Area>Tol && Point.Finite(Area));
+        }
+
+        internal static LayeredSections[] DrillCuts(double width,double height,double thickness,
+            BoreGeometry[] local,bool vertical){
+            var tips=local.Where(b=>b.Size.TipHeight>0).ToArray();
+            var cuts=tips.Select(b=>vertical?b.X:b.Y).Distinct().OrderBy(t=>t)
+                .Select(t=>new LayeredSections(vertical?height:width,thickness,t,local,vertical)).ToArray();
+            if(cuts.Length==0 || cuts.Length>26 || cuts.SelectMany(c=>c.Targets).Distinct().Count()!=tips.Length ||
+                cuts.Sum(c=>c.Targets.Length)!=tips.Length)
+                throw new InvalidDataException("H32 钻尖轴剖面覆盖不完整或重复。");
+            return cuts;
+        }
+
         LayeredSections(LayeredPlate plate,LayeredDepths[] group){
             Start=group[0].Start;End=group[0].End;Length=Norm(End-Start);
             Need(Length>Tol);
