@@ -24,3 +24,30 @@ function Save-PreviousTrial {
     $dest=Join-Path $folder (([guid]::NewGuid().ToString('N'))+'.json')
     [IO.File]::Move((Join-Path $PWD.Path 'result.json'),$dest)
 }
+
+# Publish a complete snapshot without deleting the last good report. A status
+# reader may hold a non-delete-sharing handle briefly during registration.
+function Publish-TrialState([string]$Json) {
+    $dest=Join-Path $PWD.Path 'result.json'
+    $tmp=Join-Path $PWD.Path (([guid]::NewGuid().ToString('N'))+'.tmp')
+    try {
+        [IO.File]::WriteAllText($tmp,$Json,[Text.Encoding]::ASCII)
+        if(![IO.File]::Exists($dest)){
+            [IO.File]::Move($tmp,$dest)
+            return
+        }
+        for($i=0;$i -lt 40;$i++){
+            try{
+                [IO.File]::Replace($tmp,$dest,($tmp+".bak"))
+                return
+            }catch{
+                $cause=$_.Exception.GetBaseException()
+                if($i -eq 39 -or ($cause.HResult -band 65535) -notin 5,32,33,183){throw}
+                Start-Sleep -Milliseconds 50
+            }
+        }
+    }finally{
+        if([IO.File]::Exists($tmp)){[IO.File]::Delete($tmp)}
+        if([IO.File]::Exists($dest) -and [IO.File]::Exists($tmp+".bak")){[IO.File]::Delete($tmp+".bak")}
+    }
+}

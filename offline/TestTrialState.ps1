@@ -32,6 +32,19 @@ try {
     Set-Content result.json 'incomplete'
     Save-PreviousTrial
     if(@(Get-ChildItem history).Count -ne 2){throw 'Archive overwritten'}
+    Publish-TrialState '{"phase":"attach"}'
+    Publish-TrialState '{"phase":"register"}'
+    if((Get-Content result.json -Raw|ConvertFrom-Json).phase -ne 'register'){throw 'Replacement failed'}
+    $reader=[IO.File]::OpenRead((Join-Path $PWD.Path 'result.json'))
+    try{
+        $rejected=$false
+        try{Publish-TrialState '{"phase":"load"}'}catch{$rejected=$true}
+        if(!$rejected){throw 'Expected reader lock'}
+    }finally{$reader.Dispose()}
+    if((Get-Content result.json -Raw|ConvertFrom-Json).phase -ne 'register' -or
+       @(Get-ChildItem *.tmp).Count){throw 'Lost last report or leaked temp'}
+    Publish-TrialState '{"phase":"load"}'
+    if((Get-Content result.json -Raw|ConvertFrom-Json).phase -ne 'load'){throw 'Recovery failed'}
     'PASS run identity, scheduler states, incomplete reports and byte preservation'
 } finally {
     Pop-Location
