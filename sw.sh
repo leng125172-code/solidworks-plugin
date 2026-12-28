@@ -29,14 +29,17 @@ if (result.get('runId')!=sys.argv[3] or result.get('mode')!=sys.argv[2]
         or (sys.argv[2] in ('baseline','sysclose') and (
             result.get('closeMethod')!=('SC_CLOSE' if sys.argv[2]=='sysclose' else 'WM_CLOSE')
             or result.get('inputChanged') is not False or result.get('loaded') is not False))
-        or (sys.argv[2] in ('syscom','systest') and (
+        or (sys.argv[2] in ('syscom','systest','bores') and (
             result.get('closeMethod')!='SC_CLOSE' or result.get('inputChanged') is not False
             or not re.match(r'^29[.]5[.]1(?:[.]|$)',str(result.get('revision')))
             or not result.get('detachedAt') or type(result.get('beforeClose')) is not int
-            or result['beforeClose']!=0 or result.get('loaded') is not (sys.argv[2]=='systest')
-            or result.get('unloaded') is not (sys.argv[2]=='systest')))
-        or (sys.argv[2]=='systest' and any(type(result.get(k)) is not int or result[k]!=0
+            or result['beforeClose']!=0 or result.get('loaded') is not (sys.argv[2]!='syscom')
+            or result.get('unloaded') is not (sys.argv[2]!='syscom')))
+        or (sys.argv[2] in ('systest','bores') and any(type(result.get(k)) is not int or result[k]!=0
             for k in ('beforeRegister','loadCode','beforeUnload','unloadCode')))
+        or (sys.argv[2]=='bores' and (not isinstance(result.get('trial'),dict) or any(
+            result['trial'].get(key)!=expected for key,expected in
+            [('stage','passed'),('reopened','6+1+0'),('changedPair','4->5'),('issues','0')])))
         or result.get('probeCleanup') is not True
         or type(result.get('monitorsBefore')) is not int or result['monitorsBefore']!=0
         or result.get('monitorPids')!=[]

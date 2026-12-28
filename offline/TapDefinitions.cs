@@ -4,7 +4,7 @@ namespace SWOffline.Layout {
     internal sealed partial class BoreGeometry {
         // Strictly match the definition, not just the current rendered numbers.
         // A GB thread may precede its pilot, while ISO presents the pilot first.
-        enum Rows { Invalid, Pin, Drill, Thread, ThreadFirst, PilotFirst }
+        enum Rows { Invalid, Pin, Straight, Thread, ThreadFirst, PilotFirst }
         static string Compact(string s)=>(s??"").Replace(" ","").Replace("\t","");
         static Rows Definition(Spec s,string above,string below){
             string a=Compact(above),b=Compact(below);
@@ -15,13 +15,10 @@ namespace SWOffline.Layout {
                 if(!b.EndsWith(suffix,StringComparison.Ordinal))return Rows.Invalid;
                 b=b.Substring(0,b.Length-suffix.Length);
             }
-            if(s.PlainDrill){
-                const string drill="<MOD-DIAM><hw-diam><HOLE-DEPTH><hw-depth>";
-                return (a==drill && b=="" || a=="" && b==drill)?Rows.Drill:Rows.Invalid;
-            }
-            if(s.Purpose==HoleDesign.Use.Pin){
-                string pin="<MOD-DIAM><hw-diam>"+(through?"<hw-thru>":"<HOLE-DEPTH><hw-depth>");
-                return (a==pin && b=="" || a=="" && b==pin)?Rows.Pin:Rows.Invalid;
+            if(s.Purpose==HoleDesign.Use.Plain || s.Purpose==HoleDesign.Use.Pin){
+                string line="<MOD-DIAM><hw-diam>"+(through?"<hw-thru>":"<HOLE-DEPTH><hw-depth>");
+                if(!(a==line && b=="" || a=="" && b==line))return Rows.Invalid;
+                return s.Purpose==HoleDesign.Use.Pin?Rows.Pin:Rows.Straight;
             }
             if(s.Purpose!=HoleDesign.Use.Thread || String.IsNullOrEmpty(s.Tolerance))return Rows.Invalid;
             string pilot=through?"<MOD-DIAM><hw-thrutapdrldia><hw-thru>":
@@ -40,10 +37,29 @@ namespace SWOffline.Layout {
         internal static bool ValidDefinition(Spec s,string upper,string lower)=>
             Definition(s,upper,lower)!=Rows.Invalid;
 
+        // BoreNotes writes the quantity to the upper row for multi-rim holes.
+        // Other callouts can carry it separately in the dimension prefix.
+        static bool MouthRows(int count,string upper,string lower,bool sink){
+            var a=Compact(upper);
+            const string pilot="<MOD-DIAM><hw-thruholedia><hw-thru>";
+            if(a!=pilot && !(count>1 && (a==count+"x"+pilot || a==count+"X"+pilot || a==count+"×"+pilot)))
+                return false;
+            var b=Compact(lower);
+            return sink ? b=="<HOLE-SINK><MOD-DIAM><hw-csdia>X<hw-csang>" :
+                b=="<HOLE-SPOT><MOD-DIAM><hw-cbdia><HOLE-DEPTH><hw-cbdepth>";
+        }
+        internal static bool SinkDefinitions(string upper,string lower)=>MouthRows(1,upper,lower,true);
+        static bool PlainVariablesMatch(Spec s,int count,string upper,string lower){
+            if(s.Purpose!=HoleDesign.Use.Plain)return false;
+            if(s.Type==Kind.Counterbore || s.Type==Kind.Countersink)
+                return MouthRows(count,upper,lower,s.Type==Kind.Countersink);
+            return ValidDefinition(s,upper,lower);
+        }
+
         internal static bool LabelMatches(Spec s,int count,string label,string upper,string lower){
             if(count<1 || String.IsNullOrEmpty(label))return false;
             if(s.Purpose==HoleDesign.Use.Plain)
-                return label==Expected(s,count) && (!s.PlainDrill || ValidDefinition(s,upper,lower));
+                return label==Expected(s,count) && PlainVariablesMatch(s,count,upper,lower);
             var order=Definition(s,upper,lower);
             if(order==Rows.Invalid)return false;
             if(order==Rows.Pin)return label==Expected(s,count);

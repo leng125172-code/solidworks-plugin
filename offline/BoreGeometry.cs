@@ -20,8 +20,7 @@ namespace SWOffline.Layout {
             internal readonly double Pilot,Outer,Depth,TipHeight,TipAngle,Stock,EntryAngle;
             internal readonly HoleProfile.Section[] Steps;
             internal bool SectionOnly=>Type==Kind.Shoulder || Type==Kind.Taper || Type==Kind.Stepped;
-            internal bool PlainDrill=>Type==Kind.Blind && Purpose==HoleDesign.Use.Plain && TipHeight>0;
-            internal bool NeedsDefinition=>Purpose!=HoleDesign.Use.Plain || PlainDrill || Type==Kind.Countersink;
+            internal bool NeedsDefinition=>!SectionOnly;
             internal bool NeedsSection=>SectionOnly || TipHeight>0 || Type==Kind.Countersink;
             internal int SectionMarks=>Type==Kind.Shoulder?7:Type==Kind.Taper?2:Type==Kind.Stepped?2*Steps.Length-1:NeedsSection?1:0;
             internal bool HasDiameter(double d)=>d==Pilot || d==Outer || (Steps!=null && Steps.Any(w=>w.A==d));
@@ -98,14 +97,6 @@ namespace SWOffline.Layout {
                 "直壁深 "+Num(Size.Depth)+"，钻尖 "+Num(Size.TipAngle)+"°，总深 "+Num(total)+
                 "，余厚 "+Num(Size.Stock-total)+" mm";
         }
-        internal static bool SinkDefinitions(string upper,string lower){
-            // The text displayed today may match even if a user replaced
-            // the diameter or angle variable with a literal number.
-            return upper!=null && lower!=null &&
-                upper.Contains("<hw-thruholedia>") && upper.Contains("<hw-thru>") &&
-                lower.Contains("<HOLE-SINK>") && lower.Contains("<hw-csdia>") &&
-                lower.Contains("<hw-csang>") && !lower.Contains("<HOLE-SPOT>");
-        }
         internal static IGrouping<Spec,BoreGeometry>[] NoteGroups(BoreGeometry[] all)=>
             all.Where(b=>!b.Size.SectionOnly)
                 .GroupBy(b=>b.Size).ToArray();
@@ -122,10 +113,12 @@ namespace SWOffline.Layout {
                 if(hits.Length!=1)throw new InvalidDataException("B15 孔注未关联到唯一加工面的孔口。");
                 var group=hits[0];
                 if(!matched.Add(group.Key))throw new InvalidDataException("B16 同一孔组存在重复孔注。");
-                if(!LabelMatches(group.Key,group.Count(),n.text,n.upper,n.lower))
-                    throw new InvalidDataException("B14 孔注与孔型或数量不匹配。");
-                if(group.Key.Type==Kind.Countersink && !SinkDefinitions(n.upper,n.lower))
-                    throw new InvalidDataException("H36 锥形沉头的孔径、大径或夹角未保留原生变量。");
+                if(LabelMatches(group.Key,group.Count(),n.text,n.upper,n.lower))continue;
+                if(group.Key.Purpose==HoleDesign.Use.Plain && !PlainVariablesMatch(group.Key,group.Count(),n.upper,n.lower))
+                    throw new InvalidDataException(group.Key.Type==Kind.Countersink?
+                        "H36 锥形沉头的孔径、大径或夹角未保留原生变量。":
+                        "H41 孔径、贯穿状态或深度未保留原生变量。");
+                throw new InvalidDataException("B14 孔注与孔型或数量不匹配。");
             }
             if(complete && matched.Count!=groups.Length)throw new InvalidDataException("B14 缺少孔组标注。");
             return matched;

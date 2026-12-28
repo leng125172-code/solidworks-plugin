@@ -47,7 +47,7 @@ internal static class MixedHoleCases {
         assert(separate.Length==2,"separate design references");
         const string label="<MOD-DIAM>8贯穿";
         (double,double,double,double,string,string,string) Mark(int n,double z=20,double dia=8,string text=label)=>
-            (basisPair[n].X,basisPair[n].Y,z,dia,text,null,null);
+            (basisPair[n].X,basisPair[n].Y,z,dia,text,"","<MOD-DIAM><hw-diam><hw-thru>");
         assert(MatchNotes(separate,new[]{Mark(1),Mark(0)},20,0,true).Count==2,"same text reverse order");
         assert(MatchNotes(separate,new[]{Mark(1)},20,0,false).SetEquals(new[]{basisPair[1].Size}),
             "supplement only unmarked design group");

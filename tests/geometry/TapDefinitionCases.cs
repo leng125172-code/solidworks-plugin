@@ -9,6 +9,45 @@ internal static class TapDefinitionCases {
         var fields=File.ReadLines(Path.Combine(AppContext.BaseDirectory,"H13.properties"))
             .Select(l=>l.Split('=')).ToDictionary(a=>a[0],a=>a[1]);
         var records=HoleSchedule.Read(k=>fields[k],"Plate",12).ToDictionary(r=>r.Site.Id);
+        const string top="<MOD-DIAM> <hw-thruholedia> <hw-thru>";
+        const string counter="<HOLE-SPOT><MOD-DIAM> <hw-cbdia> <HOLE-DEPTH> <hw-cbdepth>";
+        const string sink="<HOLE-SINK><MOD-DIAM> <hw-csdia> X <hw-csang>";
+        const string line="<MOD-DIAM> <hw-diam> ";
+        foreach(var item in new[]{
+            ("H01",new Spec(Kind.Through,Side.Both,8,0,0),"",line+"<hw-thru>"),
+            ("H02",new Spec(Kind.Blind,Side.Front,10,0,12),"",line+"<HOLE-DEPTH> <hw-depth>"),
+            ("H04",new Spec(Kind.Counterbore,Side.Front,7,13,5),top,counter),
+            ("H05",new Spec(Kind.Counterbore,Side.Rear,7,13,5),top,counter),
+            ("H06",new Spec(Kind.Countersink,Side.Front,7,14,3.5),top,sink)}){
+            var (id,shape,a,b)=item;
+            var spec=new Spec(shape,records[id]);
+            var label=Expected(spec,1);
+            assert(spec.NeedsDefinition && LabelMatches(spec,1,label,a,b),id+" linked");
+            var groups=NoteGroups(new[]{new BoreGeometry{X=15,Y=45,Size=spec}});
+            var target=(15d,45d,spec.Face==Side.Rear?0d:20d,spec.HasMouth?spec.Outer:spec.Pilot,label,a,b);
+            foreach(bool complete in new[]{true,false}){
+                assert(MatchNotes(groups,new[]{target},20,0,complete).Count==1,id+" attached");
+                var literal=target;
+                literal.Item7=label;
+                try{
+                    MatchNotes(groups,new[]{literal},20,0,complete);
+                    assert(false,id+" literal duplicate");
+                }catch(InvalidDataException e){
+                    assert(e.Message.StartsWith(id=="H06"?"H36 ":"H41 "),id+" rejected fixed variable");
+                }
+            }
+            foreach(var key in new[]{"hw-diam","hw-depth","hw-thruholedia","hw-thru","hw-cbdia","hw-cbdepth","hw-csdia","hw-csang"}){
+                var token="<"+key+">";
+                if(!(a+b).Contains(token))continue;
+                assert(!LabelMatches(spec,1,label,a.Replace(token,"7"),b.Replace(token,"7")),id+" literal "+key);
+                assert(!LabelMatches(spec,1,label,a.Replace(token,token+token),b.Replace(token,token+token)),id+" repeated "+key);
+            }
+            if(!spec.HasMouth)continue;
+            assert(LabelMatches(spec,2,Expected(spec,2),"2 x "+a,b),id+" native count prefix");
+            assert(!LabelMatches(spec,2,Expected(spec,2),"3 x "+a,b),id+" wrong prefix");
+            assert(!LabelMatches(spec,1,label,a,b==sink?counter:sink),id+" wrong mouth");
+            assert(!LabelMatches(spec,1,label.Replace("反面","")+"反面",a,b),id+" wrong face placement");
+        }
         var pin=new Spec(new Spec(Kind.Through,Side.Both,8,0,0),records["H09"]);
         var through=new Spec(new Spec(Kind.Through,Side.Both,8.5,0,0),records["H10"]);
         var blind=new Spec(new Spec(Kind.Blind,Side.Front,8.5,0,16,2.553658),records["H11"]);
@@ -55,7 +94,7 @@ internal static class TapDefinitionCases {
             try{
                 MatchNotes(drillGroups,new[]{mark},20,0,complete);
                 assert(false,"H03 literal depth accepted during inspection");
-            }catch(InvalidDataException e){assert(e.Message.StartsWith("B14 "),"H03 unlinked note rejected");}
+            }catch(InvalidDataException e){assert(e.Message.StartsWith("H41 "),"H03 unlinked note rejected");}
         }
         const string bottomText="M12X1.75-6H<HOLE-DEPTH>14<MOD-DIAM>10.2<HOLE-DEPTH>18钻尖118°";
         assert(LabelMatches(coarse,1,coarseText,tap,"") && LabelMatches(fine,1,fineText,tap,""),

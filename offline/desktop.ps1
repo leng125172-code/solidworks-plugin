@@ -13,7 +13,7 @@ function Save-State($phase){
 $owned=$false
 $r.mode=$Mode
 $control=$Mode -in 'baseline','sysclose'
-$systemClose=$Mode -in 'sysclose','syscom','systest'
+$systemClose=$Mode -in 'sysclose','syscom','systest','bores'
 $watchInput=$control -or $systemClose
 function Assert-QuietTrial {
     if($watchInput -and [ExitMonitor]::LastInput() -ne $inputAtLaunch){
@@ -208,6 +208,7 @@ try {
     }
     if($Mode -notin 'baseline','sysclose','syscom','com'){
     if($Mode -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing'){
+        Assert-QuietTrial
         Save-State 'drawing'
         $trialMode=if($Mode -eq 'stepexit'){'stepped'}else{$Mode}
         if($engineer){

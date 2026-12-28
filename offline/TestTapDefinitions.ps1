@@ -24,11 +24,50 @@ $match=$geom.GetMethod('LabelMatches',$flags)
 $format=Join-Path $env:ProgramW6432 'SOLIDWORKS Corp\SOLIDWORKS\lang\chinese-simplified\calloutformat.txt'
 $lines=Get-Content -LiteralPath $format
 $seen=@{}
+$plainRejected=0
+function Check-Plain($index,$type,$face,[double]$pilot,[double]$outer,[double]$depth,$text,$above,$below,$variables) {
+    $shape=$base.Invoke(@([Enum]::Parse($kind,$type),[Enum]::Parse($side,$face),$pilot,$outer,$depth,0.0))
+    $s=$bind.Invoke(@($shape,$records[$index-1]))
+    if(!$match.Invoke($null,@($s,1,$text,$above,$below))){throw "H$index mismatch $group"}
+    foreach($key in $variables.Keys){
+        $a=$above.Replace($key,$variables[$key])
+        $b=$below.Replace($key,$variables[$key])
+        if($match.Invoke($null,@($s,1,$text,$a,$b))){throw "H$index accepted unlinked $key in $group"}
+        $script:plainRejected++
+    }
+    $seen.Add("$group-H$index",$true)
+}
 for($i=0;$i -lt $lines.Length;$i++){
     $line=$lines[$i].Trim()
     if($line -match '^\['){$group=$line}
     if($group -notin '[GB]','[ISO]'){continue}
+    if($line.StartsWith('HOLE-THRU=')){
+        $upper,$lower=($line -split '=',2)[1] -split ';',2
+        Check-Plain 1 Through Both 8 0 0 '<MOD-DIAM>8贯穿' $upper $lower @{'<hw-diam>'='8';'<hw-thru>'='贯穿'}
+        continue
+    }
+    if($line.StartsWith('COUNTERBORE-THRU=') -or $line.StartsWith('COUNTERSINK-THRU=')){
+        $upper=($line -split '=',2)[1]
+        if(!$upper.EndsWith(';\')){throw 'Expected two linked mouth rows'}
+        $upper=$upper.Substring(0,$upper.Length-2)
+        $lower=$lines[$i+1].Trim()
+        $vars=@{'<hw-thruholedia>'='7';'<hw-thru>'='贯穿'}
+        if($line.StartsWith('COUNTERBORE-')){
+            $vars['<hw-cbdia>']='13'
+            $vars['<hw-cbdepth>']='5'
+            $mouth='<HOLE-SPOT><MOD-DIAM>13<HOLE-DEPTH>5'
+            Check-Plain 4 Counterbore Front 7 13 5 ('<MOD-DIAM>7贯穿'+$mouth) $upper $lower $vars
+            Check-Plain 5 Counterbore Rear 7 13 5 ('<MOD-DIAM>7贯穿反面'+$mouth) $upper $lower $vars
+        }else{
+            $vars['<hw-csdia>']='14'
+            $vars['<hw-csang>']='90°'
+            Check-Plain 6 Countersink Front 7 14 3.5 '<MOD-DIAM>7贯穿<HOLE-SINK><MOD-DIAM>14X90°' $upper $lower $vars
+        }
+        continue
+    }
     if($line.StartsWith('HOLE-BLIND=')){
+        $upper,$lower=($line -split '=',2)[1] -split ';',2
+        Check-Plain 2 Blind Front 10 0 12 '<MOD-DIAM>10<HOLE-DEPTH>12' $upper $lower @{'<hw-diam>'='10';'<hw-depth>'='12'}
         $shape=$base.Invoke(@([Enum]::Parse($kind,'Blind'),[Enum]::Parse($side,'Front'),8.0,0.0,12.0,2.403442))
         $s=$bind.Invoke(@($shape,$records[2]))
         $upper,$lower=($line -split '=',2)[1] -split ';',2
@@ -83,5 +122,5 @@ for($i=0;$i -lt $lines.Length;$i++){
     }
     $seen.Add("$group-$blind",$true)
 }
-if($seen.Count -ne 8){throw 'Missing GB/ISO definition'}
-Write-Output "PASS: 8 installed GB/ISO drill/pin/tap patterns and 10 fixed-text rejections, engineer=$Engineer"
+if($seen.Count -ne 18 -or $plainRejected -ne 32){throw 'Missing GB/ISO definition'}
+Write-Output "PASS: 18 installed GB/ISO hole cases and 42 fixed-text rejections, engineer=$Engineer"
