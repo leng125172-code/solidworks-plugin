@@ -1,8 +1,27 @@
 using System;
 using System.Globalization;
+using System.Linq;
 
 namespace SWOffline.Layout {
     internal static class NominalText {
+        // Reference widths can have the suffix inside or outside the
+        // parentheses. Never join separate numeric fragments into a new value.
+        internal static bool Through(string[] fragments,double metres,bool reference){
+            if(fragments==null || fragments.Length==0 || fragments.Length>4 ||
+                fragments.Any(string.IsNullOrWhiteSpace) ||
+                fragments.Count(s=>s.Any(char.IsDigit))!=1)return false;
+            if(!reference)return string.Concat(fragments).TrimEnd().EndsWith("贯穿",StringComparison.Ordinal)
+                && Matches(fragments,metres);
+            var label=string.Concat(fragments).Trim();
+            if(!label.StartsWith("(",StringComparison.Ordinal))return false;
+            if(label.EndsWith("贯穿",StringComparison.Ordinal)){
+                label=label.Substring(0,label.Length-2).TrimEnd();
+                return label.EndsWith(")",StringComparison.Ordinal) && Matches(label.Substring(1,label.Length-2),metres);
+            }
+            if(!label.EndsWith(")",StringComparison.Ordinal))return false;
+            var body=label.Substring(1,label.Length-2).TrimEnd();
+            return body.EndsWith("贯穿",StringComparison.Ordinal) && Matches(body.Substring(0,body.Length-2),metres);
+        }
         // The supported plate workflow uses millimetres. Never accept a
         // thousands separator, exponent or trailing unit as a nominal number.
         internal static bool Matches(string[] fragments,double metres,bool reference){

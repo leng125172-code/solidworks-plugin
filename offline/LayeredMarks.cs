@@ -63,11 +63,10 @@ namespace SWOffline.Layout {
             }
             var sidePairs=new System.Collections.Generic.List<Func<IDisplayDimension,bool>>();
             void Place(IView v,char axis,double value,double x,double y,Point slide,params IEdge[] edges){
-                Measure(v,axis,value,x,y,slide,false,edges.Select(e=>new[]{e}).ToArray());
+                Measure(v,axis,value,x,y,slide,false,null,edges.Select(e=>new[]{e}).ToArray());
             }
-            void Measure(IView v,char axis,double value,double x,double y,Point slide,bool open,params IEdge[][] groups){
-                bool through=axis=='T';
-                if(through)axis='X';
+            void Measure(IView v,char axis,double value,double x,double y,Point slide,bool open,LayeredWidths widthMark,params IEdge[][] groups){
+                bool through=widthMark?.ThroughLabel==true;
                 var edges=groups.Select(g=>g.First()).ToArray();
                 bool Targets(IDisplayDimension d){
                     var a=(IAnnotation)d.GetAnnotation();
@@ -81,9 +80,8 @@ namespace SWOffline.Layout {
                     if(open && native.GetArcEndCondition(1)!=(int)swArcEndCondition_e.swArcEndConditionMax)return false;
                     if(through){
                         var shot=DisplayReader.Read(d);
-                        if(shot.Issues.Count!=0 || d.ShowParenthesis ||
-                            !string.Concat(shot.Text.Select(fragment=>fragment.Text)).TrimEnd().EndsWith("贯穿",StringComparison.Ordinal) ||
-                            !NominalText.Matches(shot.Text.Select(fragment=>fragment.Text).ToArray(),value*.001))return false;
+                        if(shot.Issues.Count!=0 || d.ShowParenthesis!=widthMark.Reference ||
+                            !NominalText.Through(shot.Text.Select(fragment=>fragment.Text).ToArray(),value*.001,widthMark.Reference))return false;
                     }
                     bool angular=axis=='D';
                     return (angular?t==(int)swDimensionType_e.swAngularDimension:
@@ -107,6 +105,7 @@ namespace SWOffline.Layout {
                         axis=='Y'?doc.AddVerticalDimension2(x*.001,y*.001,0):doc.AddDimension2(x*.001,y*.001,0));
                     Need(d!=null && Targets(d),"新增尺寸关联到错误的加工边。");
                     if(through){
+                        if(widthMark.Reference)d.ShowParenthesis=true;
                         d.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix," 贯穿");
                         doc.ForceRebuild3(false);
                     }
@@ -196,10 +195,9 @@ namespace SWOffline.Layout {
                 double run=(length/2+rim.Radius)*m[12]+7;
                 if(rim.Open || center.X>=plate.Width/2)run=-run;
                 if(width.Axis=='X')run=(center.Y>=plate.Height/2?-1:1)*Math.Abs(run);
-                bool through=width.Axis=='X' && rim.Window!=null && !rim.Window.Uniform &&
-                    plate.Sites[width.Site].Type==SlotProfile.Kind.Through;
-                Place(v,through?'T':width.Axis,width.Value,x+m[0]*along.X/length*run,y+along.Y/length*run,
-                    new Point(m[0]*along.X/length,along.Y/length),Find(width.A,width.Back),Find(width.B,width.Back));
+                Measure(v,width.Axis,width.Value,x+m[0]*along.X/length*run,y+along.Y/length*run,
+                    new Point(m[0]*along.X/length,along.Y/length),false,width,
+                    new[]{Find(width.A,width.Back)},new[]{Find(width.B,width.Back)});
             }
             foreach(var span in LayeredLengths.Read(plate)){
                 var v=span.Back?views.Back:views.Main;
@@ -225,7 +223,7 @@ namespace SWOffline.Layout {
                     Place(v,'D',angle.Degrees,ax,ay,new Point(angle.Slide.X*m[0],angle.Slide.Y*m[4]),
                         Find(angle.Rail,span.Back),Find(angle.Reference,span.Back));
                 }
-                else Measure(v,span.Axis,span.Value,x,y,normal,span.Open,a,b);
+                else Measure(v,span.Axis,span.Value,x,y,normal,span.Open,null,a,b);
             }
             foreach(var group in LayeredRadius.Read(plate))
                 if(!LayeredNativeRadius.Apply(app,doc,views,group,group.Back?backRims:mainRims,origin,create,zones,gap))unresolved++;

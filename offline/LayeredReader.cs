@@ -31,22 +31,27 @@ namespace SWOffline.Layout {
         }
         static bool Horizontal(IFace2 f)=>((ISurface)f.GetSurface()).IsPlane() && Near(Math.Abs(((double[])f.Normal)[2]),1);
 
-        // One internal rim with four straight rails and different arc radii
-        // is a candidate only. ReadCut still verifies both ends, walls and volume.
-        static bool UnequalWindow(IBody2 body,double top){
+        // Inspect each entrance separately. A single ordinary rounded through
+        // window (including one with drilled holes) keeps its existing workflow.
+        // The temporary stock difference below proves depth and wall geometry.
+        static bool WindowCandidate(IBody2 body,double bottom,double top){
+            var openings=new WindowEntrances();
             foreach(var face in Faces(body).Where(Horizontal)){
                 if(!(face.GetLoops() is object[] loops))continue;
                 foreach(var loop in loops.Cast<ILoop2>().Where(l=>!l.IsOuter())){
-                    if(!(loop.GetEdges() is object[] raw) || raw.Length<8)continue;
+                    if(!(loop.GetEdges() is object[] raw) || raw.Length==0)continue;
                     var edges=raw.Cast<IEdge>().ToArray();
-                    if(edges.Any(e=>e.GetStartVertex()==null || Math.Abs(Pos(e.GetStartVertex())[2]-top)>1e-9))continue;
                     var curves=edges.Select(e=>(ICurve)e.GetCurve()).ToArray();
                     if(curves.Count(c=>c.IsLine())!=4 || curves.Any(c=>!c.IsCircle() && !c.IsLine()))continue;
-                    var radii=curves.Where(c=>c.IsCircle()).Select(c=>((double[])c.CircleParams)[6]).ToArray();
-                    if(radii.Max()-radii.Min()>1e-9)return true;
+                    if(edges.Any(e=>e.GetStartVertex()==null))continue;
+                    double z=Pos(edges[0].GetStartVertex())[2];
+                    bool back=Math.Abs(z-bottom)<1e-9;
+                    if(!back && Math.Abs(z-top)>=1e-9)continue;
+                    var radii=curves.Where(c=>c.IsCircle()).Select(c=>((double[])c.CircleParams)[6]*1000).ToArray();
+                    openings.Observe(back,curves.Length-radii.Length,radii);
                 }
             }
-            return false;
+            return openings.NeedsLayers;
         }
 
         // Full circles (drilled holes) and plain through-slots keep their previous paths.
@@ -55,15 +60,14 @@ namespace SWOffline.Layout {
                 var s=(ISurface)f.GetSurface();
                 return s.IsCylinder() && Near(Math.Abs(((double[])s.CylinderParams)[5]),1);
             }).ToArray();
-            if(round.Length==0)return null;
             var min=Bounds(body,-1);var max=Bounds(body,1);
-            bool unequal=UnequalWindow(body,max[2]);
-            if(!unequal && !round.SelectMany(Edges).Any(e=>((ICurve)e.GetCurve()).IsCircle() &&
+            bool window=WindowCandidate(body,min[2],max[2]);
+            if(!window && !round.SelectMany(Edges).Any(e=>((ICurve)e.GetCurve()).IsCircle() &&
                 e.GetStartVertex()!=null && Pos(e.GetStartVertex())[2]>min[2]+1e-9 &&
                 Pos(e.GetStartVertex())[2]<max[2]-1e-9))return null;
             // A split counterbore also has arc vertices inside the plate.
             // Require a corresponding interior straight rail before diverting it.
-            if(!unequal && !Faces(body).Any(f=>((ISurface)f.GetSurface()).IsPlane() &&
+            if(!window && !Faces(body).Any(f=>((ISurface)f.GetSurface()).IsPlane() &&
                 Near(((double[])f.Normal)[2],0) && Edges(f).Any(e=>{
                     if(!((ICurve)e.GetCurve()).IsLine() || e.GetStartVertex()==null || e.GetEndVertex()==null)return false;
                     var a=Pos(e.GetStartVertex());var b=Pos(e.GetEndVertex());

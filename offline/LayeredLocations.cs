@@ -44,6 +44,10 @@ namespace SWOffline.Layout {
                     }
                     if(site.Type!=Kind.Dovetail)X(Side(true,layer.Center.X-layer.Length/2));
                     Y(Side(false,layer.Center.Y-layer.Width/2));
+                    if(site.Type==Kind.Through && layer.Arcs==0){
+                        X(Side(true,layer.Center.X+layer.Length/2));
+                        Y(Side(false,layer.Center.Y+layer.Width/2));
+                    }
                 }
                 if(site.Type!=Kind.RearBlind)Add(site.Layers.Last(),false);
                 if(site.Type==Kind.RearBlind || site.Type==Kind.Opposed || site.Type==Kind.Stepped)

@@ -15,6 +15,7 @@
     <Compile Include="../../offline/BoreGeometry.cs" />
     <Compile Include="../../offline/WindowContour.cs" />
     <Compile Include="../../offline/WindowCorners.cs" />
+    <Compile Include="../../offline/WindowEntrances.cs" />
     <Compile Include="../../offline/SlotProfile.cs" />
     <Compile Include="../../offline/LayeredPlate.cs" />
     <Compile Include="../../offline/LayeredSheet.cs" />

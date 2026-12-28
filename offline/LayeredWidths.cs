@@ -10,12 +10,12 @@ namespace SWOffline.Layout {
     // Two physically different mouths can share a width or even a projected outline.
     internal sealed class LayeredWidths {
         internal readonly Edge A,B;
-        internal readonly bool Back;
+        internal readonly bool Back,ThroughLabel,Reference;
         internal readonly double Value;
         internal readonly Point Anchor;
         internal readonly int Site;
         internal readonly char Axis;
-        LayeredWidths(int site,bool back,Edge a,Edge b,double value){
+        LayeredWidths(int site,bool back,Edge a,Edge b,double value,SlotProfile profile){
             Site=site;Back=back;A=a;B=b;Value=value;
             var ab=a.B-a.A;
             var cd=b.B-b.A;
@@ -25,6 +25,10 @@ namespace SWOffline.Layout {
                 throw new InvalidDataException("G55 轮廓边与槽宽不符。");
             Axis=Math.Abs(ab.X)<1e-6?'X':Math.Abs(ab.Y)<1e-6?'Y':'A';
             Anchor=(a.A+a.B+b.A+b.B)*.25;
+            var rim=profile.Layers[0];
+            Reference=profile.Type==Kind.Through && rim.Arcs==0;
+            ThroughLabel=Reference || (profile.Type==Kind.Through && Axis=='X' &&
+                rim.Window!=null && !rim.Window.Uniform);
         }
         internal static LayeredWidths[] Read(LayeredPlate plate){
             var marks=new List<LayeredWidths>();
@@ -36,12 +40,15 @@ namespace SWOffline.Layout {
                     var lines=layer.Boundary.Where(e=>e.Sweep==0).ToArray();
                     void Pair(Edge[] edges,double value){
                         if(edges.Length!=2)throw new InvalidDataException("G55 槽边或窗边不完整。");
-                        marks.Add(new LayeredWidths(i,back,edges[0],edges[1],value));
+                        marks.Add(new LayeredWidths(i,back,edges[0],edges[1],value,s));
                     }
                     if(layer.Arcs==2)Pair(lines,layer.Width);
                     else{
                         // The closing line of the right-hand opening is virtual.
-                        Pair(lines.Where(e=>Math.Abs(e.A.Y-e.B.Y)<1e-6).ToArray(),layer.Width);
+                        // Four ordinates locate a square-corner opening. Keep only
+                        // a reference width to carry its through designation.
+                        if(s.Type!=Kind.Through || layer.Arcs!=0)
+                            Pair(lines.Where(e=>Math.Abs(e.A.Y-e.B.Y)<1e-6).ToArray(),layer.Width);
                         if(layer.Arcs==4 || (layer.Arcs==0 && s.Type!=Kind.Dovetail && s.Type!=Kind.Tee))
                             Pair(lines.Where(e=>Math.Abs(e.A.X-e.B.X)<1e-6).ToArray(),layer.Length);
                     }

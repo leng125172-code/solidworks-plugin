@@ -1,0 +1,123 @@
+using System;
+using System.Linq;
+using SWOffline.Layout;
+using Cut=SWOffline.Layout.LayeredPlate.Void;
+using Edge=SWOffline.Layout.WindowContour.Edge;
+using Kind=SWOffline.Layout.SlotProfile.Kind;
+using Layer=SWOffline.Layout.SlotProfile.Layer;
+
+internal static class SquareWindowCases {
+    internal static void Run(Action<bool,string> assert){
+        var entrances=new WindowEntrances();
+        foreach(bool back in new[]{false,true}){
+            entrances.Observe(back,0,4);
+            entrances.Observe(back,2,4,4);
+            entrances.Observe(back,4,4,4,4,4);
+        }
+        assert(!entrances.NeedsLayers,"preserve through holes, stadiums and one equal window");
+        entrances.Observe(false,4,4,4,4,4);
+        entrances.Observe(true,4,4,4,4,4);
+        assert(entrances.NeedsLayers,"two separately closed windows");
+        foreach(bool back in new[]{false,true}){
+            var pocket=new WindowEntrances();
+            pocket.Observe(back,4);
+            assert(pocket.NeedsLayers,"all planar pocket on either face");
+            pocket.Observe(!back,4);
+            assert(pocket.NeedsLayers,"straight through window without cylinders");
+            var rounded=new WindowEntrances();
+            rounded.Observe(back,4,3,3,3,5);
+            rounded.Observe(!back,4,3,5,3,3);
+            assert(rounded.NeedsLayers,"unequal window on both faces");
+        }
+        const double stock=120*70*16;
+        bool Near(double a,double b)=>Math.Abs(a-b)<1e-6;
+        LayeredPlate Plate(params Cut[] cuts)=>new LayeredPlate(120,70,16,stock-cuts.Sum(c=>c.Volume),cuts);
+        Cut Square(double right=50,double low=0,double high=16){
+            var a=new Point(10,10);var b=new Point(right,10);
+            var c=new Point(right,34);var d=new Point(10,34);
+            var edges=new[]{new Edge(b,a),new Edge(c,d),new Edge(a,d),new Edge(b,c)};
+            return new Cut((high-low)*(right-10)*24,new[]{new Layer(low,high,edges,120)});
+        }
+        Cut Rounded(){
+            Edge Arc(double x,double y,int i,int j){
+                var center=new Point(x,y);
+                return new Edge(center+new Point(4*i,0),center+new Point(0,4*j),center,
+                    Math.PI/2,center+new Point(i,j)*(4/Math.Sqrt(2)));
+            }
+            var edges=new[]{Arc(74,28,-1,1),Arc(102,28,1,1),Arc(102,14,1,-1),Arc(74,14,-1,-1),
+                new Edge(new Point(74,10),new Point(102,10)),new Edge(new Point(74,32),new Point(102,32)),
+                new Edge(new Point(70,14),new Point(70,28)),new Edge(new Point(106,14),new Point(106,28))};
+            return new Cut((36*22-4*16+16*Math.PI)*16,new[]{new Layer(0,16,edges,120)});
+        }
+        void Locations(LayeredPlate plate,int site,bool back,double[] xs,double[] ys){
+            var locations=LayeredLocations.Read(plate).Where(m=>m.Site==site).ToArray();
+            assert(locations.All(m=>m.Back==back && plate.Sites[site].Layers.Single().Boundary.Any(m.Edge.Same)),
+                "window location uses its own opening face and physical rails");
+            foreach(int axis in new[]{0,1}){
+                var group=locations.Where(m=>m.Axis==axis).OrderBy(m=>m.Value).ToArray();
+                assert(group.Select(m=>m.Value).SequenceEqual(axis==0?xs:ys) &&
+                    group.All(m=>m.Edge.Sweep==0 && (axis==0?
+                        Near(m.Edge.A.X,m.Value) && Near(m.Edge.B.X,m.Value):
+                        Near(m.Edge.A.Y,m.Value) && Near(m.Edge.B.Y,m.Value))),"window coordinate references");
+            }
+        }
+        void Sizes(LayeredPlate plate,int site,bool back,double w,double h){
+            var sizes=LayeredWidths.Read(plate).Where(s=>s.Site==site).ToArray();
+            assert(sizes.Length==2 && sizes.All(s=>s.Back==back) && sizes.Single(s=>s.Axis=='X').Value==w &&
+                sizes.Single(s=>s.Axis=='Y').Value==h,"window sizes and opening side");
+        }
+        var square=Plate(Square());
+        assert(square.Sites.Single().Type==Kind.Through && !square.NeedsBack &&
+            LayeredRadius.Read(square).Length==0 && LayeredDepths.Read(square).Length==0 &&
+            LayeredSections.Read(square).Length==0,"X11 through, no invented radius, depth or cut");
+        Locations(square,0,false,new[]{10d,50},new[]{10d,34});
+
+        var refWidth=LayeredWidths.Read(square).Single();
+        assert(refWidth.ThroughLabel && refWidth.Reference && refWidth.Axis=='X' && refWidth.Value==40,
+            "X11 one reference width, no redundant driving height");
+        foreach(var parts in new[]{new[]{"(40) 贯穿"},new[]{"(","40",")","贯穿"},new[]{"(40.00 贯穿)"}})
+            assert(NominalText.Through(parts,.04,true) && !NominalText.Through(parts,.04,false),"X11 through width display");
+        foreach(var parts in new[]{new[]{"(40)"},new[]{"(4","0)贯穿"},new[]{"(41)贯穿"},new[]{"(40未贯穿)"},new[]{"40贯穿"}})
+            assert(!NominalText.Through(parts,.04,true),"X11 ambiguous reference text");
+
+        // The bottom line of each window has the same ordinate, but different native edges.
+        var mixed=Plate(Square(),Rounded());
+        var changed=Plate(Rounded(),Square(55));
+        assert(mixed.Matches(Plate(Rounded(),Square())) && !mixed.Matches(changed),"X13 resize vs cut order");
+        foreach(var p in new[]{mixed,changed}){
+            int box=Array.FindIndex(p.Sites,s=>s.Layers[0].Arcs==0),round=1-box;
+            Locations(p,box,false,new[]{10d,p==mixed?50d:55d},new[]{10d,34});
+            Locations(p,round,false,new[]{70d},new[]{10d});
+            Sizes(p,round,false,36,22);
+            var radius=LayeredRadius.Read(p).Single();
+            assert(radius.Matches("4-R4贯穿") && radius.Corners.All(c=>c.Center.X>=74) &&
+                radius.Corners.All(c=>p.Sites[round].Layers[0].Boundary.Any(c.Same)),
+                "X13 changing square width preserves four references on the other opening");
+        }
+
+        foreach(bool rear in new[]{false,true}){
+            var p=Plate(rear?Square(high:10):Square(low:6));
+            var type=rear?Kind.RearBlind:Kind.FrontBlind;
+            assert(!p.Matches(square) && p.NeedsBack==rear && p.Sites.Single().Type==type &&
+                LayeredRadius.Read(p).Length==0 && !new LayeredReview(p.Sites[0]).Faces.Contains("贯穿"),
+                "X14 blind opening never described as through");
+            Locations(p,0,rear,new[]{10d},new[]{10d});
+            Sizes(p,0,rear,40,24);
+            assert(LayeredWidths.Read(p).All(m=>!m.Reference && !m.ThroughLabel),"blind pocket is not through");
+            var depth=LayeredDepths.Read(p).Single();
+            assert(depth.Type==type && depth.Web==6 && depth.FrontDepth==(rear?0:10) &&
+                depth.RearDepth==(rear?10:0) && depth.Layers.Single().LowWidth==24,
+                "X14/P09 40 by 24 pocket leaves 6 mm behind the floor");
+            var section=LayeredSections.Read(p).Single();
+            var band=section.Voids.Single();
+            assert(section.Targets.Single()==0 && section.Faces==1 && Near(section.Area,70*16-24*10) &&
+                Near(band.Left,10) && Near(band.Right,34) && band.Low==(rear?0:6) && band.High==(rear?10:16),
+                "X14/P09 one section face, floor height and removed area");
+            Point[] Rail(double x,double z,double end)=>new[]{new Point(x,z),new Point(end,z)};
+            var marks=LayeredDepthMarks.Read(p,section,new[]{Rail(0,rear?0:16,10),Rail(10,rear?10:6,34),Rail(0,rear?16:0,70)});
+            assert(marks.Length==2 && marks.Single(m=>m.Reference).Value==6 &&
+                marks.Any(m=>!m.Reference && m.Role==(rear?"rear":"front") && m.Value==10),
+                "X14/P09 depth dimension and remaining wall reference");
+        }
+    }
+}

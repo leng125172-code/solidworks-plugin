@@ -72,8 +72,12 @@ namespace SWOffline.Layout {
                         type==swDimensionType_e.swVertOrdinateDimension || type==swDimensionType_e.swLinearDimension ||
                         type==swDimensionType_e.swHorLinearDimension || type==swDimensionType_e.swVertLinearDimension)){
                         var dim=d.GetDimension2(0);
+                        var fragments=snapshot.Text.Select(f=>f.Text).ToArray();
                         if(dim==null || d.GetOverride() ||
-                            !NominalText.Matches(snapshot.Text.Select(f=>f.Text).ToArray(),dim.SystemValue,d.ShowParenthesis))
+                            (!NominalText.Matches(fragments,dim.SystemValue,d.ShowParenthesis) &&
+                             !(d.ShowParenthesis && type!=swDimensionType_e.swOrdinateDimension &&
+                               type!=swDimensionType_e.swHorOrdinateDimension && type!=swDimensionType_e.swVertOrdinateDimension &&
+                               NominalText.Through(fragments,dim.SystemValue,true))))
                             report.Add("P03 线性或坐标尺寸显示与关联值不符或无法核对，请检查精度、单位和覆盖值　"+label,ann);
                     }
                     foreach(var f in snapshot.Text)report.MinTextMm=Math.Min(report.MinTextMm,f.RawHeight*1000);

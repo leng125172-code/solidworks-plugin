@@ -349,6 +349,7 @@ ChannelSheetCases.Run(Assert);
 UndercutCases.Run(Assert);
 LayeredPlateCases.Run(Assert);
 WindowCornersCases.Run(Assert);
+SquareWindowCases.Run(Assert);
 LayeredSheetCases.Run(Assert);
 SlotFragmentCases.Run(Assert);
 Console.WriteLine($"PASS {checks} geometry checks");
