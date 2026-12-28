@@ -22,6 +22,15 @@ internal static class SealLayoutCases {
                     try{AxialLayout.Choose(null,null,w,h,zones,true,1,pocket:dual);assert(false,"crowded A4");}
                     catch(InvalidDataException e){assert(e.Message.StartsWith("J11 "),"ask for larger paper");}
                 }else{
+                    var col=new PocketProfile(60,90,16,67590,new[]{new PocketProfile.Site(7,5,26,30,4),
+                        new PocketProfile.Site(13,45,30,35,7,true)});
+                    var columnPlan=AxialLayout.Choose(null,null,w,h,zones,true,1,pocket:col);
+                    var c=columnPlan.Sheet;
+                    assert(c.Main.Y==columnPlan.Cut.Y && c.Scale*60>=55 && c.RearScale==c.Scale,
+                        "vertical section matches main height and keeps readable scale");
+                    var keepCol=AxialLayout.Choose(null,null,w,h,zones,false,c.Scale,c.Main,c.Side,c.Iso,
+                        c.IsoScale,c.Rear,c.RearScale,pocket:col,existingCut:columnPlan.Cut);
+                    assert(keepCol.Cut.Equals(columnPlan.Cut),"retain vertical pocket section");
                     var both=AxialLayout.Choose(null,null,w,h,zones,true,1,pocket:dual);
                     var dualSheet=both.Sheet;
                     double span=66*dualSheet.Scale+46,rise=40*dualSheet.Scale+44;

@@ -80,9 +80,10 @@ namespace SWOffline.Layout {
             foreach(int sign in new[]{-1,1})
                 if(!Take(0,sign,sign<0?0:length,0,0,width,top) || !Take(1,sign,sign<0?0:width,0,0,length,top))return null;
             var floors=panels.Where(p=>p.Axis==2).OrderBy(p=>p.U).ToArray();
-            if(floors.Length!=count || floors.Min(f=>f.V+f.H)-floors.Max(f=>f.V)<=Tol)return null;
+            // PocketProfile chooses the shared section axis after every wall is verified.
+            if(floors.Length!=count)return null;
             var sites=new List<PocketProfile.Site>();
-            double volume=length*width*top,previous=0;
+            double volume=length*width*top;
             foreach(var f in floors){
                 double x=f.U,y=f.V,w=f.W,h=f.H,z=f.Pos;
                 // Each floor must face its own opening, even if the next
@@ -91,11 +92,10 @@ namespace SWOffline.Layout {
                 bool back=direction<0;
                 // Walls are bounded in model Z. The record always stores remaining stock.
                 double wallLow=back?0:z,d=back?z:top-z,web=back?top-z:z;
-                if(x-previous<=Tol || y<=Tol || x+w>=length-Tol || y+h>=width-Tol || web<=Tol || d<=Tol ||
+                if(x<=Tol || y<=Tol || x+w>=length-Tol || y+h>=width-Tol || web<=Tol || d<=Tol ||
                     !Take(2,direction,z,x,y,w,h) || mouths.RemoveAll(m=>m.Matches(2,direction,back?0:top,x,y,w,h))!=1 ||
                     !Take(0,1,x,y,wallLow,h,d) || !Take(0,-1,x+w,y,wallLow,h,d) ||
                     !Take(1,1,y,x,wallLow,w,d) || !Take(1,-1,y+h,x,wallLow,w,d))return null;
-                previous=x+w;
                 volume-=w*h*d;
                 sites.Add(new PocketProfile.Site(x,y,w,h,web,back));
             }

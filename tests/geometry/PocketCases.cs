@@ -105,6 +105,30 @@ internal static class PocketCases {
             Reject(()=>mixed.Bind("A",both.Replace("+Z,-Z",bad)),"missing or wrong per-site directions");
         mixed.Bind("A",both.Replace("LIGHT","POCKETS"));
         assert(mixed.SectionMark(0)==(6,8,12d) && mixed.SectionMark(1)==(0,2,9d),"measure depth from each opening");
+        var lower=new Site(7,5,26,30,4);
+        var upper=new Site(13,45,30,35,7,true);
+        var column=new PocketProfile(60,90,16,67590,new[]{upper,lower});
+        const string colRecord="V1|A|R3|LIGHT|+Z,-Z|60,90,16|7,5,26,30,4|13,45,30,35,7";
+        var yz=Outline(new(0,0),new(45,0),new(45,9),new(80,9),new(80,0),new(90,0),
+            new(90,16),new(35,16),new(35,4),new(5,4),new(5,16),new(0,16));
+        column.Bind("A",colRecord);
+        assert(column.Vertical && column.CutAt==23 && column.Sites[0]==lower && column.Run==90,
+            "cut through common X interval rather than stock centre");
+        assert(column.Match(765,yz.Reverse().ToArray()).SequenceEqual(Enumerable.Range(0,12).Reverse()),
+            "map all twelve YZ edges");
+        assert(column.SectionMark(0)==(0,8,4d) && column.SectionMark(1)==(6,2,7d),"column floor references");
+        assert(column.RunEdge(lower,true).Same(lower.Y(true)) && column.AcrossEdge(upper,false).Same(upper.X(false)) &&
+            column.Placement(true,20,80,15,45,13).Equals(new Point(67,60)),"rear column mirrors X only");
+        column.Bind("A",colRecord.Replace("LIGHT","POCKETS"));
+        assert(column.SectionMark(0)==(6,8,12d) && column.SectionMark(1)==(0,2,9d),"column depth references");
+        Reject(()=>column.Bind("A",colRecord.Replace("+Z,-Z","-Z,+Z")),"column swapped faces");
+        Reject(()=>column.Bind("A",colRecord.Replace("13,45","14,45")),"column shift invisible in section");
+        var shiftedColumn=new PocketProfile(60,90,16,67590,new[]{lower,new Site(17,45,30,35,7,true)});
+        assert(shiftedColumn.Match(765,yz).Length==12 && shiftedColumn.CutAt==25,"X shift leaves YZ shape unchanged");
+        Reject(()=>shiftedColumn.Bind("A",colRecord),"reject stale X offset despite same section and volume");
+        Reject(()=>column.Match(765,section),"wrong section same count");
+        Reject(()=>new PocketProfile(70,90,16,81990,new[]{lower,new Site(33,45,30,35,7,true)}),
+            "common cut grazing wall");
         // Check actual reference spans, independently of traversal indices.
         for(int n=2;n<=6;n++)for(int mask=1;mask<(1<<n)-1;mask++){
             var row=Enumerable.Range(0,n).Select(i=>new Site(3+10*i,5,6,30,i+2,(mask&(1<<i))!=0)).ToArray();
@@ -126,8 +150,15 @@ internal static class PocketCases {
             }
             Segment(0,0,0,16);Segment(66,16,66,0);
             var map=shape.Match(1056-row.Sum(s=>6*(16-s.Floor)),lines.ToArray());
+            var col=row.Select(s=>new Site(s.Bottom,s.Left,s.SpanY,s.SpanX,s.Floor,s.Back)).ToArray();
+            var turned=new PocketProfile(40,66,16,42240-row.Sum(s=>180*(16-s.Floor)),col.Reverse().ToArray());
+            turned.Bind("A","V1|A|R3|LIGHT|"+data.Split('|')[4]+
+                "|40,66,16|"+string.Join("|",col.Select(s=>string.Join(",",s.Values))));
+            assert(turned.Vertical && turned.CutAt==20 && turned.Match(1056-row.Sum(s=>6*(16-s.Floor)),
+                lines.ToArray()).SequenceEqual(map),"transpose XZ to YZ");
             for(int i=0;i<n;i++){
                 var target=shape.SectionMark(i);
+                assert(turned.SectionMark(i)==target,"same local references after transpose");
                 var origin=lines[map[target.From]];var floor=lines[map[target.To]];
                 assert(origin.A.X<row[i].Left && origin.B.X>row[i].Right &&
                     origin.A.Y==(row[i].Back?16:0) && floor.A.X==row[i].Left && floor.B.X==row[i].Right &&

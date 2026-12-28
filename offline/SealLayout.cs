@@ -10,7 +10,7 @@ namespace SWOffline.Layout {
         internal static AxialLayout Choose(SealProfile p,KeywayProfile key,double w,double h,SheetZones zones,bool auto,double scale,
             Point? main=null,Point? side=null,Point? iso=null,double isoScale=1,Point? back=null,double backScale=1,ReliefProfile relief=null,RaisedProfile raised=null,PocketProfile pocket=null,EdgeFinishProfile finish=null,
             Point? existingCut=null){
-            bool vertical=raised!=null || finish!=null;
+            bool vertical=raised!=null || finish!=null || pocket?.Vertical==true;
             if((p==null?0:1)+(key==null?0:1)+(relief==null?0:1)+(raised==null?0:1)+(pocket==null?0:1)+(finish==null?0:1)!=1)throw new InvalidDataException("J11 剖面类型不唯一。");
             double d=finish?.Length??pocket?.Length??raised?.Length??relief?.Length??key?.Length??p.Stock, height=finish?.Width??pocket?.Width??raised?.Width??relief?.Width??key?.Diameter??p.Stock, t=finish?.Height??pocket?.Thickness??raised?.Height??relief?.Thickness??key?.Diameter??p.Thickness;
             bool Fits(Footprint b)=>b.Inside(w,h,5) && zones.Conflict(new[]{b},5)==null;
@@ -34,15 +34,23 @@ namespace SWOffline.Layout {
                     fh=height*k+44;
                     cH=t*k+28;
                 }
-                if(vertical){
+                if(pocket?.Vertical==true){
+                    fw=size+44;
+                    fh=height*k+46+16*((pocket.Sites.Length-1)/2);
+                    cH=fh;
+                }else if(vertical){
                     fw=size+(raised?.Boss==true?24:10);fh=height*k+40;
                     cH=height*k+26;sw=t*k+6;
                 }
-                double cw=!vertical?fw:t*k+(finish==null?26:40);
+                double cw=!vertical?fw:t*k+(pocket!=null?28:finish==null?26:40);
                 double r=!rear?0:back.HasValue?backScale:rearPocket?k:Math.Min(k,Math.Max(.5*k,36/d));
                 // Rear pockets carry the location and span dimensions on the back.
                 double rw=d*r+(rearPocket?46+16*Math.Max(0,(pocket.Sites.Length-1)/2):14);
                 double rh=height*r+(rearPocket?44:14);
+                if(pocket?.Vertical==true && rearPocket){
+                    rw=d*r+44;
+                    rh=height*r+46+16*((pocket.Sites.Length-1)/2);
+                }
                 if(pocket?.Back==true){fw=size+14;fh=height*k+14;}
                 double iw=(d+t)/Math.Sqrt(2),ih=(d+t+2*height)/Math.Sqrt(6);
                 double i=iso.HasValue?isoScale:Math.Min(k,38/Math.Max(iw,ih));
