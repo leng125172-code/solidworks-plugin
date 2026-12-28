@@ -27,8 +27,13 @@ namespace SWOffline.Layout {
             Anchor=(a.A+a.B+b.A+b.B)*.25;
             var rim=profile.Layers[0];
             Reference=profile.Type==Kind.Through && rim.Arcs==0;
-            ThroughLabel=Reference || (profile.Type==Kind.Through && Axis=='X' &&
-                rim.Window!=null && !rim.Window.Uniform);
+            ThroughLabel=Reference || (profile.Type==Kind.Through && (rim.Arcs==2 ||
+                (Axis=='X' && rim.Window!=null && !rim.Window.Uniform)));
+        }
+        internal bool LabelMatches(string[] fragments,bool parentheses){
+            if(ThroughLabel)return parentheses==Reference && NominalText.Through(fragments,Value*.001,Reference);
+            return !parentheses && fragments!=null && fragments.Length==1 &&
+                NominalText.Matches(fragments[0],Value*.001);
         }
         internal static LayeredWidths[] Read(LayeredPlate plate){
             var marks=new List<LayeredWidths>();

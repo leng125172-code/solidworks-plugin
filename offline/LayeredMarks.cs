@@ -79,10 +79,10 @@ namespace SWOffline.Layout {
                     int t=d.Type2;
                     var native=d.GetDimension2(0);
                     if(open && native.GetArcEndCondition(1)!=(int)swArcEndCondition_e.swArcEndConditionMax)return false;
-                    if(through){
+                    if(widthMark!=null && (through || plate.Sites[widthMark.Site].Layers[0].Arcs==2)){
                         var shot=DisplayReader.Read(d);
-                        if(shot.Issues.Count!=0 || d.ShowParenthesis!=widthMark.Reference ||
-                            !NominalText.Through(shot.Text.Select(fragment=>fragment.Text).ToArray(),value*.001,widthMark.Reference))return false;
+                        if(shot.Issues.Count!=0 || !widthMark.LabelMatches(
+                            shot.Text.Select(fragment=>fragment.Text).ToArray(),d.ShowParenthesis))return false;
                     }
                     bool angular=axis=='D';
                     return (angular?t==(int)swDimensionType_e.swAngularDimension:

@@ -48,13 +48,22 @@ namespace SWOffline.Layout {
                     bool back=Math.Abs(z-bottom)<1e-9;
                     if(!back && Math.Abs(z-top)>=1e-9)continue;
                     var radii=curves.Where(c=>c.IsCircle()).Select(c=>((double[])c.CircleParams)[6]*1000).ToArray();
-                    openings.Observe(back,curves.Length-radii.Length,radii);
+                    int lines=curves.Length-radii.Length;
+                    openings.Observe(back,lines,radii);
+                    if(lines==2 && radii.Length>=2){
+                        var rails=edges.Where((e,i)=>curves[i].IsLine()).Select(e=>{
+                            Need(e.GetEndVertex()!=null,"槽边端点缺失。");
+                            var a=Pos(e.GetStartVertex());var b=Pos(e.GetEndVertex());
+                            return new Point((b[0]-a[0])*1000,(b[1]-a[1])*1000);
+                        }).ToArray();
+                        openings.ObserveRails(rails,radii.Length);
+                    }
                 }
             }
             return openings.NeedsLayers;
         }
 
-        // Full circles (drilled holes) and plain through-slots keep their previous paths.
+        // Full circles (drilled holes) and axis-aligned through-slots keep their previous paths.
         internal static LayeredPlate Read(ISldWorks app,IBody2 body){
             var round=Faces(body).Where(f=>{
                 var s=(ISurface)f.GetSurface();

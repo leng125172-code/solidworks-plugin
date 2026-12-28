@@ -43,6 +43,12 @@ namespace SWOffline.Layout {
             var sideXs=portrait?new[]{.79,.83,.75,.87,.71}:new[]{.60,.57,.63,.66,.70,.75,.82,.89};
             var scales=!chooseScale?new[]{fixedScale}:zones.FourCorners?
                 new[]{10d,5,2,1,.75,2d/3,.5,.25,.2,.1,.05,.02,.01}:new[]{10d,5,2,1,.5,.25,.2,.1,.05,.02,.01};
+            // Tall title and process blocks can leave a narrow band for an
+            // isometric view. Preserve paper readability on through-only sheets.
+            bool compact=zones.FourCorners && !needRear;
+            if(compact && portrait && !iso.HasValue)
+                axes=axes.Concat(Centres(null,new[]{.72,.60,.48,.30},new[]{.42,.44,.46})).ToArray();
+            if(compact && chooseScale)scales=scales.Concat(new[]{.4,.375,1d/3,.3}).OrderByDescending(s=>s).ToArray();
             foreach(double k in scales){
                 double a=width*k,b=height*k,t=thickness*k;
                 if(a+46>w || b+48>h || t+22>w || (chooseScale && Math.Max(a,b)<55))continue;
@@ -62,6 +68,8 @@ namespace SWOffline.Layout {
                 if(pairs.Count==0)continue;
                 var rearScales=!needRear?new[]{0d}:back.HasValue?new[]{backScale}:new[]{k*.5,k*.4,k*.25,k*.2};
                 var isoScales=iso.HasValue?new[]{isoScale}:new[]{k*.5,k*.4,k/3,k*.25,k*.2};
+                if(compact && !iso.HasValue)
+                    isoScales=isoScales.Concat(new[]{k*2/3,k*.75,k,Math.Min(k,4d/15),Math.Min(k,.2),Math.Min(k,.15)}).ToArray();
                 foreach(double r in rearScales){
                     if(needRear && (width*r+32>w || height*r+32>h ||
                         (!back.HasValue && Math.Max(width,height)*r<35)))continue;
