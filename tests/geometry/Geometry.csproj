@@ -47,6 +47,8 @@
     <Compile Include="../../offline/ShoulderWitness.cs" />
     <Compile Include="../../offline/AxialProfiles.cs" />
     <Compile Include="../../offline/ChannelProfile.cs" />
+    <Compile Include="../../offline/ShaftProfile.cs" />
+    <None Update="shaft-bands.csv" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../offline/ChannelSheet.cs" />
     <Compile Include="../../offline/UndercutProfile.cs" />
     <None Include="../../examples/undercut-sections.csv" Link="undercut-sections.csv" CopyToOutputDirectory="PreserveNewest" />

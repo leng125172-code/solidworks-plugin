@@ -32,11 +32,12 @@ namespace SWOffline {
             var bodies=(object[])((IPartDoc)part).GetBodies2(0,false);
             Require(bodies!=null && bodies.Length==1,"请使用单实体安装板。");
             var body=(IBody2)bodies[0];
-            var channel=ChannelReader.Read(body);
-            var layers=channel==null?LayeredReader.Read(application,body):null;
+            var shaft=ShaftJob.Read(part,body);
+            var channel=shaft==null?ChannelReader.Read(body):null;
+            var layers=shaft==null && channel==null?LayeredReader.Read(application,body):null;
             var layerPlan=layers==null?null:PlanLayers(layers,p,null);
             if(layers!=null && layerPlan==null)return;
-            var groove=channel==null && layers==null?UndercutReader.Read(body):null;
+            var groove=shaft==null && channel==null && layers==null?UndercutReader.Read(body):null;
             double Limit(int axis,int sign){
                 double x=0,y=0,z=0;
                 Require(body.GetExtremePoint(axis==0?sign:0,axis==1?sign:0,axis==2?sign:0,out x,out y,out z),
@@ -47,7 +48,7 @@ namespace SWOffline {
             var channelPlan=channel==null?null:ChannelSheet.Choose(channel,p.widthMm,p.heightMm,p.Zones(),
                 p.autoScale,p.scaleNumerator/p.scaleDenominator);
             SheetPlan packed=null;
-            if(p.fourCorners && channel==null && layers==null && groove==null &&
+            if(shaft==null && p.fourCorners && channel==null && layers==null && groove==null &&
                 ((object[])body.GetFaces()).Cast<IFace2>().Any(f=>((ISurface)f.GetSurface()).IsCone())){
                 var lower=LayeredReader.Bounds(body,-1);
                 var upper=LayeredReader.Bounds(body,1);
@@ -68,7 +69,8 @@ namespace SWOffline {
             var scale=plan.Scale;
             var ratioText=SheetPlan.Ratio(scale);
             var titleCheck=p.fields.Any(m=>m.cell==null)?"部分标题栏字段未设文字区，请人工检查越界。":"请核对标题栏。";
-            var answer=layers!=null?(ConfirmLayers(layers,layerPlan)?DialogResult.OK:DialogResult.Cancel):
+            var answer=shaft!=null?(ConfirmShaft(shaft)?DialogResult.OK:DialogResult.Cancel):
+                layers!=null?(ConfirmLayers(layers,layerPlan)?DialogResult.OK:DialogResult.Cancel):
                 groove!=null?(ConfirmUndercut(groove)?DialogResult.OK:DialogResult.Cancel):
                 channel!=null?(ConfirmChannel(channel)?DialogResult.OK:DialogResult.Cancel):Ask($"从当前零件新建 {p.name} 工程图，主视和侧视比例 {ratioText}。请确认标准正视图为加工正面，左边为 X 零点、下边为 Y 零点。\r\n核对孔加工方向、螺纹、配合和特殊公差。如有歧义，请只预览坐标。尺寸字高 {p.textHeightMm} mm，线性精度 {p.decimals} 位。{titleCheck}\r\n生成后再次运行本命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
             if(answer!=DialogResult.OK && answer!=DialogResult.Yes)return;
@@ -112,15 +114,16 @@ namespace SWOffline {
                     Require(boxes[i].Inside(w*1000,h*1000,5) && zones.Conflict(new[]{boxes[i]},5)==null &&
                         !boxes.Skip(i+1).Any(b=>boxes[i].Conflicts(b,5)),"视图空间不足，请减小模板比例或更换纸幅。");
                 TitleFields.Bind(doc,part,config,p,true);
-                if(channel!=null || groove!=null || layers!=null){
+                if(shaft!=null || channel!=null || groove!=null || layers!=null){
                     int saveError=0,saveWarning=0;
                     Require(ReferenceEquals(application.IActiveDoc2,doc) && !File.Exists(work) &&
                         doc.Extension.SaveAs(work,0,1,null,ref saveError,ref saveWarning) &&
                         saveError==0 && saveWarning==0 && doc.GetPathName()==work,"C38 临时图保存失败。");
-                    var preview=pending=new Draft{Document=doc,Work=work,Profile=p,
+                    var preview=pending=new Draft{Shaft=shaft,Document=doc,Work=work,Profile=p,
                         Output=Path.Combine(dir,Path.GetFileNameWithoutExtension(source)+"-复核"),ChannelPreview=channel!=null,Groove=groove,Layers=layers,
                         Positions=views.Positions(),Protected=AllSignatures(views,work)};
-                    if(layers!=null)PopulateLayers(preview,views,layerPlan,zones);
+                    if(shaft!=null)ShaftPreview(preview,views,zones,true);
+                    else if(layers!=null)PopulateLayers(preview,views,layerPlan,zones);
                     else if(groove!=null)PopulateUndercut(preview,views,zones);
                     else PopulateChannel(preview,views,channel,channelPlan,zones);
                     return;

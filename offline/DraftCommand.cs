@@ -17,6 +17,7 @@ namespace SWOffline {
             internal IModelDoc2 Document;
             internal DrawingProfile Profile;
             internal bool Ready,ChannelPreview;
+            internal ShaftJob Shaft;
             internal UndercutProfile Groove;
             internal LayeredPlate Layers;
             internal LayeredCutLayout[] LayerCuts;
@@ -127,6 +128,17 @@ namespace SWOffline {
                 "B03 请先解析当前零件配置。");
             var solids=(object[])((IPartDoc)model).GetBodies2(0,false);
             Require(solids!=null && solids.Length==1,"请使用单实体安装板。");
+            var shaft=ShaftJob.Read(model,(IBody2)solids[0]);
+            if(shaft!=null){
+                Require(views.Back==null,"J03 请核对轴件视图方向。");
+                var shaftSet=new ProfileStore(ProfilePath()).Load(TemplateSeed());
+                var selected=shaftSet.profiles.Single(f=>f.name==shaftSet.Default);
+                var shaftZones=MatchZones((IDrawingDoc)doc,selected);
+                Require(shaftZones!=null,"J03 请匹配原图纸幅及禁放区。");
+                OpenPreviewCopy(doc,source,views,selected,null,()=>ConfirmShaft(shaft),
+                    (sd,sv)=>ShaftPreview(sd,sv,shaftZones,true),shaft:shaft);
+                return;
+            }
             var channel=ChannelReader.Read((IBody2)solids[0]);
             var layers=channel==null?LayeredReader.Read(application,(IBody2)solids[0]):null;
             if(layers!=null){
@@ -270,6 +282,7 @@ namespace SWOffline {
         // The old RCW can be disconnected after a manual close or Save As.
         // Compare identities without calling into the old document.
         void ResumeDraft(Draft d){
+            if(IsCurrent(d) && d.Shaft!=null){ResumeShaft(d);return;}
             if(IsCurrent(d) && d.Layers!=null){
                 FinishLayers(d);
                 return;

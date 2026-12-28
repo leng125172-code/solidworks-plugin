@@ -89,15 +89,15 @@ D 为历史安装包，C 为先行包。参考和探针仅供定位。基线 com
 |B08|综合板·等圆角矩形通窗|36 × 22 贯穿窗，四角 R4，核对四段相切圆弧|待验 / 待验|—|REF-B|未开发|[F29](Features.md#L29) [F9](Features.md#L9) [S58](StructureTests.md#L58)|
 |B09|综合板·阶梯槽|正面 38 × 16 深 4，下层 32 × 8 贯穿，分层核实边界及去除体积|待验 / 待验|—|REF-B|未开发|[F30](Features.md#L30) [F10](Features.md#L10) [S54](StructureTests.md#L54)|
 |B10|综合板·双端开口燕尾槽|两端开口的燕尾槽，深 8，口宽 12，斜面与水平底面夹角 60°，底宽约 21.24，仅作参考。底部仍有 8|待验 / 待验|—|REF-B|未开发|[F31](Features.md#L31) [F12](Features.md#L12) [S55](StructureTests.md#L55)|
-|X01|斜腰形通槽|槽轴角、端圆心、宽及贯穿，与斜盲槽区分|待验 / 待验|—|—|未开发|U [S54](StructureTests.md#L54)|
+|X01|斜腰形通槽|槽轴角、端圆心、宽及贯穿，与斜盲槽区分|待验 / 待验|—|—|未开发|U [S54](StructureTests.md#L54) [S240](StructureTests.md#L240)|
 |X02|并排双横槽|上、下两槽分别改宽，轴间距与共用坐标|待验 / 待验|—|—|未开发|U [S53](StructureTests.md#L53) [S99](StructureTests.md#L99)|
 |X03|同轴首尾双横槽|核对四端点、间隔与同宽独立引用|待验 / 待验|—|—|未开发|U [S53](StructureTests.md#L53) [S99](StructureTests.md#L99)|
 |X04|同轴首尾双竖槽|只改一端，检查两槽间隔及错层|待验 / 待验|—|—|未开发|U [S53](StructureTests.md#L53) [S99](StructureTests.md#L99)|
-|X05|混向三槽|横、竖、斜互不串配|待验 / 待验|—|—|未开发|U [S53](StructureTests.md#L53)|
+|X05|混向三槽|横、竖、斜互不串配|待验 / 待验|—|—|未开发|U [S53](StructureTests.md#L53) [S241](StructureTests.md#L241)|
 |X06|同向四槽|逐槽宽和端点，不能截断到三槽|待验 / 待验|—|—|未开发|U [S53](StructureTests.md#L53)|
 |X07|混向四槽|两横两竖同宽异位，保持独立引用|待验 / 待验|—|—|未开发|U [S53](StructureTests.md#L53)|
 |X08|同向五槽及以上|参数化增加数量，核对全部引用与无解拦截|待验 / 待验|—|—|未开发|U [S53](StructureTests.md#L53)|
-|X09|混向五槽及以上|加入斜槽，逐槽核对方向和关联|待验 / 待验|—|—|未开发|U [S53](StructureTests.md#L53)|
+|X09|混向五槽及以上|加入斜槽，逐槽核对方向和关联|待验 / 待验|—|—|未开发|U [S53](StructureTests.md#L53) [S242](StructureTests.md#L242) [S243](StructureTests.md#L243)|
 
 ## M3
 
