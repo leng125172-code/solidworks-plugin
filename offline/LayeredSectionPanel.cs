@@ -8,7 +8,7 @@ namespace SWOffline.Layout {
     // Read-only review of the reconstructed material. No COM objects or
     // drawing annotations are touched by the UI or its paint callbacks.
     internal static class LayeredSectionPanel {
-        internal static TabPage Create(LayeredPlate plate,LayeredSections[] sections){
+        internal static TabPage Create(LayeredPlate plate,LayeredSections[] sections,LayeredCutLayout[] plan){
             var page=new TabPage("整板剖切预览（计算值）");
             var selector=new ComboBox{Dock=DockStyle.Top,DropDownStyle=ComboBoxStyle.DropDownList};
             var info=new Label{Dock=DockStyle.Top,Height=78,Padding=new Padding(8)};
@@ -17,13 +17,14 @@ namespace SWOffline.Layout {
             string Ids(int[] ids)=>string.Join("、",ids.Select(LabelFor));
             for(int i=0;i<sections.Length;i++){
                 var cut=sections[i];
-                selector.Items.Add($"剖切 {i+1}　核对第 {Ids(cut.Targets)} 项　从 ({cut.Start.X:0.###}, {cut.Start.Y:0.###}) 到 ({cut.End.X:0.###}, {cut.End.Y:0.###}) mm");
+                var action=plan==null?"待核对":(plan[i].ExistingLabel==null?"新增 ":"保留 ")+LayeredCutCheck.Label(plan,i);
+                selector.Items.Add($"剖切 {i+1}　{action}　核对第 {Ids(cut.Targets)} 项　从 ({cut.Start.X:0.###}, {cut.Start.Y:0.###}) 到 ({cut.End.X:0.###}, {cut.End.Y:0.###}) mm");
             }
             selector.SelectedIndexChanged+=(s,e)=>{
                 if(selector.SelectedIndex<0)return;
                 var cut=sections[selector.SelectedIndex];
                 info.Text=$"从起点依次穿过第 {Ids(cut.Crossings)} 项。材料分为 {cut.Faces} 块，合计 {cut.Area:0.###} mm²。\r\n"+
-                    "上方为正面，下方为背面。斜线表示保留材料，白色表示切除。此图用于核对模型，尚未生成原生剖视图。";
+                    "上方为正面，下方为背面。斜线表示保留材料，白色表示切除。此图为模型计算结果，请对照原生剖视图复核。";
                 plot.Invalidate();
             };
             plot.Resize+=(s,e)=>plot.Invalidate();

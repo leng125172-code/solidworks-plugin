@@ -57,6 +57,27 @@ internal static class LayeredCutLayoutCases {
                 automatic?landscape.scaleNumerator/landscape.scaleDenominator:2d/3);
             var plan=LayeredCutLayout.Plan(baseline,sheet,landscape.widthMm,landscape.heightMm,four);
             Check(sheet,plan,landscape.widthMm,four);
+            LayeredCutLayout[] Reuse(params LayeredCutLayout[] existing)=>
+                LayeredCutLayout.Plan(baseline,sheet,landscape.widthMm,landscape.heightMm,four,existing);
+            var pinned=plan.Select((p,i)=>LayeredCutLayout.Pinned(p.Center,p.Scale,p.Horizontal,"ZABC"[i].ToString())).ToArray();
+            var reopened=Reuse(pinned);
+            Check(sheet,reopened,landscape.widthMm,four);
+            assert(reopened.Select((p,i)=>p.Center.X==plan[i].Center.X && p.Center.Y==plan[i].Center.Y &&
+                p.Horizontal==plan[i].Horizontal && p.Scale==plan[i].Scale &&
+                LayeredCutCheck.Label(reopened,i)==pinned[i].ExistingLabel).All(b=>b),"X17 retain all sections and labels");
+            var last=pinned[3];
+            pinned[3]=null;
+            var partial=Reuse(pinned);
+            assert(partial!=null && partial[3].ExistingLabel==null && LayeredCutCheck.Label(partial,3)=="C" &&
+                partial.Take(3).All(v=>v.ExistingLabel!=null && v.Box.Gap(partial[3].Box)>5),"X17 fill missing section only");
+            pinned[3]=LayeredCutLayout.Pinned(last.Center,last.Scale,last.Horizontal," a ");
+            assert(Reuse(pinned)==null,"duplicate inherited section labels");
+            pinned[3]=LayeredCutLayout.Pinned(sheet.Main,last.Scale,last.Horizontal,"D");
+            assert(Reuse(pinned)==null,"section over main view");
+            pinned[3]=LayeredCutLayout.Pinned(new Point(15,15),last.Scale,last.Horizontal,"D");
+            assert(Reuse(pinned)==null,"section over sheet corner");
+            pinned[3]=LayeredCutLayout.Pinned(last.Center,.05,last.Horizontal,"D");
+            assert(Reuse(pinned)==null && Reuse(pinned.Take(2).ToArray())==null,"unreadable scale or missing section index");
             assert(LayeredCutCheck.Required(baseline,plan).Length==4,"complete section plan");
             assert((automatic?sheet.Scale>=2d/3:sheet.Scale==2d/3) && plan.All(c=>c.Scale>=.5),
                 "A3 four corners retain readable B01-B10 views and four sections");

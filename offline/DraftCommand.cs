@@ -121,7 +121,8 @@ namespace SWOffline {
             var source=doc.GetPathName();
             Require(!doc.GetSaveFlag() && File.Exists(source) && !Path.GetFileName(source).StartsWith("SWDraft-",StringComparison.OrdinalIgnoreCase),
                 "请先保存原工程图，不能从临时副本开始。");
-            var views=new PlateViews((IDrawingDoc)doc,true);
+            var views=new PlateViews((IDrawingDoc)doc,true,true);
+            bool sectioned=views.All.Any(candidateView=>candidateView.Type==(int)swDrawingViewTypes_e.swDrawingSectionView);
             var view=views.Main;
             Require(views.Side!=null,$"V17 视图 {view.Name} 缺少表达板厚的侧视图。请补充投影视图并保存后重试，未修改原图。");
             var model=(IModelDoc2)view.ReferencedDocument;
@@ -131,11 +132,13 @@ namespace SWOffline {
             Require(solids!=null && solids.Length==1,"请使用单实体安装板。");
             var axial=AxialJob.Read(model,(IBody2)solids[0]);
             if(axial!=null){
+                Require(!sectioned,"V03 请核对已有剖视及母视图。");
                 ExistingAxial(doc,source,views,axial);
                 return;
             }
             var shaft=ShaftJob.Read(model,(IBody2)solids[0]);
             if(shaft!=null){
+                Require(!sectioned,"V03 请核对已有剖视及母视图。");
                 Require(views.Back==null,"J03 请核对轴件视图方向。");
                 var shaftSet=new ProfileStore(ProfilePath()).Load(TemplateSeed());
                 var selected=shaftSet.profiles.Single(f=>f.name==shaftSet.Default);
@@ -152,6 +155,7 @@ namespace SWOffline {
                 ExistingLayers(doc,source,views,layers,options.profiles.Single(f=>f.name==options.Default));
                 return;
             }
+            Require(!sectioned,"V03 请核对已有剖视及母视图。");
             Require(views.Back==null,"V03 当前结构的已有背视图请人工核对。");
             if(channel!=null){
                 var profiles=new ProfileStore(ProfilePath()).Load(TemplateSeed());

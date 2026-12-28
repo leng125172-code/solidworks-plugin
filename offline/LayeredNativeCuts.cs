@@ -22,6 +22,36 @@ namespace SWOffline {
             return ((char)('A'+i)).ToString();
         }
 
+        static LayeredCutLayout[] ExistingLayerCuts(PlateViews views,LayeredPlate plate){
+            var actual=views.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView).ToArray();
+            if(actual.Length==0)return null;
+            var origin=LayerOrigin(views.Main);
+            var cuts=LayeredSections.Read(plate);
+            var pinned=new LayeredCutLayout[cuts.Length];
+            foreach(var v in actual){
+                var section=(IDrSection)v.GetSection();
+                var data=section.GetLineInfo() as double[];
+                bool Match(LayeredSections c){
+                    try{
+                        LayeredCutCheck.Line(data,LayerProject(views.Main,origin,c.Start),LayerProject(views.Main,origin,c.End));
+                        return true;
+                    }catch(System.IO.InvalidDataException){return false;}
+                }
+                var hits=Enumerable.Range(0,cuts.Length).Where(i=>Match(cuts[i])).ToArray();
+                Require(ReferenceEquals(v.GetBaseView(),views.Main) && hits.Length==1 && pinned[hits[0]]==null,
+                    "G64 已有剖视无法唯一对应主视图剖切线，请核对 "+v.Name);
+                int index=hits[0];
+                var m=(double[])v.ModelToViewTransform.ArrayData;
+                bool horizontal=Math.Abs(m[7])>.5;
+                LayeredCutCheck.Orientation(cuts[index],m,horizontal,v.ScaleDecimal);
+                LayeredHatches.Verify(v,cuts[index],plate.Thickness,origin);
+                var box=new ViewEnvelope(v);
+                pinned[index]=LayeredCutLayout.Pinned(new Point((box.Left+box.Right)/2,(box.Top+box.Bottom)/2),
+                    v.ScaleDecimal,horizontal,section.GetLabel());
+            }
+            return pinned;
+        }
+
         void AddLayerCuts(IModelDoc2 doc,IView main,LayeredPlate plate,LayeredCutLayout[] plan){
             var cuts=LayeredCutCheck.Required(plate,plan);
             AddNativeCuts(doc,main,cuts,plan);
@@ -35,6 +65,7 @@ namespace SWOffline {
             var math=(IMathUtility)application.GetMathUtility();
             for(int i=0;i<cuts.Length;i++){
                 var cut=cuts[i];var target=plan[i];
+                if(target.ExistingLabel!=null)continue;
                 var u=(cut.End-cut.Start)*(1/cut.Length);
                 var start=LayerProject(main,origin,cut.Start)-u*5;
                 var end=LayerProject(main,origin,cut.End)+u*5;
@@ -54,7 +85,7 @@ namespace SWOffline {
                     finally{sm.AddToDB=old;}
                     doc.ClearSelection2(true);
                     Require(line!=null && line.Select4(false,null),"G63 不能选择剖切线。");
-                    var v=drawing.CreateSectionViewAt5(target.Center.X*.001,target.Center.Y*.001,0,CutLabel(i),0,null,0);
+                    var v=drawing.CreateSectionViewAt5(target.Center.X*.001,target.Center.Y*.001,0,LayeredCutCheck.Label(plan,i),0,null,0);
                     Require(v!=null && v.GetSection() is IDrSection && ReferenceEquals(v.GetBaseView(),main),
                         "G63 原生剖视创建或母视图关联失败。");
                     v.RemoveAlignment();
@@ -87,7 +118,7 @@ namespace SWOffline {
             if(cuts.Length==0)return 0;
             var origin=LayerOrigin(main);
             for(int i=0;i<cuts.Length;i++){
-                var hits=actual.Where(v=>v.GetSection() is IDrSection section && section.GetLabel()==CutLabel(i)).ToArray();
+                var hits=actual.Where(v=>v.GetSection() is IDrSection section && section.GetLabel()==LayeredCutCheck.Label(plan,i)).ToArray();
                 Require(hits.Length==1 && ReferenceEquals(hits[0].GetBaseView(),main),"G64 剖视标识或母视图关联已变化。");
                 var view=hits[0];var target=plan[i];
                 LayeredCutCheck.Line(((IDrSection)view.GetSection()).GetLineInfo() as double[],

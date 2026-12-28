@@ -24,7 +24,8 @@ namespace SWOffline.Layout {
                 return mark.Review.Count==0 && (inside==null || inside(mark)) && (owner==null || !owner.TextHit(mark,gap)) && zones.Conflict(mark.Text.Concat(mark.Lines),gap)==null &&
                     !others.Any(b=>b.TextHit(mark,gap) || b.LineHit(mark,gap)) &&
                     fixedMarks.All(m=>m.Review.Count==0 && !mark.TextHits(m,gap) &&
-                        !mark.Crosses(m,gap) && !m.Crosses(mark,gap) && !mark.LeaderHitsDimension(m,gap));
+                        !mark.Crosses(m,gap) && !m.Crosses(mark,gap) && !mark.ThroughWidthsOverlap(m,gap) &&
+                        !mark.LeaderHitsDimension(m,gap));
             }
             if(fixedMarks.Any(m=>m.Review.Count!=0))return false;
             if(Clear())return true;

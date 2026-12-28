@@ -15,7 +15,7 @@ namespace SWOffline {
                     Text=$"共 {plate.Sites.Length+plate.Bores.Length} 处结构，尺寸单位 mm。以毛坯 X、Y 最小端为零点，正面为 Z 最大端。\r\n"+
                         (plan==null?error:$"主侧比例 {plan.Scale:0.###}，轴测比例 {plan.IsoScale:0.###}。"+
                         (plate.NeedsBack?$"背视比例 {plan.RearScale:0.###}。":"")+
-                        $"规划 {plan.Cuts.Length} 个原生剖视。"+
+                        $"规划 {plan.Cuts.Length} 个原生剖视，保留 {plan.Cuts.Count(c=>c.ExistingLabel!=null)} 个，新增 {plan.Cuts.Count(c=>c.ExistingLabel==null)} 个。"+
                         "背视 X 向左递增。在副本预览，复核后另存。\r\n斜向闭槽取槽中心，横竖闭槽取首端圆心，开口槽取圆心高度，窗口取左下边，燕尾槽取下口边。")};
                 var grid=new DataGridView{Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,
                     AllowUserToDeleteRows=false,AllowUserToResizeRows=false,RowHeadersVisible=false,
@@ -54,7 +54,7 @@ namespace SWOffline {
                 var table=new TabPage("结构与基准");
                 table.Controls.Add(grid);
                 tabs.TabPages.Add(table);
-                if(sections.Length>0)tabs.TabPages.Add(LayeredSectionPanel.Create(plate,sections));
+                if(sections.Length>0)tabs.TabPages.Add(LayeredSectionPanel.Create(plate,sections,plan?.Cuts));
                 dialog.Controls.Add(tabs);dialog.Controls.Add(title);dialog.Controls.Add(close);
                 if(plan!=null){
                     var preview=new Button{Text="确认基准并预览",DialogResult=DialogResult.OK,Dock=DockStyle.Bottom,Height=42};

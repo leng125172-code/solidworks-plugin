@@ -82,6 +82,57 @@ namespace SWOffline.Layout {
                 top+Tol>=b.bottom && b.top+Tol>=bottom;
         }
 
+        // A bounding box can cover empty stock beside a diagonal slot or a
+        // fillet. Prove separation on a common unit normal before accepting
+        // such pairs. The support of a trimmed arc can occur at either end
+        // or at its radial extremum, never on the missing side of the circle.
+        sealed class Projection {
+            readonly Layer layer;
+            readonly Point center;
+            readonly double radius;
+            readonly Point[] points,normals;
+            internal Projection(Layer source){
+                layer=source;
+                points=source.Boundary.SelectMany(e=>e.Sweep==0?new[]{e.A,e.B}:new[]{e.Center}).ToArray();
+                normals=source.Boundary.Where(e=>e.Sweep==0)
+                    .Select(e=>new Point(e.A.Y-e.B.Y,e.B.X-e.A.X)).ToArray();
+            }
+            internal Projection(BoreGeometry bore,double r){
+                center=new Point(bore.X,bore.Y);
+                radius=r;
+                points=new[]{center};
+                normals=Array.Empty<Point>();
+            }
+            static double Norm(Point p)=>Math.Sqrt(p.Dot(p));
+            double Support(Point u){
+                if(layer==null)return center.Dot(u)+radius;
+                double max=double.NegativeInfinity;
+                foreach(var e in layer.Boundary){
+                    max=Math.Max(max,Math.Max(e.A.Dot(u),e.B.Dot(u)));
+                    if(e.Sweep==0)continue;
+                    var mid=e.Mid-e.Center;
+                    double r=Norm(mid);
+                    if(mid.Dot(u)>=r*Math.Cos(e.Sweep/2)-Tol)
+                        max=Math.Max(max,e.Center.Dot(u)+r);
+                }
+                return max;
+            }
+            internal bool Separate(Projection other){
+                // Nearest line/curve pairs use a line normal. For two arcs,
+                // two vertices or a vertex and an arc use the joining axis.
+                var axes=normals.Concat(other.normals).Concat(
+                    points.SelectMany(a=>other.points.Select(b=>a-b)));
+                foreach(var axis in axes){
+                    double length=Norm(axis);
+                    if(length<=Tol)continue;
+                    var u=axis*(1/length);
+                    var v=u*(-1);
+                    if(Support(u)+other.Support(v)<-Tol || Support(v)+other.Support(u)<-Tol)return true;
+                }
+                return false;
+            }
+        }
+
         internal LayeredPlate(double width,double height,double thickness,double solidVolume,Void[] cuts)
             :this(width,height,thickness,solidVolume,cuts,Array.Empty<BoreGeometry>()){}
 
@@ -118,14 +169,21 @@ namespace SWOffline.Layout {
                 }
             }
             var boxes=profiles.Select(p=>new Bounds(p,width,height)).ToArray();
-            foreach(var b in Bores)
-                Require(boxes.All(box=>box.Clear(b.X,b.Y,Radius(b))),"孔口与槽窗投影范围重合，请核对。");
+            var outlines=profiles.Select(p=>p.Layers.Select(l=>new Projection(l)).ToArray()).ToArray();
+            foreach(var b in Bores){
+                var hole=new Projection(b,Radius(b));
+                for(int i=0;i<boxes.Length;i++)
+                    Require(boxes[i].Clear(b.X,b.Y,Radius(b)) || outlines[i].All(o=>o.Separate(hole)),
+                        "孔口与槽窗投影范围重合，请核对。");
+            }
             var paired=new bool[cuts.Length];
             var sites=new List<SlotProfile>();
             for(int i=0;i<profiles.Length;i++){
                 var a=profiles[i];
                 for(int j=i+1;j<profiles.Length;j++){
                     if(!boxes[i].Overlaps(boxes[j]))continue;
+                    // Test every level, including the foot of an undercut.
+                    if(outlines[i].All(x=>outlines[j].All(x.Separate)))continue;
                     var b=profiles[j];
                     Require(!paired[i] && !paired[j] &&
                         ((a.Type==Kind.FrontBlind && b.Type==Kind.RearBlind) ||

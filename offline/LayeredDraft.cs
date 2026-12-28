@@ -23,7 +23,8 @@ namespace SWOffline {
                     views?.Main.ScaleDecimal??profile.scaleNumerator/profile.scaleDenominator,
                     Center(views?.Main),Center(views?.Side),Center(views?.Iso),views?.Iso?.ScaleDecimal??1,
                     Center(views?.Back),views?.Back?.ScaleDecimal??1);
-                plan.Cuts=LayeredCutLayout.Plan(p,plan,profile.widthMm,profile.heightMm,profile.Zones());
+                var pinned=views==null?null:ExistingLayerCuts(views,p);
+                plan.Cuts=LayeredCutLayout.Plan(p,plan,profile.widthMm,profile.heightMm,profile.Zones(),pinned);
                 if(plan.Cuts==null && views==null && profile.autoScale){
                     foreach(double scale in new[]{.75,2d/3,.5}){
                         if(scale>=plan.Scale || Math.Max(p.Width,p.Height)*scale<55)continue;

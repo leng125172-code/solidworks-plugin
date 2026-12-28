@@ -12,6 +12,10 @@ namespace SWOffline.Layout {
         internal readonly Footprint Box;
         internal readonly bool Horizontal;
 
+        internal readonly string ExistingLabel;
+        internal static LayeredCutLayout Pinned(Point center,double scale,bool horizontal,string label)=>
+            new LayeredCutLayout(center,scale,horizontal,default(Footprint),label);
+
         const double Gap=5.1;
         const double Border=3;
         readonly struct Rect {
@@ -26,14 +30,15 @@ namespace SWOffline.Layout {
                 Bottom<other.Top+Gap && Top>other.Bottom-Gap;
         }
 
-        internal LayeredCutLayout(Point center,double scale,bool horizontal,Footprint box){
+        internal LayeredCutLayout(Point center,double scale,bool horizontal,Footprint box,string label=null){
+            ExistingLabel=label;
             Center=center;Scale=scale;Horizontal=horizontal;Box=box;
         }
         LayeredCutLayout(Rect rect,double scale,bool horizontal)
             :this(rect.Center,scale,horizontal,rect.Box){}
 
         internal static LayeredCutLayout[] Plan(LayeredPlate plate,LayeredSheet layout,
-                                                 double w,double h,SheetZones zones){
+                                                 double w,double h,SheetZones zones,LayeredCutLayout[] pinned=null){
             if(plate==null || layout==null || zones==null || !zones.Fits(w,h) ||
                plate.NeedsBack && layout.RearScale<=0)return null;
             double x=plate.Width,y=plate.Height,z=plate.Thickness,k=layout.Scale;
@@ -51,6 +56,7 @@ namespace SWOffline.Layout {
                 if(!Fits(view) || fixedViews.Take(i).Any(r=>view.Conflicts(r.Box,5)))return null;
             }
             var sections=LayeredSections.Read(plate);
+            if(pinned!=null && pinned.Length!=sections.Length)return null;
             if(sections.Length==0)return Array.Empty<LayeredCutLayout>();
             // The cut chord can be shorter than the projection of the stock
             // beyond it. Reserve the union of the projected stock corners.
@@ -58,7 +64,25 @@ namespace SWOffline.Layout {
                 var d=c.End-c.Start;
                 return (x*Math.Abs(d.X)+y*Math.Abs(d.Y))/c.Length;
             }).ToArray();
-            var order=Enumerable.Range(0,sections.Length).OrderByDescending(i=>spans[i]).ToArray();
+            // Rebuild reservation boxes from verified scale and actual centre.
+            // Never move or rescale a section inherited from the source drawing.
+            var saved=new LayeredCutLayout[sections.Length];
+            var labels=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for(int i=0;i<saved.Length;i++){
+                var old=pinned?[i];
+                if(old==null)continue;
+                double s=old.Scale;
+                if(string.IsNullOrWhiteSpace(old.ExistingLabel) || !labels.Add(old.ExistingLabel.Trim()) ||
+                    !Point.Finite(s) || !Point.Finite(old.Center.X) || !Point.Finite(old.Center.Y) ||
+                    z*s<4 || spans[i]*s<30 || !LayeredDepthPlacement.Fits(sections[i],s))return null;
+                double a=spans[i]*s+10,b=z*s+14;
+                var r=new Rect(old.Center,old.Horizontal?a:b,old.Horizontal?b:a);
+                if(!Fits(r.Box) || fixedViews.Any(f=>r.Box.Conflicts(f.Box,5)))return null;
+                fixedViews.Add(r);
+                saved[i]=new LayeredCutLayout(old.Center,s,old.Horizontal,r.Box,old.ExistingLabel);
+            }
+            var order=Enumerable.Range(0,sections.Length).Where(i=>saved[i]==null).OrderByDescending(i=>spans[i]).ToArray();
+            if(order.Length==0)return saved;
             var occupied=new List<Rect>(fixedViews);
             bool Place(double width,double height,out Rect result){
                 result=default(Rect);
@@ -86,14 +110,14 @@ namespace SWOffline.Layout {
             }
             // Prefer one common scale. Try the native projection first, then
             // pack long sides into rows/columns when a turn saves space.
-            double shortest=spans.Min();
+            double shortest=order.Min(i=>spans[i]);
             var scales=z<4 || shortest<30?new[]{5d,2}:new[]{1d,.5,.4,1d/3,.25};
             foreach(double scale in scales){
-                if(z*scale<4 || shortest*scale<30 || !sections.All(c=>LayeredDepthPlacement.Fits(c,scale)))continue;
+                if(z*scale<4 || shortest*scale<30 || !order.All(i=>LayeredDepthPlacement.Fits(sections[i],scale)))continue;
                 // If even the leading section has no place in either orientation,
                 // re-ordering orientations of the others cannot rescue this scale.
                 foreach(int preference in new[]{0,1,2}){
-                    var plan=new LayeredCutLayout[sections.Length];
+                    var plan=saved.ToArray();
                     occupied.Clear();occupied.AddRange(fixedViews);
                     foreach(int index in order){
                         var direction=sections[index].End-sections[index].Start;
