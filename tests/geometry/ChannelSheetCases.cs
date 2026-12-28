@@ -5,8 +5,53 @@ using System.IO;
 using System.Linq;
 using SWOffline.Layout;
 using static SWOffline.Layout.ChannelProfile;
+using Face=SWOffline.Layout.ChannelSection.Face;
 
 internal static class ChannelSheetCases {
+    static void CheckFaces(Action<bool,string> assert,string id,ChannelProfile p){
+        // Independent STEP section measurements, not faces generated from p.Regions.
+        var rows=File.ReadLines(Path.Combine(AppContext.BaseDirectory,"channel-sections.csv"))
+            .Skip(1).Select(s=>s.Split(',')).Where(r=>r[0]==id).Reverse().ToArray();
+        double Number(string[] row,int i)=>double.Parse(row[i],CultureInfo.InvariantCulture);
+        XYZ[] Corners(string[] row){
+            var u="XYZ".IndexOf(row[1][0]);var v="XYZ".IndexOf(row[1][1]);
+            XYZ Corner(int i,int j){
+                double Coord(int axis)=>p.Min[axis]+Number(row,axis==u?i:axis==v?j:2);
+                return new XYZ(Coord(0),Coord(1),Coord(2));
+            }
+            // Intentionally unordered diagonal pairs.
+            return new[]{Corner(3,4),Corner(5,6),Corner(3,6),Corner(5,4)};
+        }
+        var faces=rows.Select(r=>new Face(Corners(r),Number(r,7))).ToArray();
+        void Check(string label,Face[] observed,bool valid=false){
+            try{ChannelSection.Check(p,observed);}
+            catch(InvalidDataException e){
+                assert(!valid && e.Message.StartsWith("C46 ",StringComparison.Ordinal),id+" "+label);return;
+            }
+            assert(valid,id+" "+label);
+        }
+        Check("section faces",faces,true);
+        Check("missing face",faces.Skip(1).ToArray());
+        Check("duplicate replacing equal-area face",faces.Skip(1).Append(faces[1]).ToArray());
+        var points=Corners(rows[0]);var area=Number(rows[0],7);
+        void Bad(string label,XYZ[] vertices,double measured){
+            var changed=(Face[])faces.Clone();changed[0]=new Face(vertices,measured);
+            Check(label,changed);
+        }
+        XYZ Shift(XYZ pt,int axis,double offset)=>new XYZ(pt.X+(axis==0?offset:0),
+            pt.Y+(axis==1?offset:0),pt.Z+(axis==2?offset:0));
+        XYZ[] Replace(XYZ first)=>points.Skip(1).Append(first).ToArray();
+        Bad("off plane",points.Select(pt=>Shift(pt,p.SectionNormal,.1)).ToArray(),area);
+        Bad("in-plane offset",points.Select(pt=>Shift(pt,p.U,.1)).ToArray(),area);
+        Bad("nonplanar",Replace(Shift(points[0],p.SectionNormal,.1)),area);
+        Bad("wrong corner within same bounds",Replace(Shift(points[0],p.V,.1)),area);
+        Bad("duplicate corner",Replace(points[1]),area);
+        Bad("nonfinite coordinate",Replace(Shift(points[0],p.U,double.NaN)),area);
+        Bad("wrong area",points,area+1);
+        Bad("nonfinite area",points,double.NaN);
+        Bad("missing corner",points.Skip(1).ToArray(),area);
+    }
+
     static void CheckSectionReadback(Action<bool,string> assert){
         // GetSectionLineInfo2 reports metres, unlike the expected sheet coordinates in mm.
         double[] Line(params double[] segments)=>new double[]{1,0,segments.Length/7}
@@ -62,6 +107,9 @@ internal static class ChannelSheetCases {
                     Pt(row,10),Number(row[13]))),Number(rows[0][8]));
         }
         var deep=Read("deep");var cross=Read("cross");
+        CheckFaces(assert,"deep",deep);
+        CheckFaces(assert,"cross",cross);
+        foreach(var id in new[]{"reversed","equal","xz","yz"})CheckFaces(assert,id,Read(id));
         var main=new double[]{1,0,0,0,1,0,0,0,1,.12,.21,0,2};
         var side=new double[]{0,0,1,0,1,0,-1,0,0,.218,.21,0,2};
         assert(ChannelSheet.CutCoordinate(deep,main,2)==210,"deep section datum");

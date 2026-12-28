@@ -87,7 +87,7 @@ namespace SWOffline {
             draft.Ready=true;
         }
 
-        internal static void CheckChannelCut(IView section){
+        internal static ChannelSection.Face[] CheckChannelCut(IView section){
             var parent=section.GetBaseView() as IView;
             if(parent==null || !(section.GetSection() is IDrSection))
                 throw new InvalidDataException("C45 剖视或母视图关联缺失。");
@@ -107,6 +107,7 @@ namespace SWOffline {
                 throw new InvalidDataException("C45 剖视方向或比例已变化。");
             ChannelSheet.CheckCutLine(parent.GetSectionLineInfo2() as double[],vertical,at,
                 vertical?box.Bottom:box.Left,vertical?box.Top:box.Right);
+            return ChannelHatches.Verify(section,profile);
         }
 
         static string ReviewChannel(Draft d){
@@ -121,9 +122,9 @@ namespace SWOffline {
                     section=v;
                 }
                 if(section==null)throw new InvalidDataException("C45 通道剖视已缺失。");
-                CheckChannelCut(section);
+                var faces=CheckChannelCut(section);
                 var check=SheetReview.Read(drawing,d.Profile.Zones(),d.Profile.clearanceMm);
-                return $"共 {check.ViewCount} 个视图、{check.Count} 项尺寸。剖切线已核对。请复核加工面与关联。\r\n"+
+                return $"共 {check.ViewCount} 个视图、{check.Count} 项尺寸。剖切线已核对。材料区域 {faces.Length} 块，合计 {faces.Sum(f=>f.Area):0.###} mm²。请复核加工面与关联。\r\n"+
                     String.Join("\r\n",check.Findings.Take(3));
             }catch(InvalidDataException ex){return ex.Message;}
             catch(Exception){return "C45 无法读取当前通道预览，请核对或放弃副本。";}
