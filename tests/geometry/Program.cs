@@ -471,6 +471,7 @@ InclinedThroughCases.Run(Assert);
 WindowCornersCases.Run(Assert);
 DraftPairCases.Run(Assert);
 PlateConsentCases.Run(Assert);
+CalloutSearchCases.Run(Assert);
 MixedSectionCases.Run(Assert);
 SquareWindowCases.Run(Assert);
 LayeredSheetCases.Run(Assert);

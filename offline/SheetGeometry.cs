@@ -27,6 +27,13 @@ namespace SWOffline.Layout {
             u=new Point(Math.Cos(radians),Math.Sin(radians));
             v=new Point(-u.Y,u.X);
         }
+        Footprint(Footprint source,Point shift){
+            center=source.center+shift;u=source.u;v=source.v;
+            halfWidth=source.halfWidth;halfHeight=source.halfHeight;
+        }
+        internal Footprint Translate(Point shift)=>new Footprint(this,shift);
+        internal double Low(bool x)=>(x?center.X:center.Y)-Radius(x?new Point(1,0):new Point(0,1));
+        internal double High(bool x)=>(x?center.X:center.Y)+Radius(x?new Point(1,0):new Point(0,1));
         public static Footprint Segment(Point a,Point b){
             Point d=b-a;
             return new Footprint((a+b)*.5,Math.Sqrt(d.Dot(d)),0,Math.Atan2(d.Y,d.X));

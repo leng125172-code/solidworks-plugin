@@ -1,0 +1,42 @@
+using System;
+using System.Linq;
+using SWOffline.Layout;
+
+internal static class CalloutSearchCases {
+    internal static void Run(Action<bool,string> assert){
+        Footprint Box(double x,double y,double w,double h,double a=0)=>new Footprint(new Point(x,y),w,h,a);
+        var empty=Array.Empty<Footprint>();
+        var notes=new[]{Box(105,150,30,4),Box(107,144,38,4)};
+        var rail=Footprint.Segment(new Point(102,0),new Point(102,297));
+        var fixedMarks=new[]{rail,Box(79,137,20,4,Math.PI/4)};
+        var views=new[]{Box(105,150,210,8),Box(145,167,18,27)};
+        var zones=new SheetZones(210,297,10,new[]{
+            new ReservedArea{name="标题栏",x=10,y=10,width=190,height=56},
+            new ReservedArea{name="右上",x=115,y=247,width=85,height=40},
+            new ReservedArea{name="图号",x=10,y=273,width=85,height=14},
+            new ReservedArea{name="技术要求",x=10,y=66,width=155,height=36}},true);
+        var shifts=CalloutSearch.Alternatives(notes,views,fixedMarks,zones,210,297,.75).ToArray();
+        assert(shifts.Length>0 && shifts.Length<=12,"bounded diagonal callout search");
+        assert(shifts.SequenceEqual(CalloutSearch.Alternatives(notes,views,fixedMarks,zones,210,297,.75)),
+            "repeatable shortlist");
+        for(int i=0;i<shifts.Length;i++){
+            var p=shifts[i];
+            assert(p.X!=0 && p.Y!=0 && p.Dot(p)<=8100,"both axes must move");
+            assert(i==0 || shifts[i-1].Dot(shifts[i-1])<=p.Dot(p),"shorter moves first");
+            var moved=notes.Select(t=>t.Translate(p)).ToArray();
+            assert(zones.Conflict(moved,.75)==null && moved.All(t=>views.Concat(fixedMarks).All(b=>!b.Conflicts(t,.75))),
+                "both lines avoid profile, section, rail and rotated note");
+        }
+        var rotated=Box(161,264,26,4,Math.PI/2);
+        var options=CalloutSearch.Alternatives(new[]{rotated},empty,empty,zones,210,297,.75).ToArray();
+        assert(options.Length>0 && options.All(d=>zones.Conflict(new[]{rotated.Translate(d)},.75)==null),
+            "vertical note clears roughness table");
+        assert(Math.Abs(rotated.High(true)-rotated.Low(true)-4)<1e-8 &&
+            Math.Abs(rotated.High(false)-rotated.Low(false)-26)<1e-8,"rotated paper extent");
+        var distant=CalloutSearch.Alternatives(new[]{Box(105,150,10,4)},new[]{Box(105,150,114,114)},empty,null,210,297,.5).ToArray();
+        assert(distant.Length>0 && distant.All(p=>p.Dot(p)>900),"move past old thirty millimetre limit");
+        assert(!CalloutSearch.Alternatives(notes,new[]{Box(105,148,210,297)},empty,null,210,297,.5).Any(),"entire page blocked");
+        assert(!CalloutSearch.Alternatives(notes,empty,empty,zones,420,297,.75).Any(),"wrong template");
+        assert(!CalloutSearch.Alternatives(empty,empty,empty,null,210,297,.5).Any(),"no measurable text");
+    }
+}

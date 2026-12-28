@@ -63,7 +63,7 @@ namespace SWOffline.Layout {
                 }
             }
             foreach(var view in views){
-                var owner=layered?envelopes.FirstOrDefault(e=>e.Name==view.Name):null;
+                var owner=envelopes.FirstOrDefault(e=>e.Name==view.Name);
                 var otherViews=envelopes.Where(e=>e.Name!=view.Name).ToArray();
                 report.ViewCount++;
                 var seen=new HashSet<string>();
@@ -104,7 +104,7 @@ namespace SWOffline.Layout {
                     if(indices!=null)foreach(var index in indices)
                         if(mark.Text.Any(t=>index.Covers(t,gap)))
                             report.Add("J18 尺寸文字侵入局部索引圆或净距不足　"+index.Label+" ↔ "+label,ann);
-                    if(owner!=null && (d.IsHoleCallout() || view.Type==(int)swDrawingViewTypes_e.swDrawingSectionView) &&
+                    if(owner!=null && (d.IsHoleCallout() || layered && view.Type==(int)swDrawingViewTypes_e.swDrawingSectionView) &&
                         owner.TextHit(mark,gap))report.Add("孔注或剖面尺寸文字进入自身视图　"+label,ann);
                     if(mark.Review.Count!=0)report.Add("显示数据不完整　"+label,ann);
                     if(valid && mark.Text.Any(t=>!t.Inside(width,height,0))){

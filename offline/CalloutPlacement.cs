@@ -11,7 +11,7 @@ namespace SWOffline.Layout {
         static bool Clear(IDisplayDimension item,IList<IDisplayDimension> others,
                           Footprint view,double w,double h,double gap,SheetZones zones,ViewEnvelope[] neighbors){
             var mark=new Mark(item,DisplayReader.Read(item));
-            if(mark.Review.Count!=0 || ((IAnnotation)item.GetAnnotation()).IsDangling())return false;
+            if(!item.IsHoleCallout() || mark.Review.Count!=0 || ((IAnnotation)item.GetAnnotation()).IsDangling())return false;
             if(neighbors!=null && neighbors.Any(n=>n.TextHit(mark,gap)||n.LineHit(mark,gap)))return false;
             if(zones!=null && (!zones.Fits(w,h) || zones.AnnotationConflict(mark.Text,mark.Lines,gap,out _)!=null))return false;
             if(mark.Lines.Any(l=>!l.Inside(w,h,gap)))return false;
@@ -29,9 +29,10 @@ namespace SWOffline.Layout {
             double gap,out int attempts,SheetZones zones=null,ViewEnvelope[] neighbors=null){
             attempts=0;
             var ann=(IAnnotation)item.GetAnnotation();
-            if(!item.IsHoleCallout() || ann.IsDangling() ||
-               new Mark(DisplayReader.Read(item)).Review.Count>0 ||
-               others.Any(o=>new Mark(DisplayReader.Read(o)).Review.Count>0))
+            if(!item.IsHoleCallout() || ann.IsDangling())return Result.NeedsReview;
+            var initial=new Mark(DisplayReader.Read(item));
+            var anchors=others.Select(o=>new Mark(DisplayReader.Read(o))).ToArray();
+            if(initial.Review.Count>0 || anchors.Any(o=>o.Review.Count>0))
                 return Result.NeedsReview;
             if(Clear(item,others,view,w,h,gap,zones,neighbors))return Result.Unchanged;
             var origin=(double[])ann.GetPosition();
@@ -43,6 +44,10 @@ namespace SWOffline.Layout {
                 ? new[]{new Point(0,distance),new Point(0,-distance),
                         new Point(-distance,0),new Point(distance,0)}
                 : new[]{new Point(0,distance),new Point(0,-distance)});
+            if(neighbors!=null && neighbors.Length>0)
+                moves=moves.Concat(CalloutSearch.Alternatives(initial.Text,
+                    new[]{view}.Concat(neighbors.Select(n=>n.Box)).ToArray(),
+                    anchors.SelectMany(a=>a.Text.Concat(a.Lines)).ToArray(),zones,w,h,gap));
             foreach(var delta in moves){
                 attempts++;
                 bool moved=ann.SetPosition2(origin[0]+delta.X*.001,origin[1]+delta.Y*.001,origin[2]);
