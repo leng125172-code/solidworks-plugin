@@ -30,18 +30,29 @@ def sheet(c, code, name, d):
         c.show_text(str(s))
         c.restore()
     rect(10,10,190,277,.48)
+    rect(5,5,200,287,.3)
+    for i in range(4):
+        label(10+(i+.5)*47.5,7.5,i+1,2.8)
+        if i: line((10+i*47.5,5),(10+i*47.5,10))
+    for i in range(6):
+        label(7.5,10+(i+.5)*277/6,chr(65+i),2.8)
+        if i: line((5,10+i*277/6),(10,10+i*277/6))
     rect(10,10,85,14)
     label(52.5,17,code,4.5,180)
     rect(145,10,55,40)
     label(172.5,13,'切削加工允许偏差表',3.8)
-    for y in [16,20,25,30,35,40,45]:
+    for y in [16,23,27.5,32,36.5,41,45.5]:
         line((145,y),(200,y))
     for x in [164,183]:
         line((x,16),(x,50))
-    for i,row in enumerate([('大于','到','偏差'),('0.2','6','+0.1'),('6','30','+0.2'),
+    for x,subtitle in [(154.5,'（大于）'),(173.5,'（到）')]:
+        label(x,17.8,'基本尺寸',3)
+        label(x,21.2,subtitle,3)
+    label(191.5,19.5,'偏差',3.1)
+    for i,row in enumerate([('0.2','6','+0.1'),('6','30','+0.2'),
                             ('30','120','+0.3'),('120','400','+0.5'),('400','1000','+0.8'),('1000','2000','+1.2')]):
         for x,v in zip([154.5,173.5,191.5],row):
-            label(x,18 if not i else 17.5+5*i,v,3.1)
+            label(x,25.25+4.5*i,v,3.1)
     label(121,36,'其余')
     line((127,31),(131,38),(139,24),width=.4)
     line((127,31),(135,31),width=.4)
@@ -70,7 +81,9 @@ def sheet(c, code, name, d):
     for y in [248,256,266,276]:
         line((87,y),(139,y))
     label(113,239,'6061-T6 表面硬质氧化',3.3)
-    label(113,252,'ERP 代码    DEMO-'+str(d),3)
+    line((107,248),(107,256))
+    label(97,252,'ERP 代码',3)
+    label(123,252,'DEMO-'+str(d),3)
     for x in [110,124]:
         line((x,256),(x,276))
     for x,s,v in [(98.5,'零件等级','C'),(117,'数量','1'),(131.5,'比例','1:1')]:
@@ -101,10 +114,10 @@ def sheet(c, code, name, d):
         for u in positions:
             start = a if u in (positions[0],positions[-1]) else (116 if axis else 131)
             line(p(u,start),p(u,b+2*k))
-            sign=-1 if u==positions[-1] else 1
-            for v in [-.55,.55]:
-                line(p(u,b),p(u+sign*2.5,b+v))
-            label(*p(u,b+5*k),u-positions[0],3.5,-90 if axis else 0)
+            sign=-1 if axis else 1
+            for v in ([-.55,.55] if u!=positions[-1 if axis else 0] else []):
+                line(p(u,b),p(u-sign*2.5,b+v))
+            label(*p(u,b+5*k),positions[-1]-u if axis else u-positions[0],3.5,0 if axis else -90)
         line(p(positions[0],b),p(positions[-1],b))
     dim(135,150,0,1,[39,49,109,119])
     dim(120,135,1,1,[84,94,124,134])

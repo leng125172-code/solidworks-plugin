@@ -28,10 +28,14 @@ class Corners(unittest.TestCase):
                             fields=[dict(property="图号",numberPosition="左上"), dict(property="图号",numberPosition="底部",
                                     cell=dict(x=139,y=24,width=61,height=15))])
 
-    def check(self, error="", code="SAMPLE-0002"):
+    def check(self, error="", code="SAMPLE-0002", values=None):
+        options = []
+        if values is not None:
+            (self.folder/"values.json").write_text(json.dumps(values))
+            options = ["--values", "values.json"]
         (self.folder/"p.json").write_text(json.dumps(dict(profiles=[self.profile])))
         result = subprocess.run([sys.executable, str(HERE/"check_corner_pdf.py"), "master.pdf",
-                                 "actual.pdf", code, "--profiles", "p.json", "--name", "校样"],
+                                 "actual.pdf", code, "--profiles", "p.json", "--name", self.profile["name"], *options],
                                 cwd=self.folder, text=True, capture_output=True)
         self.assertEqual(result.returncode, int(bool(error)), result.stderr)
         if error:
@@ -45,6 +49,16 @@ class Corners(unittest.TestCase):
     def test_pair(self):
         self.check()
         self.check("两处图号", "SAMPLE-0001")
+
+    def test_title_values(self):
+        self.profile = json.loads((HERE.parent/"docs/CornerA4.json").read_text())["profiles"][0]
+        expected = {"图名":"定位板 B", "ERP":"DEMO-8"}
+        self.check(values=expected)
+        self.check("位置错误 图名",values=dict(expected,图名="定位板 A"))
+        self.check("位置错误 ERP",values=dict(expected,ERP="DEMO-6"))
+        self.check("全部非图号",values={"图名":"定位板 B"})
+        self.profile["fields"][-1]["cell"]["x"] = 10
+        self.check("位置错误 ERP",values=expected)
 
     def test_upper(self):
         self.damage(lambda p: p.draw_line((360,80), (380,90)))

@@ -1,0 +1,20 @@
+{
+  "default":"A4 校样",
+  "profiles":[{
+    "name":"A4 校样","drawing":"sample-a4.drwdot","format":"sample-a4.slddrt",
+    "widthMm":210,"heightMm":297,"frameMm":10,"fourCorners":true,
+    "autoScale":false,"scaleNumerator":1,"scaleDenominator":1,"isoHiddenLines":true,
+    "reserved":[
+      {"name":"右上偏差与粗糙度","x":115,"y":247,"width":85,"height":40},
+      {"name":"左下技术要求","x":10,"y":66,"width":155,"height":36},
+      {"name":"左上倒置图号","x":10,"y":273,"width":85,"height":14},
+      {"name":"底部标题栏","x":10,"y":10,"width":190,"height":56}
+    ],
+    "fields":[
+      {"target":"倒置图号","property":"图号","numberPosition":"左上","cell":{"x":10,"y":273,"width":85,"height":14}},
+      {"target":"图号","property":"图号","numberPosition":"底部","cell":{"x":139,"y":24,"width":61,"height":15}},
+      {"target":"图名","property":"零件名称","cell":{"x":139,"y":39,"width":61,"height":15}},
+      {"target":"ERP","property":"ERP代码","cell":{"x":107,"y":41,"width":32,"height":8}}
+    ]
+  }]
+}
