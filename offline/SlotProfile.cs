@@ -14,7 +14,8 @@ namespace SWOffline.Layout {
             internal readonly bool Open;
             internal readonly int Arcs;
             internal readonly Edge[] Boundary;
-            internal double Area=>Open?(Length-Radius)*Width+Math.PI*Radius*Radius/2:
+            internal readonly WindowCorners Window;
+            internal double Area=>Window!=null?Window.Area:Open?(Length-Radius)*Width+Math.PI*Radius*Radius/2:
                 Length*Width-(4-Math.PI)*Radius*Radius;
             internal Layer(double low,double high,Edge[] edges,double stockWidth){
                 Low=low;High=high;Boundary=edges.ToArray();
@@ -47,6 +48,13 @@ namespace SWOffline.Layout {
                     Radius=contour.Radius;Width=2*Radius;Length=Pitch+Width;
                     Center=(p+q)*.5;
                     Degrees=(Math.Atan2(u.Y,u.X)*180/Math.PI+180)%180;
+                    return;
+                }
+                if(Arcs==4){
+                    Window=new WindowCorners(edges);
+                    Center=new Point((Window.Left+Window.Right)/2,(Window.Top+Window.Bottom)/2);
+                    Length=Window.Right-Window.Left;Width=Window.Top-Window.Bottom;
+                    Radius=Window.Radii.Max(); // clearance only; labels use individual corners
                     return;
                 }
                 var window=new WindowContour(edges);

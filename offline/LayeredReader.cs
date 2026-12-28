@@ -31,7 +31,24 @@ namespace SWOffline.Layout {
         }
         static bool Horizontal(IFace2 f)=>((ISurface)f.GetSurface()).IsPlane() && Near(Math.Abs(((double[])f.Normal)[2]),1);
 
-        // Route only trimmed Z-axis round walls ending inside the stock.
+        // One internal rim with four straight rails and different arc radii
+        // is a candidate only. ReadCut still verifies both ends, walls and volume.
+        static bool UnequalWindow(IBody2 body,double top){
+            foreach(var face in Faces(body).Where(Horizontal)){
+                if(!(face.GetLoops() is object[] loops))continue;
+                foreach(var loop in loops.Cast<ILoop2>().Where(l=>!l.IsOuter())){
+                    if(!(loop.GetEdges() is object[] raw) || raw.Length<8)continue;
+                    var edges=raw.Cast<IEdge>().ToArray();
+                    if(edges.Any(e=>e.GetStartVertex()==null || Math.Abs(Pos(e.GetStartVertex())[2]-top)>1e-9))continue;
+                    var curves=edges.Select(e=>(ICurve)e.GetCurve()).ToArray();
+                    if(curves.Count(c=>c.IsLine())!=4 || curves.Any(c=>!c.IsCircle() && !c.IsLine()))continue;
+                    var radii=curves.Where(c=>c.IsCircle()).Select(c=>((double[])c.CircleParams)[6]).ToArray();
+                    if(radii.Max()-radii.Min()>1e-9)return true;
+                }
+            }
+            return false;
+        }
+
         // Full circles (drilled holes) and plain through-slots keep their previous paths.
         internal static LayeredPlate Read(ISldWorks app,IBody2 body){
             var round=Faces(body).Where(f=>{
@@ -40,12 +57,13 @@ namespace SWOffline.Layout {
             }).ToArray();
             if(round.Length==0)return null;
             var min=Bounds(body,-1);var max=Bounds(body,1);
-            if(!round.SelectMany(Edges).Any(e=>((ICurve)e.GetCurve()).IsCircle() &&
+            bool unequal=UnequalWindow(body,max[2]);
+            if(!unequal && !round.SelectMany(Edges).Any(e=>((ICurve)e.GetCurve()).IsCircle() &&
                 e.GetStartVertex()!=null && Pos(e.GetStartVertex())[2]>min[2]+1e-9 &&
                 Pos(e.GetStartVertex())[2]<max[2]-1e-9))return null;
             // A split counterbore also has arc vertices inside the plate.
             // Require a corresponding interior straight rail before diverting it.
-            if(!Faces(body).Any(f=>((ISurface)f.GetSurface()).IsPlane() &&
+            if(!unequal && !Faces(body).Any(f=>((ISurface)f.GetSurface()).IsPlane() &&
                 Near(((double[])f.Normal)[2],0) && Edges(f).Any(e=>{
                     if(!((ICurve)e.GetCurve()).IsLine() || e.GetStartVertex()==null || e.GetEndVertex()==null)return false;
                     var a=Pos(e.GetStartVertex());var b=Pos(e.GetEndVertex());

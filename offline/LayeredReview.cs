@@ -11,6 +11,8 @@ namespace SWOffline.Layout {
         static string SizeOf(Layer a){
             if(a.Open)return "向内 "+N(a.Length)+"，宽 "+N(a.Width);
             string text=N(a.Length)+" × "+N(a.Width);
+            if(a.Window!=null && !a.Window.Uniform)
+                return text+"，正视左上起顺时针 "+string.Join(" / ",a.Window.Radii.Select(r=>"R"+N(r)));
             if(a.Arcs==4)return text+"，4 × R"+N(a.Radius);
             if(a.Arcs==2)return text+"，圆心距 "+N(a.Pitch)+"，"+N(a.Degrees)+"°";
             return text;

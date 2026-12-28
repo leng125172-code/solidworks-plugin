@@ -44,6 +44,8 @@ namespace SWOffline.Layout {
             double x=matrix[9]*1000+(origin[0]*1000+group.Center.X)*matrix[0]*matrix[12];
             double y=matrix[10]*1000+(origin[1]*1000+group.Center.Y)*matrix[4]*matrix[12];
             var center=new Point(x,y);
+            var region=group.TextRegion(center,matrix[12]);
+            x=region.Center.X;y=region.Center.Y;
             IDisplayDimension dim;
             doc.ClearSelection2(true);
             try{
@@ -52,14 +54,13 @@ namespace SWOffline.Layout {
                 Need(dim!=null,"无法生成窗口半径。");
                 dim.ArcExtensionLineOrOppositeSide=false;
                 int prefix=(int)swDimensionTextParts_e.swDimensionTextPrefix;
-                dim.SetText(prefix,"4-"+dim.GetText(prefix));
-                if(group.Through)dim.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix," 贯穿");
+                if(!group.Individual)dim.SetText(prefix,"4-"+dim.GetText(prefix));
+                if(group.Through && !group.Individual)dim.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix," 贯穿");
                 dim.SetBrokenLeader2(false,(int)swDisplayDimensionLeaderText_e.swBrokenLeaderHorizontalText);
             }finally{doc.ClearSelection2(true);}
             doc.ForceRebuild3(false);
-            double w=group.Width*matrix[12],h=(group.Height-2*group.Radius)*matrix[12];
             bool clear=LayeredMarks.Arrange(doc,dim,marks,ViewEnvelope.Others(views,view),zones,gap,
-                new Point(0,1),new[]{2d,-2,4,-4,6,-6,8,-8},inside:m=>m.Text.Any() && m.Text.All(t=>t.Inside(center,w,h,gap)));
+                new Point(0,1),new[]{2d,-2,4,-4,6,-6,8,-8},inside:m=>m.Text.Any() && m.Text.All(t=>t.Inside(region.Center,region.W,region.H,gap)));
             Need(Present(),"排版后窗口半径关联丢失。");
             return clear;
         }

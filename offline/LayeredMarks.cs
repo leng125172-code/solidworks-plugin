@@ -66,6 +66,8 @@ namespace SWOffline.Layout {
                 Measure(v,axis,value,x,y,slide,false,edges.Select(e=>new[]{e}).ToArray());
             }
             void Measure(IView v,char axis,double value,double x,double y,Point slide,bool open,params IEdge[][] groups){
+                bool through=axis=='T';
+                if(through)axis='X';
                 var edges=groups.Select(g=>g.First()).ToArray();
                 bool Targets(IDisplayDimension d){
                     var a=(IAnnotation)d.GetAnnotation();
@@ -77,6 +79,12 @@ namespace SWOffline.Layout {
                     int t=d.Type2;
                     var native=d.GetDimension2(0);
                     if(open && native.GetArcEndCondition(1)!=(int)swArcEndCondition_e.swArcEndConditionMax)return false;
+                    if(through){
+                        var shot=DisplayReader.Read(d);
+                        if(shot.Issues.Count!=0 || d.ShowParenthesis ||
+                            !string.Concat(shot.Text.Select(fragment=>fragment.Text)).TrimEnd().EndsWith("贯穿",StringComparison.Ordinal) ||
+                            !NominalText.Matches(shot.Text.Select(fragment=>fragment.Text).ToArray(),value*.001))return false;
+                    }
                     bool angular=axis=='D';
                     return (angular?t==(int)swDimensionType_e.swAngularDimension:
                         t==(int)swDimensionType_e.swLinearDimension ||
@@ -98,6 +106,10 @@ namespace SWOffline.Layout {
                     var d=(IDisplayDimension)(axis=='X'?doc.AddHorizontalDimension2(x*.001,y*.001,0):
                         axis=='Y'?doc.AddVerticalDimension2(x*.001,y*.001,0):doc.AddDimension2(x*.001,y*.001,0));
                     Need(d!=null && Targets(d),"新增尺寸关联到错误的加工边。");
+                    if(through){
+                        d.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix," 贯穿");
+                        doc.ForceRebuild3(false);
+                    }
                     if(open){
                         d.GetDimension2(0).SetArcEndCondition(1,(int)swArcEndCondition_e.swArcEndConditionMax);
                         doc.ForceRebuild3(false);
@@ -184,7 +196,9 @@ namespace SWOffline.Layout {
                 double run=(length/2+rim.Radius)*m[12]+7;
                 if(rim.Open || center.X>=plate.Width/2)run=-run;
                 if(width.Axis=='X')run=(center.Y>=plate.Height/2?-1:1)*Math.Abs(run);
-                Place(v,width.Axis,width.Value,x+m[0]*along.X/length*run,y+along.Y/length*run,
+                bool through=width.Axis=='X' && rim.Window!=null && !rim.Window.Uniform &&
+                    plate.Sites[width.Site].Type==SlotProfile.Kind.Through;
+                Place(v,through?'T':width.Axis,width.Value,x+m[0]*along.X/length*run,y+along.Y/length*run,
                     new Point(m[0]*along.X/length,along.Y/length),Find(width.A,width.Back),Find(width.B,width.Back));
             }
             foreach(var span in LayeredLengths.Read(plate)){
