@@ -184,6 +184,7 @@ namespace SWOffline {
                 var expected=pending!=null && IsCurrent(pending)?pending.ExpectedLabels:null;
                 bool drill=pending?.Drills!=null && IsCurrent(pending);
                 System.Collections.Generic.Dictionary<string,double> refs=null;
+                var indices=new System.Collections.Generic.List<DetailIndex>();
                 string drillIssue=null;
                 bool current=pending!=null && IsCurrent(pending);
                 bool layered=current && (pending.Layers!=null || pending.Axial!=null);
@@ -192,8 +193,8 @@ namespace SWOffline {
                     if(!current && DesignValue(doc,"",AxialKey)!=null){
                         ReviewDeliveredAxial(doc,profile,zones);
                         layered=true;
-                    }else if(current && pending.Shaft!=null)CheckShaft(doc,pending,out _);
-                    else if(!current && DesignValue(doc,"",ShaftKey)!=null)CheckShaft(doc,null,out _);
+                    }else if(current && pending.Shaft!=null)CheckShaft(doc,pending,out _,indices);
+                    else if(!current && DesignValue(doc,"",ShaftKey)!=null)CheckShaft(doc,null,out _,indices);
                     else if(current && pending.Groove!=null){
                         CheckGroove(doc,pending,out _);
                         Require(pending.GrooveRecord!=null,"G46 缺少双端槽设计记录。");
@@ -212,7 +213,7 @@ namespace SWOffline {
                 catch(InvalidOperationException){drillIssue="H20 无法唯一核对逐孔清单和工程图引用。";}
                 catch(COMException){drillIssue="H20 逐孔设计或孔注读取失败，请解析引用后重试。";}
                 var data=SheetReview.Read(drawing,zones,profile.clearanceMm,expected,drill || layered ||
-                    refs!=null,refs,profile.decimals);
+                    refs!=null,refs,profile.decimals,indices);
                 if(drillIssue!=null)data.Add(drillIssue);
                 if(profile.fourCorners && zones==null)data.Add("四角模板与当前纸幅或图纸格式不匹配，无法复核四区。");
                 if(current && layered && pending.Ready && data.Count!=pending.Count)

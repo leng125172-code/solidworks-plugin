@@ -20,7 +20,7 @@ namespace SWOffline {
             return new Point(1000*a[0],1000*a[1]);
         }
 
-        Dictionary<int,IView> ReadDetails(PlateViews views,ShaftDetail[] required,bool partial){
+        Dictionary<int,IView> ReadDetails(PlateViews views,ShaftDetail[] required,bool partial,List<DetailIndex> source=null){
             var found=new Dictionary<int,IView>();
             var labels=new HashSet<string>(SectionLabels(views).Select(s=>(s??"").Trim()),StringComparer.OrdinalIgnoreCase);
             var main=views.Main;
@@ -47,6 +47,7 @@ namespace SWOffline {
                     Math.Sqrt(delta.Dot(delta))/main.ScaleDecimal,view.ScaleDecimal,view.ModelToViewTransform.ArrayData as double[]);
                 Require(!found.ContainsKey(index),"J18 同一槽肩出现重复放大视图。");
                 found.Add(index,view);
+                source?.Add(new DetailIndex(label,sheet,Math.Sqrt(delta.Dot(delta))));
             }
             Require(partial || found.Count==required.Length,"J18 局部视图缺失。");
             return found;

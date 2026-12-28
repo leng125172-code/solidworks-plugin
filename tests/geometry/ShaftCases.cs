@@ -14,6 +14,22 @@ internal static class ShaftCases {
             }
             assert(false,label);
         }
+        bool Local(int main,int local,int other)=>ShaftProfile.UseDetail("槽宽",true,main,local,other);
+        assert(Local(0,0,0) && Local(0,1,0) && !Local(1,0,0) &&
+            !ShaftProfile.UseDetail("轴径",false,0,0,0),"respect existing owner");
+        foreach(var counts in new[]{(1,1,0),(0,2,0),(2,0,0),(0,0,1)}){
+            try{Local(counts.Item1,counts.Item2,counts.Item3);assert(false,"duplicate or unrelated view");}
+            catch(InvalidDataException ex){assert(ex.Message.StartsWith("J05 "),"specific owner rejection");}
+        }
+        foreach(var sym in new[]{"<MOD-DIAM>","Ø","⌀"})
+            assert(NominalText.PlainStock(new[]{sym,"29,00"},.029,true) &&
+                NominalText.PlainStock(new[]{sym+"29"},.029,true),"plain diameter "+sym);
+        foreach(var parts in new[]{new[]{"29"},new[]{"Ø28"},new[]{"Ø29贯穿"},new[]{"Ø2","9"},
+            new[]{"Ø29","H7"},new[]{"R29"},new[]{"Ø29","±1"},new[]{"Ø29","贯穿"}})
+            assert(!NominalText.PlainStock(parts,.029,true),"unsafe diameter "+string.Join("/",parts));
+        assert(NominalText.PlainStock(new[]{"2.0"},.002,false) &&
+            !NominalText.PlainStock(new[]{"2贯穿"},.002,false) &&
+            !NominalText.PlainStock(new[]{"Ø2"},.002,false),"plain width");
         var csv=File.ReadAllLines(Path.Combine(AppContext.BaseDirectory,"shaft-bands.csv"));
         assert(csv[0]=="case,start,end,diameter,volume" && csv.Length==16,"STEP band fixture schema");
         var rows=csv.Skip(1).Select(s=>s.Split(',')).ToLookup(a=>a[0]);
@@ -29,6 +45,28 @@ internal static class ShaftCases {
             string record="V1|A|R2|"+sample.purpose+"|"+sample.stations;
             assert(shaft.Bind("A",record)==sample.label,"verified design purpose "+sample.id);
             bool clip=sample.id=="clip",oil=sample.id=="oil",relief=sample.id=="relief";
+            for(int index=0;index<shaft.Grooves.Length;index++){
+                var groove=shaft.Grooves[index];
+                var width=shaft.Dimensions().Single(d=>d.Role==$"槽 {index+1} 宽");
+                var diameter=shaft.Dimensions().Single(d=>d.Role==$"槽 {index+1} 底径");
+                Func<Point[],bool> Match(ShaftProfile.Dimension d)=>shaft.Witness<Point>(d,
+                    (x,y)=>new Point(x,y),(a,b)=>a.X==b.X && a.Y==b.Y);
+                var wide=Match(width);
+                var radial=Match(diameter);
+                foreach(double l in new[]{groove.Diameter,bands[2*index].Diameter})
+                    foreach(double r in new[]{groove.Diameter,bands[2*index+2].Diameter}){
+                        var left=new Point(groove.Start,l);var right=new Point(groove.End,r);
+                        assert(wide(new[]{left,right}) && wide(new[]{right,left}) &&
+                            !wide(new[]{left,left}) && !wide(new[]{right}),"opposing shoulder rims "+sample.id);
+                        assert(radial(new[]{left})==(l==groove.Diameter) && radial(new[]{right})==(r==groove.Diameter),
+                            "reject other band diameter");
+                    }
+                foreach(var other in shaft.Grooves.Where(b=>b.Start!=groove.Start)){
+                    var edge=new Point(other.Start,other.Diameter);
+                    assert(!wide(new[]{edge,new Point(other.End,other.Diameter)}) && !radial(new[]{edge}),
+                        "equal adjacent groove size cannot substitute");
+                }
+            }
             var cut=LayeredSections.Shaft(shaft);
             double stock=relief?40:32,area=clip?2106:relief?2072:2076;
             int sites=clip?1:relief?2:4;

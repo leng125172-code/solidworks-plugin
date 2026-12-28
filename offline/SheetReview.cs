@@ -22,7 +22,7 @@ namespace SWOffline.Layout {
 
         internal static string Label(IView view,string id)=>view.Name+" / "+id;
 
-        internal static SheetReview Read(IDrawingDoc drawing,SheetZones zones=null,double gap=0,Dictionary<string,string> expected=null,bool layered=false,Dictionary<string,double> drillRefs=null,int drillDigits=-1) {
+        internal static SheetReview Read(IDrawingDoc drawing,SheetZones zones=null,double gap=0,Dictionary<string,string> expected=null,bool layered=false,Dictionary<string,double> drillRefs=null,int drillDigits=-1,List<DetailIndex> indices=null) {
             var report=new SheetReview();
             bool unsafeFont=DimensionStyle.UnsafePdfDocument((IModelDoc2)drawing);
             if(unsafeFont)report.Add(DimensionStyle.PdfWarning);
@@ -38,6 +38,12 @@ namespace SWOffline.Layout {
             if(valid && zones!=null && !zones.Fits(width,height)){
                 report.Add("纸幅与禁放区配置不符，请核对模板");
                 zones=null;
+            }
+            if(valid && indices!=null)foreach(var index in indices){
+                if(!index.Bounds.Inside(width,height,gap) || zones?.Conflict(new[]{index.Bounds},gap)!=null){
+                    report.ZoneHits++;
+                    report.Add("J18 局部索引圆越界或侵入图框禁放区　"+index.Label);
+                }
             }
             var views=new List<IView>();
             for(var v=(IView)sheet.GetNextView();v!=null;v=(IView)v.GetNextView())views.Add(v);
@@ -95,6 +101,9 @@ namespace SWOffline.Layout {
                     }
                     foreach(var f in snapshot.Text)report.MinTextMm=Math.Min(report.MinTextMm,f.RawHeight*1000);
                     var mark=new Mark(d,snapshot);
+                    if(indices!=null)foreach(var index in indices)
+                        if(mark.Text.Any(t=>index.Covers(t,gap)))
+                            report.Add("J18 尺寸文字侵入局部索引圆或净距不足　"+index.Label+" ↔ "+label,ann);
                     if(owner!=null && (d.IsHoleCallout() || view.Type==(int)swDrawingViewTypes_e.swDrawingSectionView) &&
                         owner.TextHit(mark,gap))report.Add("孔注或剖面尺寸文字进入自身视图　"+label,ann);
                     if(mark.Review.Count!=0)report.Add("显示数据不完整　"+label,ann);

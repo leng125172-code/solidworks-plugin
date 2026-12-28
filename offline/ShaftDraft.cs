@@ -73,14 +73,11 @@ namespace SWOffline {
             foreach(var spec in current.Profile.Dimensions()){
                 var a=Ring(spec.X,spec.D);
                 var targets=spec.Radial?new[]{a}:new[]{a,Ring(spec.End,spec.EndD)};
-                // Either circular edge of this same cylindrical band can carry
-                // its diameter. Equal diameters on different bands stay distinct.
-                var alternate=spec.Radial?Ring(current.Profile.Bands.Single(b=>b.Start==spec.X).End,spec.D):null;
+                var witness=current.Profile.Witness<IEdge>(spec,Ring,
+                    (e,r)=>application.IsSame(e,r)==1 || ChannelMarks.Same(e,r));
                 bool Same(IDisplayDimension d){
                     var refs=((IAnnotation)d.GetAnnotation()).GetAttachedEntities3() as object[];
-                    return refs!=null && refs.Length==targets.Length &&
-                        targets.All(e=>refs.OfType<IEdge>().Any(r=>application.IsSame(e,r)==1 || ChannelMarks.Same(e,r) ||
-                            (alternate!=null && (application.IsSame(alternate,r)==1 || ChannelMarks.Same(alternate,r)))));
+                    return refs!=null && refs.All(r=>r is IEdge) && witness(refs.Cast<IEdge>().ToArray());
                 }
                 var owner=view;
                 var old=PlateCoordinates.All(view).Where(Same).ToArray();
@@ -88,10 +85,14 @@ namespace SWOffline {
                     var g=current.Profile.Grooves[t.Index];
                     return !spec.Radial && spec.X==g.Start && spec.End==g.End;
                 });
-                if(detail!=null && old.Length==0){
-                    if(details==null)continue; // Reserve space for all other marks before placing the details.
-                    owner=details[detail.Index];
-                    old=PlateCoordinates.All(owner).Where(Same).ToArray();
+                IView local=null;
+                if(detail!=null)details.TryGetValue(detail.Index,out local);
+                var localMarks=local==null?Array.Empty<IDisplayDimension>():PlateCoordinates.All(local).Where(Same).ToArray();
+                int others=views.Details.Where(v=>v!=local).Sum(v=>PlateCoordinates.All(v).Count(Same));
+                if(ShaftProfile.UseDetail(spec.Role,detail!=null,old.Length,localMarks.Length,others)){
+                    if(local==null)continue; // Create missing widths after their detail views exist.
+                    owner=local;
+                    old=localMarks;
                 }
                 string reason="J05 "+spec.Role+" 的圆边、尺寸类型或数值不匹配。";
                 Require(old.Length==1 || create && old.Length==0,reason);
@@ -125,6 +126,8 @@ namespace SWOffline {
                     (spec.Radial?mark.Type2==(int)swDimensionType_e.swDiameterDimension:
                         mark.Type2==(int)swDimensionType_e.swHorLinearDimension || mark.Type2==(int)swDimensionType_e.swLinearDimension) &&
                     Math.Abs(mark.GetDimension2(0).SystemValue*1000-spec.Value)<1e-6,reason);
+                Require(NominalText.PlainStock(DisplayReader.Read(mark).Text.Select(t=>t.Text).ToArray(),
+                    mark.GetDimension2(0).SystemValue,spec.Radial),"J05 "+spec.Role+" 显示值、直径符号或附加文字不符。");
             }
         }
     }

@@ -4,6 +4,16 @@ using System.Linq;
 
 namespace SWOffline.Layout {
     internal static class NominalText {
+        // Shaft and groove stock dimensions cannot carry a through-hole suffix.
+        internal static bool PlainStock(string[] parts,double metres,bool diameter){
+            if(parts==null || parts.Length<1 || parts.Length>2 || parts.Any(string.IsNullOrWhiteSpace) ||
+                parts.Count(t=>t.Any(char.IsDigit))!=1 || metres<=0)return false;
+            if(!diameter)return parts.Length==1 && Matches(parts[0],metres);
+            var text=string.Concat(parts).Trim();
+            foreach(string symbol in new[]{"<MOD-DIAM>","Ø","⌀"})
+                if(text.StartsWith(symbol,StringComparison.Ordinal))return Matches(text.Substring(symbol.Length),metres);
+            return false;
+        }
         // Only a verified apex-to-stock reference may use the sheet's display
         // rounding. The model value remains independently checked at full precision.
         internal static bool DrillReference(string[] fragments,double metres,int digits){

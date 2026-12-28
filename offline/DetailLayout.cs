@@ -4,6 +4,23 @@ using System.IO;
 using System.Linq;
 
 namespace SWOffline.Layout {
+    internal sealed class DetailIndex {
+        internal readonly string Label;
+        readonly Point center;
+        readonly double radius;
+        internal DetailIndex(string label,Point center,double radius){
+            if(string.IsNullOrWhiteSpace(label) || !Point.Finite(radius) || radius<=0)
+                throw new InvalidDataException("J18 索引圆无效。");
+            Label=label;
+            this.center=center;
+            this.radius=radius;
+        }
+        // A point rectangle gives exact distance to rotated text, even at the corners.
+        internal bool Covers(Footprint text,double gap)=>
+            text.Conflicts(new Footprint(center,0,0,0),radius+gap);
+        internal Footprint Bounds=>new Footprint(center,2*radius,2*radius,0);
+    }
+
     internal static class DetailLayout {
         // Leave space above the circle for a width and below for the label and scale.
         internal static Footprint Reserve(Point center,double diameter)=>

@@ -25,6 +25,14 @@ internal static class DetailLayoutCases {
         m[12]=5;m[0]=-1;Reject(()=>Match(),"mirrored detail");
         assert(DetailLayout.NextLabel(new[]{"A"," b "})=="C","unique detail labels");
         Reject(()=>DetailLayout.NextLabel(Enumerable.Range(65,26).Select(i=>((char)i).ToString())),"all labels taken");
+        var index=new DetailIndex("B",new Point(100,100),2.5);
+        assert(index.Covers(new Footprint(new Point(100,100),1,1,0),0),"inside index");
+        assert(index.Covers(new Footprint(new Point(104,104),7,1,Math.PI/4),0),"rotated text hits index");
+        assert(!index.Covers(new Footprint(new Point(104,104),7,1,-Math.PI/4),0),"rotated text clear");
+        var near=new Footprint(new Point(104,100),2,1,0);
+        assert(index.Covers(near,.5) && !index.Covers(near,.49),"exact index margin");
+        assert(!index.Covers(new Footprint(new Point(102.4,102.4),.2,.2,0),0),"clear corner of circle bounds");
+        Reject(()=>new DetailIndex("B",new Point(100,100),double.NaN),"invalid circle");
         var zones=new SheetZones(420,297,10,new[]{new ReservedArea{name="title",x=10,y=10,width=400,height=56}});
         var used=new List<Footprint>{new Footprint(new Point(150,200),180,100,0)};
         for(int i=0;i<4;i++){

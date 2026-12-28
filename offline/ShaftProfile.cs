@@ -80,6 +80,30 @@ namespace SWOffline.Layout {
                 default:throw new InvalidDataException("J01 缺少受支持的环槽用途。");
             }
         }
+        // A shoulder has two concentric rims at the same axial station. Either
+        // rim witnesses a length, but never substitute it for a band diameter.
+        internal Func<T[],bool> Witness<T>(Dimension spec,Func<double,double,T> ring,Func<T,T,bool> same){
+            if(spec.Radial){
+                var band=Bands.Single(b=>b.Start==spec.X && b.Diameter==spec.D);
+                var a=ring(band.Start,band.Diameter);
+                var bEnd=ring(band.End,band.Diameter);
+                return refs=>refs!=null && refs.Length==1 && (same(a,refs[0]) || same(bEnd,refs[0]));
+            }
+            T[] At(double x)=>Bands.Where(b=>Close(b.Start,x) || Close(b.End,x))
+                .Select(b=>ring(Close(b.Start,x)?b.Start:b.End,b.Diameter)).ToArray();
+            var left=At(spec.X);
+            var right=At(spec.End);
+            bool Pair(T a,T b)=>left.Any(e=>same(e,a)) && right.Any(e=>same(e,b));
+            return refs=>refs!=null && refs.Length==2 && !same(refs[0],refs[1]) &&
+                (Pair(refs[0],refs[1]) || Pair(refs[1],refs[0]));
+        }
+
+        internal static bool UseDetail(string role,bool needsDetail,int mainCount,int localCount,int otherCount){
+            if(otherCount!=0 || mainCount+localCount>1 || (!needsDetail && localCount!=0))
+                throw new InvalidDataException("J05 "+role+" 存在重复标注或视图不符，请核对主视及局部图。");
+            return needsDetail && mainCount==0;
+        }
+
         internal IEnumerable<Dimension> Dimensions(){
             yield return new Dimension("总长",Bands.First(),Bands.Last());
             yield return new Dimension("轴径",Bands.First(),true);
