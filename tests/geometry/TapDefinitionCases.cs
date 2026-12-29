@@ -83,6 +83,19 @@ internal static class TapDefinitionCases {
         foreach(var wrongCone in new[]{new CutCallout(14,mouth,"X90°"),new CutCallout(14,mouth,"X91°",false,true),
             new CutCallout(13,mouth,"X90°",false,true),new CutCallout(14,"反面"+mouth,"X90°",false,true)})
             assert(!wrongCone.Matches(conical,1,coneLabel,head,""),"H06 wrong cone evidence");
+        var rearBore=new Spec(new Spec(Kind.Counterbore,Side.Rear,7,13,5),records["H05"]);
+        var rearGroups=NoteGroups(new[]{new BoreGeometry{X=15,Y=45,Size=rearBore}});
+        var rearLabel="反面<MOD-DIAM>13<HOLE-DEPTH>5";
+        var incompleteRear=(15d,45d,0d,13d,rearLabel,"","",
+            new CutCallout(13,"反面 <MOD-DIAM>","<HOLE-DEPTH>5"));
+        foreach(bool complete in new[]{false,true}){
+            try{
+                MatchNativeNotes(rearGroups,new[]{incompleteRear},20,0,complete);
+                assert(false,"H05 missing through pilot");
+            }catch(InvalidDataException e){
+                assert(e.Message.StartsWith("H41 X=15 Y=45 "),"H05 locate missing pilot");
+            }
+        }
         var pin=new Spec(new Spec(Kind.Through,Side.Both,8,0,0),records["H09"]);
         var through=new Spec(new Spec(Kind.Through,Side.Both,8.5,0,0),records["H10"]);
         var blind=new Spec(new Spec(Kind.Blind,Side.Front,8.5,0,16,2.553658),records["H11"]);

@@ -121,8 +121,8 @@ namespace SWOffline.Layout {
                     n.cut.Matches(group.Key,group.Count(),n.text,n.upper,n.lower))continue;
                 if(group.Key.Purpose==HoleDesign.Use.Plain && !PlainVariablesMatch(group.Key,group.Count(),n.upper,n.lower))
                     throw new InvalidDataException(group.Key.Type==Kind.Countersink?
-                        "H36 锥形沉头的孔径、大径或夹角未保留原生变量。":
-                        "H41 孔径、贯穿状态或深度未保留原生变量。");
+                         $"H36 X={n.x} Y={n.y} 锥形沉头的孔径、大径或夹角未保留原生变量。":
+                         $"H41 X={n.x} Y={n.y} 孔径、贯穿状态或深度未保留原生变量。");
                 throw new InvalidDataException("B14 孔注与孔型或数量不匹配。");
             }
             if(complete && matched.Count!=groups.Length)throw new InvalidDataException("B14 缺少孔组标注。");
