@@ -41,6 +41,10 @@ namespace SWOffline.Layout {
                 string where=v.Name+" 第 "+(id+1)+" 孔";
                 var witness=new AxialWitness(cut,id,thickness,rims.Select(r=>r.Ends).ToArray());
                 double x=witness.Vertex.X,z=witness.Vertex.Y,stock=witness.Stock,remaining=Math.Abs(z-stock);
+#if !ENGINEER_BUILD
+                if(Guid.TryParseExact(Environment.GetEnvironmentVariable("SWPLATE_H13_TRACE"),"N",out _))
+                    where+=" x="+x+" z="+z+" stock="+stock;
+#endif
                 bool AtVertex(Point p)=>witness.At(p);
                 var opposite=rims[witness.StockRim];
                 var ends=opposite.Ends;
@@ -63,33 +67,35 @@ namespace SWOffline.Layout {
                 }
                 var existing=PlateCoordinates.All(v).Where(Targets).ToArray();
                 if(existing.Length==1 && Correct(existing[0]))continue;
-                Need(create && existing.Length==0,where+" 参考深度缺失、重复、被覆盖或引用不符。");
+                Need(create && existing.Length==0,where+"[existing] 参考深度缺失、重复、被覆盖或引用不符。");
                 var tip=rims[witness.VertexRim];
                 var apex=(IVertex)(AtVertex(tip.Ends[0])?tip.Entity.GetStartVertex():tip.Entity.GetEndVertex());
-                Need(apex!=null && AtVertex(Local(apex)),where+" 剖面顶点失效。");
+                Need(apex!=null && AtVertex(Local(apex)),where+"[apex] 剖面顶点失效。");
                 var lanes=mixed?LayeredDepthPlacement.Plan(cut,~id,witness.Sink?"sink":"web",layout.Scale):null;
-                Need(!mixed || lanes.Length>0,where+" 轴剖参考尺寸无可用位置。");
+                Need(!mixed || lanes.Length>0,where+"[lane] 轴剖参考尺寸无可用位置。");
                 double lane=mixed?lanes[0]:DrillLayout.Rail(cut,id,0,layout.Scale);
                 var pos=axis.Paper(lane,(stock+z)/2);
                 var fixedMarks=views.All.SelectMany(view=>PlateCoordinates.All(view))
                     .Select(d=>new Mark(d,DisplayReader.Read(d))).ToArray();
                 doc.ClearSelection2(true);
                 try{
-                    Need(v.SelectEntity(apex,false) && v.SelectEntity(opposite.Entity,true),
-                        where+" 不能选择剖面顶点和板面边。");
+                    Need(v.SelectEntity(apex,false),where+"[select-tip] 不能选择剖面顶点。");
+                    Need(v.SelectEntity(opposite.Entity,true),where+"[select-stock] 不能选择板面边。");
                     var mark=(IDisplayDimension)(axis.HorizontalDimension?
                         doc.AddHorizontalDimension2(pos.X*.001,pos.Y*.001,0):
                         doc.AddVerticalDimension2(pos.X*.001,pos.Y*.001,0));
-                    Need(mark!=null && Targets(mark),where+" 未关联到剖面顶点与板面。");
+                    Need(mark!=null,where+"[create] 未能生成剖面尺寸。");
+                    Need(Targets(mark),where+"[attachment] 未关联到剖面顶点与板面。");
                     doc.ClearSelection2(true);
                     mark.ShowParenthesis=true;
                     const int keep=(int)swDimensionPrecisionSettings_e.swDoNotChangePrecisionSetting;
                     mark.SetPrecision3(digits,keep,keep,keep);
                     doc.ForceRebuild3(false);
-                    Need(Targets(mark) && Correct(mark),where+" 剖面参考深度或参考标识不符。");
+                    Need(Targets(mark),where+"[rebuild-refs] 重建后剖面引用不符。");
+                    Need(Correct(mark),where+"[rebuild-value] 剖面参考深度或参考标识不符。");
                     var offsets=mixed?lanes.Skip(1).Select(t=>t-lane).ToArray():new[]{2d,-2d,4d}.Select(t=>t*Math.Sign(lane)).ToArray();
                     if(!LayeredMarks.Arrange(doc,mark,fixedMarks,others,zones,gap,axis.Along,offsets,owner))warnings++;
-                    Need(Targets(mark) && Correct(mark),where+" 移位后剖面参考深度或引用不符。");
+                    Need(Targets(mark) && Correct(mark),where+"[move] 移位后剖面参考深度或引用不符。");
                 }finally{doc.ClearSelection2(true);}
                 rims=LayeredHatches.Verify(v,cut,thickness,origin);
             }
