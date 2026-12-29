@@ -16,6 +16,23 @@ namespace SWOffline.Layout {
                 throw new InvalidDataException("B10 孔注读取失败或关联悬空。");
             return String.Concat(shot.Text.Select(t=>t.Text)).Replace(" ","").Replace("x","X").Replace("×","X");
         }
+        internal static CutCallout ReadCut(IDisplayDimension d,IEdge rim,string upper,string lower){
+            if(!String.IsNullOrWhiteSpace(lower) || (upper??"").Contains("<hw-") ||
+               !d.IsHoleCallout() || d.GetOverride() || d.ShowParenthesis)return default;
+            var faces=rim.GetTwoAdjacentFaces2() as object[];
+            if(faces==null || faces.Length!=2)return default;
+            var wall=faces.OfType<IFace2>().SingleOrDefault(f=>((ISurface)f.GetSurface()).IsCylinder());
+            var owner=wall?.GetFeature() as IFeature;
+            var type=owner?.GetTypeName2();
+            if(type=="ICE")type=owner.GetTypeName();
+            bool stock=type=="Boss" || type=="BossExtrude" || type=="Extrusion";
+            if(!stock && type!="Cut" && type!="CutExtrude")return default;
+            var variables=d.GetHoleCalloutVariables();
+            if(variables!=null && (!(variables is Array list) || list.Length!=0))return default;
+            return new CutCallout(Mm(d.GetDimension2(0).SystemValue),
+                d.GetText((int)swDimensionTextParts_e.swDimensionTextPrefixDefinition),
+                d.GetText((int)swDimensionTextParts_e.swDimensionTextSuffixDefinition),stock);
+        }
         internal static bool IsOpening(IEdge edge,BoreGeometry bore,double faceZ){
             var curve=(ICurve)edge.GetCurve();
             if(!curve.IsCircle() || edge.GetStartVertex()!=null)return false;
@@ -155,13 +172,13 @@ namespace SWOffline.Layout {
                     edge.GetStartVertex()!=null || !(edge.GetCurve() is ICurve curve) || !curve.IsCircle())
                     throw new InvalidDataException("B15 孔注未关联到完整孔口圆边。");
                 var c=(double[])curve.CircleParams;
-                return (Mm(c[0]),Mm(c[1]),Mm(c[2]),Mm(c[6]*2),text,
-                    definitions?d.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition):null,
-                    definitions?d.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition):null);
+                var upper=definitions?d.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition):null;
+                var lower=definitions?d.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition):null;
+                return (Mm(c[0]),Mm(c[1]),Mm(c[2]),Mm(c[6]*2),text,upper,lower,ReadCut(d,edge,upper,lower));
             }).ToArray();
             if(notes.Length==0 && (!complete || expectedGroups.Length==0))return new HashSet<Spec>();
             var z=((object[])body.GetVertices()).Cast<IVertex>().Select(v=>Mm(((double[])v.GetPoint())[2])).ToArray();
-            return MatchNotes(expectedGroups,notes,z.Max(),z.Min(),complete);
+            return MatchNativeNotes(expectedGroups,notes,z.Max(),z.Min(),complete);
         }
     }
 }

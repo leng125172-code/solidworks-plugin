@@ -48,6 +48,30 @@ internal static class TapDefinitionCases {
             assert(!LabelMatches(spec,1,label,a,b==sink?counter:sink),id+" wrong mouth");
             assert(!LabelMatches(spec,1,label.Replace("反面","")+"反面",a,b),id+" wrong face placement");
         }
+        // SW2021 extruded cuts carry the native diameter between prefix and suffix.
+        foreach(var cutShape in new[]{
+            (new Spec(Kind.Through,Side.Both,4,0,0),1,"","<MOD-DIAM>"," 贯穿"),
+            (new Spec(Kind.Through,Side.Both,4,0,0),2,"","2 x <MOD-DIAM>"," 贯穿"),
+            (new Spec(Kind.Blind,Side.Front,4,0,3),1,"","<MOD-DIAM>","<HOLE-DEPTH>3"),
+            (new Spec(Kind.Counterbore,Side.Front,4,8,3),2,"2 x <MOD-DIAM>4 贯穿","<HOLE-SPOT><MOD-DIAM>","<HOLE-DEPTH>3"),
+            (new Spec(Kind.Counterbore,Side.Rear,4,8,3),1,"<MOD-DIAM>4 贯穿","反面 <HOLE-SPOT><MOD-DIAM>","<HOLE-DEPTH>3")}){
+            var (size,count,upper,prefix,suffix)=cutShape;
+            var diameter=size.HasMouth?size.Outer:size.Pilot;
+            var text=Expected(size,count);
+            var actual=new CutCallout(diameter,prefix,suffix);
+            assert(new CutCallout(diameter,prefix,suffix,true).Matches(size,count,text,upper,"")==
+                (size.Type==Kind.Through),"stock profile allows through holes only");
+            assert(actual.Matches(size,count,text,upper,""),"2021 extruded hole");
+            assert(!default(CutCallout).Matches(size,count,text,upper,""),"needs dimension evidence");
+            assert(!new CutCallout(diameter+.001,prefix,suffix).Matches(size,count,text,upper,""),"wrong native diameter");
+            assert(!new CutCallout(diameter,prefix+"4",suffix).Matches(size,count,text,upper,""),"fixed diameter affix");
+            assert(!new CutCallout(diameter,prefix,suffix+"1").Matches(size,count,text,upper,""),"stale depth");
+            assert(!actual.Matches(size,count,text,upper,"4"),"extra lower data");
+            assert(!actual.Matches(size,count,text+"1",upper,""),"stale display");
+            var group=NoteGroups(Enumerable.Range(0,count).Select(i=>new BoreGeometry{X=i,Y=0,Size=size}).ToArray());
+            var note=(0d,0d,size.Face==Side.Rear?0d:8d,diameter,text,upper,"",actual);
+            assert(MatchNativeNotes(group,new[]{note},8,0,true).Count==1,"attached cut callout");
+        }
         var pin=new Spec(new Spec(Kind.Through,Side.Both,8,0,0),records["H09"]);
         var through=new Spec(new Spec(Kind.Through,Side.Both,8.5,0,0),records["H10"]);
         var blind=new Spec(new Spec(Kind.Blind,Side.Front,8.5,0,16,2.553658),records["H11"]);

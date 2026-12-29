@@ -104,6 +104,10 @@ namespace SWOffline.Layout {
         // attachment first, then validate the label against that group only.
         internal static HashSet<Spec> MatchNotes(IGrouping<Spec,BoreGeometry>[] groups,
                 IEnumerable<(double x,double y,double z,double diameter,string text,string upper,string lower)> notes,
+                double front,double back,bool complete)=>
+            MatchNativeNotes(groups,notes.Select(n=>(n.x,n.y,n.z,n.diameter,n.text,n.upper,n.lower,default(CutCallout))),front,back,complete);
+        internal static HashSet<Spec> MatchNativeNotes(IGrouping<Spec,BoreGeometry>[] groups,
+                IEnumerable<(double x,double y,double z,double diameter,string text,string upper,string lower,CutCallout cut)> notes,
                 double front,double back,bool complete){
             var matched=new HashSet<Spec>();
             foreach(var n in notes){
@@ -113,7 +117,8 @@ namespace SWOffline.Layout {
                 if(hits.Length!=1)throw new InvalidDataException("B15 孔注未关联到唯一加工面的孔口。");
                 var group=hits[0];
                 if(!matched.Add(group.Key))throw new InvalidDataException("B16 同一孔组存在重复孔注。");
-                if(LabelMatches(group.Key,group.Count(),n.text,n.upper,n.lower))continue;
+                if(LabelMatches(group.Key,group.Count(),n.text,n.upper,n.lower) ||
+                    n.cut.Matches(group.Key,group.Count(),n.text,n.upper,n.lower))continue;
                 if(group.Key.Purpose==HoleDesign.Use.Plain && !PlainVariablesMatch(group.Key,group.Count(),n.upper,n.lower))
                     throw new InvalidDataException(group.Key.Type==Kind.Countersink?
                         "H36 锥形沉头的孔径、大径或夹角未保留原生变量。":

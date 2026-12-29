@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using SolidWorks.Interop.sldworks;
 using SWOffline.Layout;
+using SolidWorks.Interop.swconst;
 
 namespace SWOffline {
     public sealed partial class DrawingTrial {
@@ -180,9 +181,25 @@ namespace SWOffline {
                 Check(true,"label"+b.Size.Face+b.Size.Type);
                 var note=BoreNotes.Add(doc,v,b,group.Count(),x+dx,y+dy);
                 // Generated fixture only. Keep row definitions separate from display values.
-                var above=SolidWorks.Interop.swconst.swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition;
-                var below=SolidWorks.Interop.swconst.swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition;
-                facts["definition"+i]=(note.GetText((int)above)??"")+"|"+(note.GetText((int)below)??"");
+                string Text(swDimensionTextParts_e part)=>(note.GetText((int)part)??"").Replace("反面","REAR").Replace("贯穿","THRU");
+                facts["definition"+i]=Text(swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition)+"|"+
+                    Text(swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition);
+                facts["affixes"+i]=Text(swDimensionTextParts_e.swDimensionTextPrefixDefinition)+"|"+
+                    Text(swDimensionTextParts_e.swDimensionTextSuffixDefinition);
+                var vars=note.GetHoleCalloutVariables() as object[] ?? Array.Empty<object>();
+                facts["variables"+i]=String.Join(";",vars.Cast<ICalloutVariable>().Select(variable=>
+                    variable.VariableName+":"+variable.Type+":"+variable.VariableType+":"+
+                    (variable is ICalloutLengthVariable l?l.Length.ToString("R",System.Globalization.CultureInfo.InvariantCulture):"-")));
+                facts["base"+i]=note.GetDimension2(0).SystemValue.ToString("R",System.Globalization.CultureInfo.InvariantCulture);
+                var edge=((object[])((IAnnotation)note.GetAnnotation()).GetAttachedEntities3()).OfType<IEdge>().Single();
+                var walls=((object[])edge.GetTwoAdjacentFaces2()).OfType<IFace2>().Where(f=>((ISurface)f.GetSurface()).IsCylinder());
+                facts["wall"+i]=String.Join(",",walls.Select(f=>(f.GetFeature() as IFeature)?.GetTypeName2()??"unknown"));
+                facts["match"+i]=BoreNotes.ReadCut(note,edge,
+                    note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition),
+                    note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition))
+                    .Matches(b.Size,group.Count(),BoreNotes.Label(note),
+                        note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition),
+                        note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition)).ToString();
                 facts["note"+i++]=BoreNotes.Label(note).Replace("反面","REAR").Replace("贯穿","THRU");
             }
             Check(true,"verify");

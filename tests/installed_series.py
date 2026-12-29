@@ -1,6 +1,7 @@
-"""Eight-hour installed-product loop. Require a verified six-session preflight."""
+"""Eight-hour installed-product loop. Six installed sessions plus an isolated seven-hole probe per preflight and cycle."""
 import argparse
-from datetime import datetime
+from datetime import datetime, timedelta
+from hashlib import sha256
 import fcntl
 import json
 from pathlib import Path
@@ -50,6 +51,62 @@ def validate(rows,record,baseline):
     require(len(record['pdfs'])==6,'missing delivery')
 
 
+SCHEMA='installed6+bores-v1'
+
+
+def bore_evidence(path,probe,live=False):
+    from bore_archive import bindings, check_file, FILES
+    from check_views import verify, check_neighbor, words, check_sheet
+    if live:
+        print(path.name,flush=True)
+        with path.open('xb') as out:
+            subprocess.run(['./sw.sh','bores'],cwd=ROOT,stdout=out,check=True)
+        subprocess.run(['./sw.sh','remove'],cwd=ROOT,check=True)
+        subprocess.run(['python3','tests/check_views.py','bores'],cwd=ROOT,check=True)
+    raw=path.read_bytes()
+    data=json.loads(raw)
+    fixture=verify(data,'bores')
+    keys=bindings(data,False)
+    require(data['probeHash']==probe and data.get('closeMethod')=='SC_CLOSE' and
+            data.get('inputChanged') is False and not data.get('recoveredController'),'probe or exit changed')
+    run=ROOT/'reports'/'runs'/('bores-'+data['runId'])
+    require((run/'output.log').read_bytes()==raw,'bores raw log changed')
+    native=run/'native'
+    files={}
+    for key in keys:
+        local=FILES[key][1]
+        file=native/local
+        files[local]=check_file(file,key,data,False)
+        if not live:  # live capture already ran the same drawing checks
+            if key in ('hitPdfHash','clearPdfHash'):
+                check_neighbor(words(file),key=='hitPdfHash')
+            elif key.endswith('PdfHash'):
+                check_sheet(file,'bores5' if key=='afterPdfHash' else 'bores','8')
+    digest=sha256(raw).hexdigest()
+    require(json.loads((native/'manifest.json').read_bytes())==dict(
+        runId=data['runId'],fixtureId=fixture,probeHash=probe,revision=data['revision'],
+        entry='bores probe',sha256=files,logSha256=digest,snapshotHashesVerified=True,missing=[]),
+        'bores manifest changed')
+    return dict(runId=data['runId'],fixtureId=fixture,logSha256=digest,
+                startedAt=data['startedAt'],finishedAt=data['finishedAt'])
+
+
+def validate_bores(installed,bores):
+    require(len(installed)==6*len(bores),'missing seventh session')
+    ids={r['runId'] for r in installed}
+    fixtures={r.get('trial',{}).get('fixtureId') for r in installed}
+    for index,b in enumerate(bores,1):
+        require(b['runId'] not in ids and b['fixtureId'] not in fixtures,'repeated bores run or fixture')
+        ids.add(b['runId'])
+        fixtures.add(b['fixtureId'])
+        end=6*index
+        start,finish=[datetime.fromisoformat(b[k]) for k in ('startedAt','finishedAt')]
+        require(start.tzinfo and finish.tzinfo and
+                datetime.fromisoformat(installed[end-1]['finishedAt'])<=start<finish and
+                (end==len(installed) or finish<=datetime.fromisoformat(installed[end]['startedAt'])),
+                'bores outside cycle')
+
+
 def run(draw,restart=None):
     require(host_alias()=='win10','isolated host')
     stage=draw.resolve() if restart is None else draw.resolve().parent
@@ -68,10 +125,20 @@ def run(draw,restart=None):
         if expected is not None:
             require(expected==(baseline['product'],baseline['package']),'package changed during preflight')
         validate(pre,baseline,baseline)
+        if expected is None:
+            logs=Path(tempfile.mkdtemp(prefix='preflight-',dir=stage))
+        initial=bore_evidence(logs/'bores.json',baseline['probe'],True)
+        validate_bores(pre,[initial])
+        require(candidate(stage)==(baseline['product'],baseline['package']),'package changed after bores')
         batch=Path(tempfile.mkdtemp(prefix='installed-series-',dir=stage))
         print(batch,flush=True)
         state=dict(status='running',start=stamp(),preflight=[draw.name,restart.name],
-                   baseline=baseline,cycles=[])
+                   baseline=baseline,cycles=[],schema=SCHEMA,bores=[initial],probePreflight=logs.name)
+        state['earliestEnd']=(datetime.fromisoformat(state['start'])+timedelta(seconds=WINDOW)).isoformat()
+        print(f"预检通过，开始 {state['start']}，预计最早结束 {state['earliestEnd']}，到时完成当前整轮。"
+              f"安装包 {baseline['package']}，DLL {baseline['product']}，探针 {baseline['probe']}。"
+              "原六会话 engmenu engclose engholes engslots engsave engload，新增 bores 独立探针，"
+              "检查七孔板、改模重开和四份 PDF。预检不计时。",flush=True)
         clock=time.monotonic()
         def save(**changes):
             state.update(changes,elapsed=int(time.monotonic()-clock),updated=stamp())
@@ -92,6 +159,11 @@ def run(draw,restart=None):
                 cycle,record=audit(*groups,live=True)
                 rows.extend(cycle)
                 validate(pre+rows,record,baseline)
+                save(current=f'{number:03}-bores')
+                bore=bore_evidence(batch/f'{number:03}-bores.json',baseline['probe'],True)
+                validate_bores(pre+rows,state['bores']+[bore])
+                require(candidate(stage)==(baseline['product'],baseline['package']),'package changed after bores')
+                state['bores'].append(bore)
                 state['cycles'].append(record)
                 save(current=None)
             save(status='passed',current=None)
@@ -125,6 +197,21 @@ def recheck(batch):
     require(set(logs)==set(batch.glob('*.log')),'unexpected groups')
     require(duration(rows)>=WINDOW and first<=datetime.fromisoformat(rows[0]['startedAt'])
             and last>=datetime.fromisoformat(rows[-1]['finishedAt']),'CAD duration')
+    if 'schema' in state:
+        require(state['schema']==SCHEMA and re.fullmatch('preflight-[a-zA-Z0-9_]{8}',state['probePreflight']),
+                'bores schema or preflight folder')
+        paths=[batch/f'{i:03}-bores.json' for i in range(1,len(state['cycles'])+1)]
+        require(set(paths)==set(batch.glob('*-bores.json')),'bores group count')
+        paths.insert(0,stage/state['probePreflight']/'bores.json')
+        evidence=[bore_evidence(path,baseline['probe']) for path in paths]
+        require(evidence==state['bores'] and datetime.fromisoformat(evidence[0]['finishedAt'])<=first and
+                datetime.fromisoformat(evidence[-1]['finishedAt'])<=last,'bores evidence changed or out of bounds')
+        validate_bores(pre+rows,evidence)
+        print('PASS bores probe sessions (excluding preflight):',len(evidence)-1)
+    else:
+        require('bores' not in state and 'probePreflight' not in state and not list(batch.glob('*-bores.json')),
+                'missing bores schema')
+        print('Historical six-session coverage only, no bores')
     return len(rows)
 
 

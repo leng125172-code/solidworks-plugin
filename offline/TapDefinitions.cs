@@ -56,6 +56,34 @@ namespace SWOffline.Layout {
             return ValidDefinition(s,upper,lower);
         }
 
+        // Plain extruded cuts in 2021 expose a native diameter plus affixes.
+        // A missing variable list by itself is never proof of an association.
+        internal readonly struct CutCallout {
+            readonly double diameter;
+            readonly bool stockProfile;
+            readonly string prefix,suffix;
+            internal CutCallout(double valueMm,string before,string after,bool stock=false){
+                stockProfile=stock;
+                diameter=valueMm;prefix=Compact(before);suffix=Compact(after);
+            }
+            internal bool Matches(Spec s,int count,string text,string upper,string lower){
+                if((stockProfile && s.Type!=Kind.Through) || count<1 || s.Purpose!=HoleDesign.Use.Plain || s.NeedsSection ||
+                   diameter<=0 || diameter!=(s.HasMouth?s.Outer:s.Pilot) ||
+                   !String.IsNullOrWhiteSpace(lower) || text!=Expected(s,count))return false;
+                string qty=count==1?"":count+"X";
+                string side=s.Face==Side.Rear?"反面":"";
+                string depth="<HOLE-DEPTH>"+Num(s.Depth);
+                string head=Compact(upper).Replace("x","X").Replace("×","X");
+                string before=prefix.Replace("x","X").Replace("×","X");
+                if(s.Type==Kind.Counterbore)
+                    return head==qty+"<MOD-DIAM>"+Num(s.Pilot)+"贯穿" &&
+                        before==side+"<HOLE-SPOT><MOD-DIAM>" && suffix==depth;
+                if(head!="")return false;
+                if(s.Type==Kind.Through)return before==qty+"<MOD-DIAM>" && suffix=="贯穿";
+                return s.Type==Kind.Blind && before==qty+side+"<MOD-DIAM>" && suffix==depth;
+            }
+        }
+
         internal static bool LabelMatches(Spec s,int count,string label,string upper,string lower){
             if(count<1 || String.IsNullOrEmpty(label))return false;
             if(s.Purpose==HoleDesign.Use.Plain)

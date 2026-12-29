@@ -34,13 +34,13 @@ namespace SWOffline.Layout {
                     var size=holes[ids[0]].Size;
                     bool special=size.NeedsDefinition;
                     string Definition(swDimensionTextParts_e part)=>special?d.GetText((int)part):null;
-                    if(size.Type==BoreGeometry.Kind.Countersink && !BoreGeometry.SinkDefinitions(
-                        Definition(swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition),
-                        Definition(swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition)))
+                    var upper=Definition(swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition);
+                    var lower=Definition(swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition);
+                    if(size.Type==BoreGeometry.Kind.Countersink && !BoreGeometry.SinkDefinitions(upper,lower))
                         throw new InvalidDataException($"H36 组合板 H{ids[0]+1} 沉头孔径、大径或夹角缺少原生变量。");
-                    if(!BoreGeometry.LabelMatches(size,1,BoreNotes.Label(d),
-                        Definition(swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition),
-                        Definition(swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition)))
+                    var label=BoreNotes.Label(d);
+                    if(!BoreGeometry.LabelMatches(size,1,label,upper,lower) &&
+                       !BoreNotes.ReadCut(d,edges[0],upper,lower).Matches(size,1,label,upper,lower))
                         throw new InvalidDataException($"H28 组合板 H{ids[0]+1} 孔注、设计规格或原生关联变量不符。");
                     seen[ids[0]]=true;
                 }
