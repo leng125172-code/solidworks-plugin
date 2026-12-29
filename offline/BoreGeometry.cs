@@ -110,7 +110,33 @@ namespace SWOffline.Layout {
                 IEnumerable<(double x,double y,double z,double diameter,string text,string upper,string lower,CutCallout cut)> notes,
                 double front,double back,bool complete){
             var matched=new HashSet<Spec>();
-            foreach(var n in notes){
+            var all=notes.ToArray();
+            var used=new HashSet<int>();
+            // Some 2021 cuts expose only the recess from the rear. Accept a
+            // split callout only with a second native edge on the front face
+            // of the very same scheduled through hole, independent of order.
+            foreach(var group in groups.Where(g=>g.Key.Type==Kind.Counterbore &&
+                g.Key.Face==Side.Rear && g.Count()==1)){
+                var hole=group.Single();
+                var spec=group.Key;
+                var same=Enumerable.Range(0,all.Length).Where(i=>all[i].x==hole.X && all[i].y==hole.Y).ToArray();
+                if(same.Length!=2 || front<=back)continue;
+                var pilot=new Spec(Kind.Through,Side.Both,spec.Pilot,0,0);
+                bool mouth=false,through=false;
+                foreach(int i in same){
+                    var a=all[i];
+                    if(a.z==back && a.diameter==spec.Outer && a.cut.RearMouth(spec,a.text,a.upper,a.lower))mouth=true;
+                    if(a.z==front && a.diameter==spec.Pilot &&
+                       (a.cut.Matches(pilot,1,a.text,a.upper,a.lower) ||
+                        LabelMatches(pilot,1,a.text,a.upper,a.lower)))through=true;
+                }
+                if(!mouth || !through)continue;
+                if(!used.Add(same[0]) || !used.Add(same[1]))throw new InvalidDataException("B16 重复反面孔组。");
+                matched.Add(spec);
+            }
+            for(int index=0;index<all.Length;index++){
+                if(used.Contains(index))continue;
+                var n=all[index];
                 var hits=groups.Where(g=>n.z==(g.Key.Face==Side.Rear?back:front) &&
                     n.diameter==(g.Key.HasMouth?g.Key.Outer:g.Key.Pilot) &&
                     g.Any(b=>b.X==n.x && b.Y==n.y)).ToArray();

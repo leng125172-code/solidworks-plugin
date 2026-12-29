@@ -208,6 +208,21 @@ namespace SWOffline.Layout {
                     throw new InvalidDataException("B18 孔注空间不足，请核对孔中心 X="+Num(b.X)+" Y="+Num(b.Y)+" mm。");
                 fixedItems.Add(note);
                 added++;
+                if(group.Count()==1 && b.Size.Type==Kind.Counterbore && b.Size.Face==Side.Rear &&
+                    !String.IsNullOrWhiteSpace(b.Size.Basis)){
+                    var targets=((IAnnotation)note.GetAnnotation()).GetAttachedEntities3() as object[];
+                    var top=note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition);
+                    var bottom=note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition);
+                    if(targets?.Length==1 && targets[0] is IEdge rim &&
+                        ReadCut(note,rim,top,bottom).RearMouth(b.Size,Label(note),top,bottom)){
+                        var pilot=new BoreGeometry{X=b.X,Y=b.Y,Size=new Spec(Kind.Through,Side.Both,b.Size.Pilot,0,0)};
+                        var extra=Add(doc,view,pilot,1,cx,cy-.012);
+                        if(CalloutPlacement.TryPlace(doc,extra,fixedItems,outline,w*1000,h*1000,gap,out var attempts,zones,neighbors)==CalloutPlacement.Result.NeedsReview)
+                            throw new InvalidDataException($"B18 X={b.X} Y={b.Y} 反面沉孔的贯穿孔标注空间不足。");
+                        fixedItems.Add(extra);
+                        added++;
+                    }
+                }
             }
             Verify(view,true,opening,scheduled);
             return added;

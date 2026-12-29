@@ -79,6 +79,14 @@ namespace SWOffline.Layout {
                 stockProfile=stock;
                 diameter=valueMm;prefix=Compact(before);suffix=Compact(after);
             }
+            internal bool RearMouth(Spec s,string label,string upper,string lower){
+                return !stockProfile && !cone && s.Type==Kind.Counterbore && s.Face==Side.Rear &&
+                    s.Purpose==HoleDesign.Use.Plain && !String.IsNullOrWhiteSpace(s.Basis) &&
+                    s.Pilot>0 && s.Pilot<s.Outer && s.Depth>0 && s.Depth<s.Stock &&
+                    diameter==s.Outer && Compact(upper)=="" && Compact(lower)=="" &&
+                    prefix=="反面<MOD-DIAM>" && suffix=="<HOLE-DEPTH>"+Num(s.Depth) &&
+                    label==prefix+Num(s.Outer)+suffix;
+            }
             internal bool PinSource(Spec s,string upper,string lower){
                 return !cone && s.Purpose==HoleDesign.Use.Pin && s.Type==Kind.Through && !s.NeedsSection &&
                     !String.IsNullOrWhiteSpace(s.Basis) && !String.IsNullOrWhiteSpace(s.Tolerance) &&

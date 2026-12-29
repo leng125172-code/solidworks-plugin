@@ -96,6 +96,21 @@ internal static class TapDefinitionCases {
                 assert(e.Message.StartsWith("H41 X=15 Y=45 "),"H05 locate missing pilot");
             }
         }
+        var small=(15d,45d,20d,7d,"<MOD-DIAM>7贯穿","","",new CutCallout(7,"<MOD-DIAM>","贯穿"));
+        foreach(bool complete in new[]{false,true}){
+            assert(MatchNativeNotes(rearGroups,new[]{small,incompleteRear},20,0,complete).Count==1,"H05 linked rim pair");
+            assert(MatchNativeNotes(rearGroups,new[]{incompleteRear,small},20,0,complete).Count==1,"H05 pair order");
+            for(int i=0;i<5;i++){
+                var bad=small;
+                if(i==0)bad.Item1+=.1;
+                if(i==1)bad.Item3=0;
+                if(i==2)bad.Item4=8;
+                if(i==3)bad.Item8=default;
+                if(i==4)bad.Item5="<MOD-DIAM>7";
+                try{MatchNativeNotes(rearGroups,new[]{incompleteRear,bad},20,0,complete);assert(false,"H05 invalid pair");}
+                catch(InvalidDataException){assert(true,"H05 reject unrelated pilot");}
+            }
+        }
         var pin=new Spec(new Spec(Kind.Through,Side.Both,8,0,0),records["H09"]);
         var through=new Spec(new Spec(Kind.Through,Side.Both,8.5,0,0),records["H10"]);
         var blind=new Spec(new Spec(Kind.Blind,Side.Front,8.5,0,16,2.553658),records["H11"]);
