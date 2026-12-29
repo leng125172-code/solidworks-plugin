@@ -84,7 +84,22 @@ namespace SWOffline.Layout {
                     diameter>0 && diameter==s.Pilot && s.Nominal==diameter &&
                     Compact(upper)=="" && Compact(lower)=="" && prefix=="<MOD-DIAM>" && suffix=="贯穿";
             }
+            // The two-cut drill keeps its native straight depth suffix.
+            // Only the verified design angle is appended. The axial
+            // section independently checks the wall, apex and remaining web.
+            internal bool DrillCut(Spec s,int count,string upper,string lower,bool annotated){
+                if(stockProfile || s.Purpose!=HoleDesign.Use.Plain || s.Type!=Kind.Blind ||
+                    !(s.TipHeight>0 && s.TipAngle>0 && s.Depth>0 && s.Stock>s.Depth+s.TipHeight) ||
+                    String.IsNullOrWhiteSpace(s.Basis) || diameter!=s.Pilot || diameter<=0 || count<1 ||
+                    Compact(upper)!="" || Compact(lower)!="")return false;
+                string qty=count==1?"":count+"X";
+                string side=annotated && s.Face==Side.Rear?"反面":"";
+                return prefix.Replace("x","X").Replace("×","X")==qty+side+"<MOD-DIAM>" &&
+                    suffix=="<HOLE-DEPTH>"+Num(s.Depth)+(annotated?Supplement(s):"");
+            }
             internal bool Matches(Spec s,int count,string text,string upper,string lower){
+                if(s.Type==Kind.Blind && s.TipHeight>0)
+                    return DrillCut(s,count,upper,lower,true) && text==Expected(s,count);
                 if(s.Purpose==HoleDesign.Use.Pin){
                     if(count<1 || suffix!="贯穿"+Supplement(s) || text!=Expected(s,count))return false;
                     string pinQty=count==1?"":count+"X";

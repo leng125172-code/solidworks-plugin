@@ -112,6 +112,15 @@ internal static class TapDefinitionCases {
         var drilled=new Spec(new Spec(Kind.Blind,Side.Front,8,0,12,2.403442),records["H03"]);
         const string drill="<MOD-DIAM> <hw-diam> <HOLE-DEPTH> <hw-depth>";
         const string printed="<MOD-DIAM>8<HOLE-DEPTH>12钻尖118°";
+        var rawDrill=new CutCallout(8,"<MOD-DIAM>","<HOLE-DEPTH>12");
+        var cutDrill=new CutCallout(8,"<MOD-DIAM>","<HOLE-DEPTH>12"+tip);
+        assert(rawDrill.DrillCut(drilled,1,"","",false),"H03 straight cut depth");
+        assert(cutDrill.Matches(drilled,1,printed,"",""),"H03 cut with measured tip");
+        assert(!rawDrill.Matches(drilled,1,printed,"",""),"H03 missing angle");
+        assert(!cutDrill.Matches(drilled,1,printed,"",tip),"H03 duplicate angle");
+        assert(!cutDrill.Matches(blind,1,printed,"",""),"H03 excludes tapped pilot");
+        foreach(var d in new[]{"14.403442","11.99","12钻尖118°","0",""})
+            assert(!new CutCallout(8,"<MOD-DIAM>","<HOLE-DEPTH>"+d).DrillCut(drilled,1,"","",false),"H03 reject stale depth "+d);
         assert(drilled.NeedsDefinition && LabelMatches(drilled,1,printed,"",drill+" "+tip),"H03 lower row");
         assert(LabelMatches(drilled,1,printed,drill,tip),"H03 upper row");
         foreach(var bad in new[]{drill.Replace("<hw-diam>","8")+tip,drill.Replace("<hw-depth>","12")+tip,

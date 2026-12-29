@@ -105,9 +105,10 @@ namespace SWOffline.Layout {
                 }
                 if(bore.Size.NeedsDefinition){
                     var upper=note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition);
-                    if(bore.Size.Purpose==HoleDesign.Use.Pin && prefixText=="" &&
-                        ReadCut(note,edge,upper,note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition))
-                            .PinSource(bore.Size,upper,prefixText)){
+                    var lowerDef=note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition);
+                    var cut=prefixText=="" && bore.Size.Purpose!=HoleDesign.Use.Thread?
+                        ReadCut(note,edge,upper,lowerDef):default;
+                    if(cut.PinSource(bore.Size,upper,lowerDef) || cut.DrillCut(bore.Size,1,upper,lowerDef,false)){
                         int suffix=(int)swDimensionTextParts_e.swDimensionTextSuffix;
                         note.SetText(suffix,note.GetText(suffix)+supplement);
                         supplement="";
