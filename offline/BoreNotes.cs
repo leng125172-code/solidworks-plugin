@@ -73,6 +73,19 @@ namespace SWOffline.Layout {
                 qty="";
             }
             var supplement=Supplement(bore.Size);
+            if(bore.Size.Purpose==HoleDesign.Use.Thread){
+                int below=(int)swDimensionTextParts_e.swDimensionTextCalloutBelow;
+                int belowDef=(int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition;
+                var above=note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition);
+                var row=MissingTapRow(bore.Size,above,note.GetText(belowDef));
+                if(row!=null && String.IsNullOrWhiteSpace(note.GetText(below))){
+                    note.SetText(below,row);
+                    doc.ForceRebuild3(false);
+                    if(!LabelMatches(bore.Size,1,Label(note),above,note.GetText(belowDef)))
+                        throw new InvalidDataException($"H41 X={bore.X} Y={bore.Y} TapReadback 螺纹行未解析或显示与设计不符。");
+                    supplement="";
+                }
+            }
             if(supplement.Length>0){
                 int lower=(int)swDimensionTextParts_e.swDimensionTextCalloutBelow;
                 var prefixText="";

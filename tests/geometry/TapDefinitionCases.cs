@@ -100,6 +100,13 @@ internal static class TapDefinitionCases {
         const string bottomPilot="<MOD-DIAM> <hw-tapdrldia> <HOLE-DEPTH> <hw-tapdrldepth>";
         const string bottomTapLabel="M10X1.5-6H<HOLE-DEPTH>12",bottomPilotLabel="<MOD-DIAM>8.5<HOLE-DEPTH>16";
         const string tip="钻尖118°";
+        var generated=MissingTapRow(blind,bottomPilot,"");
+        assert(generated=="<hw-threaddesc>-<hw-threadclass><HOLE-DEPTH><hw-threaddepth> "+tip,"native blind tap row");
+        assert(LabelMatches(blind,1,bottomPilotLabel+bottomTapLabel+tip,bottomPilot,generated),"native tap readback");
+        assert(MissingTapRow(through,pilot,null)=="<hw-threaddesc>-<hw-threadclass><hw-thru>","native full tap row");
+        assert(MissingTapRow(blind,bottomPilot,"existing")==null,"preserve occupied lower row");
+        assert(MissingTapRow(blind,bottomPilotLabel,"")==null,"reject static pilot");
+        assert(MissingTapRow(pin,pilot,"")==null,"never infer tap from pin");
         var drilled=new Spec(new Spec(Kind.Blind,Side.Front,8,0,12,2.403442),records["H03"]);
         const string drill="<MOD-DIAM> <hw-diam> <HOLE-DEPTH> <hw-depth>";
         const string printed="<MOD-DIAM>8<HOLE-DEPTH>12钻尖118°";

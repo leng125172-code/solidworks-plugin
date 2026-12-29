@@ -34,6 +34,15 @@ namespace SWOffline.Layout {
             if(through && Thread(a) && b=="")return Rows.Thread;
             return Rows.Invalid;
         }
+        // Fill an empty second row only when a measured, scheduled tap
+        // already has the exact native pilot row. Never substitute numbers.
+        internal static string MissingTapRow(Spec s,string upper,string lower){
+            if(s.Purpose!=HoleDesign.Use.Thread || String.IsNullOrWhiteSpace(s.Basis) ||
+                !String.IsNullOrWhiteSpace(lower))return null;
+            string row="<hw-threaddesc>-<hw-threadclass>"+
+                (s.Type==Kind.Through?"<hw-thru>":"<HOLE-DEPTH><hw-threaddepth>")+" "+Supplement(s);
+            return Definition(s,upper,row)==Rows.PilotFirst?row.TrimEnd():null;
+        }
         internal static bool ValidDefinition(Spec s,string upper,string lower)=>
             Definition(s,upper,lower)!=Rows.Invalid;
 
