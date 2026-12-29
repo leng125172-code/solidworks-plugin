@@ -141,7 +141,7 @@ namespace SWOffline.Layout {
             if(records!=null)WizardTap.CheckSites(records,verified);
         }
 
-        static string Bind(IModelDoc2 doc,string config,BoreGeometry[] bores,double? thickness,
+        internal static string Bind(IModelDoc2 doc,string config,BoreGeometry[] bores,double? thickness,
                            out HoleDesign.Record[] ordered){
             ordered=null;
             var part=(IPartDoc)doc;

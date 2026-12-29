@@ -78,18 +78,23 @@ print(json.dumps(r))
                     self.assertFalse((self.reports/(mode+'.log')).exists())
 
     def test_system_close_requires_com_and_matching_callbacks(self):
-        for mode in ('syscom','systest','bores'):
+        for mode in ('syscom','systest','bores','h13'):
             probe=mode!='syscom'
             report=dict(mode=mode,closeMethod='SC_CLOSE',inputChanged=False,
                         loaded=probe,unloaded=probe,revision='29.5.1',beforeClose=0,
                         detachedAt='2026-12-28T00:01:00Z')
+            if probe:
+                report.update(beforeRegister=0,loadCode=0,beforeUnload=0,unloadCode=0)
+            if mode=='h13':
+                report['trial']=dict(stage='passed',h13Bound='12')
+                for trial in (dict(stage='passed'),dict(stage='failed',h13Bound='12'),
+                              dict(stage='passed',h13Bound='11'),dict(stage='passed',h13Bound=12)):
+                    self.assertNotEqual(self.sample(json.dumps(dict(report,trial=trial)),mode).returncode,0)
             if mode=='bores':
                 report['trial']=dict(stage='passed',reopened='6+1+0',changedPair='4->5',issues='0')
                 for field in report['trial']:
                     bad=dict(report,trial=dict(report['trial'],**{field:'missing'}))
                     self.assertNotEqual(self.sample(json.dumps(bad),mode).returncode,0)
-            if probe:
-                report.update(beforeRegister=0,loadCode=0,beforeUnload=0,unloadCode=0)
             good=self.sample(json.dumps(report),mode)
             self.assertEqual(good.returncode,0,good.stderr)
             for key,value in report.items():

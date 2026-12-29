@@ -13,8 +13,10 @@ namespace SWOffline {
         readonly string templates=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.CommonApplicationData),"SOLIDWORKS","SOLIDWORKS 2021","templates");
         readonly Dictionary<string,string> facts=new Dictionary<string,string>();
         public DrawingTrial(ISldWorks sw) { app=sw; }
+        string h13Trace;
         void Check(bool ok,string stage) {
             facts["stage"]=stage;
+            if(h13Trace!=null)File.AppendAllText(h13Trace,DateTime.UtcNow.ToString("O")+" "+stage+" "+ok+"\r\n");
             if(!ok) throw new InvalidOperationException(stage);
         }
         void Save(IModelDoc2 doc,string path) {
@@ -163,6 +165,7 @@ namespace SWOffline {
                 }
                 part=(IModelDoc2)app.NewDocument(Path.Combine(templates,"gb_part.prtdot"),0,0,0);
                 Check(part!=null,"part");
+                if(mode=="h13"){H13(ref part,partPath);facts["stage"]="passed";return facts;}
                 if(ChannelMode(mode) || GrooveMode(mode) || LayeredMode(mode)){
                     bool cross=mode.Contains("cross");
                     if(LayeredMode(mode))BuildLayered(part);
@@ -423,7 +426,7 @@ namespace SWOffline {
                 app.CloseDoc(doc.GetTitle());doc=null;
                 Advanced(ref doc,part,partPath,drawing,folder,names[1],x,y,format);
                 facts["stage"]="passed";
-            } catch(Exception ex){if((mode=="bores" || stepMenu || mode=="views" || dual || mode=="slots" || mode=="slotmix" || window) && ex is InvalidDataException)facts["detail"]=ex.Message.Split(' ')[0];facts["error"]=ex.GetType().Name;facts["hr"]=ex.HResult.ToString();}
+            } catch(Exception ex){if((mode=="h13" || mode=="bores" || stepMenu || mode=="views" || dual || mode=="slots" || mode=="slotmix" || window) && ex is InvalidDataException)facts["detail"]=ex.Message.Split(' ')[0];facts["error"]=ex.GetType().Name;facts["hr"]=ex.HResult.ToString();}
             finally {
                 if(doc!=null) app.CloseDoc(doc.GetTitle());
                 if(part!=null) app.CloseDoc(part.GetTitle());

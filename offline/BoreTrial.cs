@@ -17,13 +17,14 @@ namespace SWOffline {
                     Check(sm.CreateCircleByRadius(x*.001,-.013,0,.002)!=null,"lower");
             }finally{sm.AddToDB=old;}
         }
-        void CutBores(IModelDoc2 part,bool panel=false,bool axial=false){
-            double draft=0;
+        void CutBores(IModelDoc2 part,bool panel=false,bool axial=false,bool twelve=false){
+            double draft=0,ledge=0;
             void Cut(int sign,double depth,params double[][] circles){
                 part.ClearSelection2(true);
                 var body=(IBody2)((object[])((IPartDoc)part).GetBodies2(0,false))[0];
                 var face=((object[])body.GetFaces()).Cast<IFace2>()
                     .Where(f=>((ISurface)f.GetSurface()).IsPlane() && ((double[])f.Normal)[2]*sign>.999)
+                    .Where(f=>ledge==0 || Math.Abs(((double[])((ISurface)f.GetSurface()).PlaneParams)[5]-ledge)<1e-8)
                     .OrderByDescending(f=>f.GetArea()).First();
                 Check(((IEntity)face).Select4(false,null),"selectFace"+sign);
                 var sm=part.SketchManager;
@@ -35,7 +36,7 @@ namespace SWOffline {
                 try{
                     sm.AddToDB=true;
                     foreach(var c in circles){
-                        var point=(IMathPoint)math.CreatePoint(new[]{c[0]*.001,c[1]*.001,sign>0?.008:0});
+                        var point=(IMathPoint)math.CreatePoint(new[]{c[0]*.001,c[1]*.001,sign>0?(ledge>0?ledge:twelve?.020:.008):0});
                         var p=(double[])((IMathPoint)point.MultiplyTransform(transform)).ArrayData;
                         Check(Math.Abs(p[2])<1e-8 && sm.CreateCircleByRadius(p[0],p[1],0,c[2]*.0005)!=null,"cutCircle"+sign);
                     }
@@ -44,6 +45,30 @@ namespace SWOffline {
                 var cut=part.FeatureManager.FeatureCut3(true,false,false,0,0,depth*.001,0,
                     draft>0,false,false,false,draft,0,false,false,false,false,false,true,true,false,false,false,0,0,false);
                 Check(cut!=null,"cut"+sign+"x"+depth);
+            }
+            if(twelve){
+                Cut(1,21,new double[]{15,75,8},new double[]{105,75,7},new double[]{15,45,7},
+                    new double[]{45,45,7},new double[]{75,45,6},new double[]{15,15,8});
+                Cut(1,12,new double[]{45,75,10},new double[]{75,75,8});
+                Cut(1,14,new double[]{105,15,8});
+                draft=59*Math.PI/180;
+                ledge=.008;
+                Cut(1,4/Math.Tan(draft),new double[]{75,75,8});
+                ledge=.006;
+                Cut(1,4/Math.Tan(draft),new double[]{105,15,8});
+                ledge=0;draft=0;
+                Cut(1,5,new double[]{105,75,13});
+                Cut(-1,5,new double[]{15,45,13});
+                Cut(1,10,new double[]{75,45,10});
+                Cut(1,4,new double[]{75,45,15},new double[]{105,15,14});
+                draft=Math.PI/4;
+                Cut(1,3.5,new double[]{45,45,14});
+                ledge=.016;
+                Cut(1,3,new double[]{105,15,14});
+                ledge=0;
+                draft=Math.Atan(.05);
+                Cut(1,21,new double[]{105,45,10});
+                return;
             }
             if(axial){
                 // In memory only, on the owned part after closing the association test.
