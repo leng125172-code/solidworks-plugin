@@ -164,12 +164,13 @@ namespace SWOffline.Layout {
             Need(fields.Count==bores.Length+1,"属性数量与实际孔数不符，请清除失效记录。");
             var records=HoleSchedule.Read(k=>fields.TryGetValue(k,out var v)?v:null,config,bores.Length);
             var mapped=new HoleDesign.Record[bores.Length];
+            var heights=BoreNotes.FaceHeights(body);
             foreach(var record in records){
                 var id=record.Site.Id;
                 var edge=part.GetEntityByName(id,(int)swSelectType_e.swSelEDGES) as IEdge;
                 Need(edge!=null,"找不到命名孔口边 "+id);
-                var hits=Enumerable.Range(0,bores.Length).Where(i=>
-                    BoreNotes.IsOpening(edge,bores[i],BoreNotes.FaceZ(body,bores[i].Size))).ToArray();
+                var matches=BoreNotes.OpeningMatcher(edge);
+                var hits=Enumerable.Range(0,bores.Length).Where(i=>matches(bores[i],heights(bores[i].Size))).ToArray();
                 Need(hits.Length==1 && mapped[hits[0]]==null,"孔口重复或加工面不符 "+id);
                 mapped[hits[0]]=record;
             }

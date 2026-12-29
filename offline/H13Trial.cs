@@ -84,10 +84,12 @@ namespace SWOffline {
                 "SWOffline","H13.properties")).Select(l=>l.Split('=')).ToDictionary(a=>a[0],a=>a[1]);
             var records=HoleSchedule.Read(k=>fields[k],"Plate",12);
             var edges=((object[])Body().GetEdges()).Cast<IEdge>().ToArray();
+            var heights=BoreNotes.FaceHeights(Body());
+            var rims=edges.Select(edge=>new{edge,match=BoreNotes.OpeningMatcher(edge)}).ToArray();
             foreach(var r in records){
                 Check(true,"h13Rim"+r.Site.Id);
                 var hit=holes.Single(b=>b.X==r.Site.X && b.Y==r.Site.Y);
-                var rim=edges.Single(e=>BoreNotes.IsOpening(e,hit,BoreNotes.FaceZ(Body(),hit.Size)));
+                var rim=rims.Single(e=>e.match(hit,heights(hit.Size))).edge;
                 Check(((IPartDoc)part).SetEntityName(rim,r.Site.Id),"h13Name"+r.Site.Id);
             }
             foreach(var f in fields)Check(part.Extension.get_CustomPropertyManager("Plate").Add3(f.Key,

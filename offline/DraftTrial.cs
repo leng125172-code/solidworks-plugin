@@ -90,7 +90,7 @@ namespace SWOffline {
             }
             void WaitDone(){
                 string state="";
-                for(int i=0;i<(LayeredMode(control)?1200:400);i++){
+                for(int i=0;i<(LayeredMode(control) || control=="h13part"?1200:400);i++){
                     if(product!=null){
                         if(FindReview(pid,title)!=IntPtr.Zero)break;
                         try{
@@ -128,6 +128,30 @@ namespace SWOffline {
             }
             facts["fixtureId"]=Path.GetFileName(folder);
             var before=ReadDrawing();
+            if(control=="h13part"){
+                int initial=app.GetDocumentCount();
+                Run("确认基准并补孔注");WaitDone();
+                var preview=app.IActiveDoc2;
+                Check(preview is IDrawingDoc && preview.GetPathName()==
+                    Directory.GetFiles(folder,"SWDraft-*.SLDDRW").Single(),"h13Preview");
+                var drawing13=(IDrawingDoc)preview;
+                var views13=new PlateViews(drawing13,true,true);
+                Check(views13.All.Count==7 && views13.Side!=null && views13.Back!=null &&
+                    views13.Iso!=null && views13.All.All(v=>v.ReferencedConfiguration=="Plate" &&
+                    ((IModelDoc2)v.ReferencedDocument).GetPathName()==source),"h13Views");
+                var mounted=BoreReader.Read(views13.Main);
+                Check(mounted.Length==12 && ModelHoleSchedule.Bind(views13.Main,mounted)!=null,"h13Rebind");
+                ModelHoleSchedule.CheckThreadViews(views13,mounted);
+                facts["h13Bound"]="12";
+                facts["h13Views"]="7";
+                Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                Check(app.GetDocumentCount()==initial && ReadDrawing().SequenceEqual(before) &&
+                    !original.GetSaveFlag() && Directory.GetFiles(folder,"SWDraft-*").Length==0 &&
+                    !Directory.Exists(Path.Combine(folder,"demo-复核")),"h13Discard");
+                facts["entryPoint"]="SLDPRT";
+                facts["h13Discard"]="clean";
+                return;
+            }
             if(ChannelMode(control) || GrooveMode(control) || LayeredMode(control)){
                 var documents=app.GetDocumentCount();
                 var modelPath=Path.Combine(folder,"demo.SLDPRT");

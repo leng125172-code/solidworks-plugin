@@ -105,6 +105,25 @@ namespace SWOffline {
             IModelDoc2 part=null,doc=null;
             try {
                 Check(app.GetDocumentCount()==0,"empty");
+                if(mode=="h13part"){
+                    var origin=Directory.GetParent(folder).FullName;
+                    var proof=File.ReadAllLines(Path.Combine(origin,"H13.source"));
+                    Check(proof.Length==2 && Guid.TryParseExact(proof[0],"N",out _) &&
+                        proof[1].Length==64,"h13Source");
+                    string saved=Path.Combine(origin,proof[0],"demo.SLDPRT");
+                    Check(LayeredHash(saved)==proof[1],"h13SourceHash");
+                    File.Copy(saved,partPath,false);
+                    Check(LayeredHash(partPath)==proof[1],"h13CopyHash");
+                    int openErr=0,openWarn=0;
+                    part=app.OpenDoc6(partPath,1,1,"Plate",ref openErr,ref openWarn);
+                    Check(part!=null && part.GetPathName()==partPath && openErr==0 && openWarn==0 &&
+                        part.ConfigurationManager.ActiveConfiguration.Name=="Plate","h13PartOpen");
+                    facts["partHash"]=proof[1];
+                    DraftTrial(part,null,partPath,folder,true,true,control:mode);
+                    Check(LayeredHash(saved)==proof[1],"h13OriginalHash");
+                    facts["stage"]="passed";
+                    return facts;
+                }
                 if(mode=="engbundle"){BundleTrial();facts["stage"]="passed";return facts;}
                 if(mode=="engsave" || (installed && mode=="a4part")){
                     var path=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),

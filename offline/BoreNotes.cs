@@ -33,19 +33,25 @@ namespace SWOffline.Layout {
                 d.GetText((int)swDimensionTextParts_e.swDimensionTextPrefixDefinition),
                 d.GetText((int)swDimensionTextParts_e.swDimensionTextSuffixDefinition),stock);
         }
-        internal static bool IsOpening(IEdge edge,BoreGeometry bore,double faceZ){
+        // Snapshot only numeric data during one read. Never retain a COM
+        // object across feature edits, rebuilds or a configuration switch.
+        internal static Func<BoreGeometry,double,bool> OpeningMatcher(IEdge edge){
             var curve=(ICurve)edge.GetCurve();
-            if(!curve.IsCircle() || edge.GetStartVertex()!=null)return false;
+            if(!curve.IsCircle() || edge.GetStartVertex()!=null)return (b,z)=>false;
             var c=(double[])curve.CircleParams;
-            var s=bore.Size;
-            return Mm(c[0])==bore.X && Mm(c[1])==bore.Y && Mm(c[2])==faceZ &&
-                Mm(c[6]*2)==(s.HasMouth?s.Outer:s.Pilot);
+            double x=Mm(c[0]),y=Mm(c[1]),height=Mm(c[2]),diameter=Mm(c[6]*2);
+            return (b,z)=>x==b.X && y==b.Y && height==z &&
+                diameter==(b.Size.HasMouth?b.Size.Outer:b.Size.Pilot);
         }
+        internal static bool IsOpening(IEdge edge,BoreGeometry bore,double faceZ)=>
+            OpeningMatcher(edge)(bore,faceZ);
         static IBody2 Body(IView view)=>(IBody2)((object[])((IPartDoc)view.ReferencedDocument).GetBodies2(0,false))[0];
-        internal static double FaceZ(IBody2 body,Spec s){
-            var z=((object[])body.GetVertices()).Cast<IVertex>().Select(p=>Mm(((double[])p.GetPoint())[2]));
-            return s.Face==Side.Rear?z.Min():z.Max();
+        internal static Func<Spec,double> FaceHeights(IBody2 body){
+            var z=((object[])body.GetVertices()).Cast<IVertex>().Select(p=>Mm(((double[])p.GetPoint())[2])).ToArray();
+            double rear=z.Min(),front=z.Max();
+            return s=>s.Face==Side.Rear?rear:front;
         }
+        internal static double FaceZ(IBody2 body,Spec s)=>FaceHeights(body)(s);
         internal static IDisplayDimension Add(IModelDoc2 doc,IView view,BoreGeometry bore,int count,double x,double y){
             var body=Body(view);
             var z=FaceZ(body,bore.Size);
