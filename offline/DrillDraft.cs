@@ -26,12 +26,15 @@ namespace SWOffline {
             return LayeredSections.DrawingCuts(Span(0),Span(1),thickness,local,vertical);
         }
 
+        static double[] DrillLine(IView main,IDrSection section)=>LayeredCutCheck.SheetLine(
+            section.GetLineInfo() as double[],((ISketch)main.GetSketch()).ModelToSketchTransform.IInverse().ArrayData as double[]);
+
         static DrillPlan ExistingDrills(PlateViews views,BoreGeometry[] bores,bool allowPartial=false){
             var actual=views.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView).ToArray();
             Require(actual.Length>0 && actual.All(v=>ReferenceEquals(v.GetBaseView(),views.Main)),
                 "H33 缺少必要轴剖视图或母视图引用有误。");
             var sections=actual.Select(v=>(IDrSection)v.GetSection()).ToArray();
-            var lines=sections.Select(s=>s.GetLineInfo() as double[]).ToArray();
+            var lines=sections.Select(s=>DrillLine(views.Main,s)).ToArray();
             var labels=sections.Select(s=>s.GetLabel()).ToArray();
             var origin=LayerOrigin(views.Main);
             DrillPlan found=null;
@@ -76,6 +79,20 @@ namespace SWOffline {
                 plan.Count==cuts.Sum(c=>c.Targets.Length) && plan.Marks==cuts.Sum(StepWitness.Count),"H33 轴剖孔数或轴剖面数量已改变。");
             var origin=LayerOrigin(main);
             int warnings=0;
+#if !ENGINEER_BUILD
+            if(Guid.TryParseExact(System.Environment.GetEnvironmentVariable("SWPLATE_H13_TRACE"),"N",out var trace)){
+                string Values(double[] numbers)=>string.Join(",",numbers.Select(v=>v.ToString("R",System.Globalization.CultureInfo.InvariantCulture)));
+                var lines=actual.Select(v=>(IDrSection)v.GetSection()).Select(s=>s.GetLabel()+" "+Values((double[])s.GetLineInfo())).ToList();
+                lines.Add("main "+Values((double[])main.ModelToViewTransform.ArrayData));
+                lines.Add("sketch "+Values((double[])((ISketch)main.GetSketch()).ModelToSketchTransform.ArrayData));
+                lines.AddRange(cuts.Select((c,i)=>{
+                    var a=LayerProject(main,origin,c.Start);var b=LayerProject(main,origin,c.End);
+                    return LayeredCutCheck.Label(plan.Layout,i)+" mm "+Values(new[]{a.X,a.Y,b.X,b.Y});
+                }));
+                File.WriteAllLines(Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
+                    "SWOffline","fixtures",trace.ToString("N")+"-axes.log"),lines);
+            }
+#endif
             for(int i=0;i<cuts.Length;i++){
                 var cut=cuts[i];var target=plan.Layout[i];
                 Require(DrillLayout.Printable(cut,thickness,target.Scale),
@@ -83,7 +100,7 @@ namespace SWOffline {
                 var matches=actual.Where(v=>v.GetSection() is IDrSection s && s.GetLabel()==LayeredCutCheck.Label(plan.Layout,i)).ToArray();
                 Require(matches.Length==1 && ReferenceEquals(matches[0].GetBaseView(),main),"H33 剖面标识或母视图引用有误。");
                 var view=matches[0];
-                LayeredCutCheck.Line(((IDrSection)view.GetSection()).GetLineInfo() as double[],
+                LayeredCutCheck.Line(DrillLine(main,(IDrSection)view.GetSection()),
                     LayerProject(main,origin,cut.Start),LayerProject(main,origin,cut.End));
                 LayeredCutCheck.Orientation(cut,(double[])view.ModelToViewTransform.ArrayData,target.Horizontal,target.Scale);
                 var box=new ViewEnvelope(view);

@@ -8,6 +8,14 @@ internal static class LayeredCutCheckCases {
             try{action();throw new Exception("accepted "+label);}
             catch(InvalidDataException e){assert(e.Message.StartsWith("G64 "),label);}
         }
+        var inverse=new double[]{1,0,0,0,1,0,0,0,1,.1291,.2069,0,1};
+        var raw=new double[]{-.065,-.03,0,-.05865,-.03,0,.065,-.03,0,.05865,-.03,0};
+        var converted=LayeredCutCheck.SheetLine(raw,inverse);
+        LayeredCutCheck.Line(converted,new Point(69.1,176.9),new Point(189.1,176.9));
+        Reject(()=>LayeredCutCheck.Line(converted,new Point(69.1,206.9),new Point(189.1,206.9)),"H13 wrong row");
+        Reject(()=>LayeredCutCheck.SheetLine(raw,new double[12]),"missing inverse scale");
+        inverse[12]=.5;
+        LayeredCutCheck.Line(LayeredCutCheck.SheetLine(raw,inverse),new Point(99.1,191.9),new Point(159.1,191.9));
         foreach(var cut in LayeredSections.Read(plate)){
             var u=(cut.End-cut.Start)*(1/cut.Length);
             var normal=new Point(-u.Y,u.X);

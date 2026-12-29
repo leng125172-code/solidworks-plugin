@@ -61,6 +61,18 @@ namespace SWOffline.Layout {
             return used.All(x=>x)?result:null;
         }
 
+        // GetLineInfo coordinates belong to the parent view sketch.
+        // Apply its inverse transform once, keeping metres until Line.
+        internal static double[] SheetLine(double[] data,double[] inverse){
+            Need(data!=null && data.Length>0 && data.Length%6==0 && data.All(Point.Finite));
+            Need(inverse!=null && inverse.Length>=13 && inverse.Take(13).All(Point.Finite) && inverse[12]>0);
+            var result=new double[data.Length];
+            for(int i=0;i<data.Length;i+=3)
+                for(int j=0;j<3;j++)
+                    result[i+j]=inverse[9+j]+inverse[12]*(data[i]*inverse[j]+data[i+1]*inverse[3+j]+data[i+2]*inverse[6+j]);
+            Need(result.All(Point.Finite));
+            return result;
+        }
         // IDrSection.GetLineInfo returns XYZ endpoint pairs for this
         // labelled section. Never match a nearby parallel cut by order.
         internal static void Line(double[] data,Point start,Point end){
