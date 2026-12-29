@@ -24,6 +24,8 @@ namespace SWOffline.Layout {
             string pilot=through?"<MOD-DIAM><hw-thrutapdrldia><hw-thru>":
                 "<MOD-DIAM><hw-tapdrldia><HOLE-DEPTH><hw-tapdrldepth>";
             bool Thread(string row){
+                if(!String.IsNullOrWhiteSpace(s.Basis) && s.Pitch>0)
+                    row=row.Replace("<hw-threaddesc>X"+Num(s.Pitch)+"-","<hw-threaddesc>-");
                 string tail=through?"<hw-thru>":"<HOLE-DEPTH><hw-threaddepth>";
                 return row=="<hw-threaddesc>-<hw-threadclass>"+tail ||
                     row=="<hw-threaddesc><hw-threadclass>"+tail ||
@@ -34,14 +36,15 @@ namespace SWOffline.Layout {
             if(through && Thread(a) && b=="")return Rows.Thread;
             return Rows.Invalid;
         }
-        // Fill an empty second row only when a measured, scheduled tap
-        // already has the exact native pilot row. Never substitute numbers.
-        internal static string MissingTapRow(Spec s,string upper,string lower){
+        // In 2021 the tap can live in the central dimension prefix.
+        // Supply pitch only from the bound schedule when the descriptor
+        // renders just the nominal size. Never derive it from the pilot.
+        internal static string CenterTap(Spec s,string above,string prefix,string displayed){
             if(s.Purpose!=HoleDesign.Use.Thread || String.IsNullOrWhiteSpace(s.Basis) ||
-                !String.IsNullOrWhiteSpace(lower))return null;
-            string row="<hw-threaddesc>-<hw-threadclass>"+
-                (s.Type==Kind.Through?"<hw-thru>":"<HOLE-DEPTH><hw-threaddepth>")+" "+Supplement(s);
-            return Definition(s,upper,row)==Rows.PilotFirst?row.TrimEnd():null;
+               !(s.Pitch>0) || Definition(s,above,prefix+Supplement(s))!=Rows.PilotFirst)return null;
+            var text=Compact(displayed);
+            if(!text.StartsWith("M"+Num(s.Nominal)+"-",StringComparison.Ordinal))return null;
+            return prefix.Replace("<hw-threaddesc>","<hw-threaddesc>X"+Num(s.Pitch));
         }
         internal static bool ValidDefinition(Spec s,string upper,string lower)=>
             Definition(s,upper,lower)!=Rows.Invalid;
@@ -115,6 +118,9 @@ namespace SWOffline.Layout {
             if(order==Rows.Invalid)return false;
             if(order==Rows.Pin)return label==Expected(s,count);
             string prefix=(count>1?count+"X":"")+(s.Face==Side.Rear?"反面":"");
+            label=System.Text.RegularExpressions.Regex.Replace(label.Replace("完全贯穿","贯穿"),
+                @"(?<![0-9.])([0-9]+)\.([0-9]*?)0+(?![0-9.])",m=>m.Groups[1].Value+
+                (m.Groups[2].Length==0?"":"."+m.Groups[2].Value));
             string thread="M"+Num(s.Nominal)+"X"+Num(s.Pitch);
             string end=s.Type==Kind.Through?"贯穿":"<HOLE-DEPTH>"+Num(s.ThreadDepth);
             string pilot="<MOD-DIAM>"+Num(s.Pilot)+(s.Type==Kind.Through?"贯穿":"<HOLE-DEPTH>"+Num(s.Depth));
