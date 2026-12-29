@@ -16,10 +16,13 @@ AXES = {
 
 
 def check(report, run, part_hash):
+    if not (report.get('inputChanged') is False and 'inputPolicy' not in report or
+            report.get('inputPolicy') == 'dedicated-win10' and 'inputChanged' not in report):
+        raise ValueError('input policy')
     expected = dict(mode="h13", revision="29.5.1", runId=run, phase="done",
                     status="passed", loaded=True, unloaded=True, closed=True,
                     beforeRegister=0, beforeUnload=0, beforeClose=0, loadCode=0,
-                    unloadCode=0, inputChanged=False, closeMethod="SC_CLOSE",
+                    unloadCode=0, closeMethod="SC_CLOSE",
                     exitRequested=True, exitOk=True, exitCode=0, remaining=0,
                     errorReport=False, remainingPids=[], monitorPids=[],
                     eventCheck="clear", probeCleanup=True)

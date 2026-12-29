@@ -12,7 +12,8 @@ def source(path):
             and path.parent.name == "h13-" + report["runId"]
             and report.get("status") == "passed" and report.get("phase") == "done"
             and report.get("probeCleanup") is True and report.get("exitOk") is True
-            and report.get("inputChanged") is False and report.get("remainingPids") == []
+            and (report.get('inputChanged') is False and 'inputPolicy' not in report or
+            report.get('inputPolicy') == 'dedicated-win10' and 'inputChanged' not in report) and report.get("remainingPids") == []
             and report.get("monitorPids") == [] and report.get("eventCheck") == "clear"
             and trial.get("stage") == "passed" and trial.get("h13Bound") == "12"
             and re.fullmatch("[0-9a-f]{32}", trial.get("fixtureId", ""))

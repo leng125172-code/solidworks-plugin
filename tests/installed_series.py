@@ -68,7 +68,8 @@ def bore_evidence(path,probe,live=False):
     fixture=verify(data,'bores')
     keys=bindings(data,False)
     require(data['probeHash']==probe and data.get('closeMethod')=='SC_CLOSE' and
-            data.get('inputChanged') is False and not data.get('recoveredController'),'probe or exit changed')
+            (data.get('inputChanged') is False and 'inputPolicy' not in data or
+            data.get('inputPolicy') == 'dedicated-win10' and 'inputChanged' not in data) and not data.get('recoveredController'),'probe or exit changed')
     run=ROOT/'reports'/'runs'/('bores-'+data['runId'])
     require((run/'output.log').read_bytes()==raw,'bores raw log changed')
     native=run/'native'

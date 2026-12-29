@@ -42,7 +42,7 @@ namespace SWOffline.Layout {
                 var witness=new AxialWitness(cut,id,thickness,rims.Select(r=>r.Ends).ToArray());
                 double x=witness.Vertex.X,z=witness.Vertex.Y,stock=witness.Stock,remaining=Math.Abs(z-stock);
 #if !ENGINEER_BUILD
-                if(Guid.TryParseExact(Environment.GetEnvironmentVariable("SWPLATE_H13_TRACE"),"N",out _))
+                if(Guid.TryParseExact(System.Environment.GetEnvironmentVariable("SWPLATE_H13_TRACE"),"N",out _))
                     where+=" x="+x+" z="+z+" stock="+stock;
 #endif
                 bool AtVertex(Point p)=>witness.At(p);

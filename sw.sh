@@ -15,7 +15,8 @@ if [[ "$1" != status ]]; then
 fi
 # A rejected start, SSH failure or interrupted pipe must not truncate evidence.
 capture_trial() {
-   local mode="$1" run id
+   local mode="$1" run id policy=""
+   if [[ "$host" == win10 ]]; then policy=" -DedicatedDesktop"; fi
    id=$(python3 -c 'import uuid; print(uuid.uuid4().hex)')
    run="reports/runs/$mode-$id"
    mkdir "$run"
@@ -23,17 +24,19 @@ capture_trial() {
    if [[ -f reports/$mode.log ]]; then
        mv "reports/$mode.log" "$run/previous.log"
    fi
-   sshcmd "powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\\Local\\SWOffline\\task.ps1 $mode -RunId $id" | tee "$run/output.log"
-   python3 - "$run/output.log" "$mode" "$id" <<'PYTHON'
+   sshcmd "powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\\Local\\SWOffline\\task.ps1 $mode$policy -RunId $id" | tee "$run/output.log"
+   python3 - "$run/output.log" "$mode" "$id" "$host" <<'PYTHON'
 import json,sys,re
 with open(sys.argv[1],encoding='utf-8-sig') as file:
     result=json.load(file)
+input_ok=(result.get('inputChanged') is False and 'inputPolicy' not in result or
+          sys.argv[4]=='win10' and result.get('inputPolicy')=='dedicated-win10' and 'inputChanged' not in result)
 if (result.get('runId')!=sys.argv[3] or result.get('mode')!=sys.argv[2]
         or (sys.argv[2] in ('baseline','sysclose') and (
             result.get('closeMethod')!=('SC_CLOSE' if sys.argv[2]=='sysclose' else 'WM_CLOSE')
-            or result.get('inputChanged') is not False or result.get('loaded') is not False))
+            or not input_ok or result.get('loaded') is not False))
         or (sys.argv[2] in ('syscom','systest','bores','h13','h13part') and (
-            result.get('closeMethod')!='SC_CLOSE' or result.get('inputChanged') is not False
+            result.get('closeMethod')!='SC_CLOSE' or not input_ok
             or not re.match(r'^29[.]5[.]1(?:[.]|$)',str(result.get('revision')))
             or not result.get('detachedAt') or type(result.get('beforeClose')) is not int
             or result['beforeClose']!=0 or result.get('loaded') is not (sys.argv[2]!='syscom')

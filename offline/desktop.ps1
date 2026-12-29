@@ -1,4 +1,4 @@
-param([ValidateSet('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','h13part','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing','baseline','sysclose','syscom','systest','com','test')]$Mode='test',[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')),[ValidatePattern('^[a-f0-9]{32}$')][string]$SavedId,[ValidatePattern('^[a-f0-9]{64}$')][string]$SavedHash)
+param([ValidateSet('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','h13part','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing','baseline','sysclose','syscom','systest','com','test')]$Mode='test',[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')),[ValidatePattern('^[a-f0-9]{32}$')][string]$SavedId,[ValidatePattern('^[a-f0-9]{64}$')][string]$SavedHash,[switch]$DedicatedDesktop)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 . "$PSScriptRoot\ExitCheck.ps1"
@@ -14,7 +14,9 @@ $owned=$false
 $r.mode=$Mode
 $control=$Mode -in 'baseline','sysclose'
 $systemClose=$Mode -in 'sysclose','syscom','systest','bores','h13','h13part'
-$watchInput=$control -or $systemClose
+$guardClose=$control -or $systemClose
+$watchInput=$guardClose -and !$DedicatedDesktop
+if($guardClose -and $DedicatedDesktop){$r.inputPolicy='dedicated-win10'}
 function Assert-QuietTrial {
     if($watchInput -and [ExitMonitor]::LastInput() -ne $inputAtLaunch){
         $r.inputChanged=$true
@@ -295,7 +297,11 @@ try {
             $r.closeRequestedAt=[DateTimeOffset]::Now.ToString('o')
             if($systemClose){
                 $r.closeMethod='SC_CLOSE'
-                $r.exitRequested=[ExitMonitor]::CloseSystemMenu($started.Id,$inputAtLaunch)
+                if($DedicatedDesktop){
+                    $r.exitRequested=[ExitMonitor]::CloseDedicatedFrame($started.Id)
+                }else{
+                    $r.exitRequested=[ExitMonitor]::CloseSystemMenu($started.Id,$inputAtLaunch)
+                }
             }else{
                 $r.closeMethod='WM_CLOSE'
                 $r.exitRequested=[ExitMonitor]::CloseFrame($started.Id)
@@ -306,7 +312,7 @@ try {
         $r.closeError=$_.Exception.GetBaseException().HResult
     } finally {
         if($sw){try{$sw.Dispose()}catch{$r.releaseError=$_.Exception.GetBaseException().HResult}}
-        if($watchInput -and !$r.exitRequested){
+        if($guardClose -and !$r.exitRequested){
             if(!$r.failedAt){$r.failedAt='closeNotSent'}
             $r.status='failed'
         }elseif($started){

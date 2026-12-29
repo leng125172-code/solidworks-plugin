@@ -42,6 +42,17 @@ print(json.dumps(r))
         env=dict(os.environ,CASE=case,PATH=str(self.root)+os.pathsep+os.environ['PATH'])
         return subprocess.run(['./sw.sh',mode],cwd=self.root,env=env,capture_output=True)
 
+    def test_dedicated_desktop_scope(self):
+        from unittest.mock import patch
+        row=dict(mode="sysclose",closeMethod="SC_CLOSE",loaded=False,inputPolicy="dedicated-win10")
+        with patch.dict(os.environ,SW_TEST_HOST="win10"):
+            self.assertEqual(self.sample(json.dumps(row),"sysclose").returncode,0)
+            for change in (dict(inputChanged=False),dict(inputChanged=True),dict(exitRequested=False),
+                           dict(remaining=1),dict(errorReport=True),dict(inputPolicy="unknown")):
+                self.assertNotEqual(self.sample(json.dumps(dict(row,**change)),"sysclose").returncode,0)
+        with patch.dict(os.environ,SW_TEST_HOST="other"):
+            self.assertNotEqual(self.sample(json.dumps(row),"sysclose").returncode,0)
+
     def test_publish_only_matching_success(self):
         result=self.sample('{}')
         self.assertEqual(result.returncode,0,result.stderr)

@@ -49,6 +49,10 @@ public static class ExitMonitor {
         return !Seen && Ready(h,pid) && LastInput()==inputAtLaunch &&
             PostMessage(h,0x0112,new IntPtr(0xF060),IntPtr.Zero);
     }
+    public static bool CloseDedicatedFrame(int pid) {
+        IntPtr h=Frame(pid);
+        return !Seen && Ready(h,pid) && PostMessage(h,0x0112,new IntPtr(0xF060),IntPtr.Zero);
+    }
     public static bool CloseFrame(int pid) {
         IntPtr h=Frame(pid);
         return !Seen && Ready(h,pid) && PostMessage(h,0x10,IntPtr.Zero,IntPtr.Zero);

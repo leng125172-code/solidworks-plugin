@@ -18,6 +18,13 @@ class NativeH13(unittest.TestCase):
                     errorReport=False, remainingPids=[], monitorPids=[],
                     eventCheck="clear", probeCleanup=True, probeHash="c"*64, trial=trial)
         check(good,run,digest)
+        dedicated=dict(good,inputPolicy="dedicated-win10")
+        with self.assertRaises(ValueError):
+            check(dedicated,run,digest)
+        del dedicated["inputChanged"]
+        check(dedicated,run,digest)
+        with self.assertRaises(ValueError):
+            check(dict(dedicated,inputPolicy="unknown"),run,digest)
         for key,value in (("mode","h13part"),("remaining",False),("runId","d"*32),
                           ("timeout",True),("monitorPids",[1]),("revision","29.5.0")):
             with self.subTest(key=key), self.assertRaises(ValueError):
