@@ -50,6 +50,17 @@ namespace SWOffline.Layout {
             }
         }
 
+        // A schedule describes intent. Each declared tap also needs a checked
+        // native feature at that site; a same-diameter pilot elsewhere cannot count.
+        internal static void CheckSites(HoleDesign.Record[] records,IEnumerable<string> verified){
+            var ids=new HashSet<string>(verified,StringComparer.Ordinal);
+            foreach(var record in records.Where(r=>r.Purpose==HoleDesign.Use.Thread)){
+                var site=record.Site;
+                if(!ids.Contains(site.Id))
+                    throw new InvalidDataException($"H43 {site.Id} X={site.X} Y={site.Y} mm 缺少可核对的原生攻丝定义，请核对底孔和设计清单。");
+            }
+        }
+
         internal static bool Tap(string kind)=>kind!=null && kind.StartsWith("swTap",StringComparison.Ordinal);
 
         internal static void Check(string kind,string size,string grade,double nominalMm,double depthMm,

@@ -14,6 +14,18 @@ internal static class MixedHoleCases {
         string FilePath(string name)=>Path.Combine(AppContext.BaseDirectory,name);
         var properties=File.ReadLines(FilePath("H13.properties")).Select(l=>l.Split('=')).ToDictionary(a=>a[0],a=>a[1]);
         var records=HoleSchedule.Read(k=>properties[k],"Plate",12);
+        WizardTap.CheckSites(records,new[]{"H11","H10"});
+        WizardTap.CheckSites(records.Where(r=>r.Purpose!=HoleDesign.Use.Thread).ToArray(),Array.Empty<string>());
+        foreach(var missing in new[]{"H10","H11"}){
+            string other=missing=="H10"?"H11":"H10";
+            var site=records.Single(r=>r.Site.Id==missing).Site;
+            foreach(var found in new[]{new[]{other},new[]{other,other},new[]{other,"H09"}}){
+                bool caught=false;
+                try{WizardTap.CheckSites(records,found);}
+                catch(InvalidDataException e){caught=e.Message.StartsWith($"H43 {missing} X={site.X} Y={site.Y} mm ");}
+                assert(caught,"H13 missing native thread "+missing);
+            }
+        }
         var walls=File.ReadLines(FilePath("sections.csv")).Skip(1)
             .Select(row=>row.Split(',').Select(n=>double.Parse(n,CultureInfo.InvariantCulture)).ToArray())
             .Select(a=>new Wall(new Ring(a[0],a[1],20-a[2],a[4]),new Ring(a[0],a[1],20-a[3],a[5])));

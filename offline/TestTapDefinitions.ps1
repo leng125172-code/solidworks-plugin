@@ -124,3 +124,20 @@ for($i=0;$i -lt $lines.Length;$i++){
 }
 if($seen.Count -ne 18 -or $plainRejected -ne 32){throw 'Missing GB/ISO definition'}
 Write-Output "PASS: 18 installed GB/ISO hole cases and 42 fixed-text rejections, engineer=$Engineer"
+$sites=$asm.GetType('SWOffline.Layout.WizardTap',$true).GetMethod('CheckSites',$flags)
+function Test-Sites([string[]]$found,[string]$missing) {
+    $values=New-Object 'object[]' 2
+    $values[0]=$records
+    $values[1]=$found
+    try { $sites.Invoke($null,$values) }
+    catch {
+        if(!$missing -or !$_.Exception.GetBaseException().Message.StartsWith("H43 $missing X=")){throw}
+        return
+    }
+    if($missing){throw "Missing tap accepted: $missing"}
+}
+Test-Sites @('H11','H10') ''
+Test-Sites @('H10','H10') 'H11'
+Test-Sites @('H11','H09') 'H10'
+Test-Sites @() 'H10'
+Write-Output "PASS: H13 two tap sites and three missing-site controls, engineer=$Engineer"

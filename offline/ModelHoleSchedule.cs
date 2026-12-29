@@ -114,11 +114,13 @@ namespace SWOffline.Layout {
         // Check the owning feature of a measured cylindrical wall, not its
         // editable display name. Do not roll back the model or select faces.
         static void CheckWizardWalls(IBody2 body,HoleDesign.Record[] records){
+            var verified=new HashSet<string>(StringComparer.Ordinal);
             foreach(IFace2 face in (object[])body.GetFaces()){
                 var surface=(ISurface)face.GetSurface();
                 if(!surface.IsCylinder())continue;
                 var feature=face.GetFeature() as IFeature;
                 string type=feature?.GetTypeName2();
+                if(type=="ICE")type=feature.GetTypeName();
                 if(type!="HoleWzd" && type!="AdvHoleWzd")continue;
                 var axis=surface.CylinderParams as double[];
                 Need(axis!=null && axis.Length>=7 && axis.All(Point.Finite) && Math.Abs(Math.Abs(axis[5])-1)<1e-8,
@@ -134,7 +136,9 @@ namespace SWOffline.Layout {
                 WizardTap.Check(kind,read?wizard.FastenerSize:null,read?wizard.ThreadClass:null,
                     read?wizard.ThreadDiameter*1000:0,
                     read && kind!="swTapThruThreadThru"?wizard.ThreadDepth*1000:0,record,location);
+                if(read)verified.Add(record.Site.Id);
             }
+            if(records!=null)WizardTap.CheckSites(records,verified);
         }
 
         static string Bind(IModelDoc2 doc,string config,BoreGeometry[] bores,double? thickness,
