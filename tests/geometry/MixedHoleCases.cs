@@ -87,6 +87,12 @@ internal static class MixedHoleCases {
         var rows=LayeredSections.DrawingCuts(120,90,20,bores,false);
         assert(rows.Length==3 && rows.SelectMany(c=>c.Crossings).Distinct().Count()==12 &&
             rows.Sum(StepWitness.Count)==17,"H13 three rows cover all profiles without duplicate depth marks");
+        int attempts=0;
+        var second=DrillLayout.Plan(rows,20,Array.Empty<Footprint>(),420,297,zones,.75,
+            fitsRear:proposal=>++attempts>1);
+        assert(second!=null && attempts==2,"H13 retry section arrangement when rear cannot fit");
+        assert(DrillLayout.Plan(rows,20,Array.Empty<Footprint>(),420,297,zones,.75,
+            fitsRear:proposal=>false)==null,"H13 never drop rear for section layout");
         bool RejectPlane(BoreGeometry[] sample,bool vertical){
             try{LayeredSections.DrawingCuts(120,90,20,sample,vertical);return false;}
             catch(InvalidDataException e){return e.Message.StartsWith("H32 ");}

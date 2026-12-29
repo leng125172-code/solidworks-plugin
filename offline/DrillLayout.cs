@@ -95,7 +95,7 @@ namespace SWOffline.Layout {
         }
 
         internal static LayeredCutLayout[] Plan(LayeredSections[] cuts,double thickness,Footprint[] occupied,
-            double w,double h,SheetZones zones,double gap,LayeredCutLayout[] pinned=null){
+            double w,double h,SheetZones zones,double gap,LayeredCutLayout[] pinned=null,Func<LayeredCutLayout[],bool> fitsRear=null){
             if(cuts==null || cuts.Length>26 || cuts.Any(c=>c==null || !Point.Finite(c.Length) || c.Length<=0) ||
                 occupied==null || occupied.Any(p=>p==null) || !new[]{thickness,w,h,gap}.All(Point.Finite) ||
                 thickness<=0 || w<=0 || h<=0 || gap<0 || zones!=null && !zones.Fits(w,h))return null;
@@ -132,7 +132,7 @@ namespace SWOffline.Layout {
             }
             var order=Enumerable.Range(0,cuts.Length).Where(i=>saved[i]==null)
                 .OrderByDescending(i=>cuts[i].Length+2*ends[i]).ToArray();
-            if(order.Length==0)return saved;
+            if(order.Length==0)return fitsRear==null || fitsRear(saved)?saved:null;
             bool Readable(double scale)=>order.All(i=>Printable(cuts[i],thickness,scale));
             LayeredCutLayout Find(int index,double scale,bool horizontal,List<Footprint> taken){
                 var (width,height)=Size(index,scale,horizontal);
@@ -170,7 +170,7 @@ namespace SWOffline.Layout {
                         plan[i]=slot;
                         taken.Add(slot.Box);
                     }
-                    if(plan.All(p=>p!=null))return plan;
+                    if(plan.All(p=>p!=null) && (fitsRear==null || fitsRear(plan)))return plan;
                     if(plan[sequence[0]]==null)break;
                 }
             }

@@ -139,25 +139,44 @@ namespace SWOffline {
             LayeredCutLayout rear=null;
             LayeredSections[] chosen=null;
             string reason="";
+            var fixedBoxes=occupied.ToArray();
+#if !ENGINEER_BUILD
+            if(Guid.TryParseExact(System.Environment.GetEnvironmentVariable("SWPLATE_H13_TRACE"),"N",out var traceId)){
+                var log=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
+                    "SWOffline","fixtures",traceId.ToString("N")+"-layout.log");
+                File.WriteAllLines(log,fixedBoxes.Select(box=>string.Join(",",new[]{box.Low(true),box.Low(false),box.High(true),box.High(false)}
+                    .Select(v=>v.ToString("R",System.Globalization.CultureInfo.InvariantCulture)))));
+            }
+#endif
             foreach(bool vertical in new[]{false,true}){
                 if(prior!=null && vertical!=prior.Vertical)continue;
                 LayeredSections[] cuts;
                 double thickness;
                 try{cuts=DrillPlanes(views.Main,bores,vertical,out thickness);}
-                catch(InvalidDataException ex) when(ex.Message.StartsWith("H32 ")){reason=ex.Message;continue;}
-                var layout=DrillLayout.Plan(cuts,thickness,occupied.ToArray(),w,h,zones,d.Profile.clearanceMm,prior?.Layout);
-                if(layout==null)continue;
+                catch(InvalidDataException ex) when(ex.Message.StartsWith("H32 ")){reason+=" "+ex.Message;continue;}
                 if(chosen!=null && chosen.Length<=cuts.Length)continue;
+                double width=0,height=0;
                 if(addBack){
                     var body=(IBody2)((object[])((IPartDoc)views.Main.ReferencedDocument).GetBodies2(0,false)).Single();
                     var lo=LayeredReader.Bounds(body,-1);
                     var hi=LayeredReader.Bounds(body,1);
-                    double Span(int axis)=>BoreGeometry.Mm(hi[axis]-lo[axis]);
-                    var candidateRear=DrillLayout.Rear(Span(0),Span(1),occupied.Concat(layout.Select(c=>c.Box)).ToArray(),
-                        w,h,zones,d.Profile.clearanceMm);
-                    if(candidateRear==null){reason="反面孔需要可读的背视图。";continue;}
-                    rear=candidateRear;
+                    width=BoreGeometry.Mm(hi[0]-lo[0]);height=BoreGeometry.Mm(hi[1]-lo[1]);
                 }
+                LayeredCutLayout candidateRear=null;
+                bool triedRear=false;
+                bool FitsRear(LayeredCutLayout[] proposal){
+                    triedRear=true;
+                    candidateRear=DrillLayout.Rear(width,height,occupied.Concat(proposal.Select(c=>c.Box)).ToArray(),
+                        w,h,zones,d.Profile.clearanceMm);
+                    return candidateRear!=null;
+                }
+                var layout=DrillLayout.Plan(cuts,thickness,fixedBoxes,w,h,zones,d.Profile.clearanceMm,prior?.Layout,
+                    addBack?(Func<LayeredCutLayout[],bool>)FitsRear:null);
+                if(layout==null){
+                    reason+=(vertical?" Y":" X")+(triedRear?" Rear 背视图空间不足。":" Sections 轴剖空间不足。");
+                    continue;
+                }
+                rear=candidateRear;
                 chosen=cuts;
                 d.Drills=new DrillPlan{Vertical=vertical,Layout=layout,Count=cuts.Sum(c=>c.Targets.Length),Marks=bores.Sum(b=>b.Size.SectionMarks),Retained=prior?.Retained??0};
             }
