@@ -212,7 +212,7 @@ namespace SWOffline {
                     else if(current && pending.Consent!=null){
                         if(pending.Consent.CoordinatesOnly)throw new InvalidDataException(PlateConsent.PreviewReason);
                         VerifyPlate(pending,zones);
-                        if(drill)refs=DrillReferences(pending,new PlateViews(drawing,allowSections:true));
+                        if(drill)refs=DrillReferences(pending,new PlateViews(drawing,allowBack:true,allowSections:true));
                     }
                     else if(!current)refs=ReviewScheduledNotes(doc,drawing,zones,profile);
                     else if(layered){

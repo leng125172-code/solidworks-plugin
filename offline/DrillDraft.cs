@@ -23,7 +23,7 @@ namespace SWOffline {
             thickness=Span(2);
             var local=bores.Select(b=>new BoreGeometry{X=Math.Round(b.X-BoreGeometry.Mm(origin[0]),6),
                 Y=Math.Round(b.Y-BoreGeometry.Mm(origin[1]),6),Size=b.Size}).ToArray();
-            return LayeredSections.DrillCuts(Span(0),Span(1),thickness,local,vertical);
+            return LayeredSections.DrawingCuts(Span(0),Span(1),thickness,local,vertical);
         }
 
         static DrillPlan ExistingDrills(PlateViews views,BoreGeometry[] bores,bool allowPartial=false){
@@ -60,6 +60,15 @@ namespace SWOffline {
 
         static int CheckDrillCuts(Draft d,PlateViews views,BoreGeometry[] bores,SheetZones zones,bool create){
             var main=views.Main;
+            if(DrillLayout.NeedsRear(bores)){
+                Require(views.Back!=null,"H33 反面孔缺少背视图。");
+                PlateViews.CheckRearEdges(main);
+                var rearBox=new ViewEnvelope(views.Back);
+                Require(Math.Min(rearBox.Right-rearBox.Left,rearBox.Top-rearBox.Bottom)>=29.999 &&
+                    zones?.Conflict(new[]{rearBox.Box},5)==null &&
+                    ViewEnvelope.Others(views,views.Back).All(e=>!rearBox.Box.Conflicts(e.Box,5)),
+                    "H34 背视图过小、遮挡相邻视图或进入模板禁放区。");
+            }
             var plan=d.Drills;
             var cuts=DrillPlanes(main,bores,plan.Vertical,out var thickness);
             var actual=views.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView).ToArray();
@@ -87,7 +96,7 @@ namespace SWOffline {
 
         Dictionary<string,double> ReviewDrills(Draft d,SheetZones zones){
             Require(IsCurrent(d) && d.Ready && d.Drills!=null,"H31 轴剖面预览尚未完成。");
-            var views=new PlateViews((IDrawingDoc)d.Document,allowSections:true);
+            var views=new PlateViews((IDrawingDoc)d.Document,allowBack:true,allowSections:true);
             Require(views.Positions().SequenceEqual(d.Positions),"H33 轴剖面或原视图的位置发生变化。");
             var pattern=new Pattern(views.Main);
             Require(pattern.HoleStamp==d.HoleStamp,"H20 逐孔设计记录发生变化。");
@@ -110,11 +119,13 @@ namespace SWOffline {
         PlateViews AddDrillCuts(Draft d,PlateViews views,BoreGeometry[] bores,double w,double h,SheetZones zones){
             var prior=views.All.Any(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView)?
                 ExistingDrills(views,bores,allowPartial:true):null;
-            if(prior!=null && prior.Layout.All(x=>x!=null)){
+            bool addBack=DrillLayout.NeedsRear(bores) && views.Back==null;
+            bool complete=prior!=null && prior.Layout.All(x=>x!=null);
+            if(complete && !addBack){
                 d.Drills=prior;
                 d.Drills.Warnings=CheckDrillCuts(d,views,bores,zones,true);
                 d.Document.ForceRebuild3(false);
-                var retained=new PlateViews((IDrawingDoc)d.Document,allowSections:true);
+                var retained=new PlateViews((IDrawingDoc)d.Document,allowBack:true,allowSections:true);
                 Require(d.Positions.SequenceEqual(retained.Positions()),"H33 已有轴剖位置或比例改变。");
                 CheckDrillCuts(d,retained,bores,zones,false);
                 return retained;
@@ -125,6 +136,7 @@ namespace SWOffline {
                 Require(mark.Review.Count==0,"H34 已有标注范围无法读取，请核对后重新生成轴剖面。");
                 occupied.AddRange(mark.Text);occupied.AddRange(mark.Lines);
             }
+            LayeredCutLayout rear=null;
             LayeredSections[] chosen=null;
             string reason="";
             foreach(bool vertical in new[]{false,true}){
@@ -136,17 +148,40 @@ namespace SWOffline {
                 var layout=DrillLayout.Plan(cuts,thickness,occupied.ToArray(),w,h,zones,d.Profile.clearanceMm,prior?.Layout);
                 if(layout==null)continue;
                 if(chosen!=null && chosen.Length<=cuts.Length)continue;
+                if(addBack){
+                    var body=(IBody2)((object[])((IPartDoc)views.Main.ReferencedDocument).GetBodies2(0,false)).Single();
+                    var lo=LayeredReader.Bounds(body,-1);
+                    var hi=LayeredReader.Bounds(body,1);
+                    double Span(int axis)=>BoreGeometry.Mm(hi[axis]-lo[axis]);
+                    var candidateRear=DrillLayout.Rear(Span(0),Span(1),occupied.Concat(layout.Select(c=>c.Box)).ToArray(),
+                        w,h,zones,d.Profile.clearanceMm);
+                    if(candidateRear==null){reason="反面孔需要可读的背视图。";continue;}
+                    rear=candidateRear;
+                }
                 chosen=cuts;
                 d.Drills=new DrillPlan{Vertical=vertical,Layout=layout,Count=cuts.Sum(c=>c.Targets.Length),Marks=bores.Sum(b=>b.Size.SectionMarks),Retained=prior?.Retained??0};
             }
             Require(chosen!=null,"H34 无可用轴剖面，请核对剖切方向、比例及图框净距。"+reason);
-            AddNativeCuts(d.Document,views.Main,chosen,d.Drills.Layout);
-            var result=new PlateViews((IDrawingDoc)d.Document,allowSections:true);
+            if(addBack){
+                var part=(IModelDoc2)views.Main.ReferencedDocument;
+                var names=(string[])part.GetModelViewNames();
+                int index=(int)swStandardViews_e.swBackView;
+                Require(names!=null && names.Length>index,"H33 缺少标准背视方向。");
+                var back=((IDrawingDoc)d.Document).CreateDrawViewFromModelView3(part.GetPathName(),names[index],
+                    rear.Center.X*.001,rear.Center.Y*.001,0);
+                Require(back!=null && back.ReferencedConfiguration==views.Main.ReferencedConfiguration &&
+                    ReferenceEquals(back.ReferencedDocument,part),"H33 背视图模型或配置错误。");
+                back.ScaleDecimal=rear.Scale;
+                d.Document.ForceRebuild3(false);
+                Require(Math.Abs(back.ScaleDecimal-rear.Scale)<1e-7,"H34 背视图比例错误。");
+            }
+            if(!complete)AddNativeCuts(d.Document,views.Main,chosen,d.Drills.Layout);
+            var result=new PlateViews((IDrawingDoc)d.Document,allowBack:true,allowSections:true);
             Require(!d.Positions.Except(result.Positions()).Any(),"H33 原视图位置或比例改变。");
             d.Positions=result.Positions();
             d.Drills.Warnings=CheckDrillCuts(d,result,bores,zones,true);
             d.Document.ForceRebuild3(false);
-            var rebuilt=new PlateViews((IDrawingDoc)d.Document,allowSections:true);
+            var rebuilt=new PlateViews((IDrawingDoc)d.Document,allowBack:true,allowSections:true);
             CheckDrillCuts(d,rebuilt,bores,zones,false);
             return rebuilt;
         }

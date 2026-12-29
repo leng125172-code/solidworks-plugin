@@ -72,6 +72,17 @@ internal static class MixedHoleCases {
         assert(plan!=null,"H13 preplan on A3");
         assert(plan.Scale>=.5 && plan.IsoScale*320/Math.Sqrt(6)>=30,"H13 minimum view extent");
         assert(SheetPlan.WithCuts(120,90,20,420,297,zones,false,2,bores,.75)==null,"H13 fixed ratio not silently reduced");
+        var rows=LayeredSections.DrawingCuts(120,90,20,bores,false);
+        assert(rows.Length==3 && rows.SelectMany(c=>c.Crossings).Distinct().Count()==12 &&
+            rows.Sum(StepWitness.Count)==17,"H13 three rows cover all profiles without duplicate depth marks");
+        bool RejectPlane(BoreGeometry[] sample,bool vertical){
+            try{LayeredSections.DrawingCuts(120,90,20,sample,vertical);return false;}
+            catch(InvalidDataException e){return e.Message.StartsWith("H32 ");}
+        }
+        assert(RejectPlane(bores,true) && RejectPlane(bores.Reverse().ToArray(),true),"H13 column plan misses rear counterbore");
+        var moved=bores.ToArray();
+        moved[1]=new BoreGeometry{X=45,Y=75.1,Size=bores[1].Size};
+        assert(RejectPlane(moved,false),"H02 off-axis chord is not an axial section");
         bool packed=false;
         foreach(bool vertical in new[]{false,true}){
             var cuts=LayeredSections.DrillCuts(120,90,20,bores,vertical);
@@ -125,8 +136,16 @@ internal static class MixedHoleCases {
                 new Footprint(new Point(plan.IsoX,plan.IsoY),140/Math.Sqrt(2)*plan.IsoScale,320/Math.Sqrt(6)*plan.IsoScale,0)};
             var fit=DrillLayout.Plan(cuts,20,occupied,420,297,zones,.75);
             if(fit!=null){
-                assert(fit.All(layout=>layout.Scale==1),"H13 preserve actual section size");
-                packed=true;
+                assert(fit.Select((layout,i)=>DrillLayout.Printable(cuts[i],20,layout.Scale)).All(ok=>ok),"H13 readable packed sections");
+                if(!vertical){
+                    var boxes=occupied.Concat(fit.Select(c=>c.Box)).ToArray();
+                    var rear=DrillLayout.Rear(120,90,boxes,420,297,zones,.75);
+                    assert(DrillLayout.NeedsRear(bores) && !DrillLayout.NeedsRear(bores.Where(b=>b.Size.Face!=Side.Rear).ToArray()),"H05 rear view policy");
+                    assert(rear!=null && rear.Scale*90>=30 && boxes.All(b=>!b.Conflicts(rear.Box,5)) &&
+                        zones.Conflict(new[]{rear.Box},5)==null,"H13 seven views clear of all four template zones");
+                    assert(DrillLayout.Rear(120,90,new[]{new Footprint(new Point(210,148.5),420,297,0)},420,297,zones,.75)==null,"H13 no rear space");
+                    packed=true;
+                }
                 var used=occupied.Concat(fit.Select(p=>p.Box)).ToArray();
                 assert(used.Length==6 && used.All(p=>zones.Conflict(new[]{p},2)==null) &&
                     used.Select((p,i)=>used.Skip(i+1).All(other=>!p.Conflicts(other,5))).All(v=>v),"H13 four zones and six views");

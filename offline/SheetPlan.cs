@@ -28,7 +28,7 @@ namespace SWOffline.Layout {
             SheetZones zones,bool auto,double fixedScale,BoreGeometry[] bores,double gap){
             var planes=new System.Collections.Generic.List<LayeredSections[]>();
             foreach(bool vertical in new[]{true,false}){
-                try{planes.Add(LayeredSections.DrillCuts(width,height,thickness,bores,vertical));}
+                try{planes.Add(LayeredSections.DrawingCuts(width,height,thickness,bores,vertical));}
                 catch(InvalidDataException ex) when(ex.Message.StartsWith("H32 ")){ }
             }
             if(planes.Count==0)return null;
@@ -54,7 +54,11 @@ namespace SWOffline.Layout {
                         if(!Available(axon,5) || axon.Conflicts(main,5) || axon.Conflicts(side,5))continue;
                         foreach(var cuts in planes){
                             if(--budget<0)return null;
-                            if(DrillLayout.Plan(cuts,thickness,new[]{main,side,axon},w,h,zones,gap)!=null)
+                            var occupied=new[]{main,side,axon};
+                            var sections=DrillLayout.Plan(cuts,thickness,occupied,w,h,zones,gap);
+                            if(sections!=null && (!DrillLayout.NeedsRear(bores) ||
+                                DrillLayout.Rear(width,height,occupied.Concat(sections.Select(c=>c.Box)).ToArray(),
+                                    w,h,zones,gap)!=null))
                                 return new SheetPlan(mx,y,sx,sx,cy,k,ratio);
                         }
                     }

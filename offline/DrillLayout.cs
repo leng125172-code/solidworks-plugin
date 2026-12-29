@@ -38,6 +38,28 @@ namespace SWOffline.Layout {
                 yield return c;
         }
 
+        internal static bool NeedsRear(BoreGeometry[] bores)=>bores!=null &&
+            bores.Any(b=>b.Size.NeedsSection) && bores.Any(b=>b.Size.Face==BoreGeometry.Side.Rear);
+
+        internal static LayeredCutLayout Rear(double width,double height,Footprint[] occupied,
+            double w,double h,SheetZones zones,double gap){
+            double distance=Math.Max(5,gap);
+            foreach(double ratio in new[]{1d,.75,.5,.4,1d/3}){
+                if(Math.Min(width,height)*ratio<30)continue;
+                double rw=width*ratio+6,rh=height*ratio+6;
+                var xs=Centers(w,rw,true,zones,distance).Reverse().ToArray();
+                foreach(double y in Centers(h,rh,false,zones,distance).Reverse())
+                foreach(double x in xs){
+                    var center=new Point(x,y);
+                    var box=new Footprint(center,rw,rh,0);
+                    if(box.Inside(w,h,distance) && zones?.Conflict(new[]{box},distance)==null &&
+                       !occupied.Any(o=>o.Conflicts(box,distance)))
+                        return new LayeredCutLayout(center,ratio,true,box);
+                }
+            }
+            return null;
+        }
+
         static LayeredSections.Band[][] Steps(LayeredSections c)=>c.Voids.GroupBy(b=>b.Site).Where(g=>g.Count()>=3)
             .Select(g=>g.OrderByDescending(b=>b.Right-b.Left).ToArray()).ToArray();
 
@@ -128,10 +150,13 @@ namespace SWOffline.Layout {
             }
             // Enlarge only when a full-size section would hide the tip or web.
             var scales=Readable(1)?new[]{1d,.5,.4,1d/3,.25}:new[]{2d,5};
-            if(Readable(1) && order.Any(i=>cuts[i].MinimumShaftScale>0))
+            if(Readable(1) && (cuts.Length>=3 || order.Any(i=>cuts[i].MinimumShaftScale>0)))
                 scales=new[]{1d,.75,2d/3,.5,.4,1d/3,.25};
             foreach(var scale in scales){
-                if(!Readable(scale))continue;
+                // A shallow taper may require 1:1 even when the other rows can shrink.
+                double Ratio(int i)=>Printable(cuts[i],thickness,scale)?scale:1;
+                if(!Readable(scale) && !(scale<1 && Readable(1) && cuts.Length>=3 &&
+                    order.Any(i=>Ratio(i)<1)))continue;
                 // A long first cut may consume the only band tall enough for
                 // the last short cut above it. Also try the next-longest first.
                 foreach(var sequence in order.Length>=3?new[]{order,new[]{order[1],order[0]}.Concat(order.Skip(2)).ToArray()}:new[]{order})
@@ -139,8 +164,8 @@ namespace SWOffline.Layout {
                     var plan=saved.ToArray();
                     var taken=new List<Footprint>(fixedBoxes);
                     foreach(int i in sequence){
-                        var slot=Find(i,scale,preferHorizontal,taken)??
-                            Find(i,scale,!preferHorizontal,taken);
+                        var slot=Find(i,Ratio(i),preferHorizontal,taken)??
+                            Find(i,Ratio(i),!preferHorizontal,taken);
                         if(slot==null)break;
                         plan[i]=slot;
                         taken.Add(slot.Box);

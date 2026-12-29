@@ -112,7 +112,7 @@ namespace SWOffline.Layout {
             // All associations were checked. No placement, rebuild or second
             // traversal of the same native drawing is needed for a no-op.
             if(matched.Count==groups.Length)return 0;
-            var layout=new PlateViews((IDrawingDoc)doc,allowSections:scheduled?.Any(b=>b.Size.NeedsSection)==true);
+            var layout=new PlateViews((IDrawingDoc)doc,allowBack:DrillLayout.NeedsRear(scheduled),allowSections:scheduled?.Any(b=>b.Size.NeedsSection)==true);
             var neighbors=ViewEnvelope.Others(layout,view);
             var fixedItems=layout.All.SelectMany(PlateCoordinates.All).ToList();
             // GetOutline includes existing dimensions. Derive the plate envelope

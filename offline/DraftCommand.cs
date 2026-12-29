@@ -195,7 +195,7 @@ namespace SWOffline {
                 ExistingLayers(doc,source,views,layers,options.profiles.Single(f=>f.name==options.Default));
                 return;
             }
-            Require(views.Back==null,"V03 当前结构的已有背视图请人工核对。");
+            Require(views.Back==null || channel==null,"V03 当前结构的已有背视图请人工核对。");
             if(channel!=null){
                 var profiles=new ProfileStore(ProfilePath()).Load(TemplateSeed());
                 ExistingChannel(doc,source,views,channel,profiles.profiles.Single(f=>f.name==profiles.Default));
@@ -203,12 +203,14 @@ namespace SWOffline {
             }
             var groove=UndercutReader.Read((IBody2)solids[0]);
             if(groove!=null){
+                Require(views.Back==null,"V03 请核对退刀槽视图。");
                 var settings=new ProfileStore(ProfilePath()).Load(TemplateSeed());
                 ExistingUndercut(doc,source,views,groove,settings.profiles.Single(f=>f.name==settings.Default));
                 return;
             }
             string sideInfo="在侧视图检查并补标板厚。";
             var pattern=new Pattern(view);
+            Require(views.Back==null || DrillLayout.NeedsRear(pattern.Scheduled),"V03 请核对背视图及反面孔设计。");
             if(sectioned){
                 Require(pattern.Scheduled?.Any(b=>b.Size.NeedsSection)==true,"V03 请核对已有剖视及母视图。");
                 var pinned=ExistingDrills(views,pattern.Scheduled,allowPartial:true);
@@ -249,7 +251,7 @@ namespace SWOffline {
             var copy=draft.Document=application.OpenDoc6(draft.Work,3,1,"",ref err,ref warn);
             Require(copy!=null && IsCurrent(draft) && err==0 && warn==0,$"打开副本时出现错误或警告。{err} / {warn}");
             var drawing=(IDrawingDoc)copy;
-            var layout=new PlateViews(drawing,allowSections:sectioned);
+            var layout=new PlateViews(drawing,allowBack:views.Back!=null,allowSections:sectioned);
             Require(layout.Positions().SequenceEqual(draft.Positions),"V11 视图位置或比例变化。");
             var v=layout.Main;
             Require(ReferenceEquals(part,v.ReferencedDocument),"零件引用已变化。");
@@ -398,7 +400,7 @@ namespace SWOffline {
             string viewIssue=null;
             if(!d.Consent.CoordinatesOnly && review.Findings.Count>0){
                 try{
-                    var present=new PlateViews(drawing,allowSections:d.Drills!=null);
+                    var present=new PlateViews(drawing,allowBack:d.Drills!=null,allowSections:d.Drills!=null);
                     PlateConsent.Side(present.Side!=null,present.Main.Name);
                 }catch(InvalidDataException ex){viewIssue=ex.Message;}
             }
@@ -418,7 +420,7 @@ namespace SWOffline {
             if(ok){
                 double width=0,height=0;
                 ((ISheet)drawing.GetCurrentSheet()).GetSize(ref width,ref height);
-                var views=new PlateViews(drawing,allowSections:d.Drills!=null);
+                var views=new PlateViews(drawing,allowBack:d.Drills!=null,allowSections:d.Drills!=null);
                 var bodies=(object[])((IPartDoc)views.Main.ReferencedDocument).GetBodies2(0,false);
                 Require(bodies!=null && bodies.Length==1,"板件实体已变化，请重新复核。");
                 var vertices=((object[])((IBody2)bodies[0]).GetVertices()).Cast<IVertex>()
@@ -455,7 +457,7 @@ namespace SWOffline {
         string[] VerifyPlate(Draft d,SheetZones zones){
             Require(IsCurrent(d) && d.Ready,"请切回已完成的预览副本。");
             var drawing=(IDrawingDoc)d.Document;
-            var layout=new PlateViews(drawing,allowSections:d.Drills!=null);
+            var layout=new PlateViews(drawing,allowBack:d.Drills!=null,allowSections:d.Drills!=null);
             PlateConsent.Side(layout.Side!=null,layout.Main.Name);
             Require(layout.Positions().SequenceEqual(d.Positions),"V12 原有视图发生变化，请核对。");
             Require(layout.Iso==null || layout.Iso.GetDisplayMode2()==d.IsoMode,"请复核轴测图显示模式。");

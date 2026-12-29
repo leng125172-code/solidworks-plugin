@@ -357,6 +357,21 @@ namespace SWOffline.Layout {
             Need(Area>Tol && Point.Finite(Area));
         }
 
+        // The main view carries flat-bottom and counterbore notes, so these
+        // sites are not dimension targets. A chord cannot prove their depth.
+        internal static LayeredSections[] DrawingCuts(double width,double height,double thickness,
+            BoreGeometry[] local,bool vertical){
+            var cuts=DrillCuts(width,height,thickness,local,vertical);
+            for(int i=0;i<local.Length;i++){
+                var b=local[i];
+                if(b.Size.Type!=BoreGeometry.Kind.Counterbore && b.Size.Type!=BoreGeometry.Kind.Blind)continue;
+                if(!cuts.Any(c=>c.Crossings.Contains(~i) &&
+                    Math.Abs(vertical?c.Start.X-b.X:c.Start.Y-b.Y)<1e-9))
+                    throw new InvalidDataException($"H32 孔中心 X={b.X} Y={b.Y} 未被轴剖覆盖。");
+            }
+            return cuts;
+        }
+
         internal static LayeredSections[] DrillCuts(double width,double height,double thickness,
             BoreGeometry[] local,bool vertical){
             var targets=local.Where(b=>b.Size.NeedsSection).ToArray();
