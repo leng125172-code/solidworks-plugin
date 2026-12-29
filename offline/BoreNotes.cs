@@ -203,6 +203,13 @@ namespace SWOffline.Layout {
                     cx=x+rx+.033;
                     cy=y+ry+.011;
                 }
+                // Keep a rear recess and its possible pilot together in
+                // the lateral margin, clear of the crowded upper rail.
+                if(b.Size.Type==Kind.Counterbore && b.Size.Face==Side.Rear &&
+                   left && DrillLayout.NeedsRear(scheduled)){
+                    cx=x-rx-.016;
+                    cy=py+.008;
+                }
                 var note=Add(doc,view,b,group.Count(),cx,cy);
                 if(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,w*1000,h*1000,gap,out var tries,zones,neighbors)==CalloutPlacement.Result.NeedsReview)
                     throw new InvalidDataException("B18 孔注空间不足，请核对孔中心 X="+Num(b.X)+" Y="+Num(b.Y)+" mm。");
