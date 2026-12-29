@@ -78,6 +78,15 @@ internal static class TapDefinitionCases {
 
         const string straight="<MOD-DIAM> <hw-diam> <hw-thru>",fit="销孔配合H7";
         const string pinLabel="<MOD-DIAM>8贯穿销孔配合H7";
+        var pinCut=new CutCallout(8,"<MOD-DIAM>","贯穿"+fit);
+        assert(new CutCallout(8,"<MOD-DIAM>","贯穿").PinSource(pin,"",""),"H09 native cut source");
+        assert(pinCut.Matches(pin,1,pinLabel,"",""),"H09 linked cut with scheduled fit");
+        assert(!pinCut.Matches(pin,2,pinLabel,"",""),"H09 cut wrong count");
+        assert(!pinCut.Matches(pin,1,pinLabel,"8",""),"H09 extra diameter");
+        assert(!pinCut.Matches(through,1,pinLabel,"",""),"H09 no thread substitution");
+        assert(!new CutCallout(8,"<MOD-DIAM>","贯穿销孔配合H8").Matches(pin,1,pinLabel,"",""),"H09 wrong fit");
+        assert(!new CutCallout(8.1,"<MOD-DIAM>","贯穿").PinSource(pin,"",""),"H09 stale axis size");
+        assert(!new CutCallout(8,"<MOD-DIAM>8","贯穿").PinSource(pin,"",""),"H09 literal diameter");
         assert(ValidDefinition(pin,straight,fit) && LabelMatches(pin,1,pinLabel,straight,fit),"H09 linked pin");
         assert(!ValidDefinition(pin,straight.Replace("<hw-diam>","8"),fit),"H09 static diameter");
         assert(!ValidDefinition(pin,straight.Replace("<hw-thru>","贯穿"),fit),"H09 static extent");

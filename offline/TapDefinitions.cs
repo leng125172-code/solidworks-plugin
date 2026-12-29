@@ -66,7 +66,21 @@ namespace SWOffline.Layout {
                 stockProfile=stock;
                 diameter=valueMm;prefix=Compact(before);suffix=Compact(after);
             }
+            internal bool PinSource(Spec s,string upper,string lower){
+                return s.Purpose==HoleDesign.Use.Pin && s.Type==Kind.Through && !s.NeedsSection &&
+                    !String.IsNullOrWhiteSpace(s.Basis) && !String.IsNullOrWhiteSpace(s.Tolerance) &&
+                    diameter>0 && diameter==s.Pilot && s.Nominal==diameter &&
+                    Compact(upper)=="" && Compact(lower)=="" && prefix=="<MOD-DIAM>" && suffix=="贯穿";
+            }
             internal bool Matches(Spec s,int count,string text,string upper,string lower){
+                if(s.Purpose==HoleDesign.Use.Pin){
+                    if(count<1 || suffix!="贯穿"+Supplement(s) || text!=Expected(s,count))return false;
+                    string pinQty=count==1?"":count+"X";
+                    return Compact(upper)=="" && Compact(lower)=="" && s.Type==Kind.Through &&
+                        !s.NeedsSection && !String.IsNullOrWhiteSpace(s.Basis) &&
+                        !String.IsNullOrWhiteSpace(s.Tolerance) && diameter>0 && diameter==s.Pilot &&
+                        s.Nominal==diameter && prefix.Replace("x","X").Replace("×","X")==pinQty+"<MOD-DIAM>";
+                }
                 if((stockProfile && s.Type!=Kind.Through) || count<1 || s.Purpose!=HoleDesign.Use.Plain || s.NeedsSection ||
                    diameter<=0 || diameter!=(s.HasMouth?s.Outer:s.Pilot) ||
                    !String.IsNullOrWhiteSpace(lower) || text!=Expected(s,count))return false;

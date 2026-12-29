@@ -87,7 +87,13 @@ namespace SWOffline.Layout {
                 }
                 if(bore.Size.NeedsDefinition){
                     var upper=note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition);
-                    if(!ValidDefinition(bore.Size,upper,prefixText+supplement)){
+                    if(bore.Size.Purpose==HoleDesign.Use.Pin && prefixText=="" &&
+                        ReadCut(note,edge,upper,note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition))
+                            .PinSource(bore.Size,upper,prefixText)){
+                        int suffix=(int)swDimensionTextParts_e.swDimensionTextSuffix;
+                        note.SetText(suffix,note.GetText(suffix)+supplement);
+                        supplement="";
+                    }else if(!ValidDefinition(bore.Size,upper,prefixText+supplement)){
                         string location=$"X={bore.X} Y={bore.Y}";
 #if !ENGINEER_BUILD
                         string Tokens(string value)=>String.Join(",",System.Text.RegularExpressions.Regex
@@ -98,7 +104,7 @@ namespace SWOffline.Layout {
                         throw new InvalidDataException("H41 "+location+" 钻尖盲孔、螺纹孔或销孔缺少关联变量，请核对原生孔定义和模板。");
                     }
                 }
-                note.SetText(lower,prefixText+supplement);
+                if(supplement.Length>0)note.SetText(lower,prefixText+supplement);
             }
             var prefix=qty+(bore.Size.Face==Side.Rear?"反面 ":"");
             if(prefix.Length>0){
