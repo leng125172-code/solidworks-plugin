@@ -83,14 +83,15 @@ namespace SWOffline.Layout {
                 Require(!d0.GetOverride() && !d0.ShowParenthesis && !ann.IsDangling() &&
                     targets!=null && targets.Length==1 && targets[0] is IEdge rim && group.Any(e=>SameRim(rim,e)),
                     "H09 "+(targets==null?"null":String.Join(",",targets.Select(t=>t is IEdge?"edge":"other")))+" 孔注与对应孔边的关联无法确认。");
+                // Report stale quantities before checking the callout definition, which also embeds the count.
+                Require(VisibleText(d0)==Expected(diameter,group.Count()),
+                    "H10 孔数、直径或显示格式不符，请核对直径 "+diameter*1000+" mm 的 "+group.Count()+" 个孔。");
                 var plain=new BoreGeometry.Spec(BoreGeometry.Kind.Through,BoreGeometry.Side.Both,BoreGeometry.Mm(diameter),0,0);
                 var upper=d0.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition);
                 var lower=d0.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition);
                 Require(BoreGeometry.ValidDefinition(plain,upper,lower) ||
                     BoreNotes.ReadCut(d0,(IEdge)targets[0],upper,lower).Matches(plain,group.Count(),BoreNotes.Label(d0),upper,lower),
                     "H41 通孔直径或贯穿状态未保留原生变量。");
-                Require(VisibleText(d0)==Expected(diameter,group.Count()),
-                    "H10 孔数、直径或显示格式不符，请核对直径 "+diameter*1000+" mm 的 "+group.Count()+" 个孔。");
                 notes.Remove(d0);
             }
             Require(notes.Count==0,"H11 存在无法匹配的孔注。");
