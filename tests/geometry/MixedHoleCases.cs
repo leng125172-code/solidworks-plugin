@@ -79,6 +79,8 @@ internal static class MixedHoleCases {
         Reject("B14",()=>MatchNotes(together,new[]{Mark(1)},20,0,true));
         var seed=new ProfileStore(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString())).Load(
             FilePath("../../../../../offline/templates.json")).profiles.First(a=>a.name=="GB-A3");
+        var standard=SheetPlan.WithCuts(120,90,20,420,297,seed.Zones(),true,1,bores,.75);
+        assert(!seed.fourCorners && standard!=null && standard.Scale>=.5,"H13 standard GB-A3 preplan");
         var zones=CornerProfile.Create(seed,"H13").Zones();
         var plan=SheetPlan.WithCuts(120,90,20,420,297,zones,true,1,bores,.75);
         assert(plan!=null,"H13 preplan on A3");

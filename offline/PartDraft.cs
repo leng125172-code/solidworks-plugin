@@ -58,7 +58,7 @@ namespace SWOffline {
             var channelPlan=channel==null?null:ChannelSheet.Choose(channel,p.widthMm,p.heightMm,p.Zones(),
                 p.autoScale,p.scaleNumerator/p.scaleDenominator);
             SheetPlan packed=null;
-            if(axial==null && shaft==null && p.fourCorners && channel==null && layers==null && groove==null &&
+            if(axial==null && shaft==null && channel==null && layers==null && groove==null &&
                 ((object[])body.GetFaces()).Cast<IFace2>().Any(f=>((ISurface)f.GetSurface()).IsCone())){
                 var lower=LayeredReader.Bounds(body,-1);
                 var upper=LayeredReader.Bounds(body,1);
