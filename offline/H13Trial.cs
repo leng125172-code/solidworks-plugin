@@ -31,14 +31,19 @@ namespace SWOffline {
                 var feature=part.FeatureManager.HoleWizard5((int)swWzdGeneralHoleTypes_e.swWzdTap,
                     (int)swWzdHoleStandards_e.swStandardISO,(int)swWzdHoleStandardFastenerTypes_e.swStandardISOTappedHole,
                     "M10",(short)(through?1:0),.0085,depth*.001,-1,thread*.001,-1,-1,-1,-1,
-                    through?-1:118*Math.PI/180,(int)swWzdHoleCosmeticThreadTypes_e.swCosmeticThreadWithoutCallout,0,-1,-1,-1,-1,
+                    through?-1:118*Math.PI/180,(int)swWzdHoleCosmeticThreadTypes_e.swCosmeticThreadWithoutCallout,
+                    (int)(through?swWzdHoleThreadEndCondition_e.swEndThreadTypeTHROUGH_ALL:
+                        swWzdHoleThreadEndCondition_e.swEndThreadTypeBLIND),-1,-1,-1,-1,
                     "6H",false,true,true,false,false,false);
                 Check(feature!=null,key+"Create");
                 var data=feature.GetDefinition() as IWizardHoleFeatureData2;
                 Check(data!=null,key+"Read");
                 double pilot=through?data.ThruTapDrillDiameter:data.TapDrillDiameter;
-                facts[key]=data.Type+" "+pilot+" "+data.FastenerSize+" "+data.ThreadClass+" "+data.ThreadDepth;
-                Check(Math.Abs(pilot-.0085)<1e-8 && Math.Abs(data.ThreadDepth-thread*.001)<1e-8,key+"Tap");
+                facts[key]=data.Type+" "+pilot+" "+data.FastenerSize+" "+data.ThreadClass+" "+data.ThreadDepth+" end="+data.ThreadEndCondition;
+                bool full=data.Type==(int)swWzdHoleTypes_e.swTapThruCosmeticThread &&
+                    data.ThreadEndCondition==(int)swWzdHoleThreadEndCondition_e.swEndThreadTypeTHROUGH_ALL;
+                Check(Math.Abs(pilot-.0085)<1e-8 && through==full &&
+                    (full && data.ThreadDepth==0 || Math.Abs(data.ThreadDepth-thread*.001)<1e-8),key+"Tap");
                 // Face picking can snap to a display pixel. Set the location
                 // in the wizard position sketch before checking model space.
                 part.ClearSelection2(true);

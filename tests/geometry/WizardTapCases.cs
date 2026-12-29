@@ -20,10 +20,10 @@ internal static class WizardTapCases {
         var plain=plate["P1"];
         const string full="swTapThruThreadThru",through="swTapThru",bottom="swTapBlindCosmeticThread";
         void Check(bool expected,string label,string kind,HoleDesign.Record record,double depth,
-                   string size="M12x1.75",string grade="6H",double nominal=12){
+                   string size="M12x1.75",string grade="6H",double nominal=12,bool? end=null){
             string location=record?.Site.Id??"X20 Y30";
             try{
-                WizardTap.Check(kind,size,grade,nominal,depth,record,location);
+                WizardTap.Check(kind,size,grade,nominal,depth,record,location,end);
             }catch(InvalidDataException ex) when(!expected){
                 assert(ex.Message.StartsWith("H43 "+location+" ",StringComparison.Ordinal),label);
                 return;
@@ -31,6 +31,16 @@ internal static class WizardTapCases {
             assert(expected,label);
         }
 
+        const string cosmetic="swTapThruCosmeticThread";
+        var partialTap=new HoleDesign.Record(coarse.Site,coarse.Configuration,coarse.Revision,
+            HoleDesign.Use.Thread,"TAP-A","6H",12,1.75,14);
+        Check(true,"explicit cosmetic through end",cosmetic,coarse,0,end:true);
+        Check(false,"zero without thread end",cosmetic,coarse,0);
+        Check(false,"zero with blind end",cosmetic,coarse,0,end:false);
+        Check(false,"full cosmetic vs partial design",cosmetic,partialTap,0,end:true);
+        Check(false,"full wizard vs partial design",full,partialTap,0);
+        Check(false,"full cosmetic contradictory numeric depth",cosmetic,coarse,14,end:true);
+        Check(true,"partial cosmetic on through pilot",cosmetic,partialTap,14,end:false);
         Check(true,"explicit thread through all",full,coarse,0);
         Check(true,"through pilot tapped to plate thickness",through,coarse,24);
         Check(true,"blind tap depth excludes 18 mm drill wall and tip",bottom,blind,14,"M12 × 1.75");

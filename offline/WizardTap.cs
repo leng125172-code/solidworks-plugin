@@ -64,7 +64,7 @@ namespace SWOffline.Layout {
         internal static bool Tap(string kind)=>kind!=null && kind.StartsWith("swTap",StringComparison.Ordinal);
 
         internal static void Check(string kind,string size,string grade,double nominalMm,double depthMm,
-                                   HoleDesign.Record record,string location){
+                                   HoleDesign.Record record,string location,bool? cosmeticThrough=null){
             void Need(bool ok,string reason){
                 if(!ok)throw new InvalidDataException("H43 "+location+" "+reason);
             }
@@ -93,6 +93,14 @@ namespace SWOffline.Layout {
             Need(m.Success && Number(m.Groups[1].Value,record.Nominal) &&
                 (!m.Groups[2].Success || Number(m.Groups[2].Value,record.Pitch)),
                 "向导规格中的直径或螺距与清单不符。");
+            // A through pilot may have a partial thread. Only an explicit
+            // through-all thread end can explain a zero numeric depth.
+            if(cosmeticThrough==true){
+                Need(kind=="swTapThruCosmeticThread","装饰螺纹结束条件与孔型冲突。");
+                full=true;
+            }
+            if(full)Need(Math.Abs(record.ThreadDepth-record.Site.Profile.Thickness)<1e-6,
+                "贯穿螺纹与清单有效深度不符。");
             Need(Point.Finite(depthMm) && (full && depthMm==0 || depthMm>0 &&
                 Math.Abs(depthMm-record.ThreadDepth)<1e-6),"有效螺纹深度与向导不符。");
         }

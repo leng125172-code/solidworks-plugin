@@ -133,9 +133,17 @@ namespace SWOffline.Layout {
                 var kind=Enum.GetName(typeof(swWzdHoleTypes_e),wizard.Type);
                 // Non-tapped types do not expose thread-specific properties.
                 bool read=WizardTap.Tap(kind) && record?.Purpose==HoleDesign.Use.Thread;
+                bool? cosmeticThrough=null;
+                if(read && kind=="swTapThruCosmeticThread"){
+                    var end=(swWzdHoleThreadEndCondition_e)wizard.ThreadEndCondition;
+                    if(end!=swWzdHoleThreadEndCondition_e.swEndThreadTypeBLIND &&
+                       end!=swWzdHoleThreadEndCondition_e.swEndThreadTypeTHROUGH_ALL)
+                        throw new InvalidDataException("H43 "+location+" 装饰螺纹结束条件未核实。");
+                    cosmeticThrough=end==swWzdHoleThreadEndCondition_e.swEndThreadTypeTHROUGH_ALL;
+                }
                 WizardTap.Check(kind,read?wizard.FastenerSize:null,read?wizard.ThreadClass:null,
                     read?wizard.ThreadDiameter*1000:0,
-                    read && kind!="swTapThruThreadThru"?wizard.ThreadDepth*1000:0,record,location);
+                    read && kind!="swTapThruThreadThru"?wizard.ThreadDepth*1000:0,record,location,cosmeticThrough);
                 if(read)verified.Add(record.Site.Id);
             }
             if(records!=null)WizardTap.CheckSites(records,verified);
