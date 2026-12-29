@@ -59,6 +59,7 @@ try {
         [IO.Compression.ZipFile]::ExtractToDirectory($zip,$dest)
         $env:SWPLATE_BUNDLE_TEST=$RunId
     }
+    if($Mode -eq 'h13part'){$env:SWPLATE_H13_TRACE=$RunId}
     Save-State 'start'
     $exe='C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\SLDWORKS.exe'
     if((Get-Item $exe).VersionInfo.ProductVersion -ne '29.5.1.0001'){throw 'Wrong executable'}

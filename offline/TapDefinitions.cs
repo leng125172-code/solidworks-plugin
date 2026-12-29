@@ -72,14 +72,15 @@ namespace SWOffline.Layout {
         // A missing variable list by itself is never proof of an association.
         internal readonly struct CutCallout {
             readonly double diameter;
-            readonly bool stockProfile;
+            readonly bool stockProfile,cone;
             readonly string prefix,suffix;
-            internal CutCallout(double valueMm,string before,string after,bool stock=false){
+            internal CutCallout(double valueMm,string before,string after,bool stock=false,bool conical=false){
+                cone=conical;
                 stockProfile=stock;
                 diameter=valueMm;prefix=Compact(before);suffix=Compact(after);
             }
             internal bool PinSource(Spec s,string upper,string lower){
-                return s.Purpose==HoleDesign.Use.Pin && s.Type==Kind.Through && !s.NeedsSection &&
+                return !cone && s.Purpose==HoleDesign.Use.Pin && s.Type==Kind.Through && !s.NeedsSection &&
                     !String.IsNullOrWhiteSpace(s.Basis) && !String.IsNullOrWhiteSpace(s.Tolerance) &&
                     diameter>0 && diameter==s.Pilot && s.Nominal==diameter &&
                     Compact(upper)=="" && Compact(lower)=="" && prefix=="<MOD-DIAM>" && suffix=="贯穿";
@@ -88,7 +89,7 @@ namespace SWOffline.Layout {
             // Only the verified design angle is appended. The axial
             // section independently checks the wall, apex and remaining web.
             internal bool DrillCut(Spec s,int count,string upper,string lower,bool annotated){
-                if(stockProfile || s.Purpose!=HoleDesign.Use.Plain || s.Type!=Kind.Blind ||
+                if(cone || stockProfile || s.Purpose!=HoleDesign.Use.Plain || s.Type!=Kind.Blind ||
                     !(s.TipHeight>0 && s.TipAngle>0 && s.Depth>0 && s.Stock>s.Depth+s.TipHeight) ||
                     String.IsNullOrWhiteSpace(s.Basis) || diameter!=s.Pilot || diameter<=0 || count<1 ||
                     Compact(upper)!="" || Compact(lower)!="")return false;
@@ -98,6 +99,19 @@ namespace SWOffline.Layout {
                     suffix=="<HOLE-DEPTH>"+Num(s.Depth)+(annotated?Supplement(s):"");
             }
             internal bool Matches(Spec s,int count,string text,string upper,string lower){
+                if(cone || s.Type==Kind.Countersink){
+                    if(!cone || stockProfile || s.Type!=Kind.Countersink || count<1 ||
+                       s.Purpose!=HoleDesign.Use.Plain || String.IsNullOrWhiteSpace(s.Basis) ||
+                       !(s.Pilot>0 && s.Outer>s.Pilot && s.Depth>0 && s.Depth<s.Stock &&
+                         s.EntryAngle>0 && s.EntryAngle<180) || diameter!=s.Outer ||
+                       Compact(lower)!="" || text!=Expected(s,count))return false;
+                    double measured=(s.Outer-s.Pilot)/(2*Math.Tan(s.EntryAngle*Math.PI/360));
+                    string lead=count==1?"":count+"X";
+                    return Math.Abs(measured-s.Depth)<1e-5 &&
+                        Compact(upper).Replace("x","X").Replace("×","X")==lead+"<MOD-DIAM>"+Num(s.Pilot)+"贯穿" &&
+                        prefix==(s.Face==Side.Rear?"反面":"")+"<HOLE-SINK><MOD-DIAM>" &&
+                        suffix.Replace("×","X").Replace("x","X")=="X"+Num(s.EntryAngle)+"°";
+                }
                 if(s.Type==Kind.Blind && s.TipHeight>0)
                     return DrillCut(s,count,upper,lower,true) && text==Expected(s,count);
                 if(s.Purpose==HoleDesign.Use.Pin){

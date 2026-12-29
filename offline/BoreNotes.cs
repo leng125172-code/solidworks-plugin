@@ -8,6 +8,20 @@ using static SWOffline.Layout.BoreGeometry;
 
 namespace SWOffline.Layout {
     internal static class BoreNotes {
+#if !ENGINEER_BUILD
+        static void TraceNote(IDisplayDimension note,double[] c,string text){
+            if(!Guid.TryParseExact(System.Environment.GetEnvironmentVariable("SWPLATE_H13_TRACE"),"N",out var id))return;
+            var trace=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
+                "SWOffline","fixtures",id.ToString("N")+"-h13.log");
+            string Field(string s)=>System.Text.RegularExpressions.Regex.Replace(
+                (s??"").Replace("完全贯穿","ALLTHRU").Replace("贯穿","THRU").Replace("钻尖","TIP")
+                .Replace("反面","REAR").Replace("销孔配合","PIN").Replace("°","deg"),@"[^0-9A-Za-z<>_.× -]","?");
+            var items=new[]{Mm(c[0]).ToString(),Mm(c[1]).ToString(),Field(text),
+                Mm(note.GetDimension2(0).SystemValue).ToString()};
+            File.AppendAllText(trace,String.Join("|",
+                items.Concat(Enumerable.Range(5,4).Select(i=>Field(note.GetText(i)))))+"\r\n");
+        }
+#endif
         static string Num(double n)=>n.ToString("0.######",System.Globalization.CultureInfo.InvariantCulture);
         internal static string Expected(Spec s,int count)=>BoreGeometry.Expected(s,count);
         internal static string Label(IDisplayDimension d){
@@ -21,7 +35,11 @@ namespace SWOffline.Layout {
                !d.IsHoleCallout() || d.GetOverride() || d.ShowParenthesis)return default;
             var faces=rim.GetTwoAdjacentFaces2() as object[];
             if(faces==null || faces.Length!=2)return default;
-            var wall=faces.OfType<IFace2>().SingleOrDefault(f=>((ISurface)f.GetSurface()).IsCylinder());
+            var wall=faces.OfType<IFace2>().SingleOrDefault(f=>{
+                var surface=(ISurface)f.GetSurface();
+                return surface.IsCylinder() || surface.IsCone();
+            });
+            bool conical=wall!=null && ((ISurface)wall.GetSurface()).IsCone();
             var owner=wall?.GetFeature() as IFeature;
             var type=owner?.GetTypeName2();
             if(type=="ICE")type=owner.GetTypeName();
@@ -31,7 +49,7 @@ namespace SWOffline.Layout {
             if(variables!=null && (!(variables is Array list) || list.Length!=0))return default;
             return new CutCallout(Mm(d.GetDimension2(0).SystemValue),
                 d.GetText((int)swDimensionTextParts_e.swDimensionTextPrefixDefinition),
-                d.GetText((int)swDimensionTextParts_e.swDimensionTextSuffixDefinition),stock);
+                d.GetText((int)swDimensionTextParts_e.swDimensionTextSuffixDefinition),stock,conical);
         }
         // Snapshot only numeric data during one read. Never retain a COM
         // object across feature edits, rebuilds or a configuration switch.
@@ -211,6 +229,9 @@ namespace SWOffline.Layout {
                     edge.GetStartVertex()!=null || !(edge.GetCurve() is ICurve curve) || !curve.IsCircle())
                     throw new InvalidDataException("B15 孔注未关联到完整孔口圆边。");
                 var c=(double[])curve.CircleParams;
+#if !ENGINEER_BUILD
+                TraceNote(d,c,text);
+#endif
                 var upper=definitions?d.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition):null;
                 var lower=definitions?d.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition):null;
                 var central=definitions?d.GetText((int)swDimensionTextParts_e.swDimensionTextPrefixDefinition):null;

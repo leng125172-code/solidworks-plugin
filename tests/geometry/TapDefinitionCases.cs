@@ -72,6 +72,17 @@ internal static class TapDefinitionCases {
             var note=(0d,0d,size.Face==Side.Rear?0d:8d,diameter,text,upper,"",actual);
             assert(MatchNativeNotes(group,new[]{note},8,0,true).Count==1,"attached cut callout");
         }
+        var conical=new Spec(new Spec(Kind.Countersink,Side.Front,7,14,3.5),records["H06"]);
+        const string head="<MOD-DIAM>7 贯穿",mouth="<HOLE-SINK><MOD-DIAM>";
+        var coneLabel=Expected(conical,1);
+        var cone=new CutCallout(14,mouth," X 90°",false,true);
+        assert(cone.Matches(conical,1,coneLabel,head,""),"H06 attached conical cut");
+        assert(!cone.Matches(conical,1,coneLabel,"",""),"H06 missing pilot");
+        assert(!cone.Matches(conical,1,coneLabel,head.Replace("7","8"),""),"H06 wrong pilot");
+        assert(!cone.Matches(new Spec(new Spec(Kind.Countersink,Side.Front,7,14,4),records["H06"]),1,coneLabel,head,""),"H06 cone depth mismatch");
+        foreach(var wrongCone in new[]{new CutCallout(14,mouth,"X90°"),new CutCallout(14,mouth,"X91°",false,true),
+            new CutCallout(13,mouth,"X90°",false,true),new CutCallout(14,"反面"+mouth,"X90°",false,true)})
+            assert(!wrongCone.Matches(conical,1,coneLabel,head,""),"H06 wrong cone evidence");
         var pin=new Spec(new Spec(Kind.Through,Side.Both,8,0,0),records["H09"]);
         var through=new Spec(new Spec(Kind.Through,Side.Both,8.5,0,0),records["H10"]);
         var blind=new Spec(new Spec(Kind.Blind,Side.Front,8.5,0,16,2.553658),records["H11"]);
