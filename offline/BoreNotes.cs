@@ -87,8 +87,16 @@ namespace SWOffline.Layout {
                 }
                 if(bore.Size.NeedsDefinition){
                     var upper=note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition);
-                    if(!ValidDefinition(bore.Size,upper,prefixText+supplement))
-                        throw new InvalidDataException("H41 钻尖盲孔、螺纹孔或销孔缺少关联变量，请核对原生孔定义和模板。");
+                    if(!ValidDefinition(bore.Size,upper,prefixText+supplement)){
+                        string location=$"X={bore.X} Y={bore.Y}";
+#if !ENGINEER_BUILD
+                        string Tokens(string value)=>String.Join(",",System.Text.RegularExpressions.Regex
+                            .Matches(value??"",@"<(?:hw-|MOD-|HOLE-)[a-zA-Z0-9_-]+>")
+                            .Cast<System.Text.RegularExpressions.Match>().Select(m=>m.Value));
+                        location+=$" {bore.Size.Type}/{bore.Size.Purpose} A={Tokens(upper)} B={Tokens(prefixText)}";
+#endif
+                        throw new InvalidDataException("H41 "+location+" 钻尖盲孔、螺纹孔或销孔缺少关联变量，请核对原生孔定义和模板。");
+                    }
                 }
                 note.SetText(lower,prefixText+supplement);
             }

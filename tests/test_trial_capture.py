@@ -18,6 +18,10 @@ class Capture(unittest.TestCase):
         fake.write_text("""#!/usr/bin/env python3
 import json,os,sys
 case=os.environ['CASE']
+if case=='edit':
+    with open('sw.sh','a') as f:
+        f.write('\\nexit 77\\n')
+    case='{}'
 if case=='interrupt':
     print('{"phase":"drawing"')
     raise SystemExit(255)
@@ -45,6 +49,12 @@ print(json.dumps(r))
         self.assertEqual(self.latest.read_bytes(),out.read_bytes())
         self.assertEqual(out.parent.name,'mixed-'+json.loads(out.read_bytes())['runId'])
         self.assertEqual((out.parent/'previous.log').read_bytes(),self.previous)
+
+    def test_controller_does_not_execute_appended_revision(self):
+        result=self.sample('edit')
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(json.loads(self.latest.read_bytes())['status'],'passed')
+        self.assertTrue((self.root/'sw.sh').read_text().endswith('exit 77\n'))
 
     def test_interrupted_ssh(self):
         result=self.sample('interrupt')
