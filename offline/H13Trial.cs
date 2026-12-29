@@ -26,7 +26,21 @@ namespace SWOffline {
                 string key="h13Hole"+id;
                 part.ClearSelection2(true);
                 double x=(15+(id-1)%4*30)*.001,y=(75-(id-1)/4*30)*.001;
-                Check(part.Extension.SelectByID2("","FACE",x,y,.020,false,0,null,0),key+"Face");
+                // Select the stock face directly. Screen picking rounds the
+                // requested axis to a pixel and editing the wizard sketch
+                // afterwards requires entering an interactive edit state.
+                var front=((object[])Body().GetFaces()).Cast<IFace2>().Single(f=>{
+                    var surface=(ISurface)f.GetSurface();
+                    return surface.IsPlane() && ((double[])f.Normal)[2]>.999 &&
+                        Math.Abs(((double[])surface.PlaneParams)[5]-.020)<1e-8;
+                });
+                var selection=(ISelectionMgr)part.SelectionManager;
+                Check(((IEntity)front).Select4(false,null) &&
+                    selection.GetSelectedObjectCount2(-1)==1,key+"Face");
+                Check(selection.SetSelectionPoint2(1,-1,x,y,.020),key+"SetPoint");
+                var point=selection.GetSelectionPoint2(1,-1) as double[];
+                Check(point!=null && point.Length>=3 && Math.Abs(point[0]-x)<1e-9 &&
+                    Math.Abs(point[1]-y)<1e-9 && Math.Abs(point[2]-.020)<1e-9,key+"Point");
                 bool through=depth==20;
                 var feature=part.FeatureManager.HoleWizard5((int)swWzdGeneralHoleTypes_e.swWzdTap,
                     (int)swWzdHoleStandards_e.swStandardISO,(int)swWzdHoleStandardFastenerTypes_e.swStandardISOTappedHole,
@@ -44,28 +58,14 @@ namespace SWOffline {
                     data.ThreadEndCondition==(int)swWzdHoleThreadEndCondition_e.swEndThreadTypeTHROUGH_ALL;
                 Check(Math.Abs(pilot-.0085)<1e-8 && through==full &&
                     (full && data.ThreadDepth==0 || Math.Abs(data.ThreadDepth-thread*.001)<1e-8),key+"Tap");
-                // Face picking can snap to a display pixel. Set the location
-                // in the wizard position sketch before checking model space.
                 part.ClearSelection2(true);
-                var sub=(IFeature)feature.GetFirstSubFeature();
-                int remaining=32;
-                while(sub!=null && sub.GetTypeName2()!="ProfileFeature"){
-                    Check(remaining-- > 0,key+"SubFeature");
-                    sub=(IFeature)sub.GetNextSubFeature();
-                }
-                Check(sub!=null && sub.Select2(false,0),key+"Position");
-                part.EditSketch();
-                var sketch=sm.ActiveSketch;
-                Check(sketch!=null,key+"Sketch");
-                try{
-                    var math=(IMathUtility)app.GetMathUtility();
-                    var world=(IMathPoint)math.CreatePoint(new[]{x,y,.020});
-                    var q=(double[])((IMathPoint)world.MultiplyTransform(sketch.ModelToSketchTransform)).ArrayData;
-                    var points=((object[])sketch.GetSketchPoints2()).Cast<ISketchPoint>()
-                        .Where(p=>Math.Abs(p.X-q[0])<.002 && Math.Abs(p.Y-q[1])<.002).ToArray();
-                    Check(points.Length==1 && points[0].SetCoords(q[0],q[1],0),key+"Center");
-                }finally{sm.InsertSketch(true);}
                 part.ForceRebuild3(false);
+                var cylinders=((object[])feature.GetFaces()).Cast<IFace2>()
+                    .Select(f=>(ISurface)f.GetSurface()).Where(f=>f.IsCylinder())
+                    .Select(f=>(double[])f.CylinderParams).ToArray();
+                Check(cylinders.Length>0 && cylinders.All(c=>c.Length>=7 &&
+                    Math.Abs(c[0]-x)<1e-9 && Math.Abs(c[1]-y)<1e-9 &&
+                    Math.Abs(Math.Abs(c[5])-1)<1e-8),key+"Axis");
             }
             Tap(10,20,20);Tap(11,16,12);
             CutBores(part,twelve:true);
