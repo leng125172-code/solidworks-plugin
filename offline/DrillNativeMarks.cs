@@ -79,8 +79,53 @@ namespace SWOffline.Layout {
                     .Select(d=>new Mark(d,DisplayReader.Read(d))).ToArray();
                 doc.ClearSelection2(true);
                 try{
-                    Need(v.SelectEntity(apex,false),where+"[select-tip] 不能选择剖面顶点。");
-                    Need(v.SelectEntity(opposite.Entity,true),where+"[select-stock] 不能选择板面边。");
+                    if(!v.SelectEntity(apex,false)){
+                        doc.ClearSelection2(true);
+                        // Section-generated vertices may only be selectable on the sheet.
+                        var target=axis.Paper(x*layout.Scale,z);
+                        Need(((IDrawingDoc)doc).ActivateView(v.Name),where+"[activate] 无法激活剖视图。");
+                        doc.ClearSelection2(true);
+                        Need(doc.Extension.SelectByID2("","VERTEX",target.X*.001,target.Y*.001,0,false,0,null,0),
+                            where+"[select-paper] 不能选择剖面顶点。");
+                        var manager=(ISelectionMgr)doc.SelectionManager;
+                        int count=manager.GetSelectedObjectCount2(-1);
+                        if(count==2){
+                            // A sheet pick can also select the owning drawing view.
+                            Need(manager.GetSelectedObject6(1,-1) is IView ownerView && ownerView.Name==v.Name &&
+                                manager.GetSelectedObject6(2,-1) is IVertex vertex && AtVertex(Local(vertex)),
+                                where+"[pair] 剖视图与顶点不匹配。");
+                            manager.DeSelect2(1,-1);
+                            count=manager.GetSelectedObjectCount2(-1);
+                        }
+                        Need(count==1,where+"[count="+count+"] 顶点数量不符。");
+                        var selected=manager.GetSelectedObject6(1,-1) as IVertex;
+                        Need(selected!=null,where+"[vertex] 顶点类型不符。");
+                        var point=Local(selected);
+                        Need(AtVertex(point),where+"[point] 顶点位置不符。");
+                        var selectedView=manager.GetSelectedObjectsDrawingView2(1,-1) as IView;
+                        Need(selectedView!=null && selectedView.Name==v.Name,where+"[view] 剖视图不符。");
+                    }
+                    if(!v.SelectEntity(opposite.Entity,true)){
+                        var mid=axis.Paper((ends[0].X+ends[1].X)*.5*layout.Scale,stock);
+                        Need(doc.Extension.SelectByID2("","EDGE",mid.X*.001,mid.Y*.001,0,true,0,null,0),
+                            where+"[select-stock] 不能选择板面边。");
+                        var mgr=(ISelectionMgr)doc.SelectionManager;
+                        int n=mgr.GetSelectedObjectCount2(-1);
+                        if(n==3){
+                            for(int i=1;i<=n;i++){
+                                if(mgr.GetSelectedObject6(i,-1) is IView parent && parent.Name==v.Name){
+                                    mgr.DeSelect2(i,-1);
+                                    break;
+                                }
+                            }
+                            n=mgr.GetSelectedObjectCount2(-1);
+                        }
+                        Need(n==2 && mgr.GetSelectedObject6(1,-1) is IVertex pick && AtVertex(Local(pick)) &&
+                            mgr.GetSelectedObject6(2,-1) is IEdge rim && ((ICurve)rim.GetCurve()).IsLine() &&
+                            rim.GetStartVertex() is IVertex start && rim.GetEndVertex() is IVertex end &&
+                            LayeredDepthMarks.SameEdge(Local(start),Local(end),ends),
+                            where+"[stock="+n+"] 板面边或顶点不符。");
+                    }
                     var mark=(IDisplayDimension)(axis.HorizontalDimension?
                         doc.AddHorizontalDimension2(pos.X*.001,pos.Y*.001,0):
                         doc.AddVerticalDimension2(pos.X*.001,pos.Y*.001,0));
