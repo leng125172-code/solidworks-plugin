@@ -1,0 +1,90 @@
+# Isolated Win10 test only. Run beside fresh, locally verified current.zip and previous.zip.
+param(
+    [Parameter(Mandatory=$true)][ValidatePattern('^[a-fA-F0-9]{64}$')][string]$CurrentHash,
+    [Parameter(Mandatory=$true)][ValidatePattern('^[a-fA-F0-9]{64}$')][string]$PreviousHash,
+    [Parameter(Mandatory=$true)][ValidatePattern('^[a-f0-9]{32}$')][string]$StepRun
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+$base="$env:LOCALAPPDATA\SWOffline"
+$install="$env:ProgramW6432\SWPlateAssistant"
+$settings="$env:LOCALAPPDATA\SWPlateAssistant\profiles.json"
+$startup='HKCU:\Software\SolidWorks\AddInsStartup\{25C8141D-AD69-41CC-B29D-480806C6CB36}'
+function Assert-Quiet {
+    if((Get-Process SLDWORKS,sldProcMon -ea 0) -or (Get-ScheduledTask -TaskName SWOffline-2021-Probe -ea 0)){
+        throw 'Active desktop test or CAD'
+    }
+    if(@(Get-NetRoute -ErrorAction Stop | Where-Object DestinationPrefix -in '0.0.0.0/0','::/0').Count){
+        throw 'Unexpected default route'
+    }
+}
+function Assert-Plain([string]$Path) {
+    if((Get-Item -LiteralPath $Path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Unexpected link'}
+}
+function Digest([string]$Path) {
+    Assert-Plain $Path
+    (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
+}
+function Invoke-Package([string]$Version,[string]$Action) {
+    Assert-Quiet
+    $receipt=@(& "$PSScriptRoot\$Version\Setup.ps1" $Action)
+    if($receipt -notcontains "PASS $Action"){throw 'Missing setup receipt'}
+    "PASS $Version $Action"
+}
+Assert-Quiet
+$r=Get-Content "$base\result.json" -Raw | ConvertFrom-Json
+if($r.mode -ne 'bores' -or $r.runId -ne $StepRun -or $r.status -ne 'passed' -or
+   $r.phase -ne 'done' -or $r.exitCode -ne 0 -or $r.eventCheck -ne 'clear' -or
+   $r.trial.fixtureId -notmatch '^[a-f0-9]{32}$'){throw 'Expected a completed seven-hole trial'}
+$fixture=Join-Path "$base\fixtures" $r.trial.fixtureId
+Assert-Plain $fixture
+Assert-Plain (Split-Path $settings)
+foreach($item in @($settings,"$settings.bak","$settings.lock")){
+    if(Test-Path -LiteralPath $item){throw 'Personal settings present'}
+}
+function Read-Startup {
+    if(!(Test-Path -LiteralPath $startup)){return -1}
+    $key=Get-Item -LiteralPath $startup
+    try {
+        if($key.ValueCount -ne 1 -or $key.SubKeyCount -ne 0 -or
+           $key.GetValueNames() -notcontains '' -or $key.GetValueKind('') -ne 'DWord' -or
+           $key.GetValue('') -notin 0,1){throw 'Unexpected startup preference'}
+        return $key.GetValue('')
+    } finally { $key.Close() }
+}
+function Restore-Startup {
+    if($saved -ne -1 -and !(Test-Path -LiteralPath $startup)){
+        $key=New-Item -Path $startup
+        $key.Close()
+        $write=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($startup.Substring(6),$true)
+        try { $write.SetValue('',[int]$saved,[Microsoft.Win32.RegistryValueKind]::DWord) }
+        finally { $write.Close() }
+    }
+    if((Read-Startup) -ne $saved){throw 'Startup preference changed'}
+    "PASS startup preserved $saved"
+}
+$saved=Read-Startup
+"Startup before upgrade $saved"
+if(@(Get-ChildItem -LiteralPath $install -Force).Count -ne 5){throw 'Unexpected installation content'}
+foreach($version in 'current','previous'){
+    $zip="$PSScriptRoot\$version.zip"
+    $hash=if($version -eq 'current'){$CurrentHash}else{$PreviousHash}
+    if((Digest $zip) -ne $hash -or (Test-Path "$PSScriptRoot\$version")){throw 'Archive mismatch or reused folder'}
+    Expand-Archive -LiteralPath $zip -DestinationPath "$PSScriptRoot\$version"
+}
+Invoke-Package previous Verify
+if((Read-Startup) -ne $saved){throw 'Startup changed before uninstall'}
+try {
+    Invoke-Package previous Uninstall
+    Invoke-Package current Check
+    Invoke-Package current Install
+    Invoke-Package current Verify
+} catch {
+    if(!(Test-Path -LiteralPath $install)){
+        Invoke-Package previous Install
+        Invoke-Package previous Verify
+    }
+    throw
+} finally {
+    Restore-Startup
+}
