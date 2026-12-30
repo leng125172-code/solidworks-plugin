@@ -9,7 +9,7 @@ PDF = Path(__file__).resolve().parents[1]/'docs/CornerProof.pdf'
 mm = 72/25.4
 
 
-def sheet(c, code, name, d):
+def sheet(c, code, name, d, *, frame_only=False, width=210):
     def line(*pts, width=.22, dash=()):
         c.set_line_width(width)
         c.set_dash(dash)
@@ -29,16 +29,21 @@ def sheet(c, code, name, d):
         c.move_to(-a-w/2,-b-k/2)
         c.show_text(str(s))
         c.restore()
-    rect(10,10,190,277,.48)
-    rect(5,5,200,287,.3)
-    for i in range(4):
-        label(10+(i+.5)*47.5,7.5,i+1,2.8)
-        if i: line((10+i*47.5,5),(10+i*47.5,10))
+    wide=width-210
+    rect(10,10,width-20,277,.48)
+    rect(5,5,width-10,287,.3)
+    columns=4 if not wide else 8
+    pitch=(width-20)/columns
+    for i in range(columns):
+        label(10+(i+.5)*pitch,7.5,i+1,2.8)
+        if i: line((10+i*pitch,5),(10+i*pitch,10))
     for i in range(6):
         label(7.5,10+(i+.5)*277/6,chr(65+i),2.8)
         if i: line((5,10+i*277/6),(10,10+i*277/6))
     rect(10,10,85,14)
     label(52.5,17,code,4.5,180)
+    c.save()
+    c.translate(wide,0)
     rect(145,10,55,40)
     label(172.5,13,'切削加工允许偏差表',3.8)
     for y in [16,23,27.5,32,36.5,41,45.5]:
@@ -57,12 +62,18 @@ def sheet(c, code, name, d):
     line((127,31),(131,38),(139,24),width=.4)
     line((127,31),(135,31),width=.4)
     label(131,28,'3.2',3.9)
+    c.restore()
+    c.save()
+    if wide: c.translate(111,35)
     for i,s in enumerate(['技术要求','1. 未注倒角 1×45°。','2. 未注尺寸的极限偏差按 GB/T 1804-2000 中的 m 级执行。',
                           '3. 未注尺寸的形位偏差按 GB/T 1184-1996 中的 k 级执行。','4. 6061-T6 表面硬质氧化。']):
         c.select_font_face('Noto Sans CJK SC')
         c.set_font_size(3.6)
         c.move_to(14,202+i*6)
         c.show_text(s)
+    c.restore()
+    c.save()
+    c.translate(wide,0)
     rect(10,231,190,56)
     for x in [87,139]:
         line((x,231),(x,287))
@@ -92,8 +103,12 @@ def sheet(c, code, name, d):
     label(113,281.5,'共 1 张     第 1 张')
     for y in [243,258,273]:
         line((139,y),(200,y))
-    for y,s,h in [(237,'A4   /   模板校样',3.4),(250,name,4.6),(265,code,4.3),(280,'脱敏示例 · 禁止投产',3.3)]:
+    caption=('A3' if wide else 'A4')+'   /   '+('待复核样张   ·   mm' if frame_only else '模板校样')
+    for y,s,h in [(237,caption,3.4),(250,name,4.6),(265,code,4.3),(280,'脱敏示例 · 禁止投产',3.3)]:
         label(169.5,y,s,h)
+
+    c.restore()
+    if frame_only: return
 
     # Main and side at 1:1. The isometric illustration uses the same bore centres.
     rect(39,84,80,50,.5)
