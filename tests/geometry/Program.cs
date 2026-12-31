@@ -233,6 +233,15 @@ Assert(PrintFit.Summary(420,297,double.PositiveInfinity).Contains("无法"),"unk
 try{PrintFit.Factor(420,297,210,297,105);Assert(false,"zero printable area");}
 catch(ArgumentOutOfRangeException){checks++;}
 Assert(PrintFit.Summary(420,297,3.5,160,100,16).Contains("A4") && PrintFit.Summary(420,297,3.5,160,100,16).Contains("侧宽"),"estimate view size");
+foreach(bool portrait in new[]{false,true}){
+    var printA4=PrintFit.Summary(portrait?210:297,portrait?297:210,4,80,50,8);
+    Assert(printA4.StartsWith("A4 ") && printA4.Contains("实际大小 100%") && printA4.Contains("80 × 50 mm") &&
+        printA4.Contains("侧宽 8 mm") && !printA4.Contains("适配约") && !printA4.Contains("A3"),"A4 actual print, no shrink");
+    var printA3=PrintFit.Summary(portrait?297:420,portrait?420:297,3.5,120,90,10);
+    Assert(printA3.StartsWith("A3 ") && printA3.Contains("120 × 90 mm") && printA3.Contains("侧宽 10 mm") &&
+        printA3.Contains("仅对照") && printA3.IndexOf("100%")<printA3.IndexOf("A4 适配"),"A3 actual before A4 comparison");
+}
+Assert(PrintFit.Summary(211,297,4).StartsWith("自定义纸幅"),"do not relabel custom sheet");
 var sections=File.ReadLines(Path.Combine(AppContext.BaseDirectory,"sections.csv")).Skip(1)
     .Select(row=>row.Split(',').Select(s=>double.Parse(s,System.Globalization.CultureInfo.InvariantCulture)).ToArray())
     .GroupBy(a=>(X:a[0],Y:a[1])).OrderByDescending(g=>g.Key.Y).ThenBy(g=>g.Key.X).ToArray();
