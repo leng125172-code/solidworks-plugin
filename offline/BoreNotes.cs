@@ -68,6 +68,16 @@ namespace SWOffline.Layout {
                 return matches[0].edge;
             }).ToArray();
         }
+        static double? BlindSource(IEdge edge,Spec size,string definition){
+            if(size.Type!=Kind.Through || !(definition??"").Contains("<hw-threaddepth>"))return null;
+            var faces=edge.GetTwoAdjacentFaces2() as object[];
+            var wall=faces?.OfType<IFace2>().SingleOrDefault(f=>((ISurface)f.GetSurface()).IsCylinder());
+            var feature=wall?.GetFeature() as IFeature;
+            var data=feature?.GetDefinition() as IWizardHoleFeatureData2;
+            if(data==null || !ModelHoleSchedule.BlindOverrun(data,size))
+                throw new InvalidDataException("H41 无法核对盲孔向导、实际贯穿及全厚攻丝依据。");
+            return Mm(data.ThreadDepth);
+        }
         internal static IDisplayDimension Add(IModelDoc2 doc,IView view,BoreGeometry bore,int count,double x,double y){
             var body=Body(view);
             var z=FaceZ(body,bore.Size);
@@ -136,7 +146,8 @@ namespace SWOffline.Layout {
                        !String.IsNullOrWhiteSpace(note.GetText(below)))
                         throw new InvalidDataException($"H41 X={bore.X} Y={bore.Y} 原生孔注下行已有内容。");
                     (string above,string center) compact;
-                    try{compact=PlateTapRows(bore.Size,count,above,native,note.GetText(central));}
+                    try{compact=PlateTapRows(bore.Size,count,above,native,note.GetText(central),
+                        BlindSource(edge,bore.Size,native));}
                     catch(InvalidDataException ex){
                         throw new InvalidDataException($"H41 X={bore.X} Y={bore.Y} "+ex.Message.Substring(4),ex);
                     }

@@ -48,7 +48,31 @@ def sheet(scale=.5,tapped=False,lh=False,fine=False):
     return lines,words
 
 
+def thin_side(scale):
+    x,y=48+290*scale,126-150*scale
+    corners=[(x,y),(x+10*scale,y),(x+10*scale,126),(x,126)]
+    return list(zip(corners,corners[1:]+corners[:1])),word(x+5*scale-1,y-16,'10')
+
+
 class BM02PDF(unittest.TestCase):
+    def test_thin_wizard_depth_is_not_a_printed_dimension(self):
+        for scale in (.25,.5,1):
+            lines,words=sheet(scale,tapped=True)
+            x,y=48+290*scale,126-150*scale
+            edges,label=thin_side(scale)
+            words.extend([label,word(x-15,y,'150')])
+            for mode in bm.THIN:
+                bm.check_callouts(lines+edges,words,mode)
+                for i in range(4):
+                    with self.assertRaisesRegex(ValueError,'side'):
+                        bm.check_callouts(lines+edges[:i]+edges[i+1:],words,mode)
+                for extra in ('15','19','深15','M8','THROUGH','底孔','19.00'):
+                    with self.assertRaises(ValueError):
+                        bm.check_callouts(lines+edges,words+[word(99,99,extra)],mode)
+                for wrong in (word(x,y-16,'15'),word(x+16,y-16,'10')):
+                    with self.assertRaisesRegex(ValueError,'dimension'):
+                        bm.check_callouts(lines+edges,words[:2]+[wrong],mode)
+
     def test_fine_pitch_must_print_once_on_the_correct_shelf(self):
         for mode in bm.FINE:
             for scale in (.25,.4,.5,1):
@@ -98,6 +122,10 @@ class BM02PDF(unittest.TestCase):
     def test_through_pairs_require_each_witness(self):
         for mode in (m for m in bm.MODES if m not in bm.DEPTH):
             lines,words=sheet(tapped=mode in bm.TAPPED,lh=mode in bm.LH,fine=mode in bm.FINE)
+            if mode in bm.THIN:
+                edges,label=thin_side(.5)
+                lines=edges+lines
+                words.append(label)
             bm.check_callouts(lines,words,mode)
             for i in (-3,-2,-1):
                 with self.subTest(mode=mode,missing=i),self.assertRaisesRegex(ValueError,'ambiguous X witness'):
@@ -233,6 +261,10 @@ class BM02Receipt(unittest.TestCase):
         self.row.update(mode='engbm02part',bm02FilesVerified=True,trial=self.trial)
         if mode in bm.TAPPED:
             self.tapped()
+        if mode in bm.THIN:
+            self.row['mode']=mode
+            self.trial.update(bm02ThinWizard='M8:blind:15/19',bm02TapDesign='M6x1-6H:10/M8x1.25-6H:10',
+                              bm02WorkThickness='10',bm02SavedThickness='10')
         if mode in bm.DEPTH:
             self.row['mode']=mode
             self.trial.update(bm02Bound='tap-depth-2',bm02TapDesign='M8x1.25-6H:25/M8x1.25-6H:16',
@@ -270,6 +302,19 @@ class BM02Receipt(unittest.TestCase):
         for prefix in ('bm02Work','bm02Saved'):
             self.trial.update({prefix+k:v for k,v in dict(Threads='2',Marks='M6,M8',
                                                          Printed0='M6',Printed1='M8').items()})
+
+    def test_thin_must_read_overshooting_wizard_and_physical_through_tap(self):
+        for mode in bm.THIN:
+            self.configure(mode)
+            bm.verify_delivery(self.row,mode)
+            for field,wrong in dict(bm02ThinWizard='M8:through:15/19',bm02SavedPrinted1='M8深15',
+                    bm02TapDesign='M6x1-6H:10/M8x1.25-6H:15',bm02WorkThickness='15',
+                    bm02SavedThickness='15',bm02WorkRemaining='0/1',bm02SavedFace='both/front').items():
+                with self.subTest(field=field),self.assertRaises(ValueError):
+                    bm.verify_delivery(dict(self.row,trial={**self.trial,field:wrong}),mode)
+            del self.trial['bm02ThinWizard']
+            with self.assertRaises(ValueError):
+                bm.verify_delivery(self.row,mode)
 
     def test_tap_uses_verified_design_on_both_reads(self):
         digest=self.row['engineerHash']
@@ -463,9 +508,12 @@ class BM02Receipt(unittest.TestCase):
             printed.side_effect=None
             self.assertEqual(audit(),dest)
             inventory=json.loads(manifest.read_bytes())
-            thickness=25 if mode in bm.DEPTH else 15
+            thickness=25 if mode in bm.DEPTH else 10 if mode in bm.THIN else 15
             self.assertEqual(inventory['stock'],[250,150,thickness])
-            if mode in bm.SUPPRESSED:
+            if mode in bm.THIN:
+                self.assertEqual(inventory['case'],'TC-TAP-03')
+                self.assertEqual(inventory['wizardAtX90'],'M8:blind:15/19')
+            elif mode in bm.SUPPRESSED:
                 self.assertEqual(inventory['case'],'TC-ERR-03')
                 self.assertEqual(inventory['suppressed'],[dict(x=170,y=90,diameter=12)])
             else:

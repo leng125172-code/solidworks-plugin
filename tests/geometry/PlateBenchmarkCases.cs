@@ -70,6 +70,23 @@ internal static class PlateBenchmarkCases {
         var tap=new Spec(Classify(0,10,new[]{new Wall(20,20,6.8,0,10)}).Single().Size,throughTap);
         assert(tap.Type==Kind.Through && tap.ThreadDepth==10 && !Expected(tap,1).Contains("<HOLE-DEPTH>"),
             "TC-TAP-03 no blind depth on through tap");
+        const string thinDrill="<MOD-DIAM><hw-tapdrldia><HOLE-DEPTH><hw-tapdrldepth>";
+        const string thinThread="<hw-threaddesc>-6H<HOLE-DEPTH><hw-threaddepth>";
+        const string thinText="M8-6H<HOLE-DEPTH>15.00";
+        var thinRows=PlateTapRows(tap,1,thinDrill,thinThread,thinText,15);
+        assert(thinRows.above=="" && thinRows.center=="<hw-threaddesc>" &&
+            PlateTapMatches(tap,1,"M8",thinRows.above,thinRows.center) &&
+            !PlateTapMatches(tap,1,thinText,thinDrill,thinThread),"TC-TAP-03 live through descriptor");
+        foreach(var (depth,desc,text) in new (double?,string,string)[]{
+            (null,thinThread,thinText),(10,thinThread,thinText),(9,thinThread,thinText),
+            (double.NaN,thinThread,thinText),(double.PositiveInfinity,thinThread,thinText),
+            (16,thinThread,thinText),(15,thinThread.Replace("<hw-threaddepth>","15"),thinText),
+            (15,thinThread,thinText.Replace("M8","M6")),(15,thinThread,thinText.Replace("15","19"))}){
+            bool rejected=false;
+            try{PlateTapRows(tap,1,thinDrill,desc,text,depth);}
+            catch(InvalidDataException ex) when(ex.Message.StartsWith("H41 ")){rejected=true;}
+            assert(rejected,"TC-TAP-03 reject stale or unbound blind depth "+depth);
+        }
         const string pilotRow="<MOD-DIAM> <hw-thrutapdrldia> <hw-thru>";
         const string threadRow="<hw-threaddesc> - 6H <hw-thru>";
         foreach(var (n,p,designation) in new[]{

@@ -8,7 +8,7 @@ using SWOffline.Layout;
 namespace SWOffline {
     public sealed partial class Probe {
         // Read back the production menu's choice of plain or scheduled notes.
-        internal static void AuditBm02(ISldWorks sw,IDrawingDoc drawing,PlateViews views,IEdge widthEdge,string stamp,bool depth){
+        internal static void AuditBm02(ISldWorks sw,IDrawingDoc drawing,PlateViews views,IEdge widthEdge,string stamp,bool depth,double stock){
             var pattern=new Pattern(views.Main);
             Require(pattern.Slot==null && pattern.HoleStamp==stamp &&
                 (stamp==null?!pattern.Stepped && pattern.Scheduled==null:
@@ -25,7 +25,7 @@ namespace SWOffline {
                 "SWPlateAssistant","templates.json");
             var store=new Profiles.ProfileStore(ProfilePath());
             var profiles=store.Load(seed);
-            var plan=SheetPlan.Plate(profiles,store.UsingSeed,250,150,depth?25:15,null,out var profile,out _,out _);
+            var plan=SheetPlan.Plate(profiles,store.UsingSeed,250,150,stock,null,out var profile,out _,out _);
             if(depth){
                 var d=new Draft{Document=(IModelDoc2)drawing,Profile=profile,Drills=ExistingDrills(views,pattern.Scheduled)};
                 CheckDrillCuts(d,views,pattern.Scheduled,MatchZones(drawing,profile),false);
@@ -38,12 +38,12 @@ namespace SWOffline {
     }
 
     public sealed partial class DrawingTrial {
-        // TC-ERR-01, TC-TAP-02 and TC-TAP-05. The requested trial selects the expectation.
+        // TC-ERR-01, TC-TAP-02/03 and TC-TAP-05. The requested trial selects the expectation.
         string[] InspectBm02(IModelDoc2 doc,IModelDoc2 part,bool delivered,Bm02Kind kind){
             var taps=Bm02Taps(kind);
             bool left=kind==Bm02Kind.LeftHand,fine=kind==Bm02Kind.Fine;
             bool tapped=taps!=null,depth=kind==Bm02Kind.Depth;
-            double stock=depth?25:15;
+            double stock=Bm02Stock(kind);
             if(kind==Bm02Kind.Suppressed)CheckBm02Suppressed(part);
             string phase=delivered?"bm02Saved":"bm02Work";
             var drawing=(IDrawingDoc)doc;
@@ -81,6 +81,7 @@ namespace SWOffline {
                     axes[1].Profile.Through && axes[1].Profile.Remaining==0),phase+"Solid");
             var bores=axes.Select(a=>BoreGeometry.ForCallout(a,depth)).ToArray();
             if(depth)CheckBm02Depth(part,phase);
+            if(kind==Bm02Kind.Thin)CheckBm02Thin(part,phase);
             if(fine)CheckBm02Fine(part,phase);
             Check(bores[0].X==35 && bores[0].Size.Pilot==(taps?[0].pilot??5) &&
                 bores[1].X==90 && bores[1].Size.Pilot==(taps?[1].pilot??6.8) &&
@@ -145,7 +146,7 @@ namespace SWOffline {
             facts[phase+"Widths"]=Value(width);
             var ann=(IAnnotation)width.GetAnnotation();
             var targets=ann.GetAttachedEntities3() as object[];
-            Check(facts[phase+"Thickness"]==(depth?"25":"15") && facts[phase+"Widths"]=="250" && !width.GetOverride() &&
+            Check(facts[phase+"Thickness"]==stock.ToString(System.Globalization.CultureInfo.InvariantCulture) && facts[phase+"Widths"]=="250" && !width.GetOverride() &&
                 !width.ShowParenthesis && !ann.IsDangling() && targets?.Length==1 && targets[0] is IEdge,phase+"Stock");
             for(int axis=0;axis<2;axis++){
                 string key=phase+(axis==0?"X":"Y");
@@ -162,7 +163,7 @@ namespace SWOffline {
                 }));
             }
             facts["stage"]=phase+"References";
-            Probe.AuditBm02(app,drawing,views,(IEdge)targets[0],stamp,depth);
+            Probe.AuditBm02(app,drawing,views,(IEdge)targets[0],stamp,depth,stock);
             var rims=new string[notes.Length];
             var marks=new string[notes.Length];
             for(int i=0;i<notes.Length;i++){

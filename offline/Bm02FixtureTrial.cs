@@ -7,13 +7,15 @@ using SWOffline.Layout;
 
 namespace SWOffline {
     public sealed partial class DrawingTrial {
-        enum Bm02Kind { None, Plain, Tapped, LeftHand, Fine, Depth, Conflict, Suppressed }
+        enum Bm02Kind { None, Plain, Tapped, LeftHand, Fine, Depth, Thin, Conflict, Suppressed }
+        static double Bm02Stock(Bm02Kind kind)=>kind==Bm02Kind.Depth?25:kind==Bm02Kind.Thin?10:15;
         const string Bm02CutName="BM02_Cut_170_90";
         const int Bm02Config=(int)swInConfigurationOpts_e.swThisConfiguration;
 
         // Explicit fixture expectations in X order, independent of the schedule readback.
         static (string size,double pilot,double nominal,double pitch)[] Bm02Taps(Bm02Kind kind){
             switch(kind){
+                case Bm02Kind.Thin:
                 case Bm02Kind.Tapped:return new[]{("M6",5d,6d,1d),("M8",6.8,8d,1.25)};
                 case Bm02Kind.LeftHand:return new[]{("M10",8.5,10d,1.5),("M8",6.8,8d,1.25)};
                 case Bm02Kind.Depth:return new[]{("M8",6.8,8d,1.25),("M8",6.8,8d,1.25)};
@@ -58,6 +60,25 @@ namespace SWOffline {
                 }
                 Check(Bm02PitchMark(data.FastenerSize)==taps[i].size,key+"Size");
             }
+        }
+
+        // TC-TAP-03. Keep a blind Wizard in the saved model. A normal
+        // through tap, even with an identical silhouette, is not this test.
+        void CheckBm02Thin(IModelDoc2 part,string phase){
+            var data=Bm02WizardAt(part,1,phase,out var measured);
+            Check(data!=null && data.Type==(int)swWzdHoleTypes_e.swTapBlindCosmeticThread &&
+                data.FastenerSize=="M8" && data.ThreadClass=="6H" && measured==6.8 &&
+                data.ThreadEndCondition==(int)swWzdHoleThreadEndCondition_e.swEndThreadTypeBLIND &&
+                BoreGeometry.Mm(data.TapDrillDiameter)==6.8,phase+"ThinWizard");
+            double thread=BoreGeometry.Mm(data.ThreadDepth),pilot=BoreGeometry.Mm(data.TapDrillDepth);
+            facts["bm02ThinWizard"]=FormattableString.Invariant($"M8:blind:{thread:0.######}/{pilot:0.######}");
+            Check(thread==15 && pilot==19,phase+"ThinDepth");
+            var body=((object[])((IPartDoc)part).GetBodies2((int)swBodyType_e.swSolidBody,false)).Cast<IBody2>().Single();
+            var axis=BoreReader.ReadProfiles(body).Single(a=>a.X==90 && a.Y==30);
+            var hole=axis.Profile;
+            Check(hole.Through && hole.Type==HoleProfile.Shape.Straight && hole.Depth==10 &&
+                hole.Thickness==10 && hole.Remaining==0 && hole.Walls.Single().A==6.8 &&
+                hole.TipAngle==0,phase+"ThinProfile");
         }
 
         // TC-TAP-02. The 20 mm straight drill wall excludes the 118 degree point.
@@ -126,7 +147,8 @@ namespace SWOffline {
             var taps=Bm02Taps(kind);
             bool left=kind==Bm02Kind.LeftHand,fine=kind==Bm02Kind.Fine;
             bool tapped=taps!=null,conflict=kind==Bm02Kind.Conflict,depth=kind==Bm02Kind.Depth;
-            double stock=depth?25:15,z=stock*.001;
+            bool thin=kind==Bm02Kind.Thin;
+            double stock=Bm02Stock(kind),z=stock*.001;
             const string conflictHeader="7|Plate|R1|1";
             const string conflictRecord="T01|35|30|15|front|through|10.2|15|thread|12|1.75|15|6H|D01|0|0|0|-|-|-|-";
             var fixture=Path.GetFileName(Path.GetDirectoryName(partPath));
@@ -198,12 +220,12 @@ namespace SWOffline {
                 facts["stage"]=key+"Create";
                 var feature=part.FeatureManager.HoleWizard5((int)swWzdGeneralHoleTypes_e.swWzdTap,
                     (int)swWzdHoleStandards_e.swStandardISO,(int)swWzdHoleStandardFastenerTypes_e.swStandardISOTappedHole,
-                    size,(short)(blind?0:1),pilot,blind?0.020:z,-1,blind?0.016:z,-1,-1,-1,-1,blind?118*Math.PI/180:-1,
+                    size,(short)(blind?0:1),pilot,blind?(thin?.019:.020):z,-1,blind?(thin?.015:.016):z,-1,-1,-1,-1,blind?118*Math.PI/180:-1,
                     (int)swWzdHoleCosmeticThreadTypes_e.swCosmeticThreadWithoutCallout,
                     end,-1,-1,-1,-1,"6H",false,true,true,false,false,false);
                 Check(feature!=null,key+"Create");
                 // Fine and mixed-depth taps are audited directly on the rebuilt, named walls.
-                if(!fine && !depth){
+                if(!fine && !depth && !blind){
                     var data=feature.GetDefinition() as IWizardHoleFeatureData2;
                     Check(data!=null && data.Type==(int)swWzdHoleTypes_e.swTapThruCosmeticThread &&
                         data.ThreadEndCondition==end && Math.Abs(data.ThruTapDrillDiameter-pilot)<1e-8 &&
@@ -217,7 +239,7 @@ namespace SWOffline {
                 .OrderBy(b=>b.X).ToArray();
             if(tapped){
                 Tap(taps[0].size,.035,taps[0].pilot*.001);
-                Tap(taps[1].size,.090,taps[1].pilot*.001,depth);
+                Tap(taps[1].size,.090,taps[1].pilot*.001,depth || thin);
             }else{
                 Cut();
                 if(conflict)part.ForceRebuild3(false);
@@ -251,6 +273,10 @@ namespace SWOffline {
                     Add("SWP_Holes","7|Plate|R1|2");
                     Add("SWP_Hole_1","T01|35|30|25|front|through|6.8|25|thread|8|1.25|25|6H|D01|0|0|0|-|-|-|-");
                     Add("SWP_Hole_2","T02|90|30|25|front|blind|6.8|20|thread|8|1.25|16|6H|D02|118|0|0|-|-|-|-");
+                }else if(thin){
+                    Add("SWP_Holes","7|Plate|R1|2");
+                    Add("SWP_Hole_1","T01|35|30|10|front|through|5|10|thread|6|1|10|6H|D01|0|0|0|-|-|-|-");
+                    Add("SWP_Hole_2","T02|90|30|10|front|through|6.8|10|thread|8|1.25|10|6H|D02|0|0|0|-|-|-|-");
                 }else if(fine){
                     Add("SWP_Holes","7|Plate|R1|2");
                     Add("SWP_Hole_1","T01|35|30|15|front|through|8.8|15|thread|10|1.25|15|6H|D01|0|0|0|-|-|-|-");
@@ -315,6 +341,7 @@ namespace SWOffline {
                 CheckBm02Depth(part,"bm02Built");
             }else{
                 if(fine)CheckBm02Fine(part,"bm02Built");
+                if(thin)CheckBm02Thin(part,"bm02Built");
                 var stamp=ModelHoleSchedule.Bind(part,"Plate",bores,null,out var linked);
                 Check(bores.Length==2 && bores[0].X==35 && bores[0].Size.Pilot==(taps?[0].pilot??5) &&
                     bores[1].X==90 && bores[1].Size.Pilot==(taps?[1].pilot??6.8) &&
@@ -323,7 +350,7 @@ namespace SWOffline {
                 if(tapped){
                     // Bind independently checks the wizard owning each measured wall.
                     Check(stamp!=null && linked?.Length==2 && linked[0].Site.Id=="T01" && linked[1].Site.Id=="T02" &&
-                        bores.All(b=>BoreGeometry.BoundTap(b.Size) && b.Size.ThreadDepth==15) &&
+                        bores.All(b=>BoreGeometry.BoundTap(b.Size) && b.Size.ThreadDepth==stock) &&
                         linked[0].LeftHand==left && !linked[1].LeftHand &&
                         bores[0].Size.LeftHand==left && !bores[1].Size.LeftHand &&
                         bores[0].Size.Nominal==taps[0].nominal && bores[0].Size.Pitch==taps[0].pitch && bores[0].Size.Basis=="D01" &&

@@ -26,9 +26,10 @@ SUPPRESSED=('engbm02suppressedpart','engbm02suppresseddrawing')
 LH=('engbm02lhpart','engbm02lhdrawing')
 FINE=('engbm02finepart','engbm02finedrawing')
 DEPTH=('engbm02depthpart','engbm02depthdrawing')
-DRAWINGS=(DRAWING,TAP_DRAWING,SUPPRESSED[1],LH[1],FINE[1],DEPTH[1])
-TAPPED=(TAP_MODE,TAP_DRAWING,*LH,*FINE,*DEPTH)
-MODES=(MODE,TAP_MODE,LH[0],FINE[0],DEPTH[0],SUPPRESSED[0],*DRAWINGS)
+THIN=('engbm02thinpart','engbm02thindrawing')
+DRAWINGS=(DRAWING,TAP_DRAWING,SUPPRESSED[1],LH[1],FINE[1],DEPTH[1],THIN[1])
+TAPPED=(TAP_MODE,TAP_DRAWING,*LH,*FINE,*DEPTH,*THIN)
+MODES=(MODE,TAP_MODE,LH[0],FINE[0],DEPTH[0],THIN[0],SUPPRESSED[0],*DRAWINGS)
 FILES={'demo.SLDPRT':'partHash',STEM+'.SLDDRW':'bm02DrawingSha256',STEM+'.pdf':'bm02PdfSha256'}
 BY_MODE={mode:({**FILES,'demo.SLDDRW':'bm02InputSha256'} if mode in DRAWINGS else FILES) for mode in MODES}
 SITES=((35,30,5),(90,30,6.8))
@@ -36,6 +37,8 @@ TAPS=('M6','M8')
 
 
 def case_id(mode):
+    if mode in THIN:
+        return 'TC-TAP-03'
     if mode in DEPTH:
         return 'TC-TAP-02'
     if mode in LH or mode in FINE:
@@ -92,10 +95,17 @@ def verify_delivery(data,mode=MODE):
         require(not any(re.match(r'bm02(Input|Initial|KeptX|Repeat|OpenLock)',key,re.I)
                         for key in trial),'BM-02 drawing evidence on part command')
     depth=mode in DEPTH
+    if mode not in THIN:
+        require('bm02ThinWizard' not in trial,'BM-02 unexpected thin plate evidence')
     if depth:
         bound='tap-depth-2'
         require(trial.get('bm02SheetMm')=='420x297' and
                 trial.get('bm02TapDesign')=='M8x1.25-6H:25/M8x1.25-6H:16','TC-TAP-02 stock or thread depth')
+    elif mode in THIN:
+        bound='tap-through-2'
+        require(trial.get('bm02ThinWizard')=='M8:blind:15/19' and
+                trial.get('bm02TapDesign')=='M6x1-6H:10/M8x1.25-6H:10',
+                'TC-TAP-03 expected blind Wizard and full-thickness design')
     elif mode in FINE:
         bound='tap-fine-through-2'
         require(trial.get('bm02TapDesign')=='M10x1.25-6H:15/M12x1.5-6H:15','TC-TAP-05 bound fine pitch')
@@ -119,7 +129,7 @@ def verify_delivery(data,mode=MODE):
     for prefix in ('bm02Work','bm02Saved'):
         require({k for k in trial if k.lower().startswith((prefix+'Printed').lower())}==
                 {prefix+'Printed0',prefix+'Printed1'},prefix+'Printed count')
-        for key,value in dict(X='0,35,90',Y='0,30,150',Widths='250',Thickness='25' if depth else '15',
+        for key,value in dict(X='0,35,90',Y='0,30,150',Widths='250',Thickness='25' if depth else '10' if mode in THIN else '15',
                               XOverrides='0',YOverrides='0',Views='4' if depth else '3',
                               Sections='1' if depth else '0',Face='both/front' if depth else 'both',
                               Marks=','.join(designations(mode)) if tapped else 'D5:THRU,D6.8:THRU',
@@ -222,6 +232,24 @@ def _tap_row(lines,words,leader,designation):
     return {index for _,_,_,index in tokens}
 
 
+def _thin_side(lines,words,left,bottom,scale):
+    # Measure both faces independently of the 10 mm label. The Wizard
+    # settings belong to the model only, never to the printed dimensions.
+    right,top=left+250*scale,bottom-150*scale
+    walls=sorted(a[0] for p,q in lines for a,b in [sorted((p,q),key=lambda v:v[1])]
+                 if a[0]>right+5 and abs(a[0]-b[0])<.05 and
+                 abs(a[1]-top)<.15 and abs(b[1]-bottom)<.15)
+    require(len(walls)==2 and abs(walls[1]-walls[0]-10*scale)<.1,'TC-TAP-03 side view thickness')
+    for y in (top,bottom):
+        require(sum(dist(a,(walls[0],y))<.13 and dist(b,(walls[1],y))<.13
+                    for p,q in lines for a,b in [sorted((p,q))])==1,'TC-TAP-03 missing side edge')
+    centres=[(text,(x+r)/2,(y+b)/2) for text,(x,y,r,b) in words]
+    require(sum(t=='10' and abs(x-sum(walls)/2)<3 and 3<top-y<45 for t,x,y in centres)==1,
+            'TC-TAP-03 side dimension')
+    require(not any(re.search(r'(?<![0-9.,])(?:15|19)(?![0-9])|THRU|THROUGH|[LR]H|钻尖|[↧↓]',t,re.I)
+                    for t,_,_ in centres),'TC-TAP-03 unexpected depth or qualifier')
+
+
 def check_callouts(lines,words,mode=MODE):
     require(mode in MODES,'BM-02 mode')
     text=''.join(w for w,_ in words)
@@ -284,6 +312,8 @@ def check_callouts(lines,words,mode=MODE):
                     'BM-02 leader crosses X witness at '+str(x))
     (a,b),(c,d)=leaders
     require(not (side(a,b,c)*side(a,b,d)<0 and side(c,d,a)*side(c,d,b)<0),'BM-02 crossed leaders')
+    if mode in THIN:
+        _thin_side(lines,words,left,bottom,scale)
 
 
 def check_pdf(raw,mode=MODE):
@@ -347,6 +377,8 @@ def _features(data):
     if data['mode'] in SUPPRESSED:
         x,y,d=map(float,t['bm02Suppressed'].split('/'))
         inventory.update(suppressed=[dict(x=x,y=y,diameter=d)])
+    if data['mode'] in THIN:
+        inventory['wizardAtX90']=t['bm02ThinWizard']
     return inventory
 
 

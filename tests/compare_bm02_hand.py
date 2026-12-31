@@ -3,7 +3,7 @@ import argparse
 from pathlib import Path
 
 from check_drawing import require
-from check_installed_bm02 import DEPTH, FINE, LH, case_id
+from check_installed_bm02 import DEPTH, FINE, LH, THIN, case_id
 from compare_bm02 import checked, page
 
 
@@ -19,7 +19,7 @@ def _depth_geometry(features):
 
 
 def _case(pair):
-    require(pair in (LH,FINE,DEPTH),'BM-02 expected part then drawing of the same specimen')
+    require(pair in (LH,FINE,DEPTH,THIN),'BM-02 expected part then drawing of the same specimen')
     return case_id(pair[0])
 
 
@@ -32,7 +32,15 @@ def compare(part, drawing, part_page, drawing_page, pair=LH):
     require(part['case']==drawing['case']==case and
             'demo.SLDDRW' not in part['files'] and 'demo.SLDDRW' in drawing['files'],
             case+' wrong entry')
-    if pair==DEPTH:
+    if pair==THIN:
+        expected=[dict(type='through-hole',semantic='thread',view='front',
+                       geometry=dict(x=x,y=30,diameter=d,depth=10,through=True,remaining=0),
+                       thread=dict(designation=size,pitch=pitch,tolerance='6H',depth=10))
+                  for x,d,size,pitch in ((35,5,'M6',1),(90,6.8,'M8',1.25))]
+        require(part['stock']==[250,150,10] and part['units']=='mm' and part['features']==expected and
+                part.get('wizardAtX90')==drawing.get('wizardAtX90')=='M8:blind:15/19',
+                case+' wrong stock, Wizard depth or through tap')
+    elif pair==DEPTH:
         require(part['stock']==[250,150,25] and part['units']=='mm' and _depth_geometry(part['features']),
                 case+' wrong stock, pilot, thread depth or remaining material')
     else:

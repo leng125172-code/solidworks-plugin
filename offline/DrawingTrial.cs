@@ -18,6 +18,7 @@ namespace SWOffline {
             switch(mode){
                 case "engbm02part":case "engbm02drawing":return Bm02Kind.Plain;
                 case "engbm02tappart":case "engbm02tapdrawing":return Bm02Kind.Tapped;
+                case "engbm02thinpart":case "engbm02thindrawing":return Bm02Kind.Thin;
                 case "engbm02depthpart":case "engbm02depthdrawing":return Bm02Kind.Depth;
                 case "engbm02finepart":case "engbm02finedrawing":return Bm02Kind.Fine;
                 case "engbm02lhpart":case "engbm02lhdrawing":return Bm02Kind.LeftHand;
@@ -257,7 +258,7 @@ namespace SWOffline {
                     else MakeSingleBore(part,partPath,singleIndex);
                     try{
                         if(seededDrawing){
-                            PreparePlateInput(ref doc,part,drawingPath,drawing,format,plateId,bm02Conflict,bm02Kind==Bm02Kind.Depth);
+                            PreparePlateInput(ref doc,part,drawingPath,drawing,format,plateId,bm02Conflict,Bm02Stock(bm02Kind));
                             DraftTrial(doc,new Layout.PlateViews((IDrawingDoc)doc).Main,drawingPath,folder,true,true,control:mode);
                         }else DraftTrial(part,null,partPath,folder,true,true,control:mode);
                     }

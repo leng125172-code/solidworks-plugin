@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from check_drawing import require
 
-BM02_POSITIVES=('engbm02part','engbm02lhpart','engbm02lhdrawing','engbm02finepart','engbm02finedrawing','engbm02depthpart','engbm02depthdrawing','engbm02tappart','engbm02drawing','engbm02tapdrawing',
+BM02_POSITIVES=('engbm02part','engbm02lhpart','engbm02lhdrawing','engbm02finepart','engbm02finedrawing','engbm02depthpart','engbm02depthdrawing','engbm02thinpart','engbm02thindrawing','engbm02tappart','engbm02drawing','engbm02tapdrawing',
                 'engbm02suppressedpart','engbm02suppresseddrawing')
 BM02_CONFLICTS=('engbm02conflict','engbm02conflictdrawing')
 SINGLE_BORES=('engh07part','engh07drawing','engh08part','engh08drawing','engh12part','engh12drawing')

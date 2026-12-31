@@ -237,6 +237,25 @@ print(json.dumps(r))
             with patch.dict(os.environ,SW_H13_PROFILE_SHA256='A'*64):
                 self.assertEqual(run(),2)
 
+            # The same M6,M8 marks must not let ordinary through Wizards
+            # stand in for the blind-Wizard breakthrough on 10 mm stock.
+            thin=dict(tap,bm02ThinWizard='M8:blind:15/19',bm02TapDesign='M6x1-6H:10/M8x1.25-6H:10',
+                      bm02WorkThickness='10',bm02SavedThickness='10')
+            self.assertNotEqual(run(trial=dict(tap,bm02ThinWizard=thin['bm02ThinWizard'])),0)
+            mode='engbm02thinpart'
+            report.update(mode=mode,trial=thin)
+            self.assertEqual(run(),0)
+            self.assertNotEqual(run(trial=tap),0)
+            self.assertNotEqual(run(trial={k:v for k,v in thin.items() if k!='bm02ThinWizard'}),0)
+            for key,value in dict(bm02ThinWizard='M8:blind:8/19',bm02TapDesign='M6x1-6H:10/M8x1.25-6H:15',
+                                  bm02SavedPrinted1='M8:Z15',bm02WorkThickness='15',bm02SavedThickness='15',
+                                  bm02WorkRemaining='0/1',bm02SavedFace='both/front').items():
+                self.assertNotEqual(run(trial={**thin,key:value}),0,key)
+            with patch.dict(os.environ,SW_TEST_HOST='other'):
+                self.assertEqual(run(),2)
+            with patch.dict(os.environ,SW_H13_PROFILE_SHA256='A'*64):
+                self.assertEqual(run(),2)
+
             mode='engbm02lhpart'
             lh=dict(tap,bm02Bound='tap-lh-through-2',bm02TapDesign='M10x1.5-6H-LH:15/M8x1.25-6H-RH:15',
                     bm02Rim='35,30,8.5/90,30,6.8')
@@ -287,7 +306,8 @@ print(json.dumps(r))
             self.assertNotEqual(run(trial=dict(hidden,bm02SavedX='0,35,90,170')),0)
             for mode,base,other in (('engbm02drawing',t,tap),('engbm02tapdrawing',tap,t),
                                     ('engbm02suppresseddrawing',hidden,t),('engbm02lhdrawing',lh,tap),
-                                    ('engbm02finedrawing',fine,lh),('engbm02depthdrawing',depth,fine)):
+                                    ('engbm02finedrawing',fine,lh),('engbm02depthdrawing',depth,fine),
+                                    ('engbm02thindrawing',thin,tap)):
                 existing=dict(entryPoint='SLDDRW',bm02Initial='4/0/0',bm02KeptX='0,35,90',
                               bm02Input='unchanged',bm02Repeat='unchanged',bm02InputSha256='d'*64)
                 draw=dict(base,**existing)

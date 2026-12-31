@@ -34,8 +34,14 @@ namespace SWOffline.Layout {
         // renders with an explicit coarse pitch cannot safely be shortened
         // using static text. Fail instead of hiding a stale value.
         internal static (string above,string center) PlateTapRows(Spec s,int count,
-            string drill,string tap,string displayed){
-            if(count<1 || !BoundTap(s) || Definition(s,drill,tap+Supplement(s))!=Rows.PilotFirst)
+            string drill,string tap,string displayed,double? blindWizardDepth=null){
+            // The stock may end before a blind Wizard does. Keep the live
+            // thread descriptor only when both the source variables and the
+            // displayed thread length agree with the verified owning feature.
+            bool crossed=blindWizardDepth.HasValue;
+            if(count<1 || !BoundTap(s) || crossed && (s.Type!=Kind.Through || s.Face!=Side.Both ||
+                !Point.Finite(blindWizardDepth.Value) || blindWizardDepth.Value<=s.Stock+1e-6) ||
+                Definition(s,drill,tap+Supplement(s),crossed)!=Rows.PilotFirst)
                 throw new InvalidDataException("H41 缺少螺纹设计依据或关联变量。");
             var text=NormalizeTap(Compact(displayed).Replace("×","X").Replace("x","X"));
             var nominal="M"+Num(s.Nominal);
@@ -45,6 +51,7 @@ namespace SWOffline.Layout {
                 string stem=size+"-6H";
                 if(!text.StartsWith(stem,StringComparison.Ordinal))return false;
                 string rest=text.Substring(stem.Length);
+                if(crossed)return rest=="<HOLE-DEPTH>"+Num(blindWizardDepth.Value);
                 return s.Type==Kind.Through?rest=="贯穿" || rest=="完全贯穿":
                     rest=="<HOLE-DEPTH>"+Num(s.ThreadDepth);
             }
@@ -84,10 +91,10 @@ namespace SWOffline.Layout {
         // A GB thread may precede its pilot, while ISO presents the pilot first.
         enum Rows { Invalid, Pin, Straight, Thread, ThreadFirst, PilotFirst }
         static string Compact(string s)=>(s??"").Replace(" ","").Replace("\t","");
-        static Rows Definition(Spec s,string above,string below){
+        static Rows Definition(Spec s,string above,string below,bool blindSource=false){
             string a=Compact(above),b=Compact(below);
-            bool through=s.Type==Kind.Through;
-            if(!through && s.Type!=Kind.Blind)return Rows.Invalid;
+            if(s.Type!=Kind.Through && s.Type!=Kind.Blind)return Rows.Invalid;
+            bool through=s.Type==Kind.Through && !blindSource;
             var suffix=Supplement(s);
             if(suffix.Length>0){
                 if(!b.EndsWith(suffix,StringComparison.Ordinal))return Rows.Invalid;
