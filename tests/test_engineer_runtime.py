@@ -14,6 +14,7 @@ class InstalledCommandChecks(unittest.TestCase):
 
     def test_selected_parts_use_component_identity_and_checked_format(self):
         trial=dict(self.session['trial'],entryPoint='SLDASM',fixtureId='1'*32,assemblySelected='1/2',
+                   assemblyProfile='archived',assemblyProfileSha256='d'*64,
                    assemblyUnique='1',assemblyCancel='clean',assemblySource='unchanged',assemblyExport='PDF',
                    assemblyProperties='verified',assemblyReturn='active',assemblyLeaf='demo-Plate-复核',
                    partHash='a'*64,assemblyHash='b'*64,assemblyPdfSha256='c'*64,
@@ -26,6 +27,7 @@ class InstalledCommandChecks(unittest.TestCase):
         for key,value in dict(assemblySelected='2',assemblyUnique='2',assemblyProperties='missing',
                               assemblySource='changed',assemblyHash=trial['partHash'],entryPoint='SLDPRT',
                               assemblyExport='SLDDRW+PDF',assemblyReturn='part',assemblyCancel='saved',
+                              assemblyProfile='unknown',assemblyProfileSha256='bad',
                               assemblyLeaf='../demo',h07WorkSections='1',h07WorkViews='1').items():
             with self.subTest(key=key),self.assertRaises(ValueError):
                 check(dict(data,trial={**trial,key:value}))

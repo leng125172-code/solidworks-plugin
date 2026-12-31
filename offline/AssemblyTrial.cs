@@ -30,7 +30,10 @@ namespace SWOffline {
             facts["entryPoint"]="SLDASM";
             facts["assemblyLeaf"]=leaf;
             IModelDoc2 part=null,assembly=null;
-            bool dispatched=false;
+            bool dispatched=false,profileOwned=false;
+            var settings=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
+                "SWPlateAssistant","profiles.json");
+            var saved=Path.Combine(folder,"assembly-profile.json");
             bool Clean(IModelDoc2 model,string file,string key)=>
                 model!=null && model.GetPathName()==file && !model.GetSaveFlag() &&
                 facts.TryGetValue(key,out var sha) && LayeredHash(file)==sha;
@@ -156,6 +159,23 @@ namespace SWOffline {
                     Check(FindButton(dialog,"返回")!=IntPtr.Zero,"assemblyReturnButton");
                     Click(dialog,count==1?"返回":"开始出图");
                 }
+                // Exercise the installed menu with an explicit mapping in a fresh
+                // profile. Never replace a user profile, backup or pending edit.
+                var home=Path.GetDirectoryName(settings);
+                Directory.CreateDirectory(home);
+                Check((File.GetAttributes(home)&FileAttributes.ReparsePoint)==0 &&
+                    !Directory.EnumerateFileSystemEntries(home,"profiles.json*").Any(),"assemblyEmptyProfile");
+                var store=new Profiles.ProfileStore(saved);
+                var set=store.Load(Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFiles),
+                    "SWPlateAssistant","templates.json"));
+                var profile=set.profiles.Single(p=>p.name==set.Default);
+                Check(profile.name=="GB-A3" && profile.fields.Count==0,"assemblyProfileSeed");
+                profile.fields.Add(new Profiles.Mapping{target="图样代号",property="图号/规格",
+                    cell=new TitleCell{x=361,y=19.5,width=48,height=8}});
+                store.Save(set);
+                facts["assemblyProfileSha256"]=LayeredHash(saved);
+                File.Copy(saved,settings,false);
+                profileOwned=true;
                 SelectAndPlan(1);
                 Done();
                 Check(Original() && NoDraft(),"assemblyCancel");
@@ -218,6 +238,12 @@ namespace SWOffline {
                 facts["assemblyPdfSha256"]=LayeredHash(pdf);
                 facts["assemblyExport"]="PDF";
             }finally{
+                if(profileOwned){
+                    Check((File.GetAttributes(settings)&FileAttributes.ReparsePoint)==0 &&
+                        LayeredHash(settings)==facts["assemblyProfileSha256"],"assemblyProfileChanged");
+                    File.Move(settings,Path.Combine(folder,"used-profile.json"));
+                    facts["assemblyProfile"]="archived";
+                }
                 // Do not close an unrecognized document, a modified source,
                 // or any window while an unexpected prompt is present.
                 if(FindReview(pid,title)==IntPtr.Zero){

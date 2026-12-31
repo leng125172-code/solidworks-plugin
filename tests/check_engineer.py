@@ -121,11 +121,11 @@ def verify_product(data,mode,digest):
         for key,value in dict(entryPoint='SLDASM',assemblyCancel='clean',assemblySelected='1/2',
                               assemblyUnique='1',assemblyExport='PDF',assemblyReturn='active',
                               assemblyProperties='verified',assemblySource='unchanged',
-                              assemblyLeaf='demo-Plate-复核',h07WorkSections='0',h07WorkViews='3').items():
+                              assemblyProfile='archived',assemblyLeaf='demo-Plate-复核',h07WorkSections='0',h07WorkViews='3').items():
             require(trial.get(key)==value,key)
         require(re.fullmatch('[a-f0-9]{32}',trial.get('fixtureId','')),'assembly fixture')
-        hashes=[trial.get(k,'') for k in ('partHash','assemblyHash','assemblyPdfSha256')]
-        require(len(set(hashes))==3 and all(re.fullmatch('[a-f0-9]{64}',v) for v in hashes),'assembly files')
+        hashes=[trial.get(k,'') for k in ('partHash','assemblyHash','assemblyPdfSha256','assemblyProfileSha256')]
+        require(len(set(hashes))==4 and all(re.fullmatch('[a-f0-9]{64}',v) for v in hashes),'assembly files')
     elif mode in ('engh07part','engh07drawing'):
         from check_installed_h07 import verify_delivery
         verify_delivery(data,mode)
