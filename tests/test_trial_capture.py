@@ -121,6 +121,35 @@ print(json.dumps(r))
                     self.assertNotIn("'engh13drawing'",line)
                 self.assertNotIn('SWPLATE_H13_TRACE=',line)
 
+    def test_installed_h07_rejects_unrelated_or_incomplete_run(self):
+        from unittest.mock import patch
+        mode='engh07part'
+        trial=dict(stage='passed',entryPoint='SLDPRT',h07Bound='H07',draftPair='saved',
+                   h07Reopened='4',h07Source='unchanged',partHash='c'*64,h07CutMm='4,6,10,10,15',
+                   h07Rim='75,45,15',h07SheetMm='420x297',h07PdfSha256='a'*64,
+                   h07DrawingSha256='b'*64,commandIds='1,2,3',fixtureId='a'*32)
+        report=dict(mode=mode,trial=trial,revision='29.5.1',closeMethod='WM_CLOSE',commandIds='1,2,3',
+                    preloaded=False,loaded=True,unloaded=True,installModule=True,engineerHash='A'*64,
+                    templateHash='B'*64,probeHash='C'*64,h07FilesVerified=True,loadCode=0,unloadCode=0,
+                    beforeUnload=0,beforeClose=0,detachedAt='2026-12-31T00:01:00Z',
+                    inputPolicy='dedicated-win10',moduleBeforeLoad=False)
+        with patch.dict(os.environ,SW_TEST_HOST='win10',SW_H13_PROFILE_SHA256=''):
+            def run(**change):
+                return self.sample(json.dumps(dict(report,**change)),mode).returncode
+            self.assertEqual(run(),0)
+            for key in ('h07Bound','h07Reopened','partHash','draftPair','h07Source','h07PdfSha256'):
+                self.assertNotEqual(run(trial={k:v for k,v in trial.items() if k!=key}),0,key)
+            for diff in (dict(h13Template={}),dict(h07FilesVerified=False),dict(remaining=1),
+                         dict(moduleBeforeLoad=True),dict(inputChanged=False),dict(beforeClose=1)):
+                self.assertNotEqual(run(**diff),0,diff)
+            for diff in (dict(h07Reopened='3'),dict(h13Views='3'),dict(h07Discard='clean'),
+                         dict(h07PdfSha256=trial['h07DrawingSha256'])):
+                self.assertNotEqual(run(trial=dict(trial,**diff)),0,diff)
+        with patch.dict(os.environ,SW_TEST_HOST='other'):
+            self.assertEqual(self.sample('interrupt',mode).returncode,2)
+        with patch.dict(os.environ,SW_TEST_HOST='win10',SW_H13_PROFILE_SHA256='A'*64):
+            self.assertEqual(self.sample('interrupt',mode).returncode,2)
+
     def test_installed_h13_requires_delivery_and_distinct_product(self):
         self.check_h13_capture('engh13part')
 
