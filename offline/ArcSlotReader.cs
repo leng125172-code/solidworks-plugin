@@ -18,6 +18,25 @@ namespace SWOffline.Layout {
             Need(p!=null && p.Length>=3 && p.Take(3).All(Point.Finite));
             return p;
         }
+        static ArcSlotRoute.Circle Circle(double[] data,double[] min){
+            Need(data!=null && data.Length>=7 && data.Take(7).All(Point.Finite));
+            return new ArcSlotRoute.Circle(new Point((data[0]-min[0])*1000,(data[1]-min[1])*1000),data[6]*1000);
+        }
+        internal static void Observe(ArcSlotRoute route,bool back,ICurve[] arcs,double[] min){
+            route.Observe(back,arcs.Select(c=>Circle((double[])c.CircleParams,min)).ToArray());
+        }
+        // Run only after a trimmed arc mouth was seen on the model. This pass
+        // precedes LayeredBoreReader, whose coaxial-hole constraints reject
+        // the four cylindrical walls of an arc slot as a malformed bore.
+        internal static ArcSlotProfile[] ReadCuts(ArcSlotRoute route,IBody2[] solids,double[] min,double[] size){
+            var slots=new List<ArcSlotProfile>();
+            foreach(var cut in solids){
+                var surfaces=((object[])cut.GetFaces()).Cast<IFace2>().Select(f=>(ISurface)f.GetSurface()).ToArray();
+                var walls=surfaces.Where(s=>s.IsCylinder()).Select(s=>Circle((double[])s.CylinderParams,min)).ToArray();
+                if(ArcSlotRoute.Candidate(walls))slots.Add(Read(cut,min,size));
+            }
+            return route.Match(slots);
+        }
         internal static ArcSlotProfile Read(IBody2 cut,double[] min,double[] size){
             Need(cut!=null && cut.IsTemporaryBody() && min!=null && min.Length==3 &&
                 min.All(Point.Finite) && size!=null && size.Length==3 &&

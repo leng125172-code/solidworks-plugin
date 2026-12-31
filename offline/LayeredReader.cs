@@ -34,7 +34,8 @@ namespace SWOffline.Layout {
         // Inspect each entrance separately. A single ordinary rounded through
         // window keeps its ordinary workflow unless a hole needs axial sections.
         // The temporary stock difference below proves depth and wall geometry.
-        static bool WindowCandidate(IFace2[] faces,IFace2[] round,double bottom,double top,bool scheduled,out bool roundOpening){
+        static bool WindowCandidate(IFace2[] faces,IFace2[] round,double[] min,double top,bool scheduled,out bool roundOpening,ArcSlotRoute arcSlots){
+            double bottom=min[2];
             var openings=new WindowEntrances();
             foreach(var face in faces.Where(Horizontal)){
                 if(!(face.GetLoops() is object[] loops))continue;
@@ -55,6 +56,8 @@ namespace SWOffline.Layout {
                     if(!back && Math.Abs(z-top)>=1e-9)continue;
                     var radii=curves.Where(c=>c.IsCircle()).Select(c=>((double[])c.CircleParams)[6]*1000).ToArray();
                     int lines=curves.Length-radii.Length;
+                    if(lines==0 && curves.Length>=4 && edges.All(e=>e.GetEndVertex()!=null))
+                        ArcSlotReader.Observe(arcSlots,back,curves,min);
                     openings.Observe(back,lines,radii);
                     if(lines==2 && radii.Length>=2){
                         var rails=edges.Where((e,i)=>curves[i].IsLine()).Select(e=>{
@@ -67,14 +70,14 @@ namespace SWOffline.Layout {
                 }
             }
             roundOpening=openings.HasRoundOpening;
-            return openings.Route(faces.Any(f=>((ISurface)f.GetSurface()).IsCone()),round.Select(f=>{
+            return arcSlots.HasMouth || openings.Route(faces.Any(f=>((ISurface)f.GetSurface()).IsCone()),round.Select(f=>{
                 var c=(double[])((ISurface)f.GetSurface()).CylinderParams;
                 return (c[0]*1000,c[1]*1000,c[6]*1000);
             }),scheduled);
         }
 
         // Hole-only plates and ordinary unscheduled through-slot plates retain their paths.
-        static bool Candidate(IBody2 body,bool scheduled,out double[] min,out double[] max,out bool roundOpening){
+        static bool Candidate(IBody2 body,bool scheduled,out double[] min,out double[] max,out bool roundOpening,out ArcSlotRoute arcSlots){
             var faces=Faces(body);
             var round=faces.Where(f=>{
                 var s=(ISurface)f.GetSurface();
@@ -82,7 +85,8 @@ namespace SWOffline.Layout {
             }).ToArray();
             min=Bounds(body,-1);max=Bounds(body,1);
             double bottom=min[2],top=max[2];
-            bool window=WindowCandidate(faces,round,min[2],max[2],scheduled,out roundOpening);
+            arcSlots=new ArcSlotRoute();
+            bool window=WindowCandidate(faces,round,min,max[2],scheduled,out roundOpening,arcSlots);
             if(!window && !round.SelectMany(Edges).Any(e=>((ICurve)e.GetCurve()).IsCircle() &&
                 e.GetStartVertex()!=null && Pos(e.GetStartVertex())[2]>bottom+1e-9 &&
                 Pos(e.GetStartVertex())[2]<top-1e-9))return false;
@@ -100,9 +104,9 @@ namespace SWOffline.Layout {
         // Unsealed documents need only the entrance checks. Avoid constructing
         // temporary solids in the general read-only review command.
         internal static bool Candidate(IBody2 body,bool scheduled,out bool roundOpening)=>
-            Candidate(body,scheduled,out _,out _,out roundOpening);
+            Candidate(body,scheduled,out _,out _,out roundOpening,out _);
         internal static LayeredPlate Read(ISldWorks app,IBody2 body,bool scheduled=false){
-            if(!Candidate(body,scheduled,out var min,out var max,out _))return null;
+            if(!Candidate(body,scheduled,out var min,out var max,out _,out var arcSlots))return null;
             var size=max.Zip(min,(a,b)=>a-b).ToArray();
             double volume=Volume(body);
             var modeler=(IModeler)app.GetModeler();
@@ -115,6 +119,10 @@ namespace SWOffline.Layout {
             var result=stock.Operations2((int)swBodyOperationType_e.SWBODYCUT,tool,out error) as object[];
             Need(error==0 && result!=null && result.Length>0 && result.All(o=>o is IBody2 b && b.IsTemporaryBody()),
                 "临时毛坯差集失败，请核对实体。");
+            if(arcSlots.HasMouth){
+                var measured=ArcSlotReader.ReadCuts(arcSlots,result.Cast<IBody2>().ToArray(),min,size);
+                throw new InvalidDataException(ArcSlotRoute.Review(measured));
+            }
             var cuts=new List<LayeredPlate.Void>();
             var bores=new List<BoreGeometry>();
             foreach(IBody2 solid in result){

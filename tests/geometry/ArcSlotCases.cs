@@ -6,6 +6,7 @@ using SWOffline.Layout;
 using Edge=SWOffline.Layout.WindowContour.Edge;
 using Wall=SWOffline.Layout.ArcSlotProfile.Wall;
 using Kind=SWOffline.Layout.SlotProfile.Kind;
+using Circle=SWOffline.Layout.ArcSlotRoute.Circle;
 
 internal static class ArcSlotCases {
     const double Rad=Math.PI/180;
@@ -47,6 +48,40 @@ internal static class ArcSlotCases {
         assert(actual.Type==Kind.Through && Near(15,actual.Depth) && NearPoint(origin,actual.Center) &&
             Near(40,actual.Radius) && Near(8,actual.Width) && Near(330,actual.StartDegrees) && Near(110,actual.Degrees),
             "TC-SLOT-02 measured STEP through arc slot radius, width and 0 degree crossing");
+        Circle RimCircle(double[] row){
+            var delta=At(row,2)-At(row,8);
+            return new Circle(At(row,8),Math.Sqrt(delta.Dot(delta)));
+        }
+        var mouth=rows.Where(r=>r[1]==15).Select(RimCircle).ToArray();
+        var routing=new ArcSlotRoute();
+        routing.Observe(false,mouth);
+        routing.Observe(true,rows.Where(r=>r[1]==0).Select(RimCircle).Reverse().ToArray());
+        string review=ArcSlotRoute.Review(routing.Match(new[]{actual}));
+        assert(routing.HasMouth && review.StartsWith("S22 ") &&
+            new[]{"1 个圆弧槽","X75 Y60","R40","330°","110°","槽宽 8","贯穿","已停止出图"}.All(review.Contains),
+            "through arc slot appears once, preserving measured parameters at review");
+        var ordinary=new ArcSlotRoute();
+        var hole=new Circle(origin,4);
+        ordinary.Observe(false,new[]{hole,hole,hole,hole});
+        ordinary.Observe(false,new[]{hole,new Circle(origin,8),new Circle(origin,10),new Circle(origin,13)});
+        ordinary.Observe(false,new[]{hole,new Circle(new Point(0,1),4)});
+        ordinary.Observe(false,new[]{hole,new Circle(new Point(0,1),4),new Circle(new Point(1,0),4),new Circle(new Point(0,0),4)});
+        assert(!ordinary.HasMouth,"split hole, coaxial bore, straight slot and window are not arc slots");
+        assert(ArcSlotRoute.Candidate(mouth.Concat(mouth).ToArray()),"seam-split cylinders retain identity");
+        void Mismatch(ArcSlotRoute route,params ArcSlotProfile[] profiles){
+            try{route.Match(profiles);}
+            catch(InvalidDataException ex){assert(ex.Message.StartsWith("S23 "),"arc-slot ambiguity code");return;}
+            assert(false,"unmatched, duplicate or wrong-side arc slot accepted");
+        }
+        Mismatch(routing);
+        Mismatch(routing,actual,actual);
+        var oneFace=new ArcSlotRoute();
+        oneFace.Observe(false,mouth);
+        Mismatch(oneFace,actual);
+        var wrongCenter=new ArcSlotRoute();
+        wrongCenter.Observe(false,mouth.Select(c=>new Circle(c.Center+new Point(1,0),c.Radius)).ToArray());
+        wrongCenter.Observe(true,mouth);
+        Mismatch(wrongCenter,actual);
         double Area(double r,double w,double sweep)=>r*w*sweep*Rad+Math.PI*w*w*.25;
         foreach(double sweep in new[]{5d,45,90,110,180,239,345})
         foreach(double a in new[]{0d,177,330})
@@ -55,6 +90,18 @@ internal static class ArcSlotCases {
             var walls=Sample(origin,40,8,a,sweep,depth);
             var area=Area(40,8,sweep);
             var slot=new ArcSlotProfile(15,levels.Item1,levels.Item2,area,area,area*depth,walls.Reverse().ToArray());
+            if(a==330 && sweep==110 && slot.Type!=Kind.Through){
+                if(slot.Type==Kind.FrontBlind){
+                    var note=ArcSlotRoute.Review(oneFace.Match(new[]{slot}));
+                    assert(note.Contains("正面深 6") && note.Contains("余厚 9"),"blind front measured depth");
+                }else{
+                    Mismatch(oneFace,slot);
+                    var rear=new ArcSlotRoute();
+                    rear.Observe(true,mouth);
+                    var note=ArcSlotRoute.Review(rear.Match(new[]{slot}));
+                    assert(note.Contains("背面深 8") && note.Contains("余厚 7"),"blind rear measured depth");
+                }
+            }
             assert(slot.Type==levels.Item3 && Near(slot.Depth,depth) && Near(slot.Web,15-depth),
                 "arc slot stock face, depth and remaining web");
             assert(Near(slot.Degrees,sweep) && Near(slot.StartDegrees,a) && Near(slot.Radius,40) && Near(slot.Width,8) &&
