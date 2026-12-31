@@ -39,6 +39,12 @@ namespace SWOffline.Layout {
             Point d=b-a;
             return new Footprint((a+b)*.5,Math.Sqrt(d.Dot(d)),0,Math.Atan2(d.Y,d.X));
         }
+        internal bool SegmentInside(Point origin,double radius){
+            var d=center-origin;
+            var along=Math.Abs(d.Dot(u))+halfWidth;
+            var across=d.Dot(v);
+            return halfHeight==0 && radius>=0 && along*along+across*across<=radius*radius;
+        }
         // Exclude witness lines perpendicular to the measured width.
         internal bool AlongWidth(bool verticalDimension)=>
             halfHeight==0 && halfWidth>1e-6 && Math.Abs(verticalDimension?u.X:u.Y)<1e-6;

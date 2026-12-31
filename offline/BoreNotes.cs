@@ -344,7 +344,7 @@ namespace SWOffline.Layout {
                     !String.IsNullOrWhiteSpace(b.Size.Basis))
                     CompleteRearCut(doc,view,b,note);
                 bool HitsRim(IList<Footprint> lines)=>rims?.Hit(b.X,b.Y,lines)!=null ||
-                    (lifted && lines.Any(line=>line.Low(false)<py*1000-.01));
+                    (lifted && CalloutSearch.FallsBelowRow(lines,new Point(px*1000,py*1000),b.Size.Pilot*scale/2));
                 if(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,w*1000,h*1000,gap,out var tries,zones,neighbors,HitsRim,separateRows:singleRow)==CalloutPlacement.Result.NeedsReview)
                     throw new InvalidDataException("B18 孔注空间不足，请核对孔中心 X="+Num(b.X)+" Y="+Num(b.Y)+" mm。");
                 fixedItems.Add(note);

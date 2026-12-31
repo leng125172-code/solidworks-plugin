@@ -123,7 +123,10 @@ function Assert-BM02Session($Report,[bool]$Delivered) {
     $hashes='engineerHash','templateHash','probeHash'
     $other='session','process','monitorSamples','monitorCorePercent','commandIds','trial',
            'observationSeconds','monitorDuringClose','remainingPids','monitorPids'
+    # Only the recorded round 84 failure, never a general B18 exception.
+    $round84=$StepRun -ceq '9bb97e2a34b8487abc65fca49afd3f06'
     if($Delivered){
+        if($round84){throw 'Round 84 did not deliver'}
         $expected.status='passed'
         if($Report.mode -isnot [string] -or $Report.mode -cnotin 'engbm02part','engbm02tappart',
            'engbm02suppresseddrawing','engbm02lhpart','engbm02lhdrawing'){
@@ -133,7 +136,19 @@ function Assert-BM02Session($Report,[bool]$Delivered) {
         $yes+='bm02FilesVerified'
     }else{
         $expected.status='failed'
-        $expected.failedAt='engbm02part'
+        if($round84){
+            $expected.mode='engbm02lhpart'
+            $expected.commandIds='41771,41770,41772'
+            $expected.probeHash='C92E531A99B0B01BCE7584C34D99FE376F8A1BC874CA2F08B5CDE8AB3841CBB5'
+            $expected.engineerHash='F53CA38190FA5A800AD5E311215C7DB7BFEF402FDE8E55FACF7A5403D46CC6CA'
+            $expected.templateHash='D9A98E78C5C3EB0A2B9E158DB307437973F5270391DA3B5808B99A1332234572'
+            if($Report.line -isnot [int] -and $Report.line -isnot [long]){throw 'Invalid B18 failure line'}
+            if($Report.hresult -isnot [int] -and $Report.hresult -isnot [long]){throw 'Invalid B18 error'}
+            if($Report.line -ne 327 -or $Report.session -ne 1 -or $Report.process -ne 1116 -or
+               $Report.monitorSamples.Count -ne 7 -or $Report.monitorCorePercent -ne 1.126 -or
+               $Report.observationSeconds -ne 10){throw 'Unexpected B18 session'}
+        }
+        $expected.failedAt=$expected.mode
         $other+=@('line','hresult')
         if($Report.line -lt 1 -or $Report.hresult -ne -2146233087){throw 'Unexpected BM02 desktop failure'}
     }
@@ -176,14 +191,20 @@ function Assert-BM02Session($Report,[bool]$Delivered) {
        (Digest "$install\templates.json") -ne $Report.templateHash -or
        $Report.probeHash -eq $Report.engineerHash){throw 'Installed BM02 candidate changed'}
 }
-function Assert-BM02H10($Report) {
-    # The only acceptable failure is the installed part command stopping at H10.
+function Assert-BM02Failure($Report) {
+    # H10 on plain parts, or the single pinned left-hand B18 session.
     # This permits a package upgrade only. No output or trial pass is expected.
     Assert-BM02Session $Report $false
     $t=$Report.trial
     $facts=@{stage='bm02CommandError';commandIds=$Report.commandIds;entryPoint='SLDPRT'
              bm02Bound='plain-through-2';bm02DatumPrompt='verified';bm02Blockers='H10'
              bm02Source='unchanged';error='InvalidOperationException';hr='-2146233079'}
+    if($Report.mode -ceq 'engbm02lhpart'){
+        $facts.bm02Bound='tap-lh-through-2'
+        $facts.bm02Blockers='B18'
+        $facts.fixtureId='9c1475a6bf54482ba2d50262e53f7486'
+        $facts.partHash='4a2c58098b756b06315bf6bcde164c2d4b1cdedc0f0057262eb6a45f63d1deb5'
+    }
     foreach($key in $facts.Keys){
         if($t.$key -isnot [string] -or $t.$key -cne $facts[$key]){throw "Unexpected BM02 failure: $key"}
     }
@@ -294,7 +315,7 @@ if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash){
     }
 }
 if($PinnedBM02Hash){
-    if($r.status -ceq 'passed'){Assert-BM02Delivery $r}else{Assert-BM02H10 $r}
+    if($r.status -ceq 'passed'){Assert-BM02Delivery $r}else{Assert-BM02Failure $r}
 }elseif($PinnedH07Hash){
     Assert-H07Delivery $r
 }elseif($PinnedH13Hash){

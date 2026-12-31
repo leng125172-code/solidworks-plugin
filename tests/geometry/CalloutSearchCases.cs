@@ -33,6 +33,16 @@ internal static class CalloutSearchCases {
             !Lift(left,Axis(135,30,6.8)) && !Lift(Axis(35,90,8.5),Axis(90,90,6.8)),"preserve other rows");
         assert(CalloutSearch.LeftLiftMm(0)==12 && CalloutSearch.LeftLiftMm(1)==24 &&
             CalloutSearch.LeftLiftMm(3)==48,"clear lower witnesses and preserve projected order");
+        var center=new Point(45,15);
+        var tip=new Point(43.5,15.8);
+        var chord=Footprint.Segment(tip,new Point(46.5,14.2));
+        bool Falls(params Footprint[] lines)=>CalloutSearch.FallsBelowRow(lines,center,1.7);
+        assert(!Falls(chord,Footprint.Segment(new Point(-41,37),tip)),"rising M8 includes its own diameter");
+        assert(Falls(chord,Footprint.Segment(new Point(-41,-30),new Point(43.5,14.2))),
+            "descending M8 still crosses the near witness");
+        assert(Falls(Footprint.Segment(new Point(46.6,14.2),tip)) &&
+            Falls(Footprint.Segment(tip,new Point(46.6,14.2))),"both ends must stay within actual pilot");
+        assert(Falls(Footprint.Segment(new Point(17,14),new Point(17,16))),"no other rim exemption");
         var empty=Array.Empty<Footprint>();
         var notes=new[]{Box(105,150,30,4),Box(107,144,38,4)};
         var rail=Footprint.Segment(new Point(102,0),new Point(102,297));

@@ -225,6 +225,23 @@
         "demo.SLDDRW": "f78da1a44d3b5726bee6edb8de7595ef7c4a50fc95e5feba715295f808d44be7",
         "demo.SLDPRT": "5ce5778ad8eee3d753f1a3efc26a744f0d517913a6d85bed5448cbd93704f073"
       }
+    },
+    {
+      "round": 84,
+      "mode": "engbm02lhpart",
+      "result": "failed-command-B18",
+      "productCommit": "b39b26a3791d57de658ed6d9afb98ef1c882975b",
+      "controllerCommit": "b39b26a3791d57de658ed6d9afb98ef1c882975b",
+      "runId": "9bb97e2a34b8487abc65fca49afd3f06",
+      "fixtureId": "9c1475a6bf54482ba2d50262e53f7486",
+      "sha256": {
+        "receipt": "a4136f4d54985039a091c5308f208a27004aa3f5e75b72412e30e1d5247a1868",
+        "package": "e6b42b5fffe5d9ae27381e074dfc98fa7fd6608d9b0bf42654095fc45bbe48bf",
+        "plugin": "f53ca38190fa5a800ad5e311215c7db7bfef402fde8e55facf7a5403d46cc6ca",
+        "template": "d9a98e78c5c3eb0a2b9e158db307437973f5270391da3b5808b99a1332234572",
+        "probe": "c92e531a99b0b01bce7584c34d99fe376f8a1bc874ca2f08b5cde8ab3841cbb5",
+        "demo.SLDPRT": "4a2c58098b756b06315bf6bcde164c2d4b1cdedc0f0057262eb6a45f63d1deb5"
+      }
     }
   ]
 }

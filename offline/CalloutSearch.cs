@@ -53,6 +53,12 @@ namespace SWOffline.Layout {
         }
         internal static double LeftLiftMm(int rank)=>12*(rank+1);
 
+        // SW includes the diameter chord through the attached edge in
+        // GetLineAtIndex3. It straddles the centre even for a rising leader.
+        // Only exempt segments entirely inside the actual pilot circle.
+        internal static bool FallsBelowRow(IList<Footprint> lines,Point axis,double pilotRadius)=>
+            lines.Any(l=>l.Low(false)<axis.Y-.01 && !l.SegmentInside(axis,pilotRadius+.01));
+
         // Text extents on paper can exceed the nominal CAD height. Keep
         // a half-height gutter between adjacent single-row through notes.
         internal static bool CrowdedRows(IList<Footprint> a,IList<Footprint> b,double gap){

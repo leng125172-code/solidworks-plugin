@@ -16,7 +16,7 @@ $parseErrors=$null
 $path=(Resolve-Path -LiteralPath $UpgradeScript).ProviderPath
 $ast=[System.Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$parseErrors)
 if($parseErrors.Count){throw 'Upgrade script parse failure'}
-foreach($name in 'Assert-Plain','Digest','Assert-BM02Session','Assert-BM02Delivery'){
+foreach($name in 'Assert-Plain','Digest','Assert-BM02Session','Assert-BM02Failure','Assert-BM02Delivery'){
     $definitions=@($ast.EndBlock.Statements | Where-Object {
         $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -ceq $name
     })
@@ -27,12 +27,16 @@ Assert-Plain $base
 Assert-Plain "$base\result.json"
 $json=Get-Content -LiteralPath "$base\result.json" -Raw -Encoding UTF8
 $original=$json | ConvertFrom-Json
-Assert-BM02Delivery $original
+function Verify($Report) {
+    if($Report.status -ceq 'passed'){Assert-BM02Delivery $Report}else{Assert-BM02Failure $Report}
+}
+Verify $original
 function Reject([string]$Key,$Value,[switch]$Trial) {
     $copy=$json | ConvertFrom-Json
     $target=if($Trial){$copy.trial}else{$copy}
-    $target.$Key=$Value
-    try{Assert-BM02Delivery $copy}
+    if($target.PSObject.Properties.Name -ccontains $Key){$target.$Key=$Value}
+    else{$target | Add-Member -NotePropertyName $Key -NotePropertyValue $Value}
+    try{Verify $copy}
     catch{return}
     throw "BM02 upgrade accepted bad $Key"
 }
@@ -42,11 +46,35 @@ Reject remaining 1
 Reject beforeClose 1
 Reject exitCode 1
 Reject eventCheck 'failed'
-Reject bm02FilesVerified $false
 Reject bm02Source 'changed' -Trial
+Reject partHash ('0'*64) -Trial
+if($original.status -ceq 'failed'){
+    Reject status 'passed'
+    Reject failedAt 'unknown'
+    Reject line 0
+    Reject hresult 0
+    Reject runId ('0'*32)
+    Reject bm02FilesVerified $true
+    Reject bm02DrawingSha256 ('0'*64) -Trial
+    Reject bm02DatumPrompt 'absent' -Trial
+    Reject bm02Blockers 'unknown' -Trial
+    Reject hr '0' -Trial
+    Reject fixtureId ('0'*32) -Trial
+    if($original.mode -ceq 'engbm02lhpart'){
+        Reject mode 'engbm02part'
+        Reject line 328
+        Reject probeHash ('0'*64)
+        Reject process 1117
+        Reject bm02Bound 'plain-through-2' -Trial
+        Reject bm02Blockers 'H10' -Trial
+    }
+    "PASS BM02 read-only upgrade preflight and mutation checks $($original.mode) prior failure $($original.trial.bm02Blockers)"
+    return
+}
+Reject bm02FilesVerified $false
 Reject bm02SavedPrinted0 'M10' -Trial
 Reject bm02WorkMarks 'M10,M8' -Trial
-foreach($key in 'partHash','bm02PdfSha256','bm02DrawingSha256'){
+foreach($key in 'bm02PdfSha256','bm02DrawingSha256'){
     Reject $key ('0'*64) -Trial
 }
 if($original.trial.entryPoint -ceq 'SLDDRW'){
