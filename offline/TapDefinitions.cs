@@ -105,6 +105,17 @@ namespace SWOffline.Layout {
             return "<MOD-DIAM>"+Num(pilot.A)+" 贯穿";
         }
 
+        // Printed precision can pad an exact diameter. Never round a wrong
+        // size, remove a count, or strip a tolerance, thread or depth token.
+        internal static string PlainThroughText(string text){
+            var m=System.Text.RegularExpressions.Regex.Match(Compact(text),
+                @"\A((?:[1-9][0-9]*[xX×])?<MOD-DIAM>)([0-9]+)(?:\.([0-9]+))?(?:完全)?贯穿\z");
+            if(!m.Success)return text;
+            string fraction=m.Groups[3].Value.TrimEnd('0');
+            return m.Groups[1].Value.Replace("×","X").Replace("x","X")+m.Groups[2].Value+
+                (fraction==""?"":"."+fraction)+"贯穿";
+        }
+
         // Plain extruded cuts in 2021 expose a native diameter plus affixes.
         // A missing variable list by itself is never proof of an association.
         internal readonly struct CutCallout {
@@ -206,6 +217,7 @@ namespace SWOffline.Layout {
                         !String.IsNullOrWhiteSpace(s.Tolerance) && diameter>0 && diameter==s.Pilot &&
                         s.Nominal==diameter && prefix.Replace("x","X").Replace("×","X")==pinQty+"<MOD-DIAM>";
                 }
+                if(s.Type==Kind.Through)text=PlainThroughText(text);
                 if((stockProfile && s.Type!=Kind.Through) || count<1 || s.Purpose!=HoleDesign.Use.Plain || s.NeedsSection ||
                    diameter<=0 || diameter!=(s.HasMouth?s.Outer:s.Pilot) ||
                    !String.IsNullOrWhiteSpace(lower) || text!=Expected(s,count))return false;
@@ -218,7 +230,7 @@ namespace SWOffline.Layout {
                     return head==qty+"<MOD-DIAM>"+Num(s.Pilot)+"贯穿" &&
                         before==side+"<HOLE-SPOT><MOD-DIAM>" && suffix==depth;
                 if(head!="")return false;
-                if(s.Type==Kind.Through)return before==qty+"<MOD-DIAM>" && suffix=="贯穿";
+                if(s.Type==Kind.Through)return before==qty+"<MOD-DIAM>" && (suffix=="贯穿" || suffix=="完全贯穿");
                 return s.Type==Kind.Blind && before==qty+side+"<MOD-DIAM>" && suffix==depth;
             }
         }

@@ -76,7 +76,7 @@ class BM02Receipt(unittest.TestCase):
             self.trial.update({prefix+k:v for k,v in dict(X='0,35,90',Y='0,30,150',Widths='250',
                 Thickness='15',XOverrides='0',YOverrides='0',XRefs='E/E/E+S',YRefs='E/E+E/E',
                 Views='3',Sections='0',Face='both',Marks='D5:THRU,D6.8:THRU',References='verified',
-                Remaining='0/0',Segments='1/1',Threads='0').items()})
+                Printed0='<MOD-DIAM>5贯穿',Printed1='<MOD-DIAM>6.80贯穿',Remaining='0/0',Segments='1/1',Threads='0').items()})
         self.row=base.row
         del self.row['h07FilesVerified']
         self.row.update(mode='engbm02part',bm02FilesVerified=True,trial=self.trial)
@@ -96,7 +96,7 @@ class BM02Receipt(unittest.TestCase):
                      bm02DxfSha256='d'*64,bm02DrawingSha256=self.trial['partHash'],bm02PdfSha256='A'*64)
         for prefix in ('bm02Work','bm02Saved'):
             invalid.update({prefix+k:v for k,v in dict(X='0,35,90,250',Y='0,30',Threads='1',Sections='1',
-                Marks='M6:THRU,M8:THRU',References='',Remaining='0/1',XRefs='E/S/E',YRefs='E/E').items()})
+                Printed1='<MOD-DIAM>6.81贯穿',Marks='M6:THRU,M8:THRU',References='',Remaining='0/1',XRefs='E/S/E',YRefs='E/E').items()})
         for key,value in invalid.items():
             with self.subTest(key=key),self.assertRaises(ValueError):
                 verify_product(dict(self.row,trial={**self.trial,key:value}),bm.MODE,digest)

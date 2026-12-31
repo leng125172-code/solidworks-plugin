@@ -62,7 +62,7 @@ namespace SWOffline.Layout {
         static string VisibleText(IDisplayDimension d){
             var shot=DisplayReader.Read(d);
             Require(shot.Issues.Count==0,"H07 孔注显示不完整。");
-            return String.Concat(shot.Text.Select(t=>t.Text)).Replace(" ","").ToUpperInvariant();
+            return BoreGeometry.PlainThroughText(String.Concat(shot.Text.Select(t=>t.Text)).Replace(" ","").ToUpperInvariant());
         }
         static string Expected(double diameter,int quantity){
             var mm=(diameter*1000).ToString("0.########",System.Globalization.CultureInfo.InvariantCulture);
@@ -84,8 +84,12 @@ namespace SWOffline.Layout {
                     targets!=null && targets.Length==1 && targets[0] is IEdge rim && group.Any(e=>SameRim(rim,e)),
                     "H09 "+(targets==null?"null":String.Join(",",targets.Select(t=>t is IEdge?"edge":"other")))+" 孔注与对应孔边的关联无法确认。");
                 // Report stale quantities before checking the callout definition, which also embeds the count.
-                Require(VisibleText(d0)==Expected(diameter,group.Count()),
-                    "H10 孔数、直径或显示格式不符，请核对直径 "+diameter*1000+" mm 的 "+group.Count()+" 个孔。");
+                var shown=VisibleText(d0);
+                if(shown!=Expected(diameter,group.Count())){
+                    var code=System.Text.RegularExpressions.Regex.IsMatch(shown,@"\A(?:[1-9][0-9]*X)?<MOD-DIAM>[0-9]+(?:\.[0-9]+)?贯穿\z")?
+                        shown.Replace("<MOD-DIAM>","Ø"):"格式不符";
+                    throw new InvalidDataException($"H10 实际孔注为 {code}，请核对直径 {diameter*1000} mm 的 {group.Count()} 个孔。");
+                }
                 var plain=new BoreGeometry.Spec(BoreGeometry.Kind.Through,BoreGeometry.Side.Both,BoreGeometry.Mm(diameter),0,0);
                 var upper=d0.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition);
                 var lower=d0.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition);

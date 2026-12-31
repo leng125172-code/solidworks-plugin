@@ -114,9 +114,11 @@ namespace SWOffline {
                 var circle=(double[])((ICurve)refEdge.GetCurve()).CircleParams;
                 rims[i]=FormattableString.Invariant($"{circle[0]*1000:0.######},{circle[1]*1000:0.######},{circle[6]*2000:0.######}");
                 var shot=DisplayReader.Read(note);
+                var raw=String.Concat(shot.Text.Select(t=>t.Text)).Replace(" ","");
+                var exact=i==0?@"\A<MOD-DIAM>5(?:\.0+)?(?:完全)?贯穿\z":@"\A<MOD-DIAM>6\.80*(?:完全)?贯穿\z";
                 Check(shot.Issues.Count==0 && shot.Text.All(t=>Math.Abs(t.RawAngle)<1e-6) &&
-                    String.Concat(shot.Text.Select(t=>t.Text)).Replace(" ","")=="<MOD-DIAM>"+Value(note)+"贯穿",
-                    phase+"Callout"+i);
+                    System.Text.RegularExpressions.Regex.IsMatch(raw,exact),phase+"Callout"+i);
+                facts[phase+"Printed"+i]=raw;
                 marks[i]="D"+Value(note)+":THRU";
             }
             string rim=String.Join("/",rims);

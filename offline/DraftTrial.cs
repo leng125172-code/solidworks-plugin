@@ -886,6 +886,11 @@ namespace SWOffline {
                     .Select(m=>m.Groups[1].Value).Distinct().ToArray();
                 if(codes.Length==0)return true;
                 facts[plateId+"Blockers"]=string.Join("/",codes);
+                if(plateId=="bm02" && codes.Contains("H10")){
+                    var site=System.Text.RegularExpressions.Regex.Match(msg,
+                        @"H10 实际孔注为 ((?:[0-9]+X)?Ø[0-9.]+贯穿|格式不符)，请核对直径 (5|6[.]8) mm");
+                    if(site.Success)facts["bm02Mismatch"]=site.Groups[1].Value+"/"+site.Groups[2].Value;
+                }
                 if(plateId=="h13" && codes.Contains("B18")){
                     // Persist only a known synthetic site ID, never dialog text.
                     var site=System.Text.RegularExpressions.Regex.Match(msg,

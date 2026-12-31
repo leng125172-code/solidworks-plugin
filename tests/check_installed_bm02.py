@@ -33,7 +33,7 @@ def verify_delivery(data,mode=MODE):
     require(not any(re.match(r'(?:h|bm)[0-9]{2}',k,re.I) and not k.startswith('bm02')
                     for row in (data,trial) for k in row),'foreign bore evidence')
     require(not any(re.match(r'bm02(Input|Initial|KeptX|Repeat|OpenLock|Dwg|Dxf|Preview|Auxiliary|'
-                             r'Discard|Pilot|Blockers|Check|Cut|Section)|draftDiscard|deliveryBlocked',k,re.I)
+                             r'Discard|Pilot|Blockers|Mismatch|Check|Cut|Section)|draftDiscard|deliveryBlocked',k,re.I)
                     for k in trial),'unexpected drawing, diagnostic or blocked evidence')
     for key in ('templateHash','probeHash'):
         require(isinstance(data.get(key),str) and re.fullmatch('[0-9A-F]{64}',data[key]),key)
@@ -52,6 +52,11 @@ def verify_delivery(data,mode=MODE):
                               Marks='D5:THRU,D6.8:THRU',References='verified',Remaining='0/0',
                               Segments='1/1',Threads='0').items():
             require(trial.get(prefix+key)==value,prefix+key)
+        for index,diameter in enumerate((r'5(?:\.0+)?',r'6\.80*')):
+            key=prefix+'Printed'+str(index)
+            raw=trial.get(key)
+            require(isinstance(raw,str) and re.fullmatch('<MOD-DIAM>'+diameter+'(?:完全)?贯穿',raw)
+                    and raw==trial.get('bm02WorkPrinted'+str(index)),key)
         for axis in ('XRefs','YRefs'):
             refs=trial.get(prefix+axis)
             require(isinstance(refs,str) and len(refs.split('/'))==3 and
@@ -99,7 +104,8 @@ def _plain_row(lines,words,elbow,diameter):
     require(len(marks)==1 and marks[0][1]=='D' and all(x>marks[0][0] for x,_ in tokens),
             'BM-02 expected a single diameter glyph before its value')
     text=''.join(t for _,t in sorted(tokens)).replace('完全贯穿','贯穿')
-    require(text==str(diameter)+'贯穿','BM-02 wrong printed diameter or extent')
+    number=r'5(?:\.0+)?' if diameter==5 else r'6\.80*'
+    require(re.fullmatch(number+'贯穿',text),'BM-02 wrong printed diameter or extent')
 
 
 def check_callouts(lines,words):
@@ -150,14 +156,15 @@ def _features(data):
     # Test evidence derived from the checked installed receipt, never injected
     # into the part, the drawing, the PDF or the product's own export folder.
     t=data['trial']
-    stock=[float(t[k]) for k in ('bm02SavedWidths','bm02SavedThickness')]
+    width=float(t['bm02SavedWidths'])
     height=float(t['bm02SavedY'].split(',')[-1])
+    thickness=float(t['bm02SavedThickness'])
     rows=[]
-    for rim in t['bm02Rim'].split('/'):
+    for rim,remaining in zip(t['bm02Rim'].split('/'),t['bm02SavedRemaining'].split('/')):
         x,y,d=map(float,rim.split(','))
-        rows.append(dict(type='through-hole',geometry=dict(x=x,y=y,diameter=d,depth=stock[1],
-                         through=True,remaining=0),semantic='plain',view='front',thread=None))
-    return dict(case='TC-ERR-01',part='BM-02',units='mm',stock=[stock[0],height,stock[1]],
+        rows.append(dict(type='through-hole',geometry=dict(x=x,y=y,diameter=d,depth=thickness,
+                         through=True,remaining=float(remaining)),semantic='plain',view='front',thread=None))
+    return dict(case='TC-ERR-01',part='BM-02',units='mm',stock=[width,height,thickness],
                 runId=data['runId'],fixtureId=t['fixtureId'],revision=data['revision'],
                 engineerHash=data['engineerHash'],probeHash=data['probeHash'],templateHash=data['templateHash'],
                 files={name:t[key] for name,key in FILES.items()},features=rows)

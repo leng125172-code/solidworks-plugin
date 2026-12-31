@@ -46,6 +46,15 @@ internal static class PlateBenchmarkCases {
             assert(threaded.Purpose==HoleDesign.Use.Thread && threaded.Nominal==n && threaded.Pitch==p,
                 "BM-02 explicit design "+printed);
         }
+        var plain68=plain.Single(b=>b.X==90).Size;
+        foreach(string label in new[]{"<MOD-DIAM>6.80贯穿","<MOD-DIAM>6.800完全贯穿","<MOD-DIAM>6.8贯穿"}){
+            assert(PlainThroughText(label)==Expected(plain68,1),"BM-02 exact decimal "+label);
+            assert(new CutCallout(6.8,"<MOD-DIAM>","贯穿").Matches(plain68,1,label,"",""),"BM-02 linked "+label);
+        }
+        foreach(string label in new[]{"<MOD-DIAM>6.801贯穿","<MOD-DIAM>6.8H7贯穿","<MOD-DIAM>6.8.",
+            "2X<MOD-DIAM>6.8贯穿","M8贯穿","<MOD-DIAM>6.8深15","<MOD-DIAM>6.8贯穿完全贯穿"})
+            assert(!new CutCallout(6.8,"<MOD-DIAM>","贯穿").Matches(plain68,1,label,"",""),"BM-02 reject "+label);
+        assert(PlainThroughText("4×<MOD-DIAM>5.00贯穿")=="4X<MOD-DIAM>5贯穿","BM-02 preserve count");
         // TC-ERR-02: catch both a mismatched record and a record which has
         // been edited to agree with the impossible diameter at the same site.
         HoleDesign.Site Pilot(double d)=>new HoleDesign.Site("B",130,40,
