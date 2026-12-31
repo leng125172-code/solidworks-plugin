@@ -922,6 +922,17 @@ namespace SWOffline {
                     .Select(m=>m.Groups[1].Value).Distinct().ToArray();
                 if(codes.Length==0)return true;
                 facts[plateId+"Blockers"]=string.Join("/",codes);
+                if(plateId=="bm02" && codes.Contains("B18")){
+                    var site=System.Text.RegularExpressions.Regex.Match(msg,@"(?m)^B18 X=(35|90) Y=30 组合孔排版未通过");
+                    if(site.Success){
+                        facts["bm02RejectedSite"]=site.Groups[1].Value=="35"?"T01":"T02";
+                        var counts=CompoundPlacement.Reasons.Select((name,i)=>{
+                            var m=System.Text.RegularExpressions.Regex.Match(msg,name+@"\(([1-9][0-9]?)\)");
+                            return m.Success?((Layout.CalloutPlacement.Obstacle)i).ToString()+"-"+m.Groups[1].Value:null;
+                        }).Where(x=>x!=null);
+                        facts["bm02Rejection"]=String.Join("/",counts);
+                    }
+                }
                 if(plateId=="bm02" && codes.Contains("H53")){
                     var site=System.Text.RegularExpressions.Regex.Match(msg,@"(?m)^H53 X=(35|90) Y=30 ");
                     if(site.Success)facts["bm02RejectedSite"]=site.Groups[1].Value=="35"?"T01":"T02";

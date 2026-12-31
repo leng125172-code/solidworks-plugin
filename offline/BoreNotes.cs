@@ -378,8 +378,9 @@ namespace SWOffline.Layout {
                         CompoundPlacement.Place(doc,pair,fixedItems,otherNotes,outline,w*1000,h*1000,gap,zones,neighbors,HitsRim);
                         CompoundNotes.Check(pair,b);
                         otherNotes.Add(pair);
-                    }catch(InvalidDataException ex) when(ex.Message.StartsWith("H53 ",StringComparison.Ordinal)){
-                        throw new InvalidDataException($"H53 X={b.X} Y={b.Y} "+ex.Message.Substring(4),ex);
+                    }catch(InvalidDataException ex) when(ex.Message.StartsWith("H53 ",StringComparison.Ordinal) ||
+                        ex.Message.StartsWith("B18 ",StringComparison.Ordinal)){
+                        throw new InvalidDataException(ex.Message.Substring(0,4)+$"X={b.X} Y={b.Y} "+ex.Message.Substring(4),ex);
                     }
                     added++;
                     continue;
@@ -424,6 +425,8 @@ namespace SWOffline.Layout {
             }
             var notes=dimensions.Where(d=>d.IsHoleCallout() &&
                 (sourceIds.Count==0 || !sourceIds.Contains(d.GetNameForSelection()))).Select(d=>{
+                if(((IAnnotation)d.GetAnnotation()).Visible==(int)swAnnotationVisibilityState_e.swAnnotationHidden)
+                    throw new InvalidDataException("H53 有未核实的隐藏孔注，不能代替可见的孔注。");
                 var shot=DisplayReader.Read(d);
                 var text=Label(d,shot);
                 var targets=((IAnnotation)d.GetAnnotation()).GetAttachedEntities3() as object[];

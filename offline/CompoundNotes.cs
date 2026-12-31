@@ -51,7 +51,7 @@ namespace SWOffline.Layout {
         // Do not treat a hidden dimension by itself as a completed callout.
         internal static Pair[] Pairs(IView view,IEnumerable<IDisplayDimension> dimensions=null){
             var hidden=(dimensions??PlateCoordinates.All(view)).Where(d=>d.IsHoleCallout() && Ann(d).Visible==Hidden).ToArray();
-            if(hidden.Length==0)return Array.Empty<Pair>();
+            if(!hidden.Any(d=>Before(d)=="<hw-threaddesc>"))return Array.Empty<Pair>();
             var notes=(view.GetNotes() as object[]??Array.Empty<object>()).OfType<INote>().ToArray();
             var result=new List<Pair>();
             foreach(var pilot in hidden.Where(d=>Before(d)=="<hw-threaddesc>")){
@@ -64,7 +64,7 @@ namespace SWOffline.Layout {
                 result.Add(new Pair{Note=linked[0],Pilot=pilot,Mouth=mouths[0]});
             }
             var pairs=result.ToArray();
-            Require(Sources(pairs).Count==hidden.Length,"有未核实的隐藏孔注");
+            Sources(pairs); // A hidden source cannot belong to two visible pairs.
             return pairs;
         }
         static IFeature Owner(IEdge rim,bool cone){

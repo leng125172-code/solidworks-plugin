@@ -8,6 +8,11 @@ namespace SWOffline.Layout {
     // copy on exceptions. The CAD solver may reroute the leader on every move.
     internal static class CalloutPlacement {
         public enum Result { Unchanged, Placed, NeedsReview }
+        internal enum Obstacle { Reference, Display, Anchor, Rim, View, Zone, Paper, Outline, Rows,
+            Text, Dimension, Leader, Cross, Move, Extent, Line }
+        static Obstacle DisplayIssue(Mark m)=>m.Review.Contains("unsupported-note-extent") ||
+            m.Review.Contains("missing-note-extent")?Obstacle.Extent:
+            m.Review.Any(x=>x.Contains("line"))?Obstacle.Line:Obstacle.Display;
         static Mark Read(IDisplayDimension d,INote note)=>
             new Mark(d,note==null?DisplayReader.Read(d):DisplayReader.ReadNote(note));
         static IEnumerable<(Mark mark,bool hole)> Anchors(IList<IDisplayDimension> others,
@@ -17,18 +22,23 @@ namespace SWOffline.Layout {
         }
         static bool Clear(Mark mark,IEnumerable<(Mark mark,bool hole)> others,
                           Footprint view,double w,double h,double gap,SheetZones zones,ViewEnvelope[] neighbors,
-                          Func<IList<Footprint>,bool> hitsRim,bool separateRows){
-            if(mark.Review.Count!=0)return false;
-            if(hitsRim!=null && hitsRim(mark.Lines))return false;
-            if(neighbors!=null && neighbors.Any(n=>n.TextHit(mark,gap)||n.LineHit(mark,gap)))return false;
-            if(zones!=null && (!zones.Fits(w,h) || zones.AnnotationConflict(mark.Text,mark.Lines,gap,out _)!=null))return false;
-            if(mark.Lines.Any(l=>!l.Inside(w,h,gap)))return false;
-            if(mark.Text.Any(t=>!t.Inside(w,h,gap)||t.Conflicts(view,gap)))return false;
+                          Func<IList<Footprint>,bool> hitsRim,bool separateRows,Action<Obstacle> reject){
+            bool Fail(Obstacle reason){reject?.Invoke(reason);return false;}
+            if(mark.Review.Count!=0)return Fail(DisplayIssue(mark));
+            if(hitsRim!=null && hitsRim(mark.Lines))return Fail(Obstacle.Rim);
+            if(neighbors!=null && neighbors.Any(n=>n.TextHit(mark,gap)||n.LineHit(mark,gap)))return Fail(Obstacle.View);
+            if(zones!=null && (!zones.Fits(w,h) || zones.AnnotationConflict(mark.Text,mark.Lines,gap,out _)!=null))
+                return Fail(Obstacle.Zone);
+            if(mark.Lines.Any(l=>!l.Inside(w,h,gap)) || mark.Text.Any(t=>!t.Inside(w,h,gap)))return Fail(Obstacle.Paper);
+            if(mark.Text.Any(t=>t.Conflicts(view,gap)))return Fail(Obstacle.Outline);
             foreach(var other in others){
                 var fixedMark=other.mark;
-                if(separateRows && other.hole && CalloutSearch.CrowdedRows(mark.Text,fixedMark.Text,gap))return false;
-                if(fixedMark.Review.Count!=0 || mark.TextHits(fixedMark,gap) || mark.LeaderHitsDimension(fixedMark,gap) ||
-                   mark.LeaderHitsLeader(fixedMark,gap) || mark.Crosses(fixedMark,gap) || fixedMark.Crosses(mark,gap))return false;
+                if(separateRows && other.hole && CalloutSearch.CrowdedRows(mark.Text,fixedMark.Text,gap))return Fail(Obstacle.Rows);
+                if(fixedMark.Review.Count!=0)return Fail(Obstacle.Anchor);
+                if(mark.TextHits(fixedMark,gap))return Fail(Obstacle.Text);
+                if(mark.LeaderHitsDimension(fixedMark,gap))return Fail(Obstacle.Dimension);
+                if(mark.LeaderHitsLeader(fixedMark,gap))return Fail(Obstacle.Leader);
+                if(mark.Crosses(fixedMark,gap) || fixedMark.Crosses(mark,gap))return Fail(Obstacle.Cross);
             }
             return true;
         }
@@ -42,18 +52,18 @@ namespace SWOffline.Layout {
         internal static Result Search(IModelDoc2 doc,IDisplayDimension item,INote note,
             IList<IDisplayDimension> others,Footprint view,double w,double h,double gap,out int attempts,
             SheetZones zones,ViewEnvelope[] neighbors,Func<IList<Footprint>,bool> hitsRim,
-            bool separateRows,IList<CompoundNotes.Pair> compounds){
+            bool separateRows,IList<CompoundNotes.Pair> compounds,Action<Obstacle> reject=null){
             attempts=0;
             var ann=note==null?(IAnnotation)item.GetAnnotation():(IAnnotation)note.GetAnnotation();
             string linked=note?.PropertyLinkedText;
             bool Attached()=>item.IsHoleCallout() && !ann.IsDangling() &&
                 (note==null || (ann.GetLeaderCount()==1 && !String.IsNullOrEmpty(linked) && note.PropertyLinkedText==linked));
-            if(!Attached())return Result.NeedsReview;
+            if(!Attached()){reject?.Invoke(Obstacle.Reference);return Result.NeedsReview;}
             var initial=Read(item,note);
             var anchors=Anchors(others,compounds).ToArray();
-            if(initial.Review.Count>0 || anchors.Any(o=>o.mark.Review.Count>0))
-                return Result.NeedsReview;
-            if(Clear(initial,anchors,view,w,h,gap,zones,neighbors,hitsRim,separateRows))return Result.Unchanged;
+            if(initial.Review.Count>0){reject?.Invoke(DisplayIssue(initial));return Result.NeedsReview;}
+            if(anchors.Any(o=>o.mark.Review.Count>0)){reject?.Invoke(Obstacle.Anchor);return Result.NeedsReview;}
+            if(Clear(initial,anchors,view,w,h,gap,zones,neighbors,hitsRim,separateRows,reject))return Result.Unchanged;
             var origin=(double[])ann.GetPosition();
             double mm=item.GetDimension2(0).SystemValue*1000;
             // Exhaust nearby candidates before a larger move. The same-view
@@ -73,8 +83,11 @@ namespace SWOffline.Layout {
                 attempts++;
                 bool moved=ann.SetPosition2(origin[0]+delta.X*.001,origin[1]+delta.Y*.001,origin[2]);
                 doc.ForceRebuild3(false);
-                if(moved && Math.Abs(item.GetDimension2(0).SystemValue*1000-mm)<.001 &&
-                   Attached() && Clear(Read(item,note),Anchors(others,compounds),view,w,h,gap,zones,neighbors,hitsRim,separateRows))
+                if(!moved){reject?.Invoke(Obstacle.Move);continue;}
+                if(!(Math.Abs(item.GetDimension2(0).SystemValue*1000-mm)<.001) || !Attached()){
+                    reject?.Invoke(Obstacle.Reference);continue;
+                }
+                if(Clear(Read(item,note),Anchors(others,compounds),view,w,h,gap,zones,neighbors,hitsRim,separateRows,reject))
                     return Result.Placed;
             }
             if(!ann.SetPosition2(origin[0],origin[1],origin[2]))

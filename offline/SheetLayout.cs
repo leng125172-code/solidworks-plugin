@@ -32,7 +32,13 @@ namespace SWOffline.Layout {
             Lines.Any(a=>other.Lines.Any(b=>a.Conflicts(b,gap)));
         public Mark(DisplayReader.Snapshot data){
             Review.AddRange(data.Issues);
-            foreach(var f in data.Text){
+            if(data.NoteExtent!=null){
+                var box=CalloutSearch.NoteBounds(data.NoteExtent);
+                if(box==null || data.Text.Count==0 ||
+                    data.Text.Any(t=>!Point.Finite(t.RawAngle) || Math.Abs(t.RawAngle)>1e-6 || t.Inverted!=0))
+                    Review.Add("unsupported-note-extent");
+                else Text.Add(box);
+            }else foreach(var f in data.Text){
                 if(f.ReferencePosition!=1 || f.Inverted!=0 || !Point.Finite(f.RawWidth) || f.RawWidth<=0){
                     Review.Add("unsupported-anchor-or-width");continue;
                 }

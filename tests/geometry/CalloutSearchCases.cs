@@ -5,6 +5,16 @@ using SWOffline.Layout;
 internal static class CalloutSearchCases {
     internal static void Run(Action<bool,string> assert){
         Footprint Box(double x,double y,double w,double h,double a=0)=>new Footprint(new Point(x,y),w,h,a);
+        var extent=CalloutSearch.NoteBounds(new[]{.021,.085,0,.046,.096,0});
+        assert(extent!=null && Math.Abs(extent.Low(true)-21)<1e-8 && Math.Abs(extent.High(false)-96)<1e-8 &&
+            extent.Conflicts(Box(32,90,1,1),.75) && !extent.Conflicts(Box(48,90,1,1),.75),
+            "native note envelope uses sheet mm and protects the gap between rows");
+        assert(CalloutSearch.NoteBounds(null)==null && CalloutSearch.NoteBounds(new double[4])==null &&
+            CalloutSearch.NoteBounds(new double[6])==null &&
+            CalloutSearch.NoteBounds(new[]{.1,0,0,.2,.2,double.NaN})==null &&
+            CalloutSearch.NoteBounds(new[]{.3,0,0,.2,.2,0})==null &&
+            CalloutSearch.NoteBounds(new[]{0d,0,0,double.MaxValue,.2,0})==null,
+            "invalid note envelopes cannot grant clearance");
         var upper=new[]{Box(68,80.40,22,4)};
         bool Crowded(double x,double y,double h=4,double gap=.75)=>
             CalloutSearch.CrowdedRows(upper,new[]{Box(x,y,17,h)},gap);

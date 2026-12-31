@@ -15,6 +15,7 @@ namespace SWOffline {
         }
         public sealed class Snapshot {
             public int BlankSlots;
+            internal double[] NoteExtent;
             public readonly List<Fragment> Text = new List<Fragment>();
             public readonly List<double[]> Lines = new List<double[]>();
             public readonly List<string> Issues = new List<string>();
@@ -29,6 +30,10 @@ namespace SWOffline {
                 var api = (dimension!=null?dimension.GetDisplayData():
                     ((IAnnotation)note.GetAnnotation())?.GetDisplayData()) as IDisplayData;
                 if (api == null) { data.Issues.Add("missing-display-data"); return data; }
+                if(note!=null){
+                    data.NoteExtent=note.GetExtent() as double[];
+                    if(data.NoteExtent==null)data.Issues.Add("missing-note-extent");
+                }
                 int textCount = api.GetTextCount(), lineCount = api.GetLineCount();
                 if (textCount <= 0) data.Issues.Add("missing-text");
                 for (int i=0; i<textCount; ++i) {
@@ -42,7 +47,7 @@ namespace SWOffline {
                         data.Issues.Add("invalid-text-"+i+"-null:"+(text==null)+"-h:"+h+"-angle:"+angle+"-coords:"+(pt==null?0:pt.Length)); continue;
                     }
                     data.Text.Add(new Fragment { Text=text, RawPosition=pt, RawHeight=h, RawAngle=angle,
-                        RawWidth=api.GetTextInBoxWidthAtIndex(i), ReferencePosition=api.GetTextRefPositionAtIndex(i),
+                        RawWidth=note==null?api.GetTextInBoxWidthAtIndex(i):0, ReferencePosition=note==null?api.GetTextRefPositionAtIndex(i):0,
                         Inverted=api.GetTextInvertAtIndex(i) });
                 }
                 if (textCount>0 && data.Text.Count==0) data.Issues.Add("no-visible-text");

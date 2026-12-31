@@ -34,6 +34,19 @@ namespace SWOffline.Layout {
     // Only predict the translation of the text. SOLIDWORKS can change the
     // leader and flip the text, so every shortlisted move still needs a rebuild.
     internal static class CalloutSearch {
+        // INote.GetExtent returns two corners in sheet metres. Preserve the
+        // complete text block, including whitespace between the two rows.
+        internal static Footprint NoteBounds(double[] box){
+            if(box==null || box.Length!=6 || !box.All(Point.Finite))return null;
+            var w=(box[3]-box[0])*1000;
+            var h=(box[4]-box[1])*1000;
+            var x=(box[0]+box[3])*500;
+            var y=(box[1]+box[4])*500;
+            if(w<=0 || h<=0 || !Point.Finite(w) || !Point.Finite(h) ||
+                !Point.Finite(x) || !Point.Finite(y))return null;
+            return new Footprint(new Point(x,y),w,h,0);
+        }
+
         // Seed a small number of separate rows in paper millimeters. For
         // larger sets the placement search picks a clear row after rebuild.
         internal static double RowOffsetMm(int index)=>12*Math.Min(index,2);
