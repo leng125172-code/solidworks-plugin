@@ -39,8 +39,12 @@ NON_RELEASE_RUNS={
     'e658167aaa2b4fcc82016d2511810c18',
     # Installed drawing round 51 stopped before the repeat command.
     'a303ad8de7634dbc8ae8072a7a2665d5',
+    # H13 model change: shutdown crash (53), interrupted controller (54).
+    '54451effd1704615bd5920298e0748b9','e12ea0a377b94d24aa842cdbd5d52736',
 }
 NON_RELEASE_HASHES={
+    '44c0e445444dbda77a17baffde38ee9f3af2008d294fb26b0eb40e48e3c4d841',
+    '530250304d324ad2903535a04ce981f6e008171aa60f380a3b5802c5946d1c7d',
     # Failed round 51 log and both original outputs. The shared input
     # model and product build are valid inputs for independent reruns.
     '20b58d53d9fc185d7c35945a55191ca6209a515035540570274c11cc45f950ef',

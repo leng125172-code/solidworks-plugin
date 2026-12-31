@@ -11,6 +11,7 @@ import subprocess
 from check_drawing import require
 from check_slots import segments
 from h13_proof import AXES, right_column
+from h13_callouts import check_all
 from h13_threads import check_threads, pdf_words
 
 
@@ -54,23 +55,26 @@ def check_leaders(lines, boxes):
     return len(leader_map(lines, boxes))
 
 
-def verify_pdf(pdf, trial, *, threads=False):
+def verify_pdf(pdf, trial, *, threads=False, callouts=False):
     raw = pdf.read_bytes()
     require(sha256(raw).hexdigest()==trial['h13PdfSha256'], 'PDF digest mismatch')
     svg = subprocess.run(['pdftocairo','-svg','-','-'], input=raw, stdout=subprocess.PIPE,
                          check=True, timeout=30).stdout
     lines = list(segments(BytesIO(svg)))
     leaders = leader_map(lines, trial['h13ViewBoxesMm'])
-    if threads:
-        check_threads(leaders, lines, pdf_words(raw))
+    if threads or callouts:
+        words = pdf_words(raw)
+        check_threads(leaders, lines, words)
+        if callouts:
+            check_all(leaders, lines, words)
     return len(leaders)
 
 
-def verify_run(directory, *, threads=False):
+def verify_run(directory, *, threads=False, callouts=False):
     trial = json.loads((directory/'result.json').read_bytes())['trial']
     require(re.fullmatch('[0-9a-f]{32}',trial['fixtureId']), 'fixture')
     pdf = directory/trial['fixtureId']/'demo-复核/demo-复核.pdf'
-    return verify_pdf(pdf,trial,threads=threads)
+    return verify_pdf(pdf,trial,threads=threads,callouts=callouts)
 
 
 if __name__=='__main__':
@@ -78,7 +82,10 @@ if __name__=='__main__':
     args=argparse.ArgumentParser(description=__doc__)
     args.add_argument('directory',type=Path)
     args.add_argument('--threads',action='store_true',help='check H10/H11 text above and below each shelf')
+    args.add_argument('--callouts',action='store_true',help='check all twelve H13 callouts including vector symbols')
     options=args.parse_args()
-    print(verify_run(options.directory,threads=options.threads), 'exterior leaders checked')
+    print(verify_run(options.directory,threads=options.threads,callouts=options.callouts), 'exterior leaders checked')
+    if options.callouts:
+        print('H01-H12 printed symbols, wording and row order checked')
     if options.threads:
         print('H10/H11 thread above pilot checked in delivered PDF')

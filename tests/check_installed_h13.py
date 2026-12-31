@@ -107,8 +107,8 @@ def collect(stage,out,mode='engh13part'):
     # Keep the original files available for investigation even when the
     # delivered drawing violates a visual requirement.
     print('Installed H13 original files:',dest,flush=True)
-    count=verify_pdf(dest/(stem+'.pdf'),trial,threads=True)
-    print(count,'exterior PDF leader shafts and H10/H11 thread rows checked',flush=True)
+    count=verify_pdf(dest/(stem+'.pdf'),trial,threads=True,callouts=True)
+    print(count,'exterior PDF leader shafts and H01-H12 symbols and rows checked',flush=True)
     if not pin:
         raise SystemExit('Factory template. H13 four-corner acceptance FAILED.')
     print('Pinned four-corner format matched. Visual and print checks pending.')

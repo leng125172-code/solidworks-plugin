@@ -48,7 +48,7 @@ def load_delivery(folder, mode):
     pdf=output/'demo-复核.pdf'
     require(not pdf.is_symlink(), 'redirected PDF')
     check_page(subprocess.check_output(['pdfinfo',pdf],env=dict(os.environ,LC_ALL='C'),text=True,timeout=15))
-    verify_pdf(pdf,trial,threads=True)
+    verify_pdf(pdf,trial,threads=True,callouts=True)
     return record,sha256(package.read_bytes()).hexdigest(),pdf
 
 
@@ -81,7 +81,7 @@ def compare(part, drawing):
     b,pack_b,pdf_b=load_delivery(drawing,'engh13drawing')
     require(pack_a==pack_b,'different packages')
     compare_records(a,b)
-    print('Matching installed package, model, template, views, axes, bores and thread rows')
+    print('Matching installed package, model, template, views, axes, bores and twelve callouts')
     for record,pdf in ((a,pdf_a),(b,pdf_b)):
         value=pixels(pdf,record['trial']['h13PdfSha256'])
         print(record['mode'],record['runId'],value)

@@ -133,7 +133,7 @@ class InstalledCommandChecks(unittest.TestCase):
                 files['demo.SLDDRW']=b'demo.SLDDRW'
                 with self.assertRaisesRegex(SystemExit,'Factory template'):
                     h13.collect(stage,out,mode)
-                verify_pdf.assert_called_once_with(out/fixture/(stem+'.pdf'),trial,threads=True)
+                verify_pdf.assert_called_once_with(out/fixture/(stem+'.pdf'),trial,threads=True,callouts=True)
                 for name,original in files.items():
                     self.assertEqual((out/fixture/name).read_bytes(),original)
 
