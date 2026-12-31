@@ -152,6 +152,39 @@ print(json.dumps(r))
         report[site+'FilesVerified']=True
         return report
 
+    def test_bm02_plain_installed_part_only(self):
+        from unittest.mock import patch
+        mode='engbm02part'
+        source=self.single_bore_report('h08')
+        del source['h08FilesVerified']
+        t={k:v for k,v in source['trial'].items() if not k.startswith('h08')}
+        t.update(bm02Bound='plain-through-2',bm02Reopened='3',bm02Source='unchanged',
+                 bm02ReviewButton='available',bm02Formats='default',bm02Delivery='SLDDRW+PDF',
+                 bm02Rim='35,30,5/90,30,6.8',bm02SheetMm='420x297',bm02PdfSha256='a'*64,
+                 bm02DrawingSha256='b'*64,bm02DatumPrompt='verified',bm02SavePrompt='verified')
+        for p in ('bm02Work','bm02Saved'):
+            t.update({p+k:v for k,v in dict(X='0,35,90',Y='0,30,150',Widths='250',
+                XOverrides='0',YOverrides='0',XRefs='E/E+S/E+S',YRefs='E/E+S/E+E',
+                Views='3',Sections='0',Face='both',Remaining='0/0',Segments='1/1',
+                Marks='D5:THRU,D6.8:THRU',References='verified',Threads='0',Thickness='15',
+                Printed0='<MOD-DIAM>5贯穿',Printed1='<MOD-DIAM>6.80贯穿').items()})
+        report=dict(source,mode=mode,trial=t,bm02FilesVerified=True)
+        def run(**change):
+            return self.sample(json.dumps(dict(report,**change)),mode).returncode
+        with patch.dict(os.environ,SW_TEST_HOST='win10',SW_H13_PROFILE_SHA256=''):
+            self.assertEqual(run(),0)
+            for key,value in dict(bm02WorkPrinted0='M6',bm02SavedPrinted1='<MOD-DIAM>6.81贯穿',
+                                  bm02SavedThreads='1',bm02SavedThickness='20',bm02WorkXRefs='E/E',
+                                  bm02Mismatch='wrong',h07Bound='H07',bm03Bound='extra').items():
+                self.assertNotEqual(run(trial={**t,key:value}),0,key)
+            self.assertNotEqual(run(bm02FilesVerified=False),0)
+            self.assertNotEqual(run(inputChanged=False),0)
+            with patch.dict(os.environ,SW_TEST_HOST='other'):
+                self.assertEqual(run(),2)
+            with patch.dict(os.environ,SW_H13_PROFILE_SHA256='A'*64):
+                self.assertEqual(run(),2)
+
+
     def test_installed_h08_h12_single_bore_modes(self):
         from unittest.mock import patch
         for site,other in [('h08','h12'),('h12','h08')]:

@@ -51,7 +51,7 @@ def installed_delivery(data):
         return False
     site='bm02' if sys.argv[2]=='engbm02part' else sys.argv[2][3:6]
     for key in data.keys() | trial.keys():
-        match=re.match(r'^[hH][0-9]+',key)
+        match=re.match(r'^(?:h|bm)[0-9]+',key,re.I)
         if match and match[0]!=site:
             return False
     expected=dict(stage='passed',entryPoint='SLDPRT',h13Bound='12',h13Views='3',h13ReviewButton='available',
@@ -82,12 +82,18 @@ def installed_delivery(data):
             if plain:
                 expected[prefix+'Threads']='0'
                 expected[prefix+'Thickness']='15'
+                for index,diameter in enumerate((r'5(?:\.0+)?',r'6\.80*')):
+                    suffix='Printed'+str(index)
+                    raw=trial.get(prefix+suffix)
+                    if (not isinstance(raw,str) or not re.fullmatch('<MOD-DIAM>'+diameter+'(?:完全)?贯穿',raw)
+                            or raw!=trial.get('bm02Work'+suffix)):
+                        return False
             for axis,count in (('X',3 if plain else 2),('Y',3)):
                 refs=trial.get(prefix+axis+'Refs')
                 if (not isinstance(refs,str) or len(refs.split('/'))!=count or
                         not all(re.fullmatch(r'[ES](?:\+[ES])*',ref) and 'E' in ref for ref in refs.split('/'))):
                     return False
-        forbidden=['Cut','Section','Preview','Auxiliary','Discard','Pilot','Blockers','Check']
+        forbidden=['Cut','Section','Preview','Auxiliary','Discard','Pilot','Blockers','Mismatch','Check']
         if sys.argv[2].endswith('drawing'):
             expected['entryPoint']='SLDDRW'
             fields.update(Input='unchanged',Initial='3/0/0',KeptX=x,Repeat='unchanged')
