@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using SolidWorks.Interop.sldworks;
 
 namespace SWOffline {
-    // P1: only the caller's selected dimension, no document traversal or persistence.
+    // Only the caller's dimension or annotation, no document traversal or persistence.
     [ComVisible(false)]
     public sealed class DisplayReader {
         public sealed class Fragment {
@@ -19,11 +19,15 @@ namespace SWOffline {
             public readonly List<double[]> Lines = new List<double[]>();
             public readonly List<string> Issues = new List<string>();
         }
-        public static Snapshot Read(IDisplayDimension dimension) {
+        public static Snapshot Read(IDisplayDimension dimension) => ReadDisplay(dimension,null);
+        internal static Snapshot ReadNote(INote note) => note==null?
+            new Snapshot{Issues={"missing-note"}}:ReadDisplay(null,note);
+        static Snapshot ReadDisplay(IDisplayDimension dimension,INote note) {
             var data = new Snapshot();
-            if (dimension == null) { data.Issues.Add("missing-dimension"); return data; }
+            if (dimension==null && note==null) { data.Issues.Add("missing-dimension"); return data; }
             try {
-                var api = dimension.GetDisplayData() as IDisplayData;
+                var api = (dimension!=null?dimension.GetDisplayData():
+                    ((IAnnotation)note.GetAnnotation())?.GetDisplayData()) as IDisplayData;
                 if (api == null) { data.Issues.Add("missing-display-data"); return data; }
                 int textCount = api.GetTextCount(), lineCount = api.GetLineCount();
                 if (textCount <= 0) data.Issues.Add("missing-text");

@@ -292,7 +292,11 @@ namespace SWOffline.Layout {
             if(matched.Count==groups.Length)return 0;
             var layout=new PlateViews((IDrawingDoc)doc,allowBack:DrillLayout.NeedsRear(scheduled),allowSections:scheduled?.Any(b=>b.Size.NeedsSection)==true);
             var neighbors=ViewEnvelope.Others(layout,view);
-            var fixedItems=layout.All.SelectMany(PlateCoordinates.All).ToList();
+            var pairs=CompoundNotes.Pairs(view,existing);
+            var sourceIds=CompoundNotes.Sources(pairs);
+            var otherNotes=pairs.ToList();
+            var fixedItems=layout.All.SelectMany(PlateCoordinates.All)
+                .Where(d=>sourceIds.Count==0 || !sourceIds.Contains(d.GetNameForSelection())).ToList();
             // GetOutline includes existing dimensions. Derive the plate envelope
             // from the model so leaders stay on the nearest side of the plate.
             var corners=((object[])Body(view).GetVertices()).Cast<IVertex>()
@@ -315,7 +319,7 @@ namespace SWOffline.Layout {
             var rims=lifted?new PlateRims(groups.SelectMany(g=>g),(double[])view.ModelToViewTransform.ArrayData):
                 ProjectRims(view,groups);
             int added=0;
-            foreach(var group in groups.OrderBy(g=>g.Key.Face).ThenBy(g=>g.Min(b=>b.X))){
+            foreach(var group in groups.OrderBy(g=>g.Key.Compound).ThenBy(g=>g.Key.Face).ThenBy(g=>g.Min(b=>b.X))){
                 if(matched.Contains(group.Key))continue;
                 var b=group.OrderBy(q=>q.X).ThenByDescending(q=>q.Y).First();
                 var px=x+(b.X*.001-midX)*scale;
@@ -365,13 +369,26 @@ namespace SWOffline.Layout {
                     int row=rows[left?0:1,above?0:1]++;
                     cy+=(above?1:-1)*CalloutSearch.RowOffsetMm(row)*.001;
                 }
+                bool HitsRim(IList<Footprint> lines)=>rims?.Hit(b.X,b.Y,lines)!=null ||
+                    (lifted && CalloutSearch.FallsBelowRow(lines,new Point(px*1000,py*1000),b.Size,scale));
+                if(b.Size.Compound){
+                    if(group.Count()!=1)throw new InvalidDataException("H53 同规格组合孔数量关联未核实。");
+                    try{
+                        var pair=CompoundNotes.Create(doc,view,b,cx,cy);
+                        CompoundPlacement.Place(doc,pair,fixedItems,otherNotes,outline,w*1000,h*1000,gap,zones,neighbors,HitsRim);
+                        CompoundNotes.Check(pair,b);
+                        otherNotes.Add(pair);
+                    }catch(InvalidDataException ex) when(ex.Message.StartsWith("H53 ",StringComparison.Ordinal)){
+                        throw new InvalidDataException($"H53 X={b.X} Y={b.Y} "+ex.Message.Substring(4),ex);
+                    }
+                    added++;
+                    continue;
+                }
                 var note=Add(doc,view,b,group.Count(),cx,cy);
                 if(group.Count()==1 && !b.Size.Compound && b.Size.Type==Kind.Counterbore && b.Size.Face==Side.Rear &&
                     !String.IsNullOrWhiteSpace(b.Size.Basis))
                     CompleteRearCut(doc,view,b,note);
-                bool HitsRim(IList<Footprint> lines)=>rims?.Hit(b.X,b.Y,lines)!=null ||
-                    (lifted && CalloutSearch.FallsBelowRow(lines,new Point(px*1000,py*1000),b.Size,scale));
-                if(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,w*1000,h*1000,gap,out var tries,zones,neighbors,HitsRim,separateRows:singleRow)==CalloutPlacement.Result.NeedsReview)
+                if(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,w*1000,h*1000,gap,out var tries,zones,neighbors,HitsRim,separateRows:singleRow,compounds:otherNotes)==CalloutPlacement.Result.NeedsReview)
                     throw new InvalidDataException("B18 孔注空间不足，请核对孔中心 X="+Num(b.X)+" Y="+Num(b.Y)+" mm。");
                 fixedItems.Add(note);
                 added++;
@@ -390,7 +407,23 @@ namespace SWOffline.Layout {
             var expectedGroups=groups.ToArray();
             var rims=ProjectRims(view,expectedGroups);
             bool definitions=expectedGroups.Length>0;
-            var notes=dimensions.Where(d=>d.IsHoleCallout()).Select(d=>{
+            var pairs=CompoundNotes.Pairs(view,dimensions);
+            var sourceIds=CompoundNotes.Sources(pairs);
+            var paired=new HashSet<Spec>();
+            var height=BoreNotes.FaceHeights(body);
+            foreach(var pair in pairs){
+                var hits=expectedGroups.Where(g=>g.Key.Compound && g.Count()==1 &&
+                    CompoundNotes.At(pair,g.Single(),height(g.Key))).ToArray();
+                if(hits.Length!=1 || !paired.Add(hits[0].Key))
+                    throw new InvalidDataException("H53 组合合注重复或与模型不符。");
+                var bore=hits[0].Single();
+                CompoundNotes.Check(pair,bore);
+                var mark=new Mark(pair.Mouth,DisplayReader.ReadNote(pair.Note));
+                if(mark.Review.Count!=0 || rims?.Hit(bore.X,bore.Y,mark.Lines)!=null)
+                    throw new InvalidDataException($"H48 X={bore.X} Y={bore.Y} 组合孔引线或显示需复核。");
+            }
+            var notes=dimensions.Where(d=>d.IsHoleCallout() &&
+                (sourceIds.Count==0 || !sourceIds.Contains(d.GetNameForSelection()))).Select(d=>{
                 var shot=DisplayReader.Read(d);
                 var text=Label(d,shot);
                 var targets=((IAnnotation)d.GetAnnotation()).GetAttachedEntities3() as object[];
@@ -416,9 +449,11 @@ namespace SWOffline.Layout {
                 lower=LowerDefinition(upper,central,lower);
                 return (Mm(c[0]),Mm(c[1]),Mm(c[2]),Mm(c[6]*2),text,upper,lower,ReadCut(d,edge,upper,lower));
             }).ToArray();
-            if(notes.Length==0 && (!complete || expectedGroups.Length==0))return new HashSet<Spec>();
+            if(notes.Length==0 && !complete)return paired;
             var z=((object[])body.GetVertices()).Cast<IVertex>().Select(v=>Mm(((double[])v.GetPoint())[2])).ToArray();
-            return MatchNativeNotes(expectedGroups,notes,z.Max(),z.Min(),complete);
+            var rest=expectedGroups.Where(g=>!paired.Contains(g.Key)).ToArray();
+            paired.UnionWith(MatchNativeNotes(rest,notes,z.Max(),z.Min(),complete));
+            return paired;
         }
     }
 }

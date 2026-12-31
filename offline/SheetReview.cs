@@ -67,19 +67,38 @@ namespace SWOffline.Layout {
                 var otherViews=envelopes.Where(e=>e.Name!=view.Name).ToArray();
                 report.ViewCount++;
                 var seen=new HashSet<string>();
-                for(IDisplayDimension d=view.GetFirstDisplayDimension5();d!=null;d=d.GetNext5()){
-                    var label=Label(view,d.GetNameForSelection());
+                var dimensions=PlateCoordinates.All(view);
+                var pairs=CompoundNotes.Pairs(view,dimensions);
+                var sources=CompoundNotes.Sources(pairs);
+                foreach(var d in dimensions){
+                    var name=d.GetNameForSelection();
+                    var label=Label(view,name);
                     if(!seen.Add(label)){
                         report.Add("标注标识重复，当前视图需人工核对　"+label);
                         break;
                     }
-                    var ann=(IAnnotation)d.GetAnnotation();
+                    if(sources.Contains(name))continue;
+                    Inspect(d,label,(IAnnotation)d.GetAnnotation(),DisplayReader.Read(d));
+                }
+                foreach(var pair in pairs){
+                    var label=Label(view,pair.Key);
+                    var ann=(IAnnotation)pair.Note.GetAnnotation();
+                    if(!seen.Add(label)){
+                        report.Add("标注标识重复，当前视图需人工核对　"+label,ann);
+                        continue;
+                    }
+                    if(ann.Visible!=(int)swAnnotationVisibilityState_e.swAnnotationVisible || ann.GetLeaderCount()!=1)
+                        report.Add("组合孔注不可见或引线数量异常　"+label,ann);
+                    // Use the mouth only for the native hole type. All geometry,
+                    // selection and font checks belong to the visible linked note.
+                    Inspect(pair.Mouth,label,ann,DisplayReader.ReadNote(pair.Note));
+                }
+                void Inspect(IDisplayDimension d,string label,IAnnotation ann,DisplayReader.Snapshot snapshot){
                     anchors.Add(ann);
                     if(!unsafeFont && !ann.IsDangling() && DimensionStyle.UnsafePdfAnnotation(ann))
                         report.Add(DimensionStyle.PdfWarning+"　"+label,ann);
                     if(ann.IsDangling())
                         report.Add("关联悬空　"+label,ann);
-                    var snapshot=DisplayReader.Read(d);
                     var type=(swDimensionType_e)d.Type2;
                     if(!ann.IsDangling() && !d.IsHoleCallout() &&
                        (type==swDimensionType_e.swOrdinateDimension || type==swDimensionType_e.swHorOrdinateDimension ||

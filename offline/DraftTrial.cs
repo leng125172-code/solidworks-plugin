@@ -922,6 +922,13 @@ namespace SWOffline {
                     .Select(m=>m.Groups[1].Value).Distinct().ToArray();
                 if(codes.Length==0)return true;
                 facts[plateId+"Blockers"]=string.Join("/",codes);
+                if(plateId=="bm02" && codes.Contains("H53")){
+                    var site=System.Text.RegularExpressions.Regex.Match(msg,@"(?m)^H53 X=(35|90) Y=30 ");
+                    if(site.Success)facts["bm02RejectedSite"]=site.Groups[1].Value=="35"?"T01":"T02";
+                    var reasons=new[]{"关联缺失","未关联整圆","重复引用","合注缺失或重复","外圆引用不唯一","有未核实的隐藏孔注","孔壁不唯一","孔壁没有所属特征","下段没有对应向导","切除特征不匹配","切除尺寸不唯一","切除深度或角度不匹配","引线未指向外圆","源尺寸被改写","保护沉孔前后缀不匹配","尺寸引用已改变","显示值与模型引用不符","加工面或旋向未核实","找不到唯一圆边","无法选择圆边","无法生成源尺寸","入口定义未核实","下段向导定义未核实","无法选择引线圆边","无法合并原生引用"};
+                    int reason=Array.FindIndex(reasons,r=>msg.Contains("组合螺纹孔"+r+"，"));
+                    facts["bm02Rejection"]="pair-check-"+(reason+1);
+                }
                 // Older products also use H49 for design binding. Distinguish that
                 // path from the two known compound entry sites after binding.
                 if(plateId=="bm02" && facts.TryGetValue("bm02Bound",out var bound) &&

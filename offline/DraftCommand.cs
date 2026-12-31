@@ -178,19 +178,33 @@ namespace SWOffline {
                 }
             }
         }
-        static string[] SignatureOf(IView v,string path,Dictionary<string,string> expected)=>PlateCoordinates.All(v).Select(d=>{
-            var p=(double[])((IAnnotation)d.GetAnnotation()).GetPosition();
-            // SW appends the drawing filename to sketch ordinate selection names.
-            var id=d.GetNameForSelection();
-            if(expected!=null){
-                var label=SheetReview.Label(v,id);
-                Require(!expected.ContainsKey(label),"预览标注标识重复，请核对　"+label);
-                expected.Add(label,$"原标注位置距纸张左边 {p[0]*1000:0.#} mm、下边 {p[1]*1000:0.#} mm");
-            }
-            var suffix="@"+Path.GetFileName(path);
-            if(id.EndsWith(suffix,StringComparison.OrdinalIgnoreCase))id=id.Substring(0,id.Length-suffix.Length);
-            return id+"|"+Math.Round(d.GetDimension2(0).SystemValue,8)+"|"+Math.Round(p[0],6)+"|"+Math.Round(p[1],6);
-        }).OrderBy(s=>s,StringComparer.Ordinal).ToArray();
+        static string[] SignatureOf(IView v,string path,Dictionary<string,string> expected){
+            var all=PlateCoordinates.All(v);
+            var pairs=CompoundNotes.Pairs(v,all);
+            var sources=CompoundNotes.Sources(pairs);
+            var displays=all.Where(d=>sources.Count==0 || !sources.Contains(d.GetNameForSelection()));
+            return displays.Select(d=>{
+                var p=(double[])((IAnnotation)d.GetAnnotation()).GetPosition();
+                // SW appends the drawing filename to sketch ordinate selection names.
+                var id=d.GetNameForSelection();
+                if(expected!=null){
+                    var label=SheetReview.Label(v,id);
+                    Require(!expected.ContainsKey(label),"预览标注标识重复，请核对　"+label);
+                    expected.Add(label,$"原标注位置距纸张左边 {p[0]*1000:0.#} mm、下边 {p[1]*1000:0.#} mm");
+                }
+                var suffix="@"+Path.GetFileName(path);
+                if(id.EndsWith(suffix,StringComparison.OrdinalIgnoreCase))id=id.Substring(0,id.Length-suffix.Length);
+                return id+"|"+Math.Round(d.GetDimension2(0).SystemValue,8)+"|"+Math.Round(p[0],6)+"|"+Math.Round(p[1],6);
+            }).Concat(pairs.Select(pair=>{
+                var pos=(double[])((IAnnotation)pair.Note.GetAnnotation()).GetPosition();
+                var label=SheetReview.Label(v,pair.Key);
+                if(expected!=null){
+                    Require(!expected.ContainsKey(label),"组合孔注标识重复。");
+                    expected.Add(label,"原组合孔注");
+                }
+                return pair.Key+"|"+pair.Note.PropertyLinkedText+"|"+Math.Round(pos[0],6)+"|"+Math.Round(pos[1],6);
+            })).OrderBy(s=>s,StringComparer.Ordinal).ToArray();
+        }
         internal static void CopyOpenFile(string source,string dest){
             using(var input=new FileStream(source,FileMode.Open,FileAccess.Read,FileShare.ReadWrite))
             using(var output=new FileStream(dest,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
@@ -357,7 +371,10 @@ namespace SWOffline {
             if(plan.Stepped){
                 BoreNotes.Verify(layout.Main,true,plan.Slot,plan.Scheduled);
                 if(plan.Scheduled!=null && plan.Scheduled.Any(b=>b.Size.SectionOnly)){
-                    int actual=PlateCoordinates.All(layout.Main).Count(d=>d.IsHoleCallout());
+                    var pairs=CompoundNotes.Pairs(layout.Main);
+                    var hidden=CompoundNotes.Sources(pairs);
+                    int actual=pairs.Length+PlateCoordinates.All(layout.Main)
+                        .Count(d=>d.IsHoleCallout() && !hidden.Contains(d.GetNameForSelection()));
                     Require(actual==BoreGeometry.PlateGroups(plan.Scheduled).Length,
                         "H47 复杂孔板仍有拆分引线，请复核反面沉孔与贯穿孔的关联，暂不能交付。");
                 }

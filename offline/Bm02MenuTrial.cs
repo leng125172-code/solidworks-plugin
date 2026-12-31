@@ -38,7 +38,7 @@ namespace SWOffline {
     }
 
     public sealed partial class DrawingTrial {
-        // TC-ERR-01, TC-TAP-02/03 and TC-TAP-05. The requested trial selects the expectation.
+        // TC-ERR-01 and TC-TAP-02 through TC-TAP-05. The requested trial selects the expectation.
         string[] InspectBm02(IModelDoc2 doc,IModelDoc2 part,bool delivered,Bm02Kind kind){
             var taps=Bm02Taps(kind);
             bool left=kind==Bm02Kind.LeftHand,fine=kind==Bm02Kind.Fine;
@@ -132,16 +132,35 @@ namespace SWOffline {
             var thickness=PlateCoordinates.All(views.Side).Single();
             // A thread callout's display dimension need not equal its pilot
             // diameter. Associate each note with its actual rim, in X order.
-            var notes=main.Where(d=>d.IsHoleCallout()).Select(d=>{
-                var anchor=(IAnnotation)d.GetAnnotation();
+            // TC-TAP-04 has one visible linked note per site. Its hidden
+            // Wizard and cut dimensions are sources, never standalone labels.
+            var pairs=compound?CompoundNotes.Pairs(views.Main):Array.Empty<CompoundNotes.Pair>();
+            var sources=CompoundNotes.Sources(pairs);
+            var standalone=main.Where(d=>d.IsHoleCallout() && !sources.Contains(d.GetNameForSelection())).ToArray();
+            if(compound){
+                Check(pairs.Length==2 && sources.Count==4 && standalone.Length==0 &&
+                    main.Where(d=>d.IsHoleCallout()).GroupBy(d=>d.GetNameForSelection()).All(g=>g.Count()==1),
+                    phase+"CompoundCount");
+                foreach(var pair in pairs){
+                    foreach(var source in new[]{pair.Mouth,pair.Pilot}){
+                        var sourceAnchor=(IAnnotation)source.GetAnnotation();
+                        Check(source.IsHoleCallout() && !source.GetOverride() && !sourceAnchor.IsDangling() &&
+                            sourceAnchor.Visible==(int)swAnnotationVisibilityState_e.swAnnotationHidden,phase+"HiddenSource");
+                    }
+                }
+            }
+            var notes=(compound?pairs.Select(p=>p.Mouth):standalone).Select((d,index)=>{
+                var anchor=compound?(IAnnotation)pairs[index].Note.GetAnnotation():(IAnnotation)d.GetAnnotation();
+                if(compound)Check(anchor.Visible==(int)swAnnotationVisibilityState_e.swAnnotationVisible &&
+                    anchor.GetLeaderCount()==1,phase+"CompoundLeader");
                 var refs=anchor.GetAttachedEntities3() as object[];
                 Check(!anchor.IsDangling() && !d.GetOverride() && refs?.Length==1 && refs[0] is IEdge,phase+"Anchor");
                 var edge=(IEdge)refs[0];
                 var curve=(ICurve)edge.GetCurve();
                 Check(curve.IsCircle(),phase+"Circle");
-                return (note:d,edge:edge,circle:(double[])curve.CircleParams);
+                return (note:d,index:index,edge:edge,circle:(double[])curve.CircleParams);
             }).OrderBy(a=>a.circle[0]).ToArray();
-            Check(main.Count==9 && notes.Length==2 && !views.Thickness(doc,false) && !thickness.ShowParenthesis &&
+            Check(main.Count(d=>!d.IsHoleCallout())==7 && notes.Length==2 && !views.Thickness(doc,false) && !thickness.ShowParenthesis &&
                 PlateCoordinates.All(views.Iso).Count==0,phase+"Dimensions");
             string Value(IDisplayDimension d)=>FormattableString.Invariant($"{BoreGeometry.Mm(d.GetDimension2(0).SystemValue):0.######}");
             facts[phase+"Thickness"]=Value(thickness);
@@ -170,12 +189,22 @@ namespace SWOffline {
             Probe.AuditBm02(app,drawing,views,(IEdge)targets[0],stamp,depth,stock);
             var rims=new string[notes.Length];
             var marks=new string[notes.Length];
+            var linked=new string[compound?notes.Length:0];
             for(int i=0;i<notes.Length;i++){
                 var note=notes[i].note;
                 Check(BoreNotes.IsOpening(notes[i].edge,bores[i],stock),phase+"Rim"+i);
                 var circle=notes[i].circle;
                 rims[i]=FormattableString.Invariant($"{circle[0]*1000:0.######},{circle[1]*1000:0.######},{circle[6]*2000:0.######}");
-                var shot=DisplayReader.Read(note);
+                DisplayReader.Snapshot shot;
+                if(compound){
+                    var pair=pairs[notes[i].index];
+                    CompoundNotes.Check(pair,bores[i]);
+                    shot=DisplayReader.ReadNote(pair.Note);
+                    // Signature(view) tracks dimensions only. Also compare the
+                    // visible annotation across working, reopened and repeat copies.
+                    var p=(double[])((IAnnotation)pair.Note.GetAnnotation()).GetPosition();
+                    linked[i]=pair.Note.PropertyLinkedText.Replace("\r","")+"|"+Math.Round(p[0],6)+"|"+Math.Round(p[1],6);
+                }else shot=DisplayReader.Read(note);
                 var raw=String.Concat(shot.Text.Select(t=>t.Text));
                 raw=fine?Bm02PitchMark(raw):raw.Replace(" ","");
                 var exact=i==0?@"\A<MOD-DIAM>5(?:\.0+)?(?:完全)?贯穿\z":@"\A<MOD-DIAM>6\.80*(?:完全)?贯穿\z";
@@ -200,7 +229,7 @@ namespace SWOffline {
             Check(rim==(compound?"35,30,7/90,30,10":depth?"35,30,6.8/90,30,6.8":fine?"35,30,8.8/90,30,10.5":left?"35,30,8.5/90,30,6.8":"35,30,5/90,30,6.8") &&
                 facts[phase+"Marks"]==(compound?"M6:C1X45,M6:CB10Z5":depth?"M8,M8:Z16/D6.8:Z20/TIP118":fine?"M10X1.25,M12X1.5":left?"M10-LH,M8":tapped?"M6,M8":"D5:THRU,D6.8:THRU"),phase+"MarkRoles");
             facts[phase+"References"]="verified";
-            return views.Positions().Concat(new[]{rim,sheet,facts[phase+"Marks"],stamp??""})
+            return views.Positions().Concat(new[]{rim,sheet,facts[phase+"Marks"],stamp??""}).Concat(linked)
                 .Concat(views.All.Select(v=>Signature(v).Replace("@"+Path.GetFileName(doc.GetPathName())+" ","@drawing ")))
                 .ToArray();
         }
