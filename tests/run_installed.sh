@@ -10,6 +10,9 @@ if (( $# == 0 )); then set -- engmenu engclose engholes engslots; fi
 restart=false
 if (( $# == 1 )) && [[ $1 == titles ]]; then
     set -- engtitlesave engtitleload
+elif (( $# == 1 )) && [[ $1 == engh13change ]]; then
+    origin=${SW_H13_CHANGE_SOURCE:?Set this to a verified engh13part or engh13drawing directory}
+    [[ -d "$origin" && "$origin/../.." -ef "$stage" ]] || { echo 'Mismatched source stage' >&2; exit 2; }
 elif (( $# == 1 )) && [[ $1 == restart ]]; then
     restart=true
     set -- engsave engload
@@ -36,6 +39,14 @@ for mode in "$@"; do
             files=(engstepped.pdf engstepped-12mm.pdf) ;;
         engpanel|engpartpanel)
             python3 tests/check_installed_panel.py "$mode" "$stage" "$out/$mode" --fetch
+            continue ;;
+        engh13change)
+            fixture=$(python3 -c 'import sys,json; print(json.load(open(sys.argv[1]))["trial"]["fixtureId"])' "$out/$mode/result.json")
+            [[ $fixture =~ ^[0-9a-f]{32}$ ]]
+            for name in demo.SLDPRT demo-复核.SLDDRW; do
+                scp -q -o BatchMode=yes "win10:AppData/Local/SWOffline/fixtures/$fixture/$name" "$out/$mode/$name"
+            done
+            python3 -B tests/check_h13_change.py "$origin" --result "$out/$mode"
             continue ;;
         engh13part|engh13drawing)
             python3 tests/check_installed_h13.py "$stage" "$out/$mode" --mode "$mode"

@@ -60,7 +60,7 @@ namespace SWOffline {
             Check(PostMessage(FindTrialList(dialog),0x100,new IntPtr(0x23),IntPtr.Zero),"profileSelectLast");
             Thread.Sleep(300);
         }
-        void DispatchReview(string caption,bool profiles=false,bool selectLast=false,int finding=-1,bool missing=false,string countCode=null){
+        void DispatchReview(string caption,bool profiles=false,bool selectLast=false,int finding=-1,bool missing=false,string countCode=null,string expectedIssue=null){
             string title=profiles?"安装板助手 · 模板配置":"安装板助手 · 当前图纸复核";
             int pid=app.GetProcessID();
             string path=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline",profiles?"profiles-command.txt":"review-command.txt");
@@ -74,9 +74,17 @@ namespace SWOffline {
             Check(PostMessage(frame,0x111,new IntPtr(command),IntPtr.Zero),"postCommand");
             IntPtr dialog=IntPtr.Zero;
             try {
-                for(int i=0;i<200 && dialog==IntPtr.Zero;i++){Thread.Sleep(100);dialog=FindReview(pid,title);}
+                for(int i=0;i<(expectedIssue==null?200:1200) && dialog==IntPtr.Zero;i++){Thread.Sleep(100);dialog=FindReview(pid,title);}
                 Check(dialog!=IntPtr.Zero,"reviewVisible");
                 Thread.Sleep(250);
+                if(expectedIssue!=null){
+                    // LB_FINDSTRINGEXACT on the installed review list. A generic
+                    // warning, including missing template fields, does not count.
+                    var issues=FindTrialList(dialog);
+                    Check(!profiles && caption=="关闭" &&
+                        SendMessageTimeout(issues,0x1A2,new IntPtr(-1),new System.Text.StringBuilder(expectedIssue),
+                            2,1000,out var index)!=IntPtr.Zero && index.ToInt32()>=0,"changedReviewIssue");
+                }
                 if(countCode!=null){
                     bool found=false;
                     EnumChildWindows(dialog,(child,state)=>{

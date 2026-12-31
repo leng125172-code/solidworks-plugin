@@ -9,7 +9,7 @@ from check_drawing import require
 
 def verify_product(data,mode,digest):
     direct=mode in ('engsave','engload')
-    require((direct or mode in ('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engh13part','engh13drawing','engclose','engslots','engtemplate','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel')) and data['mode']==mode and
+    require((direct or mode in ('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engh13part','engh13drawing','engh13change','engclose','engslots','engtemplate','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel')) and data['mode']==mode and
             data['status']=='passed' and data['phase']=='done' and data['revision']=='29.5.1','product session')
     require(re.fullmatch('[A-F0-9]{64}',digest) and data['engineerHash']==digest and
             digest!=data['probeHash'],'installed assembly')
@@ -115,6 +115,9 @@ def verify_product(data,mode,digest):
                               drawingBytes='unchanged',noExport='true').items():
             require(trial.get(key)==value,key)
         require(re.fullmatch('[0-9a-f]{32}',trial.get('fixtureId','')),'review fixture')
+    elif mode=='engh13change':
+        from check_h13_change import verify_change
+        verify_change(data)
     elif mode in ('engh13part','engh13drawing'):
         from check_installed_h13 import verify_delivery
         verify_delivery(data,mode)

@@ -202,7 +202,7 @@ def cases(modes):
     index={row['类型'].split('·')[-1]:(n,row) for n,(_,group) in enumerate(plan(),9)
            for row in group if row['ID'].startswith('N')}
     layered=[f'B{i:02}' for i in range(1,11)]
-    extras={'engh13part':['H13'],'engh13drawing':['H13'],'h13':['H13'],'a4auto':['N01'],'layered':layered,'partlayered':layered,'layeredpair':layered,'partlayeredpair':layered,'draftonly':['V18','V19'],'mixed':['V18'],
+    extras={'engh13part':['H13'],'engh13drawing':['H13'],'engh13change':['H04','H05','H13'],'h13':['H13'],'a4auto':['N01'],'layered':layered,'partlayered':layered,'layeredpair':layered,'partlayeredpair':layered,'draftonly':['V18','V19'],'mixed':['V18'],
             'teeslot':['G02'],'partteeslot':['G02'],'dovetail':['G03'],'partdovetail':['G03'],
             'deepchannel':['P05'],'partdeepchannel':['P05'],'crosschannel':['P06'],'partcrosschannel':['P06']}
     by_id={row['ID']:(n,row) for n,(_,group) in enumerate(plan(),9) for row in group}
