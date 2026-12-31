@@ -43,7 +43,7 @@ class MatrixTests(unittest.TestCase):
         row=next(r for r in rows if r['ID']=='H13')
         row.update(安装包SHA256=sha256(b'package').hexdigest(),DLL_SHA256=sha256(b'installed').hexdigest(),
                    探针SHA256=UNKNOWN,证据版本='安装版/engholes',测试证据='handoff/H13.pdf',
-                   PDF='已通过',视觉='待人工验收',状态='部分通过')
+                   PDF='已通过',视觉='待人工验收',改模重开='待验',状态='部分通过')
         fields=('ID','样件编号','构建commit','安装包SHA256','DLL_SHA256','证据版本','测试证据')
         proof=dict(运行编号='engineer-13',结论='已通过',预期='对照 PrintReference.pdf 第 5 页',
                    实测='H13.pdf 与参考图一致',证据SHA256=sha256(b'final').hexdigest())
