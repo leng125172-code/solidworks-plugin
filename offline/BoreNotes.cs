@@ -58,6 +58,16 @@ namespace SWOffline.Layout {
             return s=>s.Face==Side.Rear?rear:front;
         }
         internal static double FaceZ(IBody2 body,Spec s)=>FaceHeights(body)(s);
+        internal static IEdge[] RearMouths(IView view,BoreGeometry[] bores){
+            var body=Body(view);
+            var heights=FaceHeights(body);
+            var rims=((object[])body.GetEdges()).Cast<IEdge>().Select(e=>(edge:e,match:OpeningMatcher(e))).ToArray();
+            return bores.Select(b=>{
+                var matches=rims.Where(r=>r.match(b,heights(b.Size))).ToArray();
+                if(matches.Length!=1)throw new InvalidDataException("B19 无法核实唯一的反面孔口。");
+                return matches[0].edge;
+            }).ToArray();
+        }
         internal static IDisplayDimension Add(IModelDoc2 doc,IView view,BoreGeometry bore,int count,double x,double y){
             var body=Body(view);
             var z=FaceZ(body,bore.Size);
@@ -249,7 +259,7 @@ namespace SWOffline.Layout {
             var outline=new Footprint(new Point(x*1000,y*1000),rx*2000,ry*2000,0);
             // Fan the top row out in X order. Sending the two right-hand
             // features to the same corner can reverse their leaders.
-            var fan=DrillLayout.NeedsRear(scheduled) && scheduled.Any(q=>q.Size.SectionOnly);
+            var fan=SheetPlan.ThreeViewPlate(scheduled);
             var topY=fan?scheduled.Max(q=>q.Y):0;
             var rims=ProjectRims(view,groups);
             int added=0;

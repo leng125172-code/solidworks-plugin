@@ -56,16 +56,26 @@ namespace SWOffline {
                 p.autoScale,p.scaleNumerator/p.scaleDenominator);
             BoreGeometry[] cuts=null;
             bool plate=axial==null && shaft==null && channel==null && layers==null && groove==null;
-            if(plate &&
-                ((object[])body.GetFaces()).Cast<IFace2>().Any(f=>((ISurface)f.GetSurface()).IsCone())){
-                var lower=LayeredReader.Bounds(body,-1);
-                var local=BoreReader.ReadProfiles(body).Select(axis=>{
-                    var b=BoreGeometry.ForCallout(axis,true);
-                    b.X=Math.Round(b.X-BoreGeometry.Mm(lower[0]),6);
-                    b.Y=Math.Round(b.Y-BoreGeometry.Mm(lower[1]),6);
-                    return b;
-                }).ToArray();
-                if(local.Count(b=>b.Size.NeedsSection)>1)cuts=local;
+            bool MayNeedBorePlan(){
+                var surfaces=((object[])body.GetFaces()).Cast<IFace2>().Select(f=>(ISurface)f.GetSurface()).ToArray();
+                if(surfaces.Any(s=>s.IsCone()))return true;
+                // A cylindrical step has only complete rings. Do not send
+                // slot ends or rounded windows to the rectangular bore reader.
+                return SheetPlan.HasStepCandidate(((object[])body.GetVertices()).Length,surfaces.Where(s=>s.IsCylinder())
+                    .Select(s=>(double[])s.CylinderParams).Where(c=>Math.Abs(Math.Abs(c[5])-1)<1e-8)
+                    .Select(c=>(BoreGeometry.Mm(c[0]),BoreGeometry.Mm(c[1]),BoreGeometry.Mm(c[6]))));
+            }
+            if(plate && MayNeedBorePlan()){
+                var measured=BoreReader.ReadProfiles(body).Select(axis=>BoreGeometry.ForCallout(axis,true)).ToArray();
+                if(SheetPlan.NeedsCutPlan(measured)){
+                    // Validate the individual profile in model coordinates before
+                    // fitting a sheet. Pattern rechecks the actual view on creation.
+                    if(measured.Length==1)ModelHoleSchedule.Bind(part,config,measured,null,out _);
+                    var lower=LayeredReader.Bounds(body,-1);
+                    cuts=measured.Select(b=>new BoreGeometry{Size=b.Size,
+                        X=Math.Round(b.X-BoreGeometry.Mm(lower[0]),6),
+                        Y=Math.Round(b.Y-BoreGeometry.Mm(lower[1]),6)}).ToArray();
+                }
             }
             string paperReason="";
             bool offerA3=false;
@@ -152,7 +162,7 @@ namespace SWOffline {
                     else PopulateChannel(preview,views,channel,channelPlan,zones,channelRecord);
                     return;
                 }
-                var pattern=new Pattern(main);
+                var pattern=new Pattern(main,beforeHiddenLines:true);
                 doc.ClearSelection2(true);
                 // On the mixed plate layout Fill associates the terminal
                 // X ordinate to the far edge instead of duplicating the width.

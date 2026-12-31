@@ -66,7 +66,7 @@ namespace SWOffline {
             internal BoreGeometry[] Scheduled;
             internal SlotDimensions Slot;
             internal IEdge[] Locations(int axis)=>Slot==null?Holes:Slot.Locations(axis);
-            internal Pattern(IView v){
+            internal Pattern(IView v,bool beforeHiddenLines=false){
                 var edges=((object[])v.GetVisibleEntities2(v.RootDrawingComponent.Component,
                     (int)swViewEntityType_e.swViewEntityType_Edge)).Cast<IEdge>().ToArray();
                 var lines=edges.Where(e=>((ICurve)e.GetCurve()).IsLine()).ToArray();
@@ -79,15 +79,25 @@ namespace SWOffline {
                     if(HoleStamp!=null){Scheduled=Slot.Bores;Stepped=true;}
                     return;
                 }
-                Require(lines.Length==4 && Holes.Length>0 && lines.Length+Holes.Length==edges.Length,
+                bool concealed=beforeHiddenLines && Holes.Length==0 &&
+                    v.GetDisplayMode2()==(int)swDisplayMode_e.swHIDDEN;
+                Require(lines.Length==4 && (Holes.Length>0 || concealed) && lines.Length+Holes.Length==edges.Length,
                     "仅支持矩形外轮廓和完整圆孔，请人工核对开窗、圆角、遮挡及异形边。");
-                var centers=Holes.Select(e=>(double[])((ICurve)e.GetCurve()).CircleParams).ToArray();
+                var visibleRims=Holes;
                 var bores=BoreReader.Read(v);
                 Rear=bores.Any(b=>b.Size.Face==BoreGeometry.Side.Rear);
                 Stepped=bores.Any(b=>b.Size.Type!=BoreGeometry.Kind.Through);
                 HoleStamp=ModelHoleSchedule.Bind(v,bores);
                 if(HoleStamp!=null){Scheduled=bores;Stepped=true;}
-                Holes=BoreReader.Openings(Holes,bores);
+                if(concealed){
+                    // Bind has already checked each named mouth and its machining
+                    // face. Use actual model rims only for count and datum checks.
+                    // Populate re-reads visible edges on the working copy.
+                    Require(BoreGeometry.HiddenRearOnly(Scheduled),"B19 未找到可核实的反面盲孔，请核对逐孔设计和视图方向。");
+                    Holes=BoreNotes.RearMouths(v,Scheduled);
+                }else Holes=BoreReader.Openings(Holes,bores);
+                var centers=(concealed?Holes:visibleRims)
+                    .Select(e=>(double[])((ICurve)e.GetCurve()).CircleParams).ToArray();
                 double[] A(IEdge e)=>(double[])((IVertex)e.GetStartVertex()).GetPoint();
                 double[] B(IEdge e)=>(double[])((IVertex)e.GetEndVertex()).GetPoint();
                 Datum=new IEdge[2];
@@ -210,7 +220,7 @@ namespace SWOffline {
                 return;
             }
             string sideInfo="在侧视图检查并补标板厚。";
-            var pattern=new Pattern(view);
+            var pattern=new Pattern(view,beforeHiddenLines:true);
             Require(views.Back==null || DrillLayout.NeedsRear(pattern.Scheduled),"V03 请核对背视图及反面孔设计。");
             if(sectioned){
                 Require(pattern.Scheduled?.Any(b=>b.Size.NeedsSection)==true,"V03 请核对已有剖视及母视图。");

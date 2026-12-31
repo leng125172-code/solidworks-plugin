@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using SWOffline.Profiles;
@@ -13,10 +14,18 @@ namespace SWOffline.Layout {
             WidthOnAxis=widthOnAxis;
             X=x;Y=y;SideX=side;IsoX=isoX;IsoY=isoY;Scale=scale;IsoScale=iso;
         }
+        // Only a hint for the solid reader. Separate holes, split faces and
+        // a single counterbore do not establish a three-level coaxial cut.
+        internal static bool HasStepCandidate(int vertices,IEnumerable<(double X,double Y,double Radius)> walls)=>
+            vertices==8 && walls.GroupBy(w=>(w.X,w.Y)).Any(axis=>axis.Select(w=>w.Radius).Distinct().Count()>=3);
+
+        internal static bool NeedsCutPlan(BoreGeometry[] bores)=>
+            bores.Any(b=>b.Size.SectionOnly) || bores.Count(b=>b.Size.NeedsSection)>1;
+
         // Select the same route when planning a new sheet and annotating
-        // an existing three-view plate. Never infer approval from a sample ID.
+        // an existing three-view plate. A lone rear profile still needs its section.
         internal static bool ThreeViewPlate(BoreGeometry[] bores)=>
-            DrillLayout.NeedsRear(bores) && bores.Any(b=>b.Size.SectionOnly);
+            bores!=null && bores.Length>1 && DrillLayout.NeedsRear(bores) && bores.Any(b=>b.Size.SectionOnly);
 
         // Four columns by three rows as in the approved plate. Positions
         // are paper offsets from the plate centre, never model dimensions.
@@ -200,10 +209,10 @@ namespace SWOffline.Layout {
                         foreach(var cuts in planes){
                             if(--budget<0)return null;
                             var occupied=new[]{main,side,axon};
-                            var sections=DrillLayout.Plan(cuts,thickness,occupied,w,h,zones,gap);
-                            if(sections!=null && (!DrillLayout.NeedsRear(bores) ||
-                                DrillLayout.Rear(width,height,occupied.Concat(sections.Select(c=>c.Box)).ToArray(),
-                                    w,h,zones,gap)!=null))
+                            bool FitsRear(LayeredCutLayout[] proposal)=>DrillLayout.Rear(width,height,
+                                occupied.Concat(proposal.Select(c=>c.Box)).ToArray(),w,h,zones,gap)!=null;
+                            if(DrillLayout.Plan(cuts,thickness,occupied,w,h,zones,gap,
+                                fitsRear:DrillLayout.NeedsRear(bores)?(Func<LayeredCutLayout[],bool>)FitsRear:null)!=null)
                                 return new SheetPlan(mx,y,sx,sx,cy,k,ratio);
                         }
                     }

@@ -170,6 +170,48 @@ internal static class MixedHoleCases {
         assert(paper==seed && manual.Scale==2 && !offer && reason=="","saved A3 respected");
         var big=SheetPlan.Plate(factory,true,320,200,32,null,out paper,out reason,out offer);
         assert(paper==seed && big.Scale==.5 && reason.Contains("A4") && !offer,"larger plate A3 explanation");
+        var steps=new[]{(75d,45d,7.5),(75d,45d,5d),(75d,45d,3d)};
+        assert(SheetPlan.HasStepCandidate(8,steps.Reverse()),"H07 three coaxial cylinders without cone");
+        assert(!SheetPlan.HasStepCandidate(16,steps) && !SheetPlan.HasStepCandidate(24,steps),
+            "slot ends and rounded window vertices stay on their own route");
+        assert(!SheetPlan.HasStepCandidate(8,steps.Take(2).Append(steps[0])) &&
+            !SheetPlan.HasStepCandidate(8,steps.Take(2).Append((78d,45d,3d))) &&
+            !SheetPlan.HasStepCandidate(8,steps.Take(2).Append((75d,48d,3d))),
+            "split cylinder, counterbore and distinct axes do not imply a step");
+        assert(!SheetPlan.NeedsCutPlan(bores.Take(2).ToArray()) &&
+            !SheetPlan.NeedsCutPlan(bores.Skip(3).Take(2).ToArray()) && SheetPlan.NeedsCutPlan(bores),
+            "ordinary, flat blind and counterbore plates keep their route, H13 still preplans");
+        // Standalone profiles need an axial section even when cut from the rear.
+        // Reflect the actual wall rings rather than changing a face flag.
+        foreach(var (number,marks) in new[]{(7,5),(8,2),(12,7)})
+        foreach(bool rear in new[]{false,true}){
+            var one=bores[number-1];
+            Ring Orient(Ring r)=>new Ring(r.X,r.Y,rear?20-r.Z:r.Z,r.Diameter);
+            var profile=AxialProfiles.Classify(20,0,walls.Where(t=>t.A.X==one.X && t.A.Y==one.Y)
+                .Select(t=>new Wall(Orient(t.A),Orient(t.B)))).Single();
+            var single=new[]{ForCallout(profile,true)};
+            string name=$"H{number:00} standalone {(rear?"rear":"front")}";
+            assert(single[0].Size.Type==one.Size.Type && single[0].Size.Face==(rear?Side.Rear:Side.Front) &&
+                SheetPlan.NeedsCutPlan(single) && !SheetPlan.ThreeViewPlate(single),
+                name+" must reserve the axial section");
+            Reject("H46",()=>ProfileSuffix(single[0].Size));
+            assert(!HiddenRearOnly(single),name+" cannot assume a hidden mouth before binding");
+            var item=properties["SWP_Hole_"+number];
+            var record=HoleSchedule.Read(key=>key=="SWP_Holes"?"7|Plate|R1|1":
+                rear?item.Replace("|front|","|back|"):item,"Plate",1).Single();
+            var measured=new HoleDesign.Site(record.Site.Id,profile.X,profile.Y,profile.Profile);
+            HoleDesign.Group(new[]{measured},new[]{record},"Plate","R1");
+            single[0].Size=new Spec(single[0].Size,record);
+            assert(HiddenRearOnly(single)==(number==12 && rear),name+" hidden-line preflight");
+            assert(!HiddenRearOnly(single.Append(bores[0]).ToArray()),name+" do not skip missing front rim");
+            var section=LayeredSections.DrawingCuts(120,90,20,single,false).Single();
+            assert(StepWitness.Count(section)==marks && section.Targets.Length==1,name+" section dimensions");
+            var sheet=SheetPlan.Plate(factory,true,120,90,20,single,out paper,out reason,out offer);
+            assert(sheet.Scale>=.5 && !sheet.WidthOnAxis && sheet.SideX>sheet.X && sheet.IsoY<sheet.Y &&
+                (paper==portrait && offer || paper==seed && !offer && reason.Contains("A4")),name+" sheet fit");
+        }
+        assert(!HiddenRearOnly(null) && !HiddenRearOnly(Array.Empty<BoreGeometry>()) &&
+            !HiddenRearOnly(new[]{bores[4]}),"no schedule, empty and rear through counterbore must have visible rims");
         assert(SheetPlan.ThreeViewPlate(bores) && SheetPlan.ThreeViewPlate(bores.Reverse().ToArray()) &&
             !SheetPlan.ThreeViewPlate(null) &&
             !SheetPlan.ThreeViewPlate(bores.Where(b=>b.Size.Face!=Side.Rear).ToArray()) &&

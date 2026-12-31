@@ -8,6 +8,13 @@ namespace SWOffline.Layout {
     internal sealed partial class BoreGeometry {
         internal enum Kind { Through, Blind, Counterbore, Countersink, Stepped, Taper, Shoulder }
         internal enum Side { Both, Front, Rear }
+        // Only the initial, read-only pass may count a hole whose mouth is
+        // entirely hidden. Never infer a hidden through hole or design basis.
+        internal static bool HiddenRearOnly(BoreGeometry[] scheduled)=>
+            scheduled!=null && scheduled.Length>0 && scheduled.All(b=>
+                b.Size.Face==Side.Rear && (b.Size.Type==Kind.Blind || b.Size.Type==Kind.Shoulder) &&
+                !String.IsNullOrWhiteSpace(b.Size.Basis) && b.Size.Depth>0 &&
+                b.Size.Depth+b.Size.TipHeight<b.Size.Stock);
         internal readonly struct Wall {
             internal readonly double X,Y,D,Low,High;
             internal Wall(double x,double y,double diameter,double a,double b){
