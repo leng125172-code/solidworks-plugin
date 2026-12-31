@@ -96,7 +96,8 @@ def verify_delivery(data,mode=MODE):
                         for key in trial),'BM-02 drawing evidence on part command')
     depth=mode in DEPTH
     if mode not in THIN:
-        require('bm02ThinWizard' not in trial and 'bm02ThinInput' not in trial,'BM-02 unexpected thin plate evidence')
+        require('bm02ThinWizard' not in trial and 'bm02ThinInput' not in trial and
+                'bm02ThinThreadMm' not in trial,'BM-02 unexpected thin plate evidence')
     if depth:
         bound='tap-depth-2'
         require(trial.get('bm02SheetMm')=='420x297' and
@@ -104,6 +105,7 @@ def verify_delivery(data,mode=MODE):
     elif mode in THIN:
         bound='tap-through-2'
         require(trial.get('bm02ThinInput')=='M8:blind:15/15' and
+                trial.get('bm02ThinThreadMm') in ('10','9.999999999999998','10.000000000000002') and
                 trial.get('bm02ThinWizard')=='M8:blind:10/15' and
                 trial.get('bm02TapDesign')=='M6x1-6H:10/M8x1.25-6H:10',
                 'TC-TAP-03 expected blind Wizard and full-thickness design')

@@ -285,6 +285,13 @@ function Assert-BM02Delivery($Report) {
         $facts.bm02Bound='tap-through-2'
         $facts.bm02ThinInput='M8:blind:15/15'
         $facts.bm02ThinWizard='M8:blind:10/15'
+        # Invariant round-trip mm at 10 mm, including the adjacent doubles.
+        # Do not accept rounded display text as the raw Wizard measurement.
+        if($t.bm02ThinThreadMm -isnot [string] -or
+           $t.bm02ThinThreadMm -cnotin '10','9.999999999999998','10.000000000000002'){
+            throw 'Unverified BM02 thin plate thread depth'
+        }
+        $facts.bm02ThinThreadMm=$t.bm02ThinThreadMm
         $facts.bm02TapDesign='M6x1-6H:10/M8x1.25-6H:10'
         $view.Thickness='10'
         $view.Threads='2'

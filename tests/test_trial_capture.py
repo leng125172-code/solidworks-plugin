@@ -239,7 +239,7 @@ print(json.dumps(r))
 
             # The same M6,M8 marks must not let ordinary through Wizards
             # stand in for the blind-Wizard breakthrough on 10 mm stock.
-            thin=dict(tap,bm02ThinInput='M8:blind:15/15',bm02ThinWizard='M8:blind:10/15',bm02TapDesign='M6x1-6H:10/M8x1.25-6H:10',
+            thin=dict(tap,bm02ThinThreadMm='10.000000000000002',bm02ThinInput='M8:blind:15/15',bm02ThinWizard='M8:blind:10/15',bm02TapDesign='M6x1-6H:10/M8x1.25-6H:10',
                       bm02WorkThickness='10',bm02SavedThickness='10')
             self.assertNotEqual(run(trial=dict(tap,bm02ThinWizard=thin['bm02ThinWizard'])),0)
             mode='engbm02thinpart'
@@ -247,7 +247,7 @@ print(json.dumps(r))
             self.assertEqual(run(),0)
             self.assertNotEqual(run(trial=tap),0)
             self.assertNotEqual(run(trial={k:v for k,v in thin.items() if k!='bm02ThinWizard'}),0)
-            for key,value in dict(bm02ThinInput='M8:blind:10/15',bm02ThinWizard='M8:blind:8/15',bm02TapDesign='M6x1-6H:10/M8x1.25-6H:15',
+            for key,value in dict(bm02ThinThreadMm='9.99999999',bm02ThinInput='M8:blind:10/15',bm02ThinWizard='M8:blind:8/15',bm02TapDesign='M6x1-6H:10/M8x1.25-6H:15',
                                   bm02SavedPrinted1='M8:Z15',bm02WorkThickness='15',bm02SavedThickness='15',
                                   bm02WorkRemaining='0/1',bm02SavedFace='both/front').items():
                 self.assertNotEqual(run(trial={**thin,key:value}),0,key)

@@ -99,6 +99,12 @@ if($original.mode -cin 'engbm02lhpart','engbm02lhdrawing'){
 if($original.mode -cin 'engbm02thinpart','engbm02thindrawing'){
     Reject mode 'engbm02tappart'
     Reject bm02ThinInput 'M8:blind:10/15' -Trial
+    Reject bm02ThinThreadMm '9.99999999' -Trial
+    Reject bm02ThinThreadMm '15' -Trial
+    Reject bm02ThinThreadMm '10,0' -Trial
+    Reject bm02ThinThreadMm 10 -Trial
+    Reject bm02ThinThreadMm $null -Trial
+    Reject bm02ExtraField '10' -Trial
     Reject bm02ThinWizard 'M8:blind:8/15' -Trial
     Reject bm02ThinWizard 'M8:through:10/10' -Trial
     Reject bm02TapDesign 'M6x1-6H:10/M8x1.25-6H:15' -Trial
