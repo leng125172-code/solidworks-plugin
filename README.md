@@ -81,7 +81,7 @@ python3 -m unittest discover -s tests -v
 已安装 Python 测试依赖和 Poppler 后，可以在干净仓库先独立核对 [板类 P0](docs/PlateBenchmarks.md) 的普通孔、螺纹格式及回执拦截逻辑。这组离线测试使用模拟回执，不会启动 SOLIDWORKS。实际菜单交付记录见 [BM-02](docs/Bm02Native.md) 和 [十二孔板](docs/H13Native.md)。
 
 ```bash
-PYTHONPATH=tests${PYTHONPATH:+:$PYTHONPATH} python3 -B -m unittest test_installed_bm02 test_h13_threads test_trial_capture.Capture.test_bm02_plain_installed_part_only
+PYTHONPATH=tests${PYTHONPATH:+:$PYTHONPATH} python3 -B -m unittest test_installed_bm02 test_compare_bm02 test_bm02_conflict test_h13_threads test_trial_capture.Capture.test_bm02_plain_installed_part_only test_trial_capture.Capture.test_bm02_conflict_only
 ```
 
 ### 文字避让回归

@@ -1,0 +1,126 @@
+{
+  "solidworks": "2021 SP5.1",
+  "revision": "29.5.1",
+  "bench": "BM-02",
+  "physicalPrint": "pending",
+  "records": [
+    {
+      "round": 73,
+      "mode": "engbm02tappart",
+      "result": "failed-pdf-overlap",
+      "productCommit": "2fcd4b71090567e9b553f38b32261db0b099cdd2",
+      "controllerCommit": "725cc0774a299ff97ee411ae486dc8f8ea160599",
+      "runId": "1d7f7d1e7f1240b3815603fcda8fcfb8",
+      "fixtureId": "0dfb73b2be5a44128c49c1e45a0181f0",
+      "sha256": {
+        "receipt": "65fac0b3c2f1a6593f382c09991fd96b7cc47efedcfd1160a6af7c631ff0d60f",
+        "package": "d0323534e7a5ab09dd18f23a2efa827c7afff15b264882c5e5c35ec5602ee452",
+        "plugin": "334154ea2855947e757e7726ead66c1aab6550b2e316db42d521182feebf9955",
+        "template": "d9a98e78c5c3eb0a2b9e158db307437973f5270391da3b5808b99a1332234572",
+        "probe": "6dcbaf77c1e84390a2bc99546458bb0b5beda035e9fb509ab242968e84dda45d",
+        "demo.SLDPRT": "7a475617055d30f6a1f5a4c06e22e90dfcb067db41d011fb38c1f30db78886a8",
+        "demo-复核/demo-复核.SLDDRW": "07e238e5d69c4dbc8f0f1805d6f2c5b83d2f8ce3b32a4e9c061f9c097aad7650",
+        "demo-复核/demo-复核.pdf": "002dfe8101e02e6eef4bfc6f1a3d3e58eee45227d80bc2e099c58b3ede21be6d"
+      }
+    },
+    {
+      "round": 74,
+      "mode": "engbm02tappart",
+      "result": "passed-callouts",
+      "productCommit": "0a8d9b97f387f827250f8800a0a914790dccb221",
+      "controllerCommit": "0a8d9b97f387f827250f8800a0a914790dccb221",
+      "runId": "f582053ace0f4122ad1175c5202ab09e",
+      "fixtureId": "8490981a4f9f4fb492c594e13a67efda",
+      "sha256": {
+        "receipt": "06447213d4369970546b462a230857afd43ef9478440e5fa48c3007f62569eab",
+        "package": "34e4e328e97358ca87264c6e8ecb50704816dd317b4cdbda7d1f04d962b3e4c7",
+        "plugin": "e6c53cbcf9476ffee51071efbe3d91783672838ff75d43a2e2c92f89778142c0",
+        "template": "d9a98e78c5c3eb0a2b9e158db307437973f5270391da3b5808b99a1332234572",
+        "probe": "05b0f916140507cb60638eba49eab54ba8c7919f622d198e4d51681000ec52ed",
+        "demo.SLDPRT": "531a008c3c2d03d90df17e9e87c6d5b5c94fdd9b7fbbfa6a3c34a889e2f34d36",
+        "demo-复核/demo-复核.SLDDRW": "3fecc1d5f43f79dfabceb498188e83e84a7d8ab975a2d550252e72d17c5e6cd8",
+        "demo-复核/demo-复核.pdf": "f0097a41957bbd2c405a00dc7cc8bfadf164e1ab8c9a314b2a6122edd1500730",
+        "features": "70b3df18525ffedd7937f9713f62e828cee7881a0d17453aafa7f6790137a377"
+      }
+    },
+    {
+      "round": 75,
+      "mode": "engbm02part",
+      "result": "passed-callouts",
+      "productCommit": "0a8d9b97f387f827250f8800a0a914790dccb221",
+      "controllerCommit": "0a8d9b97f387f827250f8800a0a914790dccb221",
+      "runId": "e775c3f642c24780a490d6b035b9e98f",
+      "fixtureId": "2958a16ccad14abea5f082f90e373469",
+      "sha256": {
+        "receipt": "388e817a9d3633d0cf6df7d4b302ab0abd45486ec173376128d9f447a35733cc",
+        "package": "34e4e328e97358ca87264c6e8ecb50704816dd317b4cdbda7d1f04d962b3e4c7",
+        "plugin": "e6c53cbcf9476ffee51071efbe3d91783672838ff75d43a2e2c92f89778142c0",
+        "template": "d9a98e78c5c3eb0a2b9e158db307437973f5270391da3b5808b99a1332234572",
+        "probe": "05b0f916140507cb60638eba49eab54ba8c7919f622d198e4d51681000ec52ed",
+        "demo.SLDPRT": "aab99a7c509e60988280df44d1587093879e25200369f03ba74e473ea793952c",
+        "demo-复核/demo-复核.SLDDRW": "8ff77928d323bbed0c9eb248dbdabc62d88e450cec77d4c192fdb5d4f0f57ccd",
+        "demo-复核/demo-复核.pdf": "ee93f823d9d58249b956ff2718991a1b9ad348aea3b63bac0900738f96e12d42",
+        "features": "696712d36374dcab2b4c7dfa0530c7ab0968c2e4dd2dd91d6c369068bed8910f"
+      }
+    },
+    {
+      "round": 76,
+      "mode": "engbm02tapdrawing",
+      "result": "passed-callouts",
+      "productCommit": "0a8d9b97f387f827250f8800a0a914790dccb221",
+      "controllerCommit": "0a8d9b97f387f827250f8800a0a914790dccb221",
+      "runId": "e5c4fcb770424cee8f9aab75f1a39989",
+      "fixtureId": "6ec3f3c8a93e473abac9f4cede10634e",
+      "sha256": {
+        "receipt": "6f65e421ed7a9f7bc31b43bb4c1fc8a02cbe9bf972567e4c2c961716817b0d11",
+        "package": "34e4e328e97358ca87264c6e8ecb50704816dd317b4cdbda7d1f04d962b3e4c7",
+        "plugin": "e6c53cbcf9476ffee51071efbe3d91783672838ff75d43a2e2c92f89778142c0",
+        "template": "d9a98e78c5c3eb0a2b9e158db307437973f5270391da3b5808b99a1332234572",
+        "probe": "05b0f916140507cb60638eba49eab54ba8c7919f622d198e4d51681000ec52ed",
+        "demo.SLDDRW": "27c623add2910546d3b7616d2e528b59d8632af197327d83208ab40f5b2545fd",
+        "demo.SLDPRT": "f1261e2c9849fbfffec7a7b5dab0858fd8f54e45c38d1f804e671cc82da92ce5",
+        "demo-复核/demo-复核.SLDDRW": "31830e786bb3e8a4cdcdde1416ecfd02b2e662706488afed4820e1cc6d85ce43",
+        "demo-复核/demo-复核.pdf": "9411c75ef5b4a4f6ecbbf50bfcfc28a000dcd70c417d27a6aba43d4117b6c771",
+        "features": "d55e9899958f63d3909ed1996fc7135633631231129ec895eede8bf6680a354c"
+      }
+    },
+    {
+      "round": 77,
+      "mode": "engbm02drawing",
+      "result": "passed-callouts",
+      "productCommit": "0a8d9b97f387f827250f8800a0a914790dccb221",
+      "controllerCommit": "0a8d9b97f387f827250f8800a0a914790dccb221",
+      "runId": "524a2f6977ce44fb9ef5865bc80001e2",
+      "fixtureId": "34ce659f72484e3c92f1d3be59f47896",
+      "sha256": {
+        "receipt": "2a8b4718b3146710c08190c355f37e0caea40ed6350e90feb76bd64c7fd40a59",
+        "package": "34e4e328e97358ca87264c6e8ecb50704816dd317b4cdbda7d1f04d962b3e4c7",
+        "plugin": "e6c53cbcf9476ffee51071efbe3d91783672838ff75d43a2e2c92f89778142c0",
+        "template": "d9a98e78c5c3eb0a2b9e158db307437973f5270391da3b5808b99a1332234572",
+        "probe": "05b0f916140507cb60638eba49eab54ba8c7919f622d198e4d51681000ec52ed",
+        "demo.SLDDRW": "be741939af1abc6c0b9b57e847750cd35dcf1f5dcd77a942733be62e954f2cbb",
+        "demo.SLDPRT": "9b29b9637b903dd672ae4066762894a2c78bc7a44c50eac43516284c8e7707a4",
+        "demo-复核/demo-复核.SLDDRW": "62b3019b871b739fe67bdefcc913b60353f0b84f1d4199475dea5320f5038d18",
+        "demo-复核/demo-复核.pdf": "a39e163fbcefe12b2ac3436fed1aa879b39e537c8d1569e5ceb0b149b135dcfc",
+        "features": "8c4c73e469b550231d24caebd6d1932b628bbfbc45596894b7ffc72a9b9caa1b"
+      }
+    },
+    {
+      "round": 78,
+      "mode": "engbm02conflict",
+      "result": "passed-expected-block",
+      "productCommit": "0a8d9b97f387f827250f8800a0a914790dccb221",
+      "controllerCommit": "cd509c994d3b9247ea40fb88cfa101980a01db55",
+      "runId": "2ea3d65d6f1d477999b15320d331a607",
+      "fixtureId": "5e8dcbe0674c416c97871ea4aba2b458",
+      "sha256": {
+        "receipt": "f7b1148163e6936543d0489fd45fe34a4e32da49c8612ac92bfb3c34f383f9b6",
+        "package": "34e4e328e97358ca87264c6e8ecb50704816dd317b4cdbda7d1f04d962b3e4c7",
+        "plugin": "e6c53cbcf9476ffee51071efbe3d91783672838ff75d43a2e2c92f89778142c0",
+        "template": "d9a98e78c5c3eb0a2b9e158db307437973f5270391da3b5808b99a1332234572",
+        "probe": "5237282a2a9857ad94a1b65f0c2e99b7b6da0b4d61a8df9596a7986235b271d1",
+        "demo.SLDPRT": "814d4684a723b2c9aeb6b0eb2ecda91574a8cf1be3a1e7239c08b4e9816c63b7"
+      }
+    }
+  ]
+}
