@@ -170,13 +170,26 @@ def _web_label(lines,words):
     for direction in (-1,1):
         def inside(p):
             return abs(p[0]-x)<2.8 and 3.1<(p[1]-y)*direction<4.5
+        def follows_curve(a,b):
+            # An exported flat crown may be a single segment. Bound the
+            # entire chord's deviation, including its interior extremum.
+            width = b[0]-a[0]
+            if width<=0:
+                return False
+            height = direction*(b[1]-a[1])
+            curvature = .6/2.5**2
+            vertex = x-a[0]-height/(2*curvature*width)
+            for u in (0,width,min(width,max(0,vertex))):
+                actual = direction*(a[1]-y)+height*(u/width)
+                expected = 4.1-curvature*(a[0]+u-x)**2
+                if abs(actual-expected)>=.14:
+                    return False
+            return True
         arcs = sorted(sorted((a,b)) for a,b in lines if inside(a) and inside(b))
         require(len(arcs)>=6 and abs(arcs[0][0][0]-x+2.5)<.15 and abs(arcs[-1][1][0]-x-2.5)<.15
                 and abs(arcs[-1][1][0]-arcs[0][0][0]-5)<.1
                 and all(a[1]==b[0] for a,b in zip(arcs,arcs[1:]))
-                and all(a[0]<b[0] and dist(a,b)<.85 for a,b in arcs)
-                and all(abs((v-y)*direction-(4.1-.6*((r-x)/2.5)**2))<.14
-                        for arc in arcs for r,v in arc),
+                and all(follows_curve(a,b) for a,b in arcs),
                 'TC-TAP-02 missing or broken 2.96 reference parenthesis')
     return box
 

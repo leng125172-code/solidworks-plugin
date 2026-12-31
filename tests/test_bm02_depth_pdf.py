@@ -83,6 +83,17 @@ class DepthPDF(TestCase):
             with self.assertRaisesRegex(ValueError,'2.96'):
                 pdf._axial_section(lines,bad)
 
+    def test_parenthesis_checks_shape_instead_of_export_segmentation(self):
+        edges,digits = _reference(.5,1)
+        for centre in (12,28):
+            def merged(n):
+                first,last = centre-n,centre+n
+                return edges[:first]+[(edges[first][0],edges[last-1][1])]+edges[last:]
+            pdf._axial_section(_cut()+merged(2),[digits])
+            # Both ends match the curve but the middle cuts across it.
+            with self.assertRaisesRegex(ValueError,'parenthesis'):
+                pdf._axial_section(_cut()+merged(4),[digits])
+
     def test_fixed_rail_continues_to_the_displaced_reference(self):
         cut = _cut()
         for offset in (6,10,14):
@@ -126,6 +137,15 @@ class DepthPDF(TestCase):
         self._native_overlap('engineer-HiH9uLRB/acceptance-f21ctB2j','c48d4e83983647d3844aadb34e461814',
                              'b9df321222b756df518dba34c29f2f4897c010b27f192f63d587c8bde33848d2',
                              'witness overlaps reference text')
+
+    def test_native_96_continuous_parentheses_and_clear_witnesses(self):
+        path = ROOT/'reports/engineer-GOIBi3LX/acceptance-I5eHvKcv/engbm02depthpart'/(
+            '07111d2116d04462aff17734d618f10a/demo-复核/demo-复核.pdf')
+        if not path.exists():
+            self.skipTest('local TC-TAP-02 archive not present')
+        raw = path.read_bytes()
+        self.assertEqual(sha256(raw).hexdigest(),'d37709a82106e4df09b7758fd4ff16f320e5cb2ef8cf5e9594b853e5774f66d4')
+        pdf.check_depth_pdf(raw)
 
     def test_both_section_scales_and_opening_directions(self):
         for scale in (.5,1):
