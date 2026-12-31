@@ -59,3 +59,23 @@ class MatchedPair(unittest.TestCase):
             pdf.write_bytes(b'changed')
             with self.assertRaisesRegex(ValueError,'changed after audit'):
                 page(Path(directory),dict(files={key:'0'*64},fixtureId='fixture'))
+
+    def test_suppressed_cut_comparison(self):
+        from compare_bm02_suppressed import check,compare
+        from unittest.mock import patch
+        plain=dict(case='TC-ERR-01',stock=[250,150,15],units='mm',part='BM-02',revision='29.5.1',
+                   engineerHash='A'*64,templateHash='B'*64,runId='a'*32,fixtureId='b'*32,
+                   files={'demo.SLDPRT':'1'*64},features=[dict(semantic='plain',x=x) for x in (35,90)])
+        hidden=dict(plain,case='TC-ERR-03',suppressed=[dict(x=170,y=90,diameter=12)],
+                    files={'demo.SLDPRT':'2'*64},runId='c'*32,fixtureId='d'*32)
+        compare(plain,hidden)
+        for k,v in dict(suppressed=[],files=plain['files'],templateHash='C'*64,runId=plain['fixtureId'],
+                        features=plain['features']+[dict(semantic='plain',x=170)]).items():
+            with self.subTest(field=k),self.assertRaises(ValueError):
+                compare(plain,{**hidden,k:v})
+        with patch('compare_bm02_suppressed.checked',side_effect=[plain,hidden]), \
+             patch('compare_bm02_suppressed.page',side_effect=['control','ghost']):
+            with self.assertRaisesRegex(ValueError,'printed page'):
+                check(Path('stage'),Path('engbm02part'),Path('engbm02suppressedpart'))
+        with self.assertRaisesRegex(ValueError,'entry'):
+            check(Path('stage'),Path('engbm02part'),Path('engbm02suppresseddrawing'))

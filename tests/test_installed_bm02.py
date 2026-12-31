@@ -143,7 +143,10 @@ class BM02Receipt(unittest.TestCase):
         self.row.update(mode='engbm02part',bm02FilesVerified=True,trial=self.trial)
         if mode in (bm.TAP_MODE,bm.TAP_DRAWING):
             self.tapped()
-        if mode in (bm.DRAWING,bm.TAP_DRAWING):
+        if mode in bm.SUPPRESSED:
+            self.row['mode']=mode
+            self.trial['bm02Suppressed']='170/90/12'
+        if mode in bm.DRAWINGS:
             self.row['mode']=mode
             self.files['demo.SLDDRW']=b'original'
             self.trial.update(entryPoint='SLDDRW',bm02Initial='4/0/0',bm02KeptX='0,35,90',
@@ -213,6 +216,15 @@ class BM02Receipt(unittest.TestCase):
                 with self.subTest(mode=mode,key=key),self.assertRaises(ValueError):
                     verify_product(dict(self.row,trial={**self.trial,key:value}),mode,digest)
 
+    def test_suppressed_feature_cannot_return_as_a_hole(self):
+        for mode in bm.SUPPRESSED:
+            self.configure(mode)
+            for k,v in dict(bm02Suppressed='170/90/10',bm02Rim='35,30,5/90,30,6.8/170,90,12',
+                            bm02SavedX='0,35,90,170',bm02WorkY='0,30,90,150',
+                            bm02WorkMarks='D5:THRU,D6.8:THRU,D12:THRU').items():
+                with self.subTest(key=k,mode=mode),self.assertRaises(ValueError):
+                    verify_product(dict(self.row,trial={**self.trial,k:v}),mode,self.row['engineerHash'])
+
     def test_mode_cannot_be_reassigned(self):
         for mode in bm.MODES:
             self.configure(mode)
@@ -270,7 +282,12 @@ class BM02Receipt(unittest.TestCase):
             self.assertEqual(audit(),dest)
             inventory=json.loads(manifest.read_bytes())
             self.assertEqual(inventory['stock'],[250,150,15])
-            self.assertEqual(inventory['case'],'TC-ERR-01')
+            if mode in bm.SUPPRESSED:
+                self.assertEqual(inventory['case'],'TC-ERR-03')
+                self.assertEqual(inventory['suppressed'],[dict(x=170,y=90,diameter=12)])
+            else:
+                self.assertEqual(inventory['case'],'TC-ERR-01')
+                self.assertNotIn('suppressed',inventory)
             self.assertEqual(inventory['files'],{name:sha256(buf).hexdigest() for name,buf in self.files.items()})
             self.assertEqual(len(inventory['features']),2)
             for row,x,d,t,p in zip(inventory['features'],(35,90),(5,6.8),('M6','M8'),(1,1.25)):

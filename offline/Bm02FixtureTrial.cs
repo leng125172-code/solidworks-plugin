@@ -11,8 +11,33 @@ namespace SWOffline {
         void MakeBm02(IModelDoc2 part,string partPath,bool tapped=false)=>
             BuildBm02(part,partPath,tapped?Bm02Kind.Tapped:Bm02Kind.Plain);
         void MakeBm02Conflict(IModelDoc2 part,string partPath)=>BuildBm02(part,partPath,Bm02Kind.Conflict);
+        void MakeBm02Suppressed(IModelDoc2 part,string partPath)=>BuildBm02(part,partPath,Bm02Kind.Suppressed);
 
-        enum Bm02Kind { Plain, Tapped, Conflict }
+        enum Bm02Kind { Plain, Tapped, Conflict, Suppressed }
+        const string Bm02CutName="BM02_Cut_170_90";
+        const int Bm02Config=(int)swInConfigurationOpts_e.swThisConfiguration;
+
+        // TC-ERR-03. The feature must survive save/reopen in the suppressed state.
+        // Missing geometry alone would also pass if the third cut had been deleted.
+        void CheckBm02Suppressed(IModelDoc2 part){
+            Check(part is IPartDoc && part.ConfigurationManager.ActiveConfiguration.Name=="Plate",
+                "bm02SuppressedConfig");
+            var cut=(IFeature)part.FirstFeature();
+            while(cut!=null && cut.Name!=Bm02CutName)cut=(IFeature)cut.GetNextFeature();
+            Check(cut!=null,"bm02SuppressedMissing");
+            string type=cut.GetTypeName2();
+            if(type=="ICE")type=cut.GetTypeName();
+            Check(type=="Cut" || type=="CutExtrude","bm02SuppressedType");
+            var states=cut.IsSuppressed2(Bm02Config,null) as Array;
+            Check(states!=null && states.Rank==1 && states.Length==1 &&
+                states.GetValue(states.GetLowerBound(0)) is bool suppressed && suppressed,"bm02SuppressedState");
+            var body=((object[])((IPartDoc)part).GetBodies2((int)swBodyType_e.swSolidBody,false)).Cast<IBody2>().Single();
+            var holes=BoreReader.ReadProfiles(body).Select(a=>BoreGeometry.ForCallout(a)).OrderBy(b=>b.X).ToArray();
+            Check(holes.Length==2 && holes[0].X==35 && holes[0].Size.Pilot==5 &&
+                holes[1].X==90 && holes[1].Size.Pilot==6.8 &&
+                holes.All(b=>b.Y==30 && b.Size.Type==BoreGeometry.Kind.Through &&
+                    b.Size.Face==BoreGeometry.Side.Both),"bm02SuppressedGeometry");
+        }
 
         void BuildBm02(IModelDoc2 part,string partPath,Bm02Kind kind){
             bool tapped=kind==Bm02Kind.Tapped,conflict=kind==Bm02Kind.Conflict;
@@ -45,7 +70,7 @@ namespace SWOffline {
                 return surface.IsPlane() && ((double[])f.Normal)[2]>.999 &&
                     Math.Abs(((double[])surface.PlaneParams)[5]-.015)<1e-8;
             });
-            void Cut(){
+            IFeature Cut(bool extra=false){
                 // The plain and conflict specimens use an extruded cut without a wizard.
                 Check(((IEntity)Front()).Select4(false,null),"bm02Front");
                 sm.InsertSketch(true);
@@ -54,18 +79,21 @@ namespace SWOffline {
                 var old=sm.AddToDB;
                 try{
                     sm.AddToDB=true;
-                    var sites=conflict?new[]{(x:35d,d:20d)}:new[]{(x:35d,d:5d),(x:90d,d:6.8d)};
+                    var sites=extra?new[]{(x:170d,y:90d,d:12d)}:conflict?new[]{(x:35d,y:30d,d:20d)}:
+                        new[]{(x:35d,y:30d,d:5d),(x:90d,y:30d,d:6.8d)};
                     foreach(var site in sites){
-                        var point=(IMathPoint)math.CreatePoint(new[]{site.x*.001,.030,.015});
+                        var point=(IMathPoint)math.CreatePoint(new[]{site.x*.001,site.y*.001,.015});
                         var p=(double[])((IMathPoint)point.MultiplyTransform(sm.ActiveSketch.ModelToSketchTransform)).ArrayData;
                         Check(Math.Abs(p[2])<1e-8 && sm.CreateCircleByRadius(p[0],p[1],0,site.d*.0005)!=null,
                             "bm02Circle"+site.x);
                     }
                 }finally{sm.AddToDB=old;}
                 sm.InsertSketch(true);
-                Check(part.FeatureManager.FeatureCut3(true,false,false,(int)swEndConditions_e.swEndCondThroughAll,
+                var cut=(IFeature)part.FeatureManager.FeatureCut3(true,false,false,(int)swEndConditions_e.swEndCondThroughAll,
                     0,.015,0,false,false,false,false,0,0,false,false,false,false,false,true,true,false,false,false,
-                    0,0,false)!=null,"bm02Cut");
+                    0,0,false);
+                Check(cut!=null,"bm02Cut");
+                return cut;
             }
             void Tap(string size,double x,double pilot){
                 string key="bm02"+size;
@@ -101,6 +129,20 @@ namespace SWOffline {
             }else{
                 Cut();
                 if(conflict)part.ForceRebuild3(false);
+                if(kind==Bm02Kind.Suppressed){
+                    part.ClearSelection2(true);
+                    part.ForceRebuild3(false);
+                    Check(BlankPath() && sm.ActiveSketch==null && Read().Length==2,"bm02BeforeExtra");
+                    var extra=Cut(true);
+                    extra.Name=Bm02CutName;
+                    part.ClearSelection2(true);
+                    part.ForceRebuild3(false);
+                    var active=Read();
+                    Check(extra.Name==Bm02CutName && active.Length==3 && active[2].X==170 && active[2].Y==90 &&
+                        active[2].Size.Pilot==12 && active[2].Size.Type==BoreGeometry.Kind.Through,"bm02ExtraActive");
+                    Check(extra.SetSuppression2((int)swFeatureSuppressionAction_e.swSuppressFeature,Bm02Config,null),
+                        "bm02SuppressCut");
+                }
             }
             if(tapped || conflict){
                 // The nominal and pitch are explicit design inputs, never inferred from a pilot.
@@ -127,6 +169,7 @@ namespace SWOffline {
             }
             part.ForceRebuild3(false);
             part.ClearSelection2(true);
+            if(kind==Bm02Kind.Suppressed)CheckBm02Suppressed(part);
             Check(BlankPath() && sm.ActiveSketch==null,"bm02BeforeSave");
             Save(part,partPath);
 
@@ -184,6 +227,7 @@ namespace SWOffline {
             facts["partHash"]=LayeredHash(partPath);
             if(conflict)facts["bm02ConflictInput"]="35/30/20/M12";
             else facts["bm02Bound"]=tapped?"tap-through-2":"plain-through-2";
+            if(kind==Bm02Kind.Suppressed)facts["bm02Suppressed"]="170/90/12";
         }
     }
 }

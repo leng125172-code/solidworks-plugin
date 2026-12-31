@@ -1,4 +1,4 @@
-"""TC-ERR-02. Verify a located H20 and archive the only permitted file, the source."""
+"""TC-ERR-02. Verify a located H20 and archive only the unchanged inputs."""
 from hashlib import sha256
 import argparse
 import json
@@ -13,17 +13,24 @@ from offline_host import host_alias
 
 ROOT=Path(__file__).resolve().parents[1]
 MODE='engbm02conflict'
+DRAWING='engbm02conflictdrawing'
 SOURCE='demo.SLDPRT'
-EXPECTED=dict(stage='passed',entryPoint='SLDPRT',bm02ConflictInput='35/30/20/M12',
-              bm02DatumPrompt='verified',bm02ConflictCode='H20',bm02ConflictSite='35/30',
-              bm02ConflictDelivery='none',bm02ConflictDocuments='1',bm02Source='unchanged')
+FILES={MODE:{SOURCE:'partHash'},DRAWING:{SOURCE:'partHash','demo.SLDDRW':'bm02InputSha256'}}
+COMMON=dict(stage='passed',bm02ConflictInput='35/30/20/M12',bm02ConflictCode='H20',
+            bm02ConflictSite='35/30',bm02ConflictDelivery='none',bm02Source='unchanged')
+EXPECTED={
+    MODE:dict(COMMON,entryPoint='SLDPRT',bm02DatumPrompt='verified',bm02ConflictDocuments='1'),
+    DRAWING:dict(COMMON,entryPoint='SLDDRW',bm02ConflictDocuments='2',bm02Initial='3/0/0',
+                 bm02Input='unchanged',bm02KeptX='0,35'),
+}
 
 
 def verify_conflict(data):
     # Called after the shared installed-product, explicit unload and exit checks.
     from installed_report import instant, measurements
     trial=data['trial']
-    require(data['mode']==MODE and data.get('bm02ConflictVerified') is True and
+    mode=data['mode']
+    require(mode in FILES and data.get('bm02ConflictVerified') is True and
             data.get('inputPolicy')=='dedicated-win10' and data.get('moduleBeforeLoad') is False and
             data.get('frameReady') is True and data.get('closeMethod')=='WM_CLOSE' and
             type(data['monitorsBefore']) is int and all(type(data.get(k)) is int and data[k]>0
@@ -35,12 +42,15 @@ def verify_conflict(data):
                     k,re.I) for k in data),'BM-02 foreign delivery evidence')
     for k in ('templateHash','probeHash'):
         require(isinstance(data.get(k),str) and re.fullmatch('[A-F0-9]{64}',data[k]),k)
-    for row,k in ((data,'runId'),(trial,'fixtureId'),(trial,'partHash')):
-        size=64 if k=='partHash' else 32
-        require(isinstance(row.get(k),str) and re.fullmatch('[a-f0-9]{%d}'%size,row[k]),k)
+    for row,k in ((data,'runId'),(trial,'fixtureId')):
+        require(isinstance(row.get(k),str) and re.fullmatch('[a-f0-9]{32}',row[k]),k)
     require(data['runId']!=trial['fixtureId'],'BM-02 run and fixture must differ')
-    require(set(trial)==set(EXPECTED)|{'commandIds','fixtureId','partHash'},'BM-02 unexpected conflict fields')
-    for key,value in EXPECTED.items():
+    expected=EXPECTED[mode]
+    keys=set(FILES[mode].values())
+    require(set(trial)==set(expected)|{'commandIds','fixtureId'}|keys,'BM-02 unexpected conflict fields')
+    require(all(isinstance(trial[k],str) and re.fullmatch('[a-f0-9]{64}',trial[k]) for k in keys)
+            and len({trial[k] for k in keys})==len(keys),'BM-02 distinct source hashes')
+    for key,value in expected.items():
         require(trial[key]==value,key)
     try:
         measurements(data)
@@ -63,25 +73,28 @@ def unique(pairs):
 
 
 def check_source(folder,expected):
-    require(folder.is_dir() and not folder.is_symlink() and {p.name for p in folder.iterdir()}=={SOURCE},
+    require(folder.is_dir() and not folder.is_symlink() and {p.name for p in folder.iterdir()}==set(expected),
             'BM-02 conflict requires source only')
-    require(sha256(read(folder/SOURCE)).hexdigest()==expected,'BM-02 changed source')
+    for name,digest in expected.items():
+        require(sha256(read(folder/name)).hexdigest()==digest,'BM-02 changed source '+name)
 
 
 def audit(stage,out,fetch=False):
     from audit_installed import candidate
     from check_engineer import verify_product
-    require(host_alias()=='win10' and out.name==MODE and out.is_dir() and not out.is_symlink() and
+    mode=out.name
+    require(host_alias()=='win10' and mode in FILES and out.is_dir() and not out.is_symlink() and
             out.parent.parent.samefile(stage),'BM-02 conflict target')
     raw=read(out/'result.json')
     data=json.loads(raw,object_pairs_hook=unique)
     digest,_=candidate(stage)
-    verify_product(data,MODE,digest)
+    verify_product(data,mode,digest)
     require(data['templateHash']==sha256(read(stage/'templates.json')).hexdigest().upper(),'BM-02 conflict template')
-    run=Path('reports/runs')/(MODE+'-'+data['runId'])
+    run=Path('reports/runs')/(mode+'-'+data['runId'])
     require(read(out/'controller.log')==('Trial evidence: '+str(run)+'\n').encode()+raw and
             read(ROOT/run/'output.log')==raw,'BM-02 conflict raw receipt')
     trial=data['trial']
+    sources={name:trial[key] for name,key in FILES[mode].items()}
     fixture=trial['fixtureId']
     dest=out/fixture
     expected={'controller.log','result.json'}
@@ -92,13 +105,14 @@ def audit(stage,out,fetch=False):
         with TemporaryDirectory(dir=out) as tmp:
             folder=Path(tmp)/fixture
             folder.mkdir()
-            subprocess.run(['scp','-q','-oBatchMode=yes','-oConnectTimeout=8',
-                            f'win10:AppData/Local/SWOffline/fixtures/{fixture}/{SOURCE}',folder/SOURCE],
-                           timeout=90,check=True)
-            check_source(folder,trial['partHash'])
+            for name in sources:
+                subprocess.run(['scp','-q','-oBatchMode=yes','-oConnectTimeout=8',
+                                f'win10:AppData/Local/SWOffline/fixtures/{fixture}/{name}',folder/name],
+                               timeout=90,check=True)
+            check_source(folder,sources)
             require(not os.path.lexists(dest),'BM-02 existing conflict source')
             folder.rename(dest)
-    check_source(dest,trial['partHash'])
+    check_source(dest,sources)
     return dest/SOURCE
 
 
@@ -108,4 +122,5 @@ if __name__=='__main__':
     parser.add_argument('out',type=Path)
     parser.add_argument('--fetch',action='store_true')
     args=parser.parse_args()
-    print('TC-ERR-02 H20 at X35 Y30, no drawing delivered. Verified original:',audit(args.stage,args.out,args.fetch))
+    source=audit(args.stage,args.out,args.fetch)
+    print('TC-ERR-02 H20 at X35 Y30, no export. Verified inputs:',source.parent)

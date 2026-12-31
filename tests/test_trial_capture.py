@@ -172,6 +172,17 @@ print(json.dumps(r))
             self.assertNotEqual(run(bm02FilesVerified=True),0)
             self.assertNotEqual(run(moduleBeforeLoad=True),0)
 
+            mode='engbm02conflictdrawing'
+            drawing=dict(t,entryPoint='SLDDRW',bm02ConflictDocuments='2',bm02Initial='3/0/0',
+                         bm02KeptX='0,35',bm02Input='unchanged',bm02InputSha256='d'*64)
+            del drawing['bm02DatumPrompt']
+            data.update(mode=mode,trial=drawing)
+            self.assertEqual(run(),0)
+            for k,v in dict(bm02Initial='4/0/0',bm02KeptX='0,90',bm02Input='changed',
+                            bm02InputSha256=drawing['partHash'],bm02ConflictDocuments='1',
+                            bm02DatumPrompt='verified').items():
+                self.assertNotEqual(run(trial={**drawing,k:v}),0,k)
+
     def test_bm02_plain_installed_part_only(self):
         from unittest.mock import patch
         mode='engbm02part'
@@ -226,7 +237,14 @@ print(json.dumps(r))
             with patch.dict(os.environ,SW_H13_PROFILE_SHA256='A'*64):
                 self.assertEqual(run(),2)
 
-            for mode,base,other in (('engbm02drawing',t,tap),('engbm02tapdrawing',tap,t)):
+            hidden=dict(t,bm02Suppressed='170/90/12')
+            mode='engbm02suppressedpart'
+            report.update(mode=mode,trial=hidden)
+            self.assertEqual(run(),0)
+            self.assertNotEqual(run(trial=t),0)
+            self.assertNotEqual(run(trial=dict(hidden,bm02SavedX='0,35,90,170')),0)
+            for mode,base,other in (('engbm02drawing',t,tap),('engbm02tapdrawing',tap,t),
+                                    ('engbm02suppresseddrawing',hidden,t)):
                 existing=dict(entryPoint='SLDDRW',bm02Initial='4/0/0',bm02KeptX='0,35,90',
                               bm02Input='unchanged',bm02Repeat='unchanged',bm02InputSha256='d'*64)
                 draw=dict(base,**existing)

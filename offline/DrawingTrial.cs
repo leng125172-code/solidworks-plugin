@@ -14,9 +14,11 @@ namespace SWOffline {
         readonly Dictionary<string,string> facts=new Dictionary<string,string>();
         public DrawingTrial(ISldWorks sw) { app=sw; }
         string h13Trace;
+        static bool Bm02ConflictMode(string mode)=>mode=="engbm02conflict" || mode=="engbm02conflictdrawing";
         static bool Bm02Mode(string mode,out bool tapped){
             tapped=mode=="engbm02tappart" || mode=="engbm02tapdrawing";
-            return tapped || mode=="engbm02part" || mode=="engbm02drawing" || mode=="engbm02conflict";
+            return tapped || mode=="engbm02part" || mode=="engbm02drawing" || Bm02ConflictMode(mode) ||
+                mode=="engbm02suppressedpart" || mode=="engbm02suppresseddrawing";
         }
         static int SingleBoreIndex(string mode){
             switch(mode){
@@ -61,6 +63,7 @@ namespace SWOffline {
             int singleIndex=SingleBoreIndex(mode);
             bool singleBore=singleIndex!=0;
             bool bm02=Bm02Mode(mode,out var tappedControl);
+            bool bm02Conflict=Bm02ConflictMode(mode);
             bool seededDrawing=(singleBore || bm02) && mode.EndsWith("drawing",StringComparison.Ordinal);
             string plateId=bm02?"bm02":singleBore?mode.Substring(3,3):"h13";
             bool installed=mode=="engassembly" || singleBore || bm02 || h13Menu || mode=="engh13change" || repeat || mode=="engcoordgap" || mode=="engtitlesave" || mode=="engtitleload" || mode=="engbundle" || mode=="engsave" || mode=="engload" || mode=="engtemplate" || mode=="engmenu" || mode=="engholes" || mode=="engxspace" || mode=="engspace" || mode=="engmissingdim" || mode=="engblock" || mode=="engreview" || mode=="engstepped" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
@@ -242,28 +245,30 @@ namespace SWOffline {
                 if(singleBore || bm02){
                     Check(product!=null,plateId+"Installed");
                     facts["entryPoint"]=seededDrawing?"SLDDRW":"SLDPRT";
-                    if(mode=="engbm02conflict")MakeBm02Conflict(part,partPath);
+                    if(bm02Conflict)MakeBm02Conflict(part,partPath);
+                    else if(mode=="engbm02suppressedpart" || mode=="engbm02suppresseddrawing")
+                        MakeBm02Suppressed(part,partPath);
                     else if(bm02)MakeBm02(part,partPath,tappedControl);
                     else if(singleIndex==7)MakeH07(part,partPath);
                     else MakeSingleBore(part,partPath,singleIndex);
                     try{
                         if(seededDrawing){
-                            PreparePlateInput(ref doc,part,drawingPath,drawing,format,plateId);
+                            PreparePlateInput(ref doc,part,drawingPath,drawing,format,plateId,bm02Conflict);
                             DraftTrial(doc,new Layout.PlateViews((IDrawingDoc)doc).Main,drawingPath,folder,true,true,control:mode);
                         }else DraftTrial(part,null,partPath,folder,true,true,control:mode);
                     }
                     finally{
                         // Never call back into a CAD session with an unrecognized modal.
-                        bool retained=mode=="engbm02conflict" && facts.ContainsKey("bm02Retained");
+                        bool retained=bm02Conflict && facts.ContainsKey("bm02Retained");
                         bool intact=!retained && part.GetPathName()==partPath && !part.GetSaveFlag() &&
                             LayeredHash(partPath)==facts["partHash"];
                         facts[plateId+"Source"]=retained?"unverified":intact?"unchanged":"changed";
                         if(!retained && !intact)Check(false,plateId+"OriginalHash");
                         if(seededDrawing && facts.TryGetValue(plateId+"InputSha256",out string initial)){
-                            bool kept=doc!=null && doc.GetPathName()==drawingPath && !doc.GetSaveFlag() &&
+                            bool kept=!retained && doc!=null && doc.GetPathName()==drawingPath && !doc.GetSaveFlag() &&
                                 LayeredHash(drawingPath)==initial;
-                            facts[plateId+"Input"]=kept?"unchanged":"changed";
-                            if(!kept)Check(false,plateId+"InputHash");
+                            facts[plateId+"Input"]=retained?"unverified":kept?"unchanged":"changed";
+                            if(!retained && !kept)Check(false,plateId+"InputHash");
                         }
                     }
                     facts["stage"]="passed";
@@ -536,14 +541,16 @@ namespace SWOffline {
                 facts["stage"]="passed";
             } catch(Exception ex){if((mode=="engassembly" || mode=="h13" || singleBore || bm02 || h13Menu || mode=="bores" || stepMenu || mode=="views" || dual || mode=="slots" || mode=="slotmix" || window) && ex is InvalidDataException)facts["detail"]=ex.Message.Split(' ')[0];facts["error"]=ex.GetType().Name;facts["hr"]=ex.HResult.ToString();}
             finally {
-                if(doc!=null && (seededDrawing || h13Drawing)){
-                    if(app.GetDocumentCount()==2 && ReferenceEquals(app.IActiveDoc2,doc) &&
+                // Keep both the drawing and its referenced part untouched on an unknown modal.
+                if(doc!=null && !(bm02Conflict && facts.ContainsKey("bm02Retained"))){
+                    if(!seededDrawing && !h13Drawing)app.CloseDoc(doc.GetTitle());
+                    else if(app.GetDocumentCount()==2 && ReferenceEquals(app.IActiveDoc2,doc) &&
                         doc.GetPathName()==drawingPath && !doc.GetSaveFlag() &&
                         facts.TryGetValue(plateId+"InputSha256",out var digest) && LayeredHash(drawingPath)==digest)
                         app.CloseDoc(doc.GetTitle());
                     else facts[plateId+"Retained"]="unconfirmed-drawing-state";
-                }else if(doc!=null) app.CloseDoc(doc.GetTitle());
-                if(mode=="engbm02conflict" && facts.ContainsKey("bm02Retained")){
+                }
+                if(bm02Conflict && facts.ContainsKey("bm02Retained")){
                     // The desktop owner must identify the unexpected window first.
                     if(facts["stage"]=="passed")facts["stage"]="bm02ConflictRetained";
                 }else if(part!=null && (singleBore || bm02 || h13Menu)){

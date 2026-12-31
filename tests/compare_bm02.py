@@ -31,17 +31,19 @@ def compare(plain, taps):
             'BM-02 missing or shifted thread design')
 
 
+def checked(stage,folder):
+    require(folder.resolve().parent.parent==stage.resolve(),'BM-02 different staging directory')
+    manifest=folder/'features.json'
+    require(manifest.is_file() and not manifest.is_symlink(),'BM-02 missing original inventory')
+    audit(stage,folder,mode=folder.name)
+    return json.loads(manifest.read_bytes())
+
+
 def check(stage, plain, taps):
     pair=(plain.name,taps.name)
     require(pair in (('engbm02part','engbm02tappart'),('engbm02drawing','engbm02tapdrawing')),
             'BM-02 expected plain then tapped for the same entry')
-    rows=[]
-    for folder in (plain,taps):
-        require(folder.resolve().parent.parent==stage.resolve(),'BM-02 different staging directory')
-        manifest=folder/'features.json'
-        require(manifest.is_file() and not manifest.is_symlink(),'BM-02 missing original inventory')
-        audit(stage,folder,mode=folder.name)
-        rows.append(json.loads(manifest.read_bytes()))
+    rows=[checked(stage,folder) for folder in (plain,taps)]
     compare(*rows)
     return rows
 

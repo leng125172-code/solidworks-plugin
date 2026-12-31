@@ -31,6 +31,33 @@ class Conflict(unittest.TestCase):
                         detachedAt=at(22),closeRequestedAt=at(23),observedAt=at(24),finishedAt=at(35),
                         monitorSamples=[dict(pid=17,started=at(1),at=at(s),cpu=s*.02) for s in (2,7,12)])
 
+    def use_drawing(self):
+        self.row['mode']=conflict.DRAWING
+        del self.trial['bm02DatumPrompt']
+        self.trial.update(entryPoint='SLDDRW',bm02Initial='3/0/0',bm02Input='unchanged',
+                          bm02KeptX='0,35',bm02ConflictDocuments='2',
+                          bm02InputSha256=sha256(b'original').hexdigest())
+
+    def test_drawing_keeps_original_datum_and_both_inputs(self):
+        with self.assertRaises(ValueError):
+            verify_product(dict(self.row,mode=conflict.DRAWING),conflict.DRAWING,self.digest)
+        self.use_drawing()
+        with self.assertRaises(ValueError):
+            verify_product(dict(self.row,mode=conflict.MODE),conflict.MODE,self.digest)
+        def check(trial):
+            verify_product(dict(self.row,trial=trial),conflict.DRAWING,self.digest)
+        check(self.trial)
+        for key in self.trial:
+            with self.subTest(missing=key),self.assertRaises(ValueError):
+                check({k:v for k,v in self.trial.items() if k!=key})
+        changes=dict(entryPoint='SLDPRT',bm02Initial='4/0/0',bm02Input='changed',bm02KeptX='0,90',
+                     bm02DatumPrompt='verified',bm02ConflictDocuments='1',bm02ConflictDelivery='SLDDRW',
+                     bm02InputSha256=self.trial['partHash'],partHash='invalid',bm02OpenLock='absent',
+                     bm02ConflictCode='H41',bm02ConflictSite='30/35',bm02Blockers='H20',draftPair='saved')
+        for k,v in changes.items():
+            with self.subTest(mutation=k),self.assertRaises(ValueError):
+                check(dict(self.trial,**{k:v}))
+
     def test_conflict_requires_h20_location_and_intact_input(self):
         def check(trial):
             verify_product(dict(self.row,trial=trial),conflict.MODE,self.digest)
@@ -70,10 +97,18 @@ class Conflict(unittest.TestCase):
                     verify_product(row,entry,self.digest)
 
     def test_original_receipt_package_and_source_only(self):
+        self.audit_inputs({'demo.SLDPRT':b'part'})
+
+    def test_drawing_archive_requires_both_original_files(self):
+        self.use_drawing()
+        self.audit_inputs({'demo.SLDPRT':b'part','demo.SLDDRW':b'original'})
+
+    def audit_inputs(self,files):
         with TemporaryDirectory() as tmp,patch.object(conflict,'ROOT',Path(tmp)),\
                 patch.dict(os.environ,SW_TEST_HOST='win10'),patch.object(conflict.subprocess,'run') as scp:
             stage=Path(tmp)/'stage'
-            out=stage/'acceptance'/conflict.MODE
+            mode=self.row['mode']
+            out=stage/'acceptance'/mode
             out.mkdir(parents=True)
             (stage/'SWPlateAssistant.dll').write_bytes(b'dll')
             (stage/'templates.json').write_bytes(b'templates')
@@ -82,7 +117,7 @@ class Conflict(unittest.TestCase):
                     z.write(stage/name,name)
                 z.writestr('Setup.ps1','setup')
                 z.writestr('README.md','readme')
-            folder='reports/runs/'+conflict.MODE+'-'+self.row['runId']
+            folder='reports/runs/'+mode+'-'+self.row['runId']
             run=Path(tmp)/folder
             run.mkdir(parents=True)
             raw=json.dumps(self.row).encode()
@@ -97,12 +132,18 @@ class Conflict(unittest.TestCase):
             source=dest/'demo.SLDPRT'
             def transfer(cmd,**kwargs):
                 self.assertEqual(cmd[0],'scp')
-                self.assertEqual(cmd[-2],f'win10:AppData/Local/SWOffline/fixtures/{fixture}/demo.SLDPRT')
-                cmd[-1].write_bytes(b'part')
+                name=cmd[-1].name
+                self.assertEqual(cmd[-2],f'win10:AppData/Local/SWOffline/fixtures/{fixture}/{name}')
+                cmd[-1].write_bytes(files[name])
             scp.side_effect=transfer
             record(raw)
             with patch.dict(os.environ,SW_TEST_HOST='win11'),self.assertRaises(ValueError):
                 audit(True)
+            other=conflict.DRAWING if mode==conflict.MODE else conflict.MODE
+            out.rename(out.with_name(other))
+            with self.assertRaises(ValueError):
+                conflict.audit(stage,out.with_name(other),True)
+            out.with_name(other).rename(out)
             record(b'{"mode":"engbm02part",'+raw[1:])
             with self.assertRaisesRegex(ValueError,'duplicate'):
                 audit(True)
@@ -117,20 +158,38 @@ class Conflict(unittest.TestCase):
                     audit(True)
                 record(raw)
             scp.assert_not_called()
+            if mode==conflict.DRAWING:
+                def bad_drawing(cmd,**kwargs):
+                    transfer(cmd,**kwargs)
+                    if cmd[-1].name=='demo.SLDDRW':
+                        cmd[-1].write_bytes(b'wrong')
+                scp.side_effect=bad_drawing
+                with self.assertRaisesRegex(ValueError,'changed source demo.SLDDRW'):
+                    audit(True)
+                self.assertFalse(dest.exists())
+                scp.reset_mock()
+                scp.side_effect=transfer
             self.assertEqual(audit(True),source)
             self.assertEqual(audit(),source)
             with self.assertRaises(ValueError):
                 audit(True)
-            scp.assert_called_once()
-            for path in (out/'export.pdf',dest/'demo.SLDDRW',dest/'other.DWG'):
+            self.assertEqual(scp.call_count,len(files))
+            extra='demo.SLDDRW' if mode==conflict.MODE else 'demo-复核.SLDDRW'
+            for path in (out/'export.pdf',dest/extra,dest/'other.DWG'):
                 path.write_bytes(b'unexpected')
                 with self.assertRaises(ValueError):
                     audit()
                 path.unlink()
-            source.write_bytes(b'changed')
-            with self.assertRaisesRegex(ValueError,'changed source'):
-                audit()
-            source.unlink()
-            source.symlink_to(run/'output.log')
-            with self.assertRaisesRegex(ValueError,'redirected'):
-                audit()
+            for name,contents in files.items():
+                path=dest/name
+                path.write_bytes(b'changed')
+                with self.assertRaisesRegex(ValueError,'changed source'):
+                    audit()
+                path.unlink()
+                with self.assertRaisesRegex(ValueError,'source only'):
+                    audit()
+                path.symlink_to(run/'output.log')
+                with self.assertRaisesRegex(ValueError,'redirected'):
+                    audit()
+                path.unlink()
+                path.write_bytes(contents)

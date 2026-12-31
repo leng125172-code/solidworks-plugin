@@ -7,9 +7,16 @@ using SWOffline.Profiles;
 
 namespace SWOffline {
     public sealed partial class DrawingTrial {
+        static IEdge PlateBorder(IEdge[] edges,int axis,double mm)=>edges.Single(e=>{
+            if(!((ICurve)e.GetCurve()).IsLine())return false;
+            var a=(double[])((IVertex)e.GetStartVertex()).GetPoint();
+            var b=(double[])((IVertex)e.GetEndVertex()).GetPoint();
+            return BoreGeometry.Mm(a[axis])==mm && BoreGeometry.Mm(b[axis])==mm;
+        });
+
         // Create ONLY the starting SLDDRW. The installed command owns every
         // subsequent edit and export. No changes to the source after SaveAs.
-        void PreparePlateInput(ref IModelDoc2 input,IModelDoc2 part,string path,string template,string format,string id){
+        void PreparePlateInput(ref IModelDoc2 input,IModelDoc2 part,string path,string template,string format,string id,bool conflict=false){
             bool bm02=id=="bm02",seedWidth=id!="h13";
             double width=bm02?250:120,height=bm02?150:90;
             var seed=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFiles),
@@ -44,10 +51,16 @@ namespace SWOffline {
                 // single overall width. The installed command must retain the three views.
                 var body=(IBody2)((object[])((IPartDoc)part).GetBodies2(0,false)).Single();
                 var bores=BoreReader.ReadProfiles(body).Select(a=>BoreGeometry.ForCallout(a,true)).ToArray();
-                ModelHoleSchedule.Bind(part,"Plate",bores,null,out _);
+                // TC-ERR-02 must reach the installed menu with the contradictory
+                // schedule intact. Only the geometry is used to seed its drawing.
+                if(conflict)Check(bm02 && facts["bm02ConflictInput"]=="35/30/20/M12" &&
+                    bores.Length==1 && bores[0].X==35 && bores[0].Y==30 &&
+                    bores[0].Size.Type==BoreGeometry.Kind.Through && bores[0].Size.Pilot==20,
+                    "bm02ConflictGeometry");
+                else ModelHoleSchedule.Bind(part,"Plate",bores,null,out _);
                 // Straight BM-02 holes keep the same factory layout as PartDraft,
                 // even when their metadata specifies two through taps.
-                if(bm02)Check(store.UsingSeed && bores.Length==2 && !SheetPlan.NeedsCutPlan(bores),id+"InputBores");
+                if(bm02)Check(store.UsingSeed && bores.Length==(conflict?1:2) && !SheetPlan.NeedsCutPlan(bores),id+"InputBores");
                 plan=SheetPlan.Plate(set,bm02,width,height,bm02?15:20,bm02?null:bores,out var selected,out _,out _);
                 Check(selected.name==profile.name && !plan.WidthOnAxis,id+"InputPlan");
                 main=Add(1,plan.X*.001,plan.Y*.001,plan.Scale);
@@ -63,14 +76,8 @@ namespace SWOffline {
             doc.ForceRebuild3(false);
             TitleFields.Bind(doc,part,"Plate",profile,true);
             var edges=Visible(main);
-            IEdge Border(int axis,double mm)=>edges.Single(e=>{
-                if(!((ICurve)e.GetCurve()).IsLine())return false;
-                var a=(double[])((IVertex)e.GetStartVertex()).GetPoint();
-                var b=(double[])((IVertex)e.GetEndVertex()).GetPoint();
-                return BoreGeometry.Mm(a[axis])==mm && BoreGeometry.Mm(b[axis])==mm;
-            });
-            var datum=new[]{Border(0,0),Border(1,0)};
-            var far=new[]{Border(0,width),Border(1,height)};
+            var datum=new[]{PlateBorder(edges,0,0),PlateBorder(edges,1,0)};
+            var far=new[]{PlateBorder(edges,0,width),PlateBorder(edges,1,height)};
             var rims=BoreReader.Openings(Holes(edges),BoreReader.Read(main));
             double seedX=.170,seedY=.110;
             if(seedWidth){
@@ -82,7 +89,7 @@ namespace SWOffline {
                 seedX=plan.X*.001;
                 seedY=Math.Max(((double[])main.GetOutline())[1]-.028,(plan.Y-height*.5*plan.Scale-33)*.001);
             }
-            Check(rims.Length==(bm02?2:seedWidth?1:12) && PlateCoordinates.Fill(app,doc,main,0,datum[0],rims,seedX,seedY,profile.widthMm-10,
+            Check(rims.Length==(bm02 && !conflict?2:seedWidth?1:12) && PlateCoordinates.Fill(app,doc,main,0,datum[0],rims,seedX,seedY,profile.widthMm-10,
                     profile.clearanceMm,datumEdges:datum,farEdges:far)=="created",id+"InputX");
             doc.ClearSelection2(true);
             int err=0,warn=0;
@@ -90,6 +97,7 @@ namespace SWOffline {
                 doc.Extension.SaveAs(path,0,1,null,ref err,ref warn) && err==0 && warn==0 &&
                 doc.GetPathName()==path && !doc.GetSaveFlag(),id+"InputSave");
             facts[id+"InputSha256"]=LayeredHash(path);
+            var savedAnchors=conflict?Bm02ConflictAnchors(doc,part,out _):null;
             app.CloseDoc(doc.GetTitle());
             input=null;
             Check(app.GetDocumentCount()==1 && ReferenceEquals(app.IActiveDoc2,part) &&
@@ -100,15 +108,16 @@ namespace SWOffline {
                 LayeredHash(path)==facts[id+"InputSha256"],id+"InputOpen");
             var layout=new PlateViews((IDrawingDoc)input);
             facts[id+"Initial"]=String.Join("/",layout.All.Select(v=>PlateCoordinates.All(v).Count()));
-            Check(facts[id+"Initial"]==(bm02?"4/0/0":seedWidth?"3/0/0":"6/0/0") && layout.All.All(v=>ReferenceEquals(v.ReferencedDocument,part)
+            Check(facts[id+"Initial"]==(bm02 && !conflict?"4/0/0":seedWidth?"3/0/0":"6/0/0") && layout.All.All(v=>ReferenceEquals(v.ReferencedDocument,part)
                 && v.ReferencedConfiguration=="Plate"),id+"InputExisting");
+            if(conflict)Check(savedAnchors.SequenceEqual(Bm02ConflictAnchors(input,part,out _)),"bm02ConflictReopen");
         }
 
-        string[] PlateAnchors(IModelDoc2 doc,string id,out string measuredX){
+        string[] PlateAnchors(IModelDoc2 doc,string id,out string measuredX,bool conflict=false){
             bool bm02=id=="bm02",seedWidth=id!="h13";
             var layout=new PlateViews((IDrawingDoc)doc,allowSections:seedWidth && !bm02);
             var x=PlateCoordinates.Axis(layout.Main,0);
-            var expectedX=bm02?new[]{0d,35,90}:seedWidth?new[]{0d,id=="h07"?75d:105d}:new[]{0d,15,45,75,105,120};
+            var expectedX=conflict?new[]{0d,35}:bm02?new[]{0d,35,90}:seedWidth?new[]{0d,id=="h07"?75d:105d}:new[]{0d,15,45,75,105,120};
             var values=x.Select(d=>BoreGeometry.Mm(d.GetDimension2(0).SystemValue)).ToArray();
             Check(values.SequenceEqual(expectedX) && x.All(d=>!d.GetOverride() &&
                 !((IAnnotation)d.GetAnnotation()).IsDangling()),id+"ExistingX");

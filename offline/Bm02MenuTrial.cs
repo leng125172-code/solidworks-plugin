@@ -35,6 +35,7 @@ namespace SWOffline {
     public sealed partial class DrawingTrial {
         // TC-ERR-01. The requested trial, never a measured diameter, selects the expectation.
         string[] InspectBm02(IModelDoc2 doc,IModelDoc2 part,bool delivered,bool tapped=false){
+            if(facts.ContainsKey("bm02Suppressed"))CheckBm02Suppressed(part);
             string phase=delivered?"bm02Saved":"bm02Work";
             var drawing=(IDrawingDoc)doc;
             var all=Views(drawing).ToArray();

@@ -8,7 +8,7 @@ host=${SW_TEST_HOST:-win10}
 if [[ ("$1" == engh13part || "$1" == engh13drawing || "$1" == engh13change) && "$host" != win10 ]]; then
    echo 'Installed H13 requires the dedicated Win10 desktop' >&2; exit 2
 fi
-if [[ ("$1" == engassembly || "$1" == engbm02conflict || "$1" =~ ^engbm02(tap)?(part|drawing)$ || "$1" =~ ^engh(07|08|12)(part|drawing)$) && ( "$host" != win10 || -n ${SW_H13_PROFILE_SHA256:-} ) ]]; then
+if [[ ("$1" == engassembly || "$1" =~ ^engbm02conflict(drawing)?$ || "$1" =~ ^engbm02(tap|suppressed)?(part|drawing)$ || "$1" =~ ^engh(07|08|12)(part|drawing)$) && ( "$host" != win10 || -n ${SW_H13_PROFILE_SHA256:-} ) ]]; then
    echo 'Installed trial requires dedicated Win10 and factory defaults' >&2; exit 2
 fi
 cd "$(dirname "$0")"
@@ -44,7 +44,7 @@ capture_trial() {
 import json,sys,re,os
 with open(sys.argv[1],encoding='utf-8-sig') as file:
     result=json.load(file)
-installed_mode=re.fullmatch(r'engh(?:07|08|12|13)(?:part|drawing)|engh13change|engbm02conflict|engbm02(?:tap)?(?:part|drawing)',sys.argv[2])
+installed_mode=re.fullmatch(r'engh(?:07|08|12|13)(?:part|drawing)|engh13change|engbm02conflict(?:drawing)?|engbm02(?:tap|suppressed)?(?:part|drawing)',sys.argv[2])
 def installed_delivery(data):
     trial=data.get('trial')
     if not isinstance(trial,dict):
@@ -58,13 +58,18 @@ def installed_delivery(data):
                   h13ThreadFirst='H10/H11',h13ReopenedThreadFirst='H10/H11',
                   draftPair='saved',h13Delivery='SLDDRW+PDF',h13Reopened='3',h13Source='unchanged')
     digests=['h13PdfSha256','h13DrawingSha256','partHash']
-    conflict=sys.argv[2]=='engbm02conflict'
+    conflict=sys.argv[2] in ('engbm02conflict','engbm02conflictdrawing')
     if conflict:
         expected=dict(stage='passed',entryPoint='SLDPRT',bm02ConflictInput='35/30/20/M12',
                       bm02DatumPrompt='verified',bm02ConflictCode='H20',bm02ConflictSite='35/30',
                       bm02ConflictDelivery='none',bm02ConflictDocuments='1',bm02Source='unchanged')
         digests=['partHash']
-        if (set(trial)!=set(expected)|{'commandIds','fixtureId','partHash'}
+        if sys.argv[2]=='engbm02conflictdrawing':
+            del expected['bm02DatumPrompt']
+            expected.update(entryPoint='SLDDRW',bm02ConflictDocuments='2',bm02Initial='3/0/0',
+                            bm02Input='unchanged',bm02KeptX='0,35')
+            digests.append('bm02InputSha256')
+        if (set(trial)!=set(expected)|{'commandIds','fixtureId'}|set(digests)
                 or data.get('inputPolicy')!='dedicated-win10' or 'inputChanged' in data
                 or data.get('moduleBeforeLoad') is not False or 'bm02FilesVerified' in data):
             return False
@@ -82,6 +87,10 @@ def installed_delivery(data):
                     Formats='default',Delivery='SLDDRW+PDF',Rim=rim)
         if bm02:
             fields.update(Bound='plain-through-2',DatumPrompt='verified',SavePrompt='verified')
+            if sys.argv[2] in ('engbm02suppressedpart','engbm02suppresseddrawing'):
+                fields['Suppressed']='170/90/12'
+            elif 'bm02Suppressed' in trial:
+                return False
             if tapped:
                 fields.update(Bound='tap-through-2',TapDesign='M6x1-6H:15/M8x1.25-6H:15')
                 marks='M6,M8'
@@ -254,11 +263,11 @@ case "$1" in
    fi ;;
 
 
- engmenu|engassembly|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engbm02conflict|engbm02part|engbm02tappart|engbm02drawing|engbm02tapdrawing|engh07part|engh07drawing|engh08part|engh08drawing|engh12part|engh12drawing|engh13part|engh13drawing|engh13change|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test)
+ engmenu|engassembly|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engbm02conflict|engbm02conflictdrawing|engbm02part|engbm02suppressedpart|engbm02suppresseddrawing|engbm02tappart|engbm02drawing|engbm02tapdrawing|engh07part|engh07drawing|engh08part|engh08drawing|engh12part|engh12drawing|engh13part|engh13drawing|engh13change|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test)
    capture_trial "$1" ;;
  status|remove)
    sshcmd "powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\\Local\\SWOffline\\task.ps1 $1" | tee "reports/$1.log" ;;
- *) echo "usage: ./sw.sh build|engineer|engmenu|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engbm02conflict|engbm02part|engbm02tappart|engbm02drawing|engbm02tapdrawing|engh07part|engh07drawing|engh08part|engh08drawing|engh12part|engh12drawing|engh13part|engh13drawing|engh13change|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test|status|remove"; exit 2;;
+ *) echo "usage: ./sw.sh build|engineer|engmenu|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engbm02conflict|engbm02conflictdrawing|engbm02part|engbm02suppressedpart|engbm02suppresseddrawing|engbm02tappart|engbm02drawing|engbm02tapdrawing|engh07part|engh07drawing|engh08part|engh08drawing|engh12part|engh12drawing|engh13part|engh13drawing|engh13change|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test|status|remove"; exit 2;;
 esac
 exit $?
 }

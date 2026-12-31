@@ -213,24 +213,39 @@ namespace SWOffline {
             }
             facts["fixtureId"]=Path.GetFileName(folder);
             var before=ReadDrawing();
-            if(control=="engbm02conflict"){
-                Check(product!=null && original is IPartDoc && original.GetPathName()==source && !original.GetSaveFlag() &&
-                    ReferenceEquals(app.IActiveDoc2,original) && app.GetDocumentCount()==1 &&
-                    facts["bm02ConflictInput"]=="35/30/20/M12" && LayeredHash(source)==facts["partHash"] &&
-                    Bm02SourceOnly(folder,source),"bm02ConflictSource");
+            if(Bm02ConflictMode(control)){
+                var conflictPart=existingPlate?(IModelDoc2)view.ReferencedDocument:original;
+                int conflictCount=existingPlate?2:1;
+                bool ConflictSourcesIntact()=>ReferenceEquals(app.IActiveDoc2,original) &&
+                    original.GetPathName()==source && !original.GetSaveFlag() &&
+                    conflictPart is IPartDoc && conflictPart.GetPathName()==Path.Combine(folder,"demo.SLDPRT") &&
+                    !conflictPart.GetSaveFlag() && conflictPart.ConfigurationManager.ActiveConfiguration.Name=="Plate" &&
+                    LayeredHash(conflictPart.GetPathName())==facts["partHash"] &&
+                    (!existingPlate || (original is IDrawingDoc && LayeredHash(source)==facts["bm02InputSha256"]));
+                Check(product!=null && app.GetDocumentCount()==conflictCount && ConflictSourcesIntact() &&
+                    facts["bm02ConflictInput"]=="35/30/20/M12" && Bm02SourceOnly(folder,source,existingPlate),
+                    "bm02ConflictSource");
+                var conflictAnchors=existingPlate?Bm02ConflictAnchors(original,conflictPart,out _):null;
                 // This negative case has no review or delivery actions. Do not
                 // use WaitDone's generic error dismissal on unexpected prompts.
                 facts["bm02Retained"]="unconfirmed-conflict-command";
-                Run("标尺寸和孔注");
+                // BeginDraft reads the schedule before asking for a datum on an
+                // existing drawing. A datum prompt here is an unexpected modal.
+                if(existingPlate)Check(FindReview(pid,title)==IntPtr.Zero &&
+                    PostMessage(frame,0x111,new IntPtr(command),IntPtr.Zero),"draftPost");
+                else Run("标尺寸和孔注");
                 VerifyBm02Conflict(pid,title,frame,ClickKnown);
                 facts.Remove("bm02Retained");
                 int remaining=app.GetDocumentCount();
                 facts["bm02ConflictDocuments"]=remaining.ToString();
-                Check(remaining==1 && ReferenceEquals(app.IActiveDoc2,original) &&
-                    original.GetPathName()==source && !original.GetSaveFlag() &&
-                    original.ConfigurationManager.ActiveConfiguration.Name=="Plate" &&
-                    ReadDrawing().SequenceEqual(before),"bm02ConflictOwner");
-                Check(Bm02SourceOnly(folder,source),"bm02ConflictUnexpectedFiles");
+                Check(remaining==conflictCount && ConflictSourcesIntact() && ReadDrawing().SequenceEqual(before),
+                    "bm02ConflictOwner");
+                if(existingPlate){
+                    var currentAnchors=Bm02ConflictAnchors(original,conflictPart,out var keptX);
+                    Check(conflictAnchors.SequenceEqual(currentAnchors),"bm02ConflictPreserved");
+                    facts["bm02KeptX"]=keptX;
+                }
+                Check(Bm02SourceOnly(folder,source,existingPlate),"bm02ConflictUnexpectedFiles");
                 facts["bm02ConflictDelivery"]="none";
                 return;
             }

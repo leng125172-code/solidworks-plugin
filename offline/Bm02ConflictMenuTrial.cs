@@ -4,19 +4,39 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using SolidWorks.Interop.sldworks;
+using SWOffline.Layout;
 
 namespace SWOffline {
     public sealed partial class DrawingTrial {
-        // Only the open source and its optional SOLIDWORKS lock may remain.
-        static bool Bm02SourceOnly(string folder,string source){
-            string expected=Path.Combine(folder,"demo.SLDPRT");
-            string ownerLock=Path.Combine(folder,"~$demo.SLDPRT");
-            return String.Equals(source,expected,StringComparison.OrdinalIgnoreCase) &&
-                File.Exists(expected) && (File.GetAttributes(folder)&FileAttributes.ReparsePoint)==0 &&
+        // Only the open sources and their optional SOLIDWORKS locks may remain.
+        static bool Bm02SourceOnly(string folder,string source,bool drawing){
+            var names=drawing?new[]{"demo.SLDPRT","demo.SLDDRW"}:new[]{"demo.SLDPRT"};
+            var allowed=names.Concat(names.Select(name=>"~$"+name));
+            return String.Equals(source,Path.Combine(folder,names.Last()),StringComparison.OrdinalIgnoreCase) &&
+                names.All(name=>File.Exists(Path.Combine(folder,name))) &&
+                (File.GetAttributes(folder)&FileAttributes.ReparsePoint)==0 &&
                 Directory.EnumerateFileSystemEntries(folder).All(path=>
-                    (String.Equals(path,expected,StringComparison.OrdinalIgnoreCase) ||
-                     String.Equals(path,ownerLock,StringComparison.OrdinalIgnoreCase)) &&
+                    allowed.Contains(Path.GetFileName(path),StringComparer.OrdinalIgnoreCase) &&
                     (File.GetAttributes(path)&(FileAttributes.Directory|FileAttributes.ReparsePoint))==0);
+        }
+
+        string[] Bm02ConflictAnchors(IModelDoc2 doc,IModelDoc2 part,out string kept){
+            var drawing=(IDrawingDoc)doc;
+            var layout=new PlateViews(drawing);
+            Check(drawing.GetSheetCount()==1 && layout.All.All(v=>ReferenceEquals(v.ReferencedDocument,part) &&
+                v.ReferencedConfiguration=="Plate") &&
+                layout.All.Select(v=>PlateCoordinates.All(v).Count).SequenceEqual(new[]{3,0,0}),"bm02ConflictViews");
+            var edges=Visible(layout.Main);
+            var datum=new[]{PlateBorder(edges,0,0),PlateBorder(edges,1,0)};
+            var far=new[]{PlateBorder(edges,0,250),PlateBorder(edges,1,150)};
+            var openings=BoreReader.Openings(Holes(edges),BoreReader.Read(layout.Main));
+            var width=PlateCoordinates.All(layout.Main).Single(d=>BoreGeometry.Mm(d.GetDimension2(0).SystemValue)==250);
+            var refs=((IAnnotation)width.GetAnnotation()).GetAttachedEntities3() as object[];
+            Check(refs?.Length==1 && refs[0] is IEdge && app.IsSame(refs[0],far[1])==1 &&
+                openings.Length==1 && PlateCoordinates.MatchesAxis(app,layout.Main,0,datum[0],openings,datum,far),
+                "bm02ConflictAssociations");
+            return PlateAnchors(doc,"bm02",out kept,true);
         }
 
         // TC-ERR-02. Validate the actual installed product's visible reason.
@@ -56,7 +76,7 @@ namespace SWOffline {
                 if(warning!=IntPtr.Zero)break;
                 // Do not wait for a warning after the command has already
                 // returned to idle without showing a conflict.
-                if(IsWindowEnabled(frame)){
+                if(i>=10 && IsWindowEnabled(frame)){
                     try{
                         if((int)CadSession.ReadCommandInfo(app,"CanConfigure")==1)break;
                     }catch(COMException ex) when(ex.HResult==unchecked((int)0x80010001) ||

@@ -22,9 +22,10 @@ MODE='engbm02part'
 TAP_MODE='engbm02tappart'
 DRAWING='engbm02drawing'
 TAP_DRAWING='engbm02tapdrawing'
-DRAWINGS=(DRAWING,TAP_DRAWING)
+SUPPRESSED=('engbm02suppressedpart','engbm02suppresseddrawing')
+DRAWINGS=(DRAWING,TAP_DRAWING,SUPPRESSED[1])
 TAPPED=(TAP_MODE,TAP_DRAWING)
-MODES=(MODE,TAP_MODE,*DRAWINGS)
+MODES=(MODE,TAP_MODE,SUPPRESSED[0],*DRAWINGS)
 FILES={'demo.SLDPRT':'partHash',STEM+'.SLDDRW':'bm02DrawingSha256',STEM+'.pdf':'bm02PdfSha256'}
 BY_MODE={mode:({**FILES,'demo.SLDDRW':'bm02InputSha256'} if mode in DRAWINGS else FILES) for mode in MODES}
 SITES=((35,30,5),(90,30,6.8))
@@ -48,6 +49,10 @@ def verify_delivery(data,mode=MODE):
     for row,key in ((data,'runId'),(trial,'fixtureId')):
         require(isinstance(row.get(key),str) and re.fullmatch('[0-9a-f]{32}',row[key]),key)
     require(data['runId']!=trial['fixtureId'],'run and fixture identity')
+    if mode in SUPPRESSED:
+        require(trial.get('bm02Suppressed')=='170/90/12','BM-02 suppression proof')
+    else:
+        require('bm02Suppressed' not in trial,'BM-02 unexpected suppression')
     drawing=mode in DRAWINGS
     tapped=mode in TAPPED
     if drawing:
@@ -248,10 +253,14 @@ def _features(data):
         rows.append(dict(type='through-hole',geometry=dict(x=x,y=y,diameter=d,depth=thickness,
                          through=True,remaining=float(remaining)),semantic='thread' if thread else 'plain',
                          view='front',thread=thread))
-    return dict(case='TC-ERR-01',part='BM-02',units='mm',stock=[width,height,thickness],
+    inventory=dict(case='TC-ERR-01',part='BM-02',units='mm',stock=[width,height,thickness],
                 runId=data['runId'],fixtureId=t['fixtureId'],revision=data['revision'],
                 engineerHash=data['engineerHash'],probeHash=data['probeHash'],templateHash=data['templateHash'],
                 files={name:t[key] for name,key in BY_MODE[data['mode']].items()},features=rows)
+    if data['mode'] in SUPPRESSED:
+        x,y,d=map(float,t['bm02Suppressed'].split('/'))
+        inventory.update(case='TC-ERR-03',suppressed=[dict(x=x,y=y,diameter=d)])
+    return inventory
 
 
 def audit(stage,out,fetch=False,mode=MODE):
@@ -306,6 +315,7 @@ if __name__=='__main__':
     parser.add_argument('--fetch',action='store_true')
     parser.add_argument('--mode',choices=MODES,default=MODE)
     args=parser.parse_args()
-    print('BM-02 TC-ERR-01 original files and printed callouts checked:',audit(args.stage,args.out,args.fetch,args.mode))
+    case='TC-ERR-03' if args.mode in SUPPRESSED else 'TC-ERR-01'
+    print('BM-02',case,'original files and printed callouts checked:',audit(args.stage,args.out,args.fetch,args.mode))
     print('Host inventory:',args.out/'features.json')
     print('Visual review and physical print acceptance pending.')
