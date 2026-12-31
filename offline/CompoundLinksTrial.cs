@@ -102,38 +102,73 @@ namespace SWOffline {
                             return "\""+(brief?name.Split('@')[0]+"@"+view.Name:name)+"\"";
                         }
                         facts[tag+"NameParts"]=note.GetNameForSelection().Split('@').Length.ToString();
-                        var probes=new System.Collections.Generic.List<(INote n,string expr,string k)>();
-                        foreach(bool brief in new[]{true,false}){
-                            if(!brief && Name(note,true)==Name(note,false) && Name(mouth,true)==Name(mouth,false))continue;
-                            var sub=tag+(brief?"View":"Full");
-                            var expr=Name(note,brief)+"\r\n"+Name(mouth,brief);
-                            doc.ClearSelection2(true);
-                            var pair=doc.InsertNote(expr) as INote;
-                            if(pair==null){facts[sub]="no-note";continue;}
-                            string Value(string text)=>text==null?"empty":text.Contains("@")?"literal":
-                                Field(text.Replace("\r","").Replace("\n",""));
-                            facts[sub+"Initial"]=Value(pair.GetText());
-                            pair.PropertyLinkedText=expr;
-                            pair.IncludeDimPrefixSuffixTolerance=true;
-                            doc.ForceRebuild3(false);
-                            facts[sub+"Value"]=Value(pair.GetText());
-                            facts[sub+"Kept"]=String.Equals(pair.PropertyLinkedText.Replace("\r",""),expr.Replace("\r","")).ToString();
-                            probes.Add((pair,expr,sub));
-                        }
+                        var outerAnn=(IAnnotation)mouth.GetAnnotation();
+                        var innerAnn=(IAnnotation)note.GetAnnotation();
+                        var outerEdge=(IEdge)((object[])outerAnn.GetAttachedEntities3()).Single();
+                        var owner=((object[])outerEdge.GetTwoAdjacentFaces2()).Cast<IFace2>()
+                            .Single(f=>!((ISurface)f.GetSurface()).IsPlane()).GetFeature() as IFeature;
+                        string Value(string text)=>text==null?"empty":text.Contains("@")?"literal":
+                            Field(text.Replace("\r","").Replace("\n",""));
                         doc.ClearSelection2(true);
-                        ((IAnnotation)note.GetAnnotation()).Visible=(int)swAnnotationVisibilityState_e.swAnnotationHidden;
-                        ((IAnnotation)mouth.GetAnnotation()).Visible=(int)swAnnotationVisibilityState_e.swAnnotationHidden;
+                        if(!view.SelectEntity(outerEdge,false)){facts[tag+"Selected"]="false";continue;}
+                        var expr=Name(note,false)+"\r\n"+Name(mouth,false);
+                        var pair=doc.InsertNote(expr) as INote;
+                        doc.ClearSelection2(true);
+                        if(pair==null){facts[tag]="no-note";continue;}
+                        pair.IncludeDimPrefixSuffixTolerance=true;
+                        var combined=(IAnnotation)pair.GetAnnotation();
+                        combined.SetPosition2(x==35?.043:.252,.21,0);
+                        innerAnn.Visible=(int)swAnnotationVisibilityState_e.swAnnotationHidden;
+                        outerAnn.Visible=(int)swAnnotationVisibilityState_e.swAnnotationHidden;
                         doc.ForceRebuild3(false);
-                        foreach(var item in probes){
-                            string rendered=item.n.GetText()??"";
-                            facts[item.k+"Hidden"]=rendered.Contains("@")?"literal":Field(rendered.Replace("\r","").Replace("\n",""));
+                        void ReadPair(string sub){
+                            var targets=combined.GetAttachedEntities3() as object[];
+                            facts[sub+"Rim"]=targets?.Length==1 && targets[0] is IEdge target &&
+                                app.IsSame(target,outerEdge)==1?"same":"other";
+                            facts[sub+"Leaders"]=combined.GetLeaderCount().ToString();
+                            facts[sub+"Value"]=Value(pair.GetText());
+                            facts[sub+"Kept"]=(pair.PropertyLinkedText?.Replace("\r","")==expr.Replace("\r","")).ToString();
+                            var data=combined.GetDisplayData() as IDisplayData;
+                            if(data!=null){
+                                facts[sub+"Fragments"]=String.Join("|",Enumerable.Range(0,data.GetTextCount())
+                                    .Select(i=>Value(data.GetTextAtIndex(i))));
+                                facts[sub+"Lines"]=data.GetLineCount().ToString();
+                            }
                         }
-                        // Some native dimensions support only plain upper text.
-                        // Measure the rendered result instead of assuming link support.
-                        ((IAnnotation)mouth.GetAnnotation()).Visible=(int)swAnnotationVisibilityState_e.swAnnotationVisible;
-                        mouth.SetText(row,Name(note,true));
-                        doc.ForceRebuild3(false);
-                        facts[tag+"Above"]=Display(mouth);
+                        ReadPair(tag);
+                        if(owner==null)continue;
+                        // Look up the actual dimensions of the entry cut. Keep
+                        // model and view names in memory, never in the receipt.
+                        try{
+                            int index=0;
+                            var list=new System.Collections.Generic.List<string[]>();
+                            for(var d=owner.GetFirstDisplayDimension() as IDisplayDimension;d!=null && index<8;
+                                d=owner.GetNextDisplayDimension(d) as IDisplayDimension){
+                                var dim=d.GetDimension2(0);
+                                if(dim==null)break;
+                                var name=dim.FullName;
+                                var value=dim.SystemValue;
+                                facts[tag+"Model"+index]=value.ToString("0.#########",CultureInfo.InvariantCulture);
+                                index++;
+                                if(Math.Abs(value-(x==35?.001:.005))>1e-9 &&
+                                   (x!=35 || Math.Abs(value-Math.PI/4)>1e-9))continue;
+                                string basic=String.Join("@",name.Split('@').Take(2));
+                                list.Add(new[]{name,basic,d.GetNameForSelection(),basic+"@"+view.Name,
+                                    name+"@"+view.Name,basic+"@"+Path.GetFileNameWithoutExtension(path)});
+                            }
+                            facts[tag+"ModelCount"]=index.ToString();
+                            if(list.Count!=(x==35?2:1))continue;
+                            string previous=null;
+                            for(int j=0;j<list[0].Length;j++){
+                                string row2=String.Join(" X ",list.Select(group=>"\""+group[j]+"\""));
+                                if(row2==previous)continue;
+                                previous=row2;
+                                expr=Name(note,false)+"\r\n"+row2;
+                                pair.PropertyLinkedText=expr;
+                                doc.ForceRebuild3(false);
+                                ReadPair(tag+"ModelRef"+j);
+                            }
+                        }catch(Exception audit){facts[tag+"ModelError"]=audit.GetType().Name;}
 
                     }
                 }
