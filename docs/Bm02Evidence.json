@@ -1188,6 +1188,31 @@
       "entryPoint": "SLDPRT",
       "bm02RejectedSite": "T01",
       "bm02Rejection": "Rim-39/neighbor-0/below-39/aim-0/tip-4/4/39/-4673,543,-95,-147/-6402,-1237/-147"
+    },
+    {
+      "round": 119,
+      "mode": "engbm02compoundpart",
+      "result": "failed-compound-layout",
+      "productCommit": "7167a45568be7d17f7ff9ddf85fe02edfdc2c519",
+      "controllerCommit": "7167a45568be7d17f7ff9ddf85fe02edfdc2c519",
+      "runId": "20a5e33ba9eb4b7cbd331629d5cac469",
+      "fixtureId": "0ccd88a24c2e4bb9ac6a734964e0d64d",
+      "sha256": {
+        "receipt": "b8dab5a8eb523427c03699748dc06485df54ee039b82862057078597c02e818e",
+        "package": "9f575810323494f5f1e3716ac5d4023d1d8ebcb409d23dc8cf3272a576667eb6",
+        "plugin": "9aedb1c70af7dcfc3ca95d34100bdf64b092ed2e7690a204ccc1f60b2dab959d",
+        "probe": "60e4cc8985b6d4bead9273591638172be43eb5010a46435d3e3c9d6d0bcf70a5",
+        "template": "d9a98e78c5c3eb0a2b9e158db307437973f5270391da3b5808b99a1332234572",
+        "demo.SLDPRT": "8036258f5f039f64c663c0cdf7f4e421304381d139ae5b7ca2916b692c27516e"
+      },
+      "stage": "bm02CommandError",
+      "bm02Bound": "tap-compound-2",
+      "bm02Blockers": "B18",
+      "bm02DatumPrompt": "verified",
+      "bm02Source": "unchanged",
+      "entryPoint": "SLDPRT",
+      "bm02RejectedSite": "T01",
+      "bm02Rejection": "Rim-39/neighbor-0/below-39/aim-0/tip-4/4/39/-95,-147,-4673,543/-95,-147/-147"
     }
   ]
 }
