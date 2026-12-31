@@ -82,6 +82,8 @@ if($original.status -ceq 'failed'){
         $otherSite=if($original.trial.bm02RejectedSite -ceq 'T01'){'T02'}else{'T01'}
         Reject bm02RejectedSite $otherSite -Trial
         Reject bm02Rejection 'Rim-39/neighbor-0/below-39/aim-1' -Trial
+        Reject bm02Rejection 'pair-check-23' -Trial
+        Reject bm02Blockers 'B18/H53' -Trial
         # Another authorized clean exit cannot supply this run's identity.
         $pins=Get-BM02CompoundFailurePins
         foreach($otherRun in $pins.Keys){
@@ -90,15 +92,24 @@ if($original.status -ceq 'failed'){
             foreach($key in 'probeHash','engineerHash'){
                 if($other[$key] -cne $original.$key){Reject $key $other[$key]}
             }
-            foreach($key in 'fixtureId','partHash','bm02Rejection'){
+            foreach($key in 'fixtureId','partHash','bm02Blockers','bm02RejectedSite','bm02Rejection'){
                 if($other[$key] -cne $original.trial.$key){Reject $key $other[$key] -Trial}
+            }
+            if($other.bm02Blockers -cne $original.trial.bm02Blockers){
+                $mixed=$json | ConvertFrom-Json
+                $mixed.trial.bm02Blockers=$other.bm02Blockers
+                $mixed.trial.bm02RejectedSite=$other.bm02RejectedSite
+                $mixed.trial.bm02Rejection=$other.bm02Rejection
+                $rejected=$false
+                try{Verify $mixed}catch{$rejected=$true}
+                if(!$rejected){throw 'BM02 upgrade accepted a different failure type'}
             }
             & {
                 $StepRun=$otherRun
                 Reject runId $StepRun
             }
         }
-        # Even matching the caller's run ID cannot authorize a new B18.
+        # Matching the caller's run ID cannot authorize another failure.
         & {
             $StepRun='0'*32
             Reject runId $StepRun

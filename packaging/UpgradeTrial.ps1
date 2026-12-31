@@ -124,6 +124,7 @@ function Get-BM02CompoundFailurePins {
             engineerHash='881C7213CF3A80DA5AF0EBA45B9F9EEE6DDC6D3421D7E214589A1742167C3A06'
             fixtureId='53938d5689d9477eacb177b08af06e62'
             partHash='b85762999aed710ff289fb87c6ab304f66930686cf461b52c5e1dc6e6e3cb622'
+            bm02Blockers='B18'
             bm02RejectedSite='T01'
             bm02Rejection='Rim-39/neighbor-0/below-39/aim-0'
         }
@@ -133,6 +134,7 @@ function Get-BM02CompoundFailurePins {
             engineerHash='46FAEAABBCEB47E0E8ABDF390B0D62A39781BA6B0E82803882E640847A6C62E3'
             fixtureId='cc85620deb2a4c288b80a41b44780f6e'
             partHash='98b0fe4a352d46c9751e04854983a102ece040b9b641fb93b15bcfaaedd17b38'
+            bm02Blockers='B18'
             bm02RejectedSite='T01'
             bm02Rejection='Rim-39/neighbor-0/below-39/aim-0/tip-4/4/39/-4673,543,-95,-147/-6402,-1237/-147'
         }
@@ -142,8 +144,19 @@ function Get-BM02CompoundFailurePins {
             engineerHash='9AEDB1C70AF7DCFC3CA95D34100BDF64B092ED2E7690A204CCC1F60B2DAB959D'
             fixtureId='0ccd88a24c2e4bb9ac6a734964e0d64d'
             partHash='8036258f5f039f64c663c0cdf7f4e421304381d139ae5b7ca2916b692c27516e'
+            bm02Blockers='B18'
             bm02RejectedSite='T01'
             bm02Rejection='Rim-39/neighbor-0/below-39/aim-0/tip-4/4/39/-95,-147,-4673,543/-95,-147/-147'
+        }
+        '64dd834006864894befdbdae4b78e166'=@{ # 120
+            guestReceipt='899E6437C9ADD59C450E4D73F6FB57158511ECCB1B92F94F58D7940718ED5897'
+            probeHash='47FADD0A1D39E0206D7FD0ADDE56E1AE4EB85B967A3525B78AA56F9446D2B665'
+            engineerHash='F4E35BFE0595AB7A0090568172F44F88D5BD107D7AE9EA845E8426DCEEEE31E3'
+            fixtureId='b254d8c3612444f5a9194ecbc177e85f'
+            partHash='6832374bdcfae1f15eb9eec3efabbbe41583d65f2cc1db2ab9b46a60bcb9833c'
+            bm02Blockers='H53'
+            bm02RejectedSite='T01'
+            bm02Rejection='pair-check-24'
         }
     }
 }
@@ -157,7 +170,7 @@ function Assert-BM02Session($Report,[bool]$Delivered) {
     $hashes='engineerHash','templateHash','probeHash'
     $other='session','process','monitorSamples','monitorCorePercent','commandIds','trial',
            'observationSeconds','monitorDuringClose','remainingPids','monitorPids'
-    # B18 is eligible only for the individual recorded clean exits below.
+    # B18 and H53 are eligible only for individually pinned clean exits.
     $round84=$StepRun -ceq '9bb97e2a34b8487abc65fca49afd3f06'
     $compoundFailure=(Get-BM02CompoundFailurePins)[$StepRun]
     if($Delivered){
@@ -242,7 +255,7 @@ function Assert-BM02Session($Report,[bool]$Delivered) {
        $Report.probeHash -eq $Report.engineerHash){throw 'Installed BM02 candidate changed'}
 }
 function Assert-BM02Failure($Report) {
-    # H10 on plain parts, or explicitly pinned B18 sessions.
+    # H10 on plain parts, or explicitly pinned B18/H53 sessions.
     # This permits a package upgrade only. No output or trial pass is expected.
     Assert-BM02Session $Report $false
     $t=$Report.trial
@@ -258,7 +271,7 @@ function Assert-BM02Failure($Report) {
         $pin=(Get-BM02CompoundFailurePins)[$StepRun]
         if(!$pin){throw 'Unknown TC-TAP-04 failure run'}
         $facts.bm02Bound='tap-compound-2'
-        $facts.bm02Blockers='B18'
+        $facts.bm02Blockers=$pin.bm02Blockers
         $facts.bm02RejectedSite=$pin.bm02RejectedSite
         $facts.bm02Rejection=$pin.bm02Rejection
         $facts.fixtureId=$pin.fixtureId

@@ -39,9 +39,12 @@ namespace SWOffline.Layout {
             var target=rims.UpperTip(bore,elbow);
             if(!target.HasValue){trace.Stage=4;return false;}
             var xy=target.Value;
-            if(!a.SetLeaderAttachmentPointAtIndex(0,xy.X*.001,xy.Y*.001,z)){
-                trace.Stage=5;return false;
-            }
+            doc.ClearSelection2(true);
+            try{
+                if(!a.Select3(false,null) || !a.SetLeaderAttachmentPointAtIndex(0,xy.X*.001,xy.Y*.001,z)){
+                    trace.Stage=5;return false;
+                }
+            }finally{doc.ClearSelection2(true);}
             doc.ForceRebuild3(false);
             CompoundNotes.Check(pair,bore);
             var fresh=a.GetLeaderPointsAtIndex(0) as double[];

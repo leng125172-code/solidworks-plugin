@@ -32,7 +32,7 @@ namespace SWOffline.Layout {
             if(!Point.Finite(distance) || distance<=radius || direction.Y<=0)return null;
             return center+direction*(radius/distance);
         }
-        // SetSelectionPoint2 operates on the model edge. The note and
+        // The pick on the model edge is in model metres. The note and
         // its leader use sheet metres. Preserve the actual opening plane.
         internal double[] UpperPick(BoreGeometry bore,Point landing,double z){
             var target=UpperTip(bore,landing);

@@ -157,18 +157,21 @@ namespace SWOffline.Layout {
             try{
                 var mouth=Edge(Ann(pair.Mouth));
                 if(lift){
-                    // Pick on the sheet as an engineer would. Selecting the
-                    // entire edge and editing its selection record afterwards
-                    // did not move the inserted note's actual arrow in SW 2021.
-                    var target=rims.UpperTip(bore,new Point(x*1000,y*1000));
+                    // Bind the exact edge, drawing view and model-space pick
+                    // together. A screen hit can return a concentric pilot.
+                    var request=rims.UpperPick(bore,new Point(x*1000,y*1000),z);
+                    Require(request!=null,"引线缺少外圆目标");
                     var selection=(ISelectionMgr)doc.SelectionManager;
-                    Require(target.HasValue && doc.Extension.SelectByID2("","EDGE",
-                        target.Value.X*.001,target.Value.Y*.001,0,false,0,null,0) &&
-                        selection.GetSelectedObjectCount2(-1)==1,"无法选择引线圆边");
+                    var data=(SelectData)selection.CreateSelectData();
+                    data.View=(View)view;
+                    data.X=request[0];data.Y=request[1];data.Z=request[2];
+                    Require(((IEntity)mouth).Select4(false,data) && selection.GetSelectedObjectCount2(-1)==1,
+                        "无法选择引线圆边");
                     var picked=selection.GetSelectedObject6(1,-1) as IEdge;
                     Require(picked!=null && BoreNotes.IsOpening(picked,bore,z) && Same(picked,mouth),
-                        "无法选择引线圆边");
-                    var request=rims.UpperPick(bore,new Point(x*1000,y*1000),z);
+                        "引线所选圆边与入口不符");
+                    Require((selection.GetSelectedObjectsDrawingView2(1,-1) as IView)?.Name==view.Name,
+                        "引线所选视图不符");
                     trace.Pick=PlateRims.PickMatches(request,selection.GetSelectionPoint2(1,-1) as double[])?4:3;
                 }else Require(view.SelectEntity(mouth,false),"无法选择引线圆边");
                 pair.Note=doc.InsertNote(expr) as INote;
