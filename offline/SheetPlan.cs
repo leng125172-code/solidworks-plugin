@@ -116,7 +116,11 @@ namespace SWOffline.Layout {
                     // column outwards if the sections need the central strip.
                     double ratio=Math.Min(k,Math.Max(.4,30/Math.Max(iw,ih)));
                     double isoY=h*98/297;
-                    var rows=(detached?new[]{h*172/297}:Array.Empty<double>()).Concat(new[]{h*178/297,h*192/297,h*206/297})
+                    // The native view check uses 5 mm even when the spacing
+                    // configured for annotations is smaller. Keep the side
+                    // aligned to the front and round its minimum Y upwards.
+                    double minY=Math.Ceiling(isoY+ih*ratio/2+height*k/2+5);
+                    var rows=(detached?new[]{Math.Max(h*172/297,minY)}:Array.Empty<double>()).Concat(new[]{h*178/297,h*192/297,h*206/297})
                         .Concat(zones.Centres(false,fh,2).Select(z=>z+7).OrderByDescending(z=>z)).Distinct().ToArray();
                     foreach(double sideX in new[]{w*351/420,w*385/420}){
                         var axon=new Footprint(new Point(sideX,isoY),iw*ratio,ih*ratio,0);
@@ -128,7 +132,7 @@ namespace SWOffline.Layout {
                             // leaves a small clear gap below it for the axon.
                             var side=new Footprint(new Point(sideX,frontY+(detached?16:12)),sw,sh,0);
                             if(frontX>=sideX || frontY<=isoY || !Available(main,2) || !Available(side,5) ||
-                               main.Conflicts(side,5) || main.Conflicts(axon,5) || side.Conflicts(axon,detached?Math.Max(2,gap):5))continue;
+                               main.Conflicts(side,5) || main.Conflicts(axon,5) || side.Conflicts(axon,detached?Math.Max(5,gap):5))continue;
                             // The saved sheet used for the section check has
                             // no front callouts or thickness mark on it.
                             var occupied=detached?new[]{
