@@ -162,6 +162,14 @@ namespace SWOffline {
                 CheckPlateNotes(views,pattern,true);
                 if(pattern.Rear)PlateViews.CheckRearEdges(views.Main);
                 if(!scheduled)return null;
+                if(pattern.Scheduled.Any(b=>b.Size.Compound)){
+                    ModelHoleSchedule.SealCopy(doc,pattern.HoleStamp,false);
+                    PlateConsent.Side(views.Side!=null,views.Main.Name);
+                    views.Thickness(doc,false);
+                    for(int axis=0;axis<2;axis++)
+                        Require(PlateCoordinates.MatchesAxis(application,views.Main,axis,pattern.Datum[axis],
+                            pattern.Locations(axis),pattern.Datum,pattern.Far),"组合孔坐标引用与模型不一致。");
+                }
                 if(pattern.Scheduled.Any(b=>b.Size.NeedsSection)){
                     if(pattern.Slot==null && SheetPlan.ThreeViewPlate(pattern.Scheduled) && views.All.Count==3){
                         ModelHoleSchedule.SealCopy(doc,pattern.HoleStamp,false);

@@ -41,6 +41,54 @@ internal static class CompoundWizardCases {
             !LabelMatches(chamfer,1,Expected(chamfer,1),thread,"1X45°") &&
             !LabelMatches(chamfer,1,Expected(chamfer,1),thread,"<HOLE-SINK><MOD-DIAM><hw-csdia>X<hw-csang>"),
             "TC-TAP-04 reject stale literals and sink variables");
+        const string raw="<MOD-DIAM>5完全贯穿";
+        const string sink="<HOLE-SINK><MOD-DIAM>";
+        const string counter="<HOLE-SPOT><MOD-DIAM>";
+        const string t0="<MOD-DIAM><hw-thrutapdrldia><hw-thru>";
+        const string t1="<hw-threaddesc>-6H<hw-thru>";
+        foreach(var size in bores.Select(b=>b.Size)){
+            bool cone=size.EntryKind==HoleDesign.Entry.Chamfer;
+            string before=cone?sink:counter;
+            string after=cone?"×90°":"<HOLE-DEPTH>5";
+            string rendered=raw+before+(cone?"7":"10")+after;
+            var src=new CutCallout(size.Outer,before,after,false,cone);
+            assert(src.CompoundSource(size,raw,"",rendered) &&
+                !src.CompoundSource(size,raw,"extra",rendered) &&
+                !src.CompoundSource(size,raw.Replace("5","6"),"",rendered) &&
+                !src.CompoundSource(size,raw,"",rendered+"1") &&
+                !new CutCallout(size.Outer,before,after,false,!cone).CompoundSource(size,raw,"",rendered) &&
+                !new CutCallout(5,before,after,false,cone).CompoundSource(size,raw,"",rendered),
+                "TC-TAP-04 measured cut, round 108");
+            const string wizard=raw+"M6-6H完全贯穿";
+            assert(CompoundPilotSource(size,5,t0,t1,"","",wizard) &&
+                !CompoundPilotSource(size,5,t0,"M6-6H<hw-thru>","","",wizard) &&
+                !CompoundPilotSource(size,5,t0,t1,"","","M6") &&
+                !CompoundPilotSource(size,5,t0,t1,"","Ø10",wizard) &&
+                !CompoundPilotSource(size,5,t0,t1,"1","",wizard) &&
+                !CompoundPilotSource(size,5.1,t0,t1,"","",wizard) &&
+                !CompoundPilotSource(size,5,t0,t1,"","",wizard.Replace("M6","M8")),
+                "TC-TAP-04 measured Wizard source, round 108");
+        }
+        const string tapName="RD1@View",rimName="RD2@View",run="D1@Cut@Plate",angle="D2@Cut@Plate";
+        var coneExpr=CompoundExpression(chamfer,tapName,rimName,new[]{(angle,Math.PI/4,true),(run,.001,false)});
+        var stepExpr=CompoundExpression(protective,tapName,rimName,new[]{(run,.005,false)});
+        assert(coneExpr=="\"RD1@View\"\r\n\"D1@Cut@Plate\" X \"D2@Cut@Plate\"" &&
+            stepExpr=="\"RD1@View\"\r\n\"RD2@View\"<HOLE-DEPTH>\"D1@Cut@Plate\"","TC-TAP-04 live cut depth, angle and diameter");
+        assert(CompoundLinked(chamfer,coneExpr,coneExpr.Replace("\r",""),new[]{"M6","1","X","45°"}) &&
+            CompoundLinked(protective,stepExpr,stepExpr,new[]{"M6","<HOLE-SPOT>","<MOD-DIAM>","10","<HOLE-DEPTH>","5"}) &&
+            !CompoundLinked(protective,stepExpr,stepExpr.Replace("\""+run+"\"","5"),new[]{"M6",CompoundEntry(protective)}) &&
+            !CompoundLinked(chamfer,coneExpr,coneExpr,new[]{"M6","1","X","90°"}) &&
+            !CompoundLinked(chamfer,coneExpr,coneExpr,new[]{"M6","<HOLE-SINK><MOD-DIAM>7X90°"}) &&
+            !CompoundLinked(chamfer,coneExpr,coneExpr,new[]{"M6","literal"}),"TC-TAP-04 displayed fragments and retained references");
+        assert(CompoundExpression(protective,tapName,rimName,new[]{("D1@Cut",.005,false)})==null &&
+            CompoundExpression(protective,tapName,"RD2@OtherView",new[]{(run,.005,false)})==null &&
+            CompoundExpression(chamfer,tapName,rimName,new[]{(run,.001,false),("D2@Other@Plate",Math.PI/4,true)})==null &&
+            CompoundExpression(protective,tapName,rimName,new[]{(run,.004,false)})==null &&
+            CompoundExpression(protective,tapName,tapName,new[]{(run,.005,false)})==null &&
+            CompoundExpression(chamfer,tapName,rimName,new[]{(run,.001,false),(angle,Math.PI/4,false)})==null &&
+            CompoundExpression(chamfer,tapName,rimName,new[]{(run,.001,false),(angle,Math.PI/2,true)})==null &&
+            CompoundExpression(chamfer,tapName,rimName,new[]{(run,.001,false),(run,Math.PI/4,true)})==null,
+            "TC-TAP-04 reject ambiguous, abbreviated or wrong cut references");
         foreach(var r in records){
             const string through="swTapThruCosmeticThread";
             foreach(var (kind,mm,all,size,ok) in new[]{

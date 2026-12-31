@@ -84,6 +84,15 @@ if($original.trial.entryPoint -ceq 'SLDDRW'){
     Reject bm02KeptX '0,35' -Trial
     Reject bm02OpenLock 'unknown' -Trial
 }
+if($original.mode -ceq 'engbm02tapdrawing'){
+    Reject mode 'engbm02tappart'
+    Reject mode 'engbm02thindrawing'
+    Reject entryPoint 'SLDPRT' -Trial
+    Reject bm02Bound 'plain-through-2' -Trial
+    Reject bm02TapDesign 'M6x1-6H:15/M8x1-6H:15' -Trial
+    Reject bm02WorkThreads '0' -Trial
+    Reject bm02SavedPrinted1 'M6' -Trial
+}
 if($original.mode -ceq 'engbm02suppresseddrawing'){
     Reject bm02Suppressed '170/90/10' -Trial
 }

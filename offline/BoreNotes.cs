@@ -101,9 +101,13 @@ namespace SWOffline.Layout {
                 var top=Def(swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition);
                 var center=Def(swDimensionTextParts_e.swDimensionTextPrefixDefinition);
                 var bottom=Def(swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition);
-                if(!(top+center+bottom).Contains("<hw-threaddesc>"))
+                if(!(top+center+bottom).Contains("<hw-threaddesc>")){
+                    if(!Source(top,bottom).CompoundSource(bore.Size,top,bottom,Label(note)))
+                        throw new InvalidDataException($"H52 X={bore.X} Y={bore.Y} 组合孔入口尺寸或类型与设计不符。");
                     throw new InvalidDataException($"H49 X={bore.X} Y={bore.Y} 孔口标注未关联下段螺纹，请核对组合孔。");
-                if(center.Length!=0 || !LabelMatches(bore.Size,count,Label(note),top,bottom))
+                }
+                if(center.Length!=0 || Def(swDimensionTextParts_e.swDimensionTextSuffixDefinition).Length!=0 ||
+                   !LabelMatches(bore.Size,count,Label(note),top,bottom))
                     throw new InvalidDataException($"H50 X={bore.X} Y={bore.Y} 无法核实同一孔注的入口尺寸和螺纹关联。");
                 return note;
             }
@@ -275,7 +279,7 @@ namespace SWOffline.Layout {
             return scheduled==null?NoteGroups(all):PlateGroups(all);
         }
         static PlateRims ProjectRims(IView view,IGrouping<Spec,BoreGeometry>[] groups)=>
-            groups.Any(g=>g.Key.SectionOnly)?
+            groups.Any(g=>g.Key.SectionOnly || CalloutSearch.FrontCompound(g.Key))?
             new PlateRims(groups.SelectMany(g=>g),(double[])view.ModelToViewTransform.ArrayData):null;
         internal static int Fill(IModelDoc2 doc,IView view,double[] bounds,double w,double h,double gap,SheetZones zones=null,SlotDimensions opening=null,BoreGeometry[] scheduled=null){
             var groups=Groups(view,opening,scheduled);
@@ -362,11 +366,11 @@ namespace SWOffline.Layout {
                     cy+=(above?1:-1)*CalloutSearch.RowOffsetMm(row)*.001;
                 }
                 var note=Add(doc,view,b,group.Count(),cx,cy);
-                if(group.Count()==1 && b.Size.Type==Kind.Counterbore && b.Size.Face==Side.Rear &&
+                if(group.Count()==1 && !b.Size.Compound && b.Size.Type==Kind.Counterbore && b.Size.Face==Side.Rear &&
                     !String.IsNullOrWhiteSpace(b.Size.Basis))
                     CompleteRearCut(doc,view,b,note);
                 bool HitsRim(IList<Footprint> lines)=>rims?.Hit(b.X,b.Y,lines)!=null ||
-                    (lifted && CalloutSearch.FallsBelowRow(lines,new Point(px*1000,py*1000),b.Size.Pilot*scale/2));
+                    (lifted && CalloutSearch.FallsBelowRow(lines,new Point(px*1000,py*1000),b.Size,scale));
                 if(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,w*1000,h*1000,gap,out var tries,zones,neighbors,HitsRim,separateRows:singleRow)==CalloutPlacement.Result.NeedsReview)
                     throw new InvalidDataException("B18 孔注空间不足，请核对孔中心 X="+Num(b.X)+" Y="+Num(b.Y)+" mm。");
                 fixedItems.Add(note);
@@ -404,6 +408,11 @@ namespace SWOffline.Layout {
                 var upper=definitions?d.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition):null;
                 var lower=definitions?d.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition):null;
                 var central=definitions?d.GetText((int)swDimensionTextParts_e.swDimensionTextPrefixDefinition):null;
+                if(expectedGroups.Any(g=>g.Key.Compound && g.Any(b=>b.X==Mm(c[0]) && b.Y==Mm(c[1]))) &&
+                   (!String.IsNullOrEmpty(central) ||
+                    !String.IsNullOrEmpty(d.GetText((int)swDimensionTextParts_e.swDimensionTextSuffixDefinition)) ||
+                    d.ShowParenthesis))
+                    throw new InvalidDataException($"H50 X={Mm(c[0])} Y={Mm(c[1])} 组合孔注含额外前后缀或参考尺寸。");
                 lower=LowerDefinition(upper,central,lower);
                 return (Mm(c[0]),Mm(c[1]),Mm(c[2]),Mm(c[6]*2),text,upper,lower,ReadCut(d,edge,upper,lower));
             }).ToArray();

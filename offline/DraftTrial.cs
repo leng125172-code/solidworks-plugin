@@ -922,16 +922,16 @@ namespace SWOffline {
                     .Select(m=>m.Groups[1].Value).Distinct().ToArray();
                 if(codes.Length==0)return true;
                 facts[plateId+"Blockers"]=string.Join("/",codes);
-                // H49 is also used during design binding. Distinguish that
+                // Older products also use H49 for design binding. Distinguish that
                 // path from the two known compound entry sites after binding.
                 if(plateId=="bm02" && facts.TryGetValue("bm02Bound",out var bound) &&
-                   bound=="tap-compound-2" && (codes.Contains("H49") || codes.Contains("H50"))){
+                   bound=="tap-compound-2" && (codes.Contains("H49") || codes.Contains("H50") || codes.Contains("H51"))){
                     var mouth=System.Text.RegularExpressions.Regex.Match(msg,
                         @"(?m)^H(49|50) X=(35|90) Y=30 (孔口标注未关联下段螺纹|无法核实同一孔注的入口尺寸和螺纹关联)");
                     if(mouth.Success){
                         facts["bm02RejectedSite"]=mouth.Groups[2].Value=="35"?"T01":"T02";
                         facts["bm02Rejection"]=mouth.Groups[1].Value=="49"?"mouth-no-thread-row":"mouth-unverified-pair";
-                    }else if(msg.Contains("H49 螺纹孔入口设计与下段孔壁不一致。"))
+                    }else if(codes.Contains("H51") || msg.Contains("H49 螺纹孔入口设计与下段孔壁不一致。"))
                         facts["bm02Rejection"]="entry-design";
                 }
                 if(plateId=="bm02" && codes.Contains("H10")){

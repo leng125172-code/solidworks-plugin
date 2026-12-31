@@ -127,11 +127,24 @@ namespace SWOffline {
                 var lines=edges.Where(e=>((ICurve)e.GetCurve()).IsLine()).ToArray();
                 Holes=edges.Where(e=>((ICurve)e.GetCurve()).IsCircle() && e.GetStartVertex()==null &&
                     Math.Abs(Math.Abs(((double[])((ICurve)e.GetCurve()).CircleParams)[5])-1)<1e-8).ToArray();
+                void CheckCompoundRims(IEdge[] visible){
+                    if(Scheduled==null || !Scheduled.Any(b=>b.Size.Compound))return;
+                    var body=((object[])((IPartDoc)v.ReferencedDocument).GetBodies2(0,false)).Cast<IBody2>().Single();
+                    var height=BoreNotes.FaceHeights(body);
+                    foreach(var bore in Scheduled.Where(b=>b.Size.Compound)){
+                        // The bottom drill is concentric but is not the edge
+                        // the verified design names. Do not fall back to it.
+                        bool Match(IEdge e)=>BoreNotes.IsOpening(e,bore,height(bore.Size));
+                        Require(BoreGeometry.BoundCompound(bore.Size) && visible.Count(Match)==1 && Holes.Count(Match)==1,
+                            $"B19 X={bore.X} Y={bore.Y} 组合螺纹孔缺少唯一可见的加工面外圆。");
+                    }
+                }
                 if(edges.Any(e=>((ICurve)e.GetCurve()).IsCircle() && e.GetStartVertex()!=null)){
+                    var slotRims=Holes;
                     Slot=new SlotDimensions(v,edges);
                     Stepped=Slot.Stepped;Rear=Slot.Rear;Holes=Slot.Holes;Datum=Slot.Datum;Far=Slot.Far;
                     HoleStamp=ModelHoleSchedule.Bind(v,Slot.Bores);
-                    if(HoleStamp!=null){Scheduled=Slot.Bores;Stepped=true;}
+                    if(HoleStamp!=null){Scheduled=Slot.Bores;Stepped=true;CheckCompoundRims(slotRims);}
                     return;
                 }
                 bool concealed=beforeHiddenLines && Holes.Length==0 &&
@@ -151,6 +164,7 @@ namespace SWOffline {
                     Require(BoreGeometry.HiddenRearOnly(Scheduled),"B19 未找到可核实的反面盲孔，请核对逐孔设计和视图方向。");
                     Holes=BoreNotes.RearMouths(v,Scheduled);
                 }else Holes=BoreReader.Openings(Holes,bores);
+                CheckCompoundRims(visibleRims);
                 var centers=(concealed?Holes:visibleRims)
                     .Select(e=>(double[])((ICurve)e.GetCurve()).CircleParams).ToArray();
                 double[] A(IEdge e)=>(double[])((IVertex)e.GetStartVertex()).GetPoint();

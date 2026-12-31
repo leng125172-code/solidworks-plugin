@@ -38,16 +38,20 @@ namespace SWOffline.Layout {
         // larger sets the placement search picks a clear row after rebuild.
         internal static double RowOffsetMm(int index)=>12*Math.Min(index,2);
 
+        internal static bool FrontCompound(BoreGeometry.Spec s)=>
+            s.Face==BoreGeometry.Side.Front && BoreGeometry.BoundCompound(s);
+
         // A row in the lower left has the X ordinate witnesses directly
         // beneath it. Route toward the open margin above the row, increasing
         // lift with X so the more distant leaders pass over the nearer rims.
         // Model coordinates and paper clearances are both expressed in mm.
         internal static bool LiftLeftRow(IGrouping<BoreGeometry.Spec,BoreGeometry>[] groups,
             double midX,double midY,double top,double scale){
-            if(groups.Length<2 || !(scale>0))return false;
+            if(groups.Length<2 || !Point.Finite(scale) || !(scale>0))return false;
             var first=groups[0].First();
             if(first.Y>=midY || (top-first.Y)*scale<LeftLiftMm(groups.Length-1)+6)return false;
             bool CanLift(BoreGeometry.Spec s){
+                if(s.Compound)return FrontCompound(s);
                 // A two-line blind tap still shares the X witnesses with its
                 // through neighbours. Keep its shelf above the axis as well.
                 if(s.Type==BoreGeometry.Kind.Blind)
@@ -62,9 +66,12 @@ namespace SWOffline.Layout {
 
         // SW includes the diameter chord through the attached edge in
         // GetLineAtIndex3. It straddles the centre even for a rising leader.
-        // Only exempt segments entirely inside the actual pilot circle.
-        internal static bool FallsBelowRow(IList<Footprint> lines,Point axis,double pilotRadius)=>
-            lines.Any(l=>l.Low(false)<axis.Y-.01 && !l.SegmentInside(axis,pilotRadius+.01));
+        // A verified front compound callout attaches to the entry rim.
+        // Other lifted rows still attach to the pilot circle.
+        internal static bool FallsBelowRow(IList<Footprint> lines,Point axis,BoreGeometry.Spec s,double scale)=>
+            FallsBelowRow(lines,axis,(FrontCompound(s)?s.Outer:s.Pilot)*scale/2);
+        internal static bool FallsBelowRow(IList<Footprint> lines,Point axis,double rimRadius)=>
+            lines.Any(l=>l.Low(false)<axis.Y-.01 && !l.SegmentInside(axis,rimRadius+.01));
 
         // Text extents on paper can exceed the nominal CAD height. Keep
         // a half-height gutter between adjacent single-row through notes.

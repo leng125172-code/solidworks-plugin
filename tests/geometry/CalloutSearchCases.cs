@@ -43,6 +43,28 @@ internal static class CalloutSearchCases {
             "TC-TAP-02 lift the complete row including the two-line blind tap");
         assert(!Lift(thru,blindTap,.2) && !Lift(thru,M8(90,true,rear:true)) &&
             !Lift(thru,M8(90,true,bound:false)),"blind tap lift respects space, face and binding");
+        BoreGeometry Entry(bool chamfer,bool rear=false,string basis="D"){
+            double x=chamfer?35:90,outer=chamfer?7:10,depth=chamfer?1:5,inner=chamfer?5:10;
+            var profile=new HoleProfile(15,rear?
+                new[]{new HoleProfile.Section(0,15-depth,5,5),new HoleProfile.Section(15-depth,15,inner,outer)}:
+                new[]{new HoleProfile.Section(0,depth,outer,inner),new HoleProfile.Section(depth,15,5,5)});
+            var site=new HoleDesign.Site(chamfer?"T01":"T02",x,30,profile);
+            var raw=new BoreGeometry.Spec(chamfer?BoreGeometry.Kind.Countersink:BoreGeometry.Kind.Counterbore,
+                rear?BoreGeometry.Side.Rear:BoreGeometry.Side.Front,5,outer,depth);
+            var design=new HoleDesign.Record(site,"Plate","R1",HoleDesign.Use.Thread,basis,"6H",6,1,15-depth,
+                entryKind:chamfer?HoleDesign.Entry.Chamfer:HoleDesign.Entry.Protective);
+            return new BoreGeometry{X=x,Y=30,Size=new BoreGeometry.Spec(raw,design)};
+        }
+        var chamferTap=Entry(true);
+        var protectiveTap=Entry(false);
+        assert(Lift(chamferTap,protectiveTap) && Lift(protectiveTap,chamferTap) &&
+            !Lift(chamferTap,protectiveTap,.2) && !Lift(chamferTap,protectiveTap,double.PositiveInfinity),
+            "TC-TAP-04 lift both front entries only with sufficient headroom");
+        foreach(bool chamfer in new[]{true,false}){
+            var other=chamfer?protectiveTap:chamferTap;
+            assert(!Lift(other,Entry(chamfer,rear:true)) && !Lift(other,Entry(chamfer,basis:"-")),
+                "TC-TAP-04 exclude rear and unverified entries");
+        }
         assert(!Lift(left,Axis(90,30,8.5)) && !Lift(left,Axis(90,50,6.8)) &&
             !Lift(left,Axis(135,30,6.8)) && !Lift(Axis(35,90,8.5),Axis(90,90,6.8)),"preserve other rows");
         assert(CalloutSearch.LeftLiftMm(0)==12 && CalloutSearch.LeftLiftMm(1)==24 &&
@@ -57,6 +79,14 @@ internal static class CalloutSearchCases {
         assert(Falls(Footprint.Segment(new Point(46.6,14.2),tip)) &&
             Falls(Footprint.Segment(tip,new Point(46.6,14.2))),"both ends must stay within actual pilot");
         assert(Falls(Footprint.Segment(new Point(17,14),new Point(17,16))),"no other rim exemption");
+        var outerChord=Footprint.Segment(new Point(43,16.5),new Point(47,13.5));
+        bool Below(BoreGeometry hole)=>CalloutSearch.FallsBelowRow(new[]{outerChord},center,hole.Size,.5);
+        assert(!Below(protectiveTap) && Below(chamferTap) && Below(Entry(false,rear:true)) &&
+            Below(Entry(false,basis:"-")),"TC-TAP-04 only the bound Ø10 entry covers this 5 mm paper chord");
+        var rims=new PlateRims(new[]{chamferTap,protectiveTap},new[]{1d,0,0,0,1,0,0,0,1,0,0,0,.5});
+        assert(rims.Hit(90,30,new[]{outerChord})==null &&
+            rims.Hit(35,30,new[]{Footprint.Segment(new Point(40,17.4),new Point(50,17.4))})==protectiveTap,
+            "TC-TAP-04 protect the adjacent entrance beyond its pilot and thread circles");
         var empty=Array.Empty<Footprint>();
         var notes=new[]{Box(105,150,30,4),Box(107,144,38,4)};
         var rail=Footprint.Segment(new Point(102,0),new Point(102,297));

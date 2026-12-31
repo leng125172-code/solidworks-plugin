@@ -36,6 +36,59 @@ namespace SWOffline.Layout {
                 Math.Abs(s.Depth-(s.Outer-s.Pilot)/(2*Math.Tan(s.EntryAngle*Math.PI/360)))<1.0001e-6 ||
              s.EntryKind==HoleDesign.Entry.Protective && s.Type==Kind.Counterbore && s.EntryAngle==0);
 
+        internal static string CompoundThread(Spec s)=>
+            "M"+Num(s.Nominal)+(DefaultPitch(s)?"":"X"+Num(s.Pitch))+s.HandSuffix;
+        internal static string CompoundEntry(Spec s)=>s.EntryKind==HoleDesign.Entry.Chamfer?
+            Num(s.Depth)+"X"+Num(s.EntryAngle/2)+"°":
+            "<HOLE-SPOT><MOD-DIAM>"+Num(s.Outer)+"<HOLE-DEPTH>"+Num(s.Depth);
+
+        // The lower wall of a cut entry is a through tap, not a blind tap
+        // whose depth equals the available thread length. The thread must
+        // still be driven by the owning Wizard, not inferred from Ø5.
+        internal static bool CompoundPilotSource(Spec s,double drill,string top,string prefix,
+                                                 string suffix,string below,string label){
+            if(!BoundCompound(s) || drill!=s.Pilot ||
+               Compact(top)!="<MOD-DIAM><hw-thrutapdrldia><hw-thru>" ||
+               Compact(prefix)!="<hw-threaddesc>-6H<hw-thru>" || Compact(below)!="" ||
+               Compact(suffix)!="")return false;
+            string stem="<MOD-DIAM>"+Num(s.Pilot)+"贯穿M"+Num(s.Nominal);
+            return NormalizeTap(Compact(label))==stem+(DefaultPitch(s)?"":"X"+Num(s.Pitch))+"-6H贯穿";
+        }
+
+        // Link a Wizard display dimension to dimensions on the *same* cut.
+        // A shortened model name renders as literal text in SW 2021 SP5.1.
+        internal static string CompoundExpression(Spec s,string tap,string mouth,
+            (string name,double value,bool angular)[] cut){
+            bool Valid(string name,int min)=>!String.IsNullOrWhiteSpace(name) &&
+                name.IndexOfAny(new[]{'"','\r','\n','<','>'})<0 &&
+                name.Split('@').Length>=min && name.Split('@').All(p=>!String.IsNullOrWhiteSpace(p));
+            string Owner(string name)=>name.Substring(name.IndexOf('@')+1);
+            bool cone=s.EntryKind==HoleDesign.Entry.Chamfer;
+            if(!BoundCompound(s) || s.Face!=Side.Front || s.LeftHand ||
+                !Valid(tap,2) || !Valid(mouth,2) || tap==mouth || Owner(tap)!=Owner(mouth) || cut==null ||
+                cut.Length!=(cone?2:1) || cut.Any(d=>!Valid(d.name,3)) ||
+                cut.Any(d=>Owner(d.name)!=Owner(cut[0].name) || d.name==tap || d.name==mouth) ||
+                cut.Select(d=>d.name).Distinct().Count()!=cut.Length)return null;
+            var depth=cut.Where(d=>!d.angular && Math.Abs(d.value-s.Depth*.001)<1e-9).ToArray();
+            if(depth.Length!=1)return null;
+            string Quote(string name)=>"\""+name+"\"";
+            string live=Quote(depth[0].name);
+            if(cone){
+                var angle=cut.Where(d=>d.angular && Math.Abs(d.value-s.EntryAngle*Math.PI/360)<1e-9).ToArray();
+                if(angle.Length!=1)return null;
+                live+=" X "+Quote(angle[0].name);
+            }else live=Quote(mouth)+"<HOLE-DEPTH>"+live;
+            return Quote(tap)+"\r\n"+live;
+        }
+
+        internal static bool CompoundLinked(Spec s,string expr,string linked,string[] fragments){
+            if(String.IsNullOrEmpty(expr) || linked==null || linked.Replace("\r\n","\n")!=expr.Replace("\r\n","\n") ||
+                fragments==null || fragments.Length<2 || fragments.Any(String.IsNullOrWhiteSpace))return false;
+            string Norm(string label)=>NormalizeTap(Compact(label).Replace("×","X").Replace("x","X"));
+            return Norm(fragments[0])==CompoundThread(s) &&
+                Norm(String.Concat(fragments.Skip(1)))==CompoundEntry(s);
+        }
+
         internal static bool BoundTap(Spec s)=>s.Purpose==HoleDesign.Use.Thread &&
             !String.IsNullOrWhiteSpace(s.Basis) && s.Tolerance=="6H" &&
             s.Nominal>s.Pilot && s.Pilot>0 && s.Pitch>0 && s.Pitch<s.Nominal &&
@@ -228,6 +281,18 @@ namespace SWOffline.Layout {
             internal bool TaperSource(Spec s,string upper,string lower)=>
                 cone && !stockProfile && s.Type==Kind.Taper && diameter==s.Outer &&
                 Compact(upper)=="" && Compact(lower)=="" && prefix=="<MOD-DIAM>" && suffix=="贯穿";
+            // Checks the raw SW cut before editing the drawing. The native
+            // sink symbol is an input observation only, never a chamfer label.
+            internal bool CompoundSource(Spec s,string upper,string lower,string label){
+                if(!BoundCompound(s) || stockProfile || diameter!=s.Outer ||
+                   cone!=(s.EntryKind==HoleDesign.Entry.Chamfer) || Compact(lower)!="")return false;
+                var top="<MOD-DIAM>"+Num(s.Pilot)+"贯穿";
+                var before=(cone?"<HOLE-SINK>":"<HOLE-SPOT>")+"<MOD-DIAM>";
+                var after=cone?"X"+Num(s.EntryAngle)+"°":"<HOLE-DEPTH>"+Num(s.Depth);
+                string Norm(string value)=>NormalizeTap(Compact(value).Replace("×","X").Replace("x","X"));
+                return Norm(upper)==top && prefix==before && Norm(suffix)==after &&
+                    Norm(label)==top+before+Num(s.Outer)+after;
+            }
             internal bool FlatSource(Spec s,string upper,string lower)=>
                 !cone && !stockProfile && s.FlatBottom && diameter==s.Pilot &&
                 Compact(upper)=="" && Compact(lower)=="" && prefix=="<MOD-DIAM>" &&

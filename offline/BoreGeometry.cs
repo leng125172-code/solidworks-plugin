@@ -108,7 +108,8 @@ namespace SWOffline.Layout {
                         "Ø"+Num(s.A)+" 深 "+Num(s.End)+"（余 "+Num(Size.Stock-s.End)+"）"))+"，Ø"+Num(Size.Pilot)+" 贯穿";
             if(Size.Compound)
                 return (Size.Face==Side.Rear?"反面":"正面")+" X="+Num(X)+" Y="+Num(Y)+
-                    "，"+Expected(Size,1).Replace("<HOLE-SPOT>","保护沉孔 ").Replace("<MOD-DIAM>","Ø").Replace("<HOLE-DEPTH>"," 深 ")+
+                    "，"+CompoundThread(Size)+"，"+(Size.EntryKind==HoleDesign.Entry.Chamfer?"孔口倒角 ":"")+
+                    CompoundEntry(Size).Replace("<HOLE-SPOT>","保护沉孔 ").Replace("<MOD-DIAM>","Ø").Replace("<HOLE-DEPTH>"," 深 ")+
                     "，下段有效牙深 "+Num(Size.ThreadDepth)+" mm";
             if(Size.Type==Kind.Countersink)
                 return (Size.Face==Side.Rear?"反面":"正面")+" X="+Num(X)+" Y="+Num(Y)+
@@ -161,7 +162,7 @@ namespace SWOffline.Layout {
             // Some 2021 cuts expose only the recess from the rear. Accept a
             // split callout only with a second native edge on the front face
             // of the very same scheduled through hole, independent of order.
-            foreach(var group in groups.Where(g=>g.Key.Type==Kind.Counterbore &&
+            foreach(var group in groups.Where(g=>!g.Key.Compound && g.Key.Type==Kind.Counterbore &&
                 g.Key.Face==Side.Rear && g.Count()==1)){
                 var hole=group.Single();
                 var spec=group.Key;
@@ -212,12 +213,8 @@ namespace SWOffline.Layout {
             var fit=Supplement(s);
             var side=s.Face==Side.Rear?"反面":"";
             if(s.Compound){
-                if(count<1 || !BoundCompound(s))throw new InvalidDataException("H49 螺纹孔入口设计与下段孔壁不一致。");
-                var thread="M"+Num(s.Nominal)+(DefaultPitch(s)?"":"X"+Num(s.Pitch))+s.HandSuffix;
-                var entry=s.EntryKind==HoleDesign.Entry.Chamfer?
-                    Num(s.Depth)+"X"+Num(s.EntryAngle/2)+"°":
-                    "<HOLE-SPOT><MOD-DIAM>"+Num(s.Outer)+"<HOLE-DEPTH>"+Num(s.Depth);
-                return (count>1?count+"X":"")+side+thread+entry;
+                if(count<1 || !BoundCompound(s))throw new InvalidDataException("H51 螺纹孔入口设计与下段孔壁不一致。");
+                return (count>1?count+"X":"")+side+CompoundThread(s)+CompoundEntry(s);
             }
             if(s.Purpose==HoleDesign.Use.Thread){
                 if(BoundTap(s)){
