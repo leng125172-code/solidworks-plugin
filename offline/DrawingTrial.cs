@@ -18,6 +18,7 @@ namespace SWOffline {
             switch(mode){
                 case "engbm02part":case "engbm02drawing":return Bm02Kind.Plain;
                 case "engbm02tappart":case "engbm02tapdrawing":return Bm02Kind.Tapped;
+                case "engbm02finepart":case "engbm02finedrawing":return Bm02Kind.Fine;
                 case "engbm02lhpart":case "engbm02lhdrawing":return Bm02Kind.LeftHand;
                 case "engbm02conflict":case "engbm02conflictdrawing":return Bm02Kind.Conflict;
                 case "engbm02suppressedpart":case "engbm02suppresseddrawing":return Bm02Kind.Suppressed;

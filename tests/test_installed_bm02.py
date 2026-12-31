@@ -9,23 +9,29 @@ from unittest.mock import patch
 
 from check_engineer import verify_product
 import check_installed_bm02 as bm
+import compare_bm02_hand as paired
 from test_h13_callouts import dia, word
 import test_installed_h07 as h07
 
 
-def sheet(scale=.5,tapped=False,lh=False):
+def sheet(scale=.5,tapped=False,lh=False,fine=False):
     left,bottom=48,126
     right,top=left+250*scale,bottom-150*scale
     corners=[(left,top),(right,top),(right,bottom),(left,bottom)]
     lines=list(zip(corners,corners[1:]+corners[:1]))
     words=[]
-    for x,r,lift,text in ((35,4.25 if lh else 2.5,12,'5'),(90,3.4,36,'6.8')):
+    radii=(4.4,5.25) if fine else (4.25 if lh else 2.5,3.4)
+    for x,r,lift,text in ((35,radii[0],12,'5'),(90,radii[1],36,'6.8')):
         cx,cy=left+x*scale,bottom-30*scale
         x,y=left-18,cy-lift
         ratio=r*scale/bm.dist((x,y),(cx,cy))
         px,py=cx+(x-cx)*ratio,cy+(y-cy)*ratio
         lines.append(((px,py),(x,y)))
         if tapped:
+            if fine:
+                lines.append(((x-19,y),(x,y)))
+                words.append(word(x-17,y-2.5,'M10×1.25' if text=='5' else 'M12x1.5'))
+                continue
             if lh and text=='5':
                 lines.append(((x-18,y),(x,y)))
                 words.extend([word(x-16,y-2.5,'M10'),word(x-9,y-2.5,'-LH')])
@@ -43,6 +49,40 @@ def sheet(scale=.5,tapped=False,lh=False):
 
 
 class BM02PDF(unittest.TestCase):
+    def test_fine_pitch_must_print_once_on_the_correct_shelf(self):
+        for mode in bm.FINE:
+            for scale in (.25,.4,.5,1):
+                lines,words=sheet(scale,tapped=True,fine=True)
+                bm.check_callouts(lines,words,mode)
+                split=[]
+                for text,(x,y,_,_) in words:
+                    split.extend(word(x+i*2,y+1.5,t) for i,t in enumerate(text.replace('x','X')))
+                bm.check_callouts(lines,list(reversed(split)),mode)
+                wrong=sheet(scale,tapped=True,lh=True)[0]
+                with self.assertRaisesRegex(ValueError,'wrong fine tap rim'):
+                    bm.check_callouts(lines[:4]+[wrong[4]]+lines[5:],words,mode)
+                with self.assertRaises(ValueError):
+                    bm.check_callouts(lines[:6]+[wrong[6]]+lines[7:],words,mode)
+            for index,wrong in enumerate((('M10','M10×1.5','M10X1,25','M10X1a25','M10*1.25','M10×1.25×1.25',
+                                           'M10X1.25-6H','M10X1.25-LH','M10X1.25贯穿','M12X1.5'),
+                                          ('M12','M12x1.75','M12X1.50','M12X1.5-RH','M12X1.5深15','M10X1.25'))):
+                for label in wrong:
+                    changed=words.copy()
+                    changed[index]=(label,words[index][1])
+                    with self.subTest(mode=mode,label=label),self.assertRaises(ValueError):
+                        bm.check_callouts(lines,changed,mode)
+            bm.check_callouts(lines,words+[word(70,100,'150'),word(80,120,'0.561')],mode)
+            for extra in ('×1.25','x1.5','X','M10X1.25','1.5','1.25','8.8','10.5',
+                          '6H','-LH','-RH','左旋','THRU','底孔'):
+                with self.subTest(mode=mode,extra=extra),self.assertRaises(ValueError):
+                    bm.check_callouts(lines,words+[word(70,100,extra)],mode)
+            for invalid in (split[1:],split[:-1],split+[split[-1]],split[:-1]+[word(70,100,'5')],
+                            split[:-1]+[word(25,lines[7][1][1]+2,'5')]):
+                with self.assertRaises(ValueError):
+                    bm.check_callouts(lines,invalid,mode)
+            with self.assertRaises(ValueError):
+                bm.check_callouts(lines,words,bm.LH[0])
+
     def test_lh_measured_rim_and_visible_qualifier(self):
         for mode in bm.LH:
             lines,words=sheet(tapped=True,lh=True)
@@ -57,7 +97,7 @@ class BM02PDF(unittest.TestCase):
 
     def test_every_bm02_delivery_requires_each_witness(self):
         for mode in bm.MODES:
-            lines,words=sheet(tapped=mode in bm.TAPPED,lh=mode in bm.LH)
+            lines,words=sheet(tapped=mode in bm.TAPPED,lh=mode in bm.LH,fine=mode in bm.FINE)
             bm.check_callouts(lines,words,mode)
             for i in (-3,-2,-1):
                 with self.subTest(mode=mode,missing=i),self.assertRaisesRegex(ValueError,'ambiguous X witness'):
@@ -70,7 +110,7 @@ class BM02PDF(unittest.TestCase):
         # shelf with it. Its label and attachment are still correct.
         for mode in bm.MODES:
             tapped=mode in bm.TAPPED
-            lines,words=sheet(tapped=tapped,lh=mode in bm.LH)
+            lines,words=sheet(tapped=tapped,lh=mode in bm.LH,fine=mode in bm.FINE)
             i=6 if tapped else 6+len(dia(0,0))
             (px,py),(x,y)=lines[i]
             cy=126-30*.5
@@ -193,6 +233,13 @@ class BM02Receipt(unittest.TestCase):
         self.row.update(mode='engbm02part',bm02FilesVerified=True,trial=self.trial)
         if mode in bm.TAPPED:
             self.tapped()
+        if mode in bm.FINE:
+            self.row['mode']=mode
+            self.trial.update(bm02Bound='tap-fine-through-2',bm02TapDesign='M10x1.25-6H:15/M12x1.5-6H:15',
+                              bm02Rim='35,30,8.8/90,30,10.5')
+            for prefix in ('bm02Work','bm02Saved'):
+                self.trial.update({prefix+'Printed0':'M10X1.25',prefix+'Printed1':'M12X1.5',
+                                   prefix+'Marks':'M10X1.25,M12X1.5'})
         if mode in bm.LH:
             self.row['mode']=mode
             self.trial.update(bm02Bound='tap-lh-through-2',bm02TapDesign='M10x1.5-6H-LH:15/M8x1.25-6H-RH:15',
@@ -245,6 +292,55 @@ class BM02Receipt(unittest.TestCase):
                     bm02TapDesign='M10x1.5-6H-RH:15/M8x1.25-6H-RH:15',bm02Rim='35,30,5/90,30,6.8').items():
                 with self.assertRaises(ValueError):
                     verify_product(dict(self.row,trial={**self.trial,key:value}),mode,self.row['engineerHash'])
+
+    def test_fine_design_and_printed_pitch_must_survive_reopen(self):
+        for mode in bm.FINE:
+            self.configure(mode)
+            digest=self.row['engineerHash']
+            verify_product(self.row,mode,digest)
+            for key in self.trial:
+                with self.subTest(mode=mode,missing=key),self.assertRaises(ValueError):
+                    verify_product(dict(self.row,trial={k:v for k,v in self.trial.items() if k!=key}),mode,digest)
+            for key,value in dict(bm02Bound='tap-through-2',bm02TapDesign='M10x1.5-6H:15/M12x1.25-6H:15',
+                                  bm02Rim='35,30,8.5/90,30,10.5').items():
+                with self.subTest(mode=mode,key=key),self.assertRaises(ValueError):
+                    verify_product(dict(self.row,trial={**self.trial,key:value}),mode,digest)
+            for prefix in ('bm02Work','bm02Saved'):
+                for key,value in dict(Printed0='M10',Printed1='M12X1.5-LH',Printed2='M12X1.5',
+                                      Marks='M10X1.25,M12X1.75',Threads='1').items():
+                    with self.subTest(mode=mode,key=prefix+key),self.assertRaises(ValueError):
+                        verify_product(dict(self.row,trial={**self.trial,prefix+key:value}),mode,digest)
+            # Even identical work and reopened labels must match literally.
+            for label in ('M10X1a25','M10X1,25','M10x1.25','M10×1.25','M10X1.25-6H'):
+                bad=dict(self.trial,bm02WorkPrinted0=label,bm02SavedPrinted0=label)
+                with self.subTest(mode=mode,label=label),self.assertRaises(ValueError):
+                    verify_product(dict(self.row,trial=bad),mode,digest)
+
+    def test_fine_pair_must_reaudit_the_same_specimen_on_both_entries(self):
+        self.configure(bm.FINE[0])
+        part=bm._features(self.row)
+        self.configure(bm.FINE[1])
+        drawing=bm._features(self.row)
+        drawing.update(runId='9'*32,fixtureId='8'*32)
+        stage=Path('stage')
+        with patch.object(paired,'checked',side_effect=[part,drawing]), \
+             patch.object(paired,'page',side_effect=['gray','gray']):
+            self.assertEqual(paired.check(stage,*map(Path,bm.FINE)),'gray')
+        for names in (bm.FINE[::-1],(bm.FINE[0],bm.LH[1]),(bm.LH[0],bm.FINE[1])):
+            with self.assertRaisesRegex(ValueError,'same specimen'):
+                paired.check(stage,*map(Path,names))
+        with self.assertRaisesRegex(ValueError,'printed page'):
+            paired.compare(part,drawing,'gray','changed',bm.FINE)
+        with self.assertRaisesRegex(ValueError,'thread specification'):
+            paired.compare(part,drawing,'gray','gray',bm.LH)
+        for key,value in dict(runId=part['fixtureId'],probeHash='F'*64,files=part['files'],
+                              features=drawing['features'][::-1]).items():
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                paired.compare(part,{**drawing,key:value},'gray','gray',bm.FINE)
+        for row in (part,drawing):
+            row['features'][0]['thread']['pitch']=1.5
+        with self.assertRaisesRegex(ValueError,'thread specification'):
+            paired.compare(part,drawing,'gray','gray',bm.FINE)
 
     def test_installed_evidence(self):
         digest=self.row['engineerHash']
@@ -351,12 +447,13 @@ class BM02Receipt(unittest.TestCase):
                 self.assertEqual(inventory['case'],'TC-ERR-03')
                 self.assertEqual(inventory['suppressed'],[dict(x=170,y=90,diameter=12)])
             else:
-                self.assertEqual(inventory['case'],'TC-TAP-05' if mode in bm.LH else 'TC-ERR-01')
+                self.assertEqual(inventory['case'],'TC-TAP-05' if mode in bm.LH+bm.FINE else 'TC-ERR-01')
                 self.assertNotIn('suppressed',inventory)
             self.assertEqual(inventory['files'],{name:sha256(buf).hexdigest() for name,buf in self.files.items()})
             self.assertEqual(len(inventory['features']),2)
             first=(8.5,'M10-LH',1.5) if mode in bm.LH else (5,'M6',1)
-            for row,x,(d,t,p) in zip(inventory['features'],(35,90),(first,(6.8,'M8',1.25))):
+            expected=((8.8,'M10X1.25',1.25),(10.5,'M12X1.5',1.5)) if mode in bm.FINE else (first,(6.8,'M8',1.25))
+            for row,x,(d,t,p) in zip(inventory['features'],(35,90),expected):
                 thread=dict(designation=t,pitch=p,tolerance='6H',depth=15) if mode in bm.TAPPED else None
                 if mode in bm.LH:
                     thread.update(hand='LH' if x==35 else 'RH')

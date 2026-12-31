@@ -248,6 +248,19 @@ print(json.dumps(r))
             self.assertNotEqual(run(trial=dict(lh,bm02SavedPrinted0='M10')),0)
             with patch.dict(os.environ,SW_TEST_HOST='other'):
                 self.assertEqual(run(),2)
+            mode='engbm02finepart'
+            fine=dict(tap,bm02Bound='tap-fine-through-2',bm02TapDesign='M10x1.25-6H:15/M12x1.5-6H:15',
+                      bm02Rim='35,30,8.8/90,30,10.5')
+            for prefix in ('bm02Work','bm02Saved'):
+                fine.update({prefix+'Marks':'M10X1.25,M12X1.5',prefix+'Printed0':'M10X1.25',prefix+'Printed1':'M12X1.5'})
+            report.update(mode=mode,trial=fine)
+            self.assertEqual(run(),0)
+            self.assertNotEqual(run(trial=lh),0)
+            self.assertNotEqual(run(trial=dict(fine,bm02SavedPrinted0='M10')),0)
+            self.assertNotEqual(run(trial=dict(fine,bm02WorkPrinted1='M12X1a5',bm02SavedPrinted1='M12X1a5')),0)
+            self.assertNotEqual(run(trial=dict(fine,bm02TapDesign='M10x1.5-6H:15/M12x1.5-6H:15')),0)
+            with patch.dict(os.environ,SW_TEST_HOST='other'):
+                self.assertEqual(run(),2)
             hidden=dict(t,bm02Suppressed='170/90/12')
             mode='engbm02suppressedpart'
             report.update(mode=mode,trial=hidden)
@@ -255,7 +268,8 @@ print(json.dumps(r))
             self.assertNotEqual(run(trial=t),0)
             self.assertNotEqual(run(trial=dict(hidden,bm02SavedX='0,35,90,170')),0)
             for mode,base,other in (('engbm02drawing',t,tap),('engbm02tapdrawing',tap,t),
-                                    ('engbm02suppresseddrawing',hidden,t),('engbm02lhdrawing',lh,tap)):
+                                    ('engbm02suppresseddrawing',hidden,t),('engbm02lhdrawing',lh,tap),
+                                    ('engbm02finedrawing',fine,lh)):
                 existing=dict(entryPoint='SLDDRW',bm02Initial='4/0/0',bm02KeptX='0,35,90',
                               bm02Input='unchanged',bm02Repeat='unchanged',bm02InputSha256='d'*64)
                 draw=dict(base,**existing)

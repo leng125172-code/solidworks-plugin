@@ -1,4 +1,4 @@
-"""BM-02 / TC-ERR-01. Audit the installed part and drawing commands and original exports."""
+"""BM-02. Audit the installed part and drawing commands and original exports."""
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -24,9 +24,10 @@ DRAWING='engbm02drawing'
 TAP_DRAWING='engbm02tapdrawing'
 SUPPRESSED=('engbm02suppressedpart','engbm02suppresseddrawing')
 LH=('engbm02lhpart','engbm02lhdrawing')
-DRAWINGS=(DRAWING,TAP_DRAWING,SUPPRESSED[1],LH[1])
-TAPPED=(TAP_MODE,TAP_DRAWING,*LH)
-MODES=(MODE,TAP_MODE,LH[0],SUPPRESSED[0],*DRAWINGS)
+FINE=('engbm02finepart','engbm02finedrawing')
+DRAWINGS=(DRAWING,TAP_DRAWING,SUPPRESSED[1],LH[1],FINE[1])
+TAPPED=(TAP_MODE,TAP_DRAWING,*LH,*FINE)
+MODES=(MODE,TAP_MODE,LH[0],FINE[0],SUPPRESSED[0],*DRAWINGS)
 FILES={'demo.SLDPRT':'partHash',STEM+'.SLDDRW':'bm02DrawingSha256',STEM+'.pdf':'bm02PdfSha256'}
 BY_MODE={mode:({**FILES,'demo.SLDDRW':'bm02InputSha256'} if mode in DRAWINGS else FILES) for mode in MODES}
 SITES=((35,30,5),(90,30,6.8))
@@ -34,13 +35,21 @@ TAPS=('M6','M8')
 
 
 def case_id(mode):
-    if mode in LH:
+    if mode in LH or mode in FINE:
         return 'TC-TAP-05'
     return 'TC-ERR-03' if mode in SUPPRESSED else 'TC-ERR-01'
 
 
 def designations(mode):
+    if mode in FINE:
+        return ('M10X1.25','M12X1.5')
     return ('M10-LH','M8') if mode in LH else TAPS
+
+
+def sites(mode):
+    if mode in FINE:
+        return ((35,30,8.8),(90,30,10.5))
+    return ((35,30,8.5),SITES[1]) if mode in LH else SITES
 
 
 def verify_delivery(data,mode=MODE):
@@ -75,20 +84,29 @@ def verify_delivery(data,mode=MODE):
     else:
         require(not any(re.match(r'bm02(Input|Initial|KeptX|Repeat|OpenLock)',key,re.I)
                         for key in trial),'BM-02 drawing evidence on part command')
-    if mode in LH:
+    if mode in FINE:
+        bound='tap-fine-through-2'
+        require(trial.get('bm02TapDesign')=='M10x1.25-6H:15/M12x1.5-6H:15','TC-TAP-05 bound fine pitch')
+    elif mode in LH:
+        bound='tap-lh-through-2'
         require(trial.get('bm02TapDesign')=='M10x1.5-6H-LH:15/M8x1.25-6H-RH:15','TC-TAP-05 bound thread hands')
     elif tapped:
+        bound='tap-through-2'
         require(trial.get('bm02TapDesign')=='M6x1-6H:15/M8x1.25-6H:15','BM-02 bound tap design')
     else:
+        bound='plain-through-2'
         require('bm02TapDesign' not in trial,'BM-02 unexpected tap design')
+    rim='/'.join(','.join(map(str,site)) for site in sites(mode))
     for key,value in dict(entryPoint='SLDDRW' if drawing else 'SLDPRT',draftPair='saved',
-                          bm02Bound='tap-lh-through-2' if mode in LH else 'tap-through-2' if tapped else 'plain-through-2',
+                          bm02Bound=bound,
                           bm02Source='unchanged',bm02Reopened='3',bm02ReviewButton='available',
                           bm02DatumPrompt='verified',bm02SavePrompt='verified',bm02Formats='default',
-                          bm02Delivery='SLDDRW+PDF',bm02Rim='35,30,8.5/90,30,6.8' if mode in LH else '35,30,5/90,30,6.8').items():
+                          bm02Delivery='SLDDRW+PDF',bm02Rim=rim).items():
         require(trial.get(key)==value,key)
     require(trial.get('bm02SheetMm') in SHEETS,'BM-02 sheet')
     for prefix in ('bm02Work','bm02Saved'):
+        require({k for k in trial if k.lower().startswith((prefix+'Printed').lower())}==
+                {prefix+'Printed0',prefix+'Printed1'},prefix+'Printed count')
         for key,value in dict(X='0,35,90',Y='0,30,150',Widths='250',Thickness='15',
                               XOverrides='0',YOverrides='0',Views='3',Sections='0',Face='both',
                               Marks=','.join(designations(mode)) if tapped else 'D5:THRU,D6.8:THRU',
@@ -97,7 +115,7 @@ def verify_delivery(data,mode=MODE):
         for index,diameter in enumerate((r'5(?:\.0+)?',r'6\.80*')):
             key=prefix+'Printed'+str(index)
             raw=trial.get(key)
-            expected=designations(mode)[index] if tapped else '<MOD-DIAM>'+diameter+'(?:完全)?贯穿'
+            expected=re.escape(designations(mode)[index]) if tapped else '<MOD-DIAM>'+diameter+'(?:完全)?贯穿'
             require(isinstance(raw,str) and re.fullmatch(expected,raw)
                     and raw==trial.get('bm02WorkPrinted'+str(index)),key)
         for axis in ('XRefs','YRefs'):
@@ -169,14 +187,15 @@ def _tap_row(lines,words,leader,designation):
     require(len(shelves)==1,'BM-02 missing or repeated tap shelf')
     (left,y),(right,_)=shelves[0]
     tokens=[]
-    for text,(x0,y0,x1,y1) in words:
+    for index,(text,(x0,y0,x1,y1)) in enumerate(words):
         if x1<=left-.3 or x0>=right+.3 or y1<=y-5 or (y0>y and (y0+y1)/2>=y+5):
             continue
         require(left-.3<=x0<x1<=right+.3 and abs((y0+y1)/2-y+2.5)<1,
                 'BM-02 tap displaced, obscured or second row')
-        tokens.append((x0,x1,text))
+        tokens.append((x0,x1,text,index))
     tokens.sort()
-    require(''.join(t for _,_,t in tokens)==designation and
+    label=''.join(t for _,_,t,_ in tokens).replace('x','X').replace('×','X')
+    require(label==designation and
             all(a[1]<=b[0]+.1 for a,b in zip(tokens,tokens[1:])),'BM-02 wrong tap designation')
     for a,b in lines:
         if sorted((a,b))==shelves[0] or (a,b)==leader or (b,a)==leader:
@@ -186,6 +205,7 @@ def _tap_row(lines,words,leader,designation):
         lower=all(left-.15<=x<=right+.15 and y<=v<y+5 for x,v in (a,b))
         require(not lower and not _touches(a,b,left,right,y-5,y+.1),
                 'BM-02 tap interference or extra symbol')
+    return {index for _,_,_,index in tokens}
 
 
 def check_callouts(lines,words,mode=MODE):
@@ -195,7 +215,10 @@ def check_callouts(lines,words,mode=MODE):
     # extracted text. Verify the actual digits by position at each shelf.
     taps=re.findall(r'[MＭ]\s*\d',text,re.I)
     if mode in TAPPED:
-        require(len(re.findall('[MＭ]',text,re.I))==2 and not re.search(r'贯|穿|深|6H|[×xX]\s*\d',text),
+        # Each fine pitch must also appear on its own shelf in reading order.
+        # Count separators independently to reject stray or repeated pitches.
+        require(len(re.findall('[MＭ]',text,re.I))==2 and not re.search(r'贯|穿|深|6H',text,re.I) and
+                len(re.findall('[×xX]',text))==(2 if mode in FINE else 0),
                 'BM-02 missing or redundant tap text')
     else:
         require(not taps and text.count('穿')==2,'BM-02 unexpected plain hole text')
@@ -204,8 +227,8 @@ def check_callouts(lines,words,mode=MODE):
         'BM-02 incorrect semantics, callout count or section')
     (left,bottom),scale=_front(lines)
     leaders=[]
-    sites=((35,30,8.5),SITES[1]) if mode in LH else SITES
-    for index,(x,y,d) in enumerate(sites):
+    tap_words=set()
+    for index,(x,y,d) in enumerate(sites(mode)):
         centre=(left+x*scale,bottom-y*scale)
         hits=[]
         for a,b in lines:
@@ -218,11 +241,22 @@ def check_callouts(lines,words,mode=MODE):
                     (a[0]-centre[0])*(b[0]-a[0])+(a[1]-centre[1])*(b[1]-a[1])>0):
                 hits.append((a,b))
         require(len(hits)==1,'BM-02 missing or repeated leader at X='+str(x))
+        if mode in FINE:
+            # At 1:2 an 8.5 mm LH rim and the 8.8 mm fine rim differ by
+            # only 0.075 mm in projected radius. Check the unique tip again.
+            require(abs(dist(hits[0][0],centre)-d*scale/2)<min(.05,.12*scale),
+                    'BM-02 wrong fine tap rim at X='+str(x))
         if mode in TAPPED:
-            _tap_row(lines,words,hits[0],designations(mode)[index])
+            tap_words.update(_tap_row(lines,words,hits[0],designations(mode)[index]))
         else:
             _plain_row(lines,words,hits[0][1],d)
         leaders.append(hits[0])
+    if mode in FINE:
+        # A detached pitch or pilot elsewhere on the page is still an
+        # extra annotation. Ignore the two already verified shelves.
+        outside=''.join(t for i,(t,_) in enumerate(words) if i not in tap_words)
+        require(not re.search(r'[LR]H|[左右]旋|THRU|THROUGH|[45678][GH]|1[.,]\d|8[.,]8|10[.,]5',outside,re.I),
+                'BM-02 unexpected fine thread qualifier')
     # Use the original vertical witness spans, including the datum at
     # X=0. A leader can miss the other leader yet cut two ordinates.
     for x in (0,35,90):
@@ -275,6 +309,8 @@ def _features(data):
             spec,depth=detail.split(':')
             pitch,grade,*hand=spec.split('-')
             thread=dict(designation=size,pitch=float(pitch),tolerance=grade,depth=float(depth))
+            if data['mode'] in FINE:
+                thread.update(designation=size+'X'+pitch)
             if data['mode'] in LH:
                 thread.update(hand=hand[0],designation=size+('-LH' if hand[0]=='LH' else ''))
         rows.append(dict(type='through-hole',geometry=dict(x=x,y=y,diameter=d,depth=thickness,

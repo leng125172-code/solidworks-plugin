@@ -35,8 +35,9 @@ namespace SWOffline {
     public sealed partial class DrawingTrial {
         // TC-ERR-01 and TC-TAP-05. The requested trial selects the expectation.
         string[] InspectBm02(IModelDoc2 doc,IModelDoc2 part,bool delivered,Bm02Kind kind){
-            bool left=kind==Bm02Kind.LeftHand;
-            bool tapped=kind==Bm02Kind.Tapped || left;
+            var taps=Bm02Taps(kind);
+            bool left=kind==Bm02Kind.LeftHand,fine=kind==Bm02Kind.Fine;
+            bool tapped=taps!=null;
             if(kind==Bm02Kind.Suppressed)CheckBm02Suppressed(part);
             string phase=delivered?"bm02Saved":"bm02Work";
             var drawing=(IDrawingDoc)doc;
@@ -69,7 +70,9 @@ namespace SWOffline {
                 axes.Length==2 && axes.All(a=>a.Profile.Through && a.Profile.Type==HoleProfile.Shape.Straight &&
                     a.Profile.Thickness==15 && a.Profile.Remaining==0 && a.Profile.Walls.Length==1),phase+"Solid");
             var bores=axes.Select(a=>BoreGeometry.ForCallout(a)).ToArray();
-            Check(bores[0].X==35 && bores[0].Size.Pilot==(left?8.5:5) && bores[1].X==90 && bores[1].Size.Pilot==6.8 &&
+            if(fine)CheckBm02Fine(part,phase);
+            Check(bores[0].X==35 && bores[0].Size.Pilot==(taps?[0].pilot??5) &&
+                bores[1].X==90 && bores[1].Size.Pilot==(taps?[1].pilot??6.8) &&
                 bores.All(b=>b.Y==30 && b.Size.Face==BoreGeometry.Side.Both && b.Size.Type==BoreGeometry.Kind.Through &&
                     b.Size.Purpose==HoleDesign.Use.Plain && String.IsNullOrEmpty(b.Size.Basis)),phase+"Geometry");
             // Bind verifies named front rims against the measured body and reads
@@ -88,7 +91,7 @@ namespace SWOffline {
                         row.Face==BoreGeometry.Side.Both && row.Through && !records[i].Site.Profile.Rear &&
                         spec.Basis==(i==0?"D01":"D02") && spec.Purpose==HoleDesign.Use.Thread &&
                         records[i].LeftHand==(left && i==0) && spec.LeftHand==records[i].LeftHand &&
-                        spec.Nominal==(i==0?(left?10:6):8) && spec.Pitch==(i==0?(left?1.5:1):1.25) && spec.Tolerance=="6H" &&
+                        spec.Nominal==taps[i].nominal && spec.Pitch==taps[i].pitch && spec.Tolerance=="6H" &&
                         spec.ThreadDepth==15 && spec.Stock==15,phase+"Tap"+i);
                 }
                 facts["bm02TapDesign"]=String.Join("/",bores.Select(b=>{
@@ -154,18 +157,19 @@ namespace SWOffline {
                 var circle=notes[i].circle;
                 rims[i]=FormattableString.Invariant($"{circle[0]*1000:0.######},{circle[1]*1000:0.######},{circle[6]*2000:0.######}");
                 var shot=DisplayReader.Read(note);
-                var raw=String.Concat(shot.Text.Select(t=>t.Text)).Replace(" ","");
+                var raw=String.Concat(shot.Text.Select(t=>t.Text));
+                raw=fine?Bm02PitchMark(raw):raw.Replace(" ","");
                 var exact=i==0?@"\A<MOD-DIAM>5(?:\.0+)?(?:完全)?贯穿\z":@"\A<MOD-DIAM>6\.80*(?:完全)?贯穿\z";
                 Check(shot.Issues.Count==0 && shot.Text.All(t=>Math.Abs(t.RawAngle)<1e-6) &&
-                    (tapped?raw==(i==0?(left?"M10-LH":"M6"):"M8"):System.Text.RegularExpressions.Regex.IsMatch(raw,exact)),phase+"Callout"+i);
+                    (tapped?raw==(left && i==0?"M10-LH":taps[i].size):System.Text.RegularExpressions.Regex.IsMatch(raw,exact)),phase+"Callout"+i);
                 facts[phase+"Printed"+i]=raw;
                 marks[i]=tapped?raw:"D"+Value(note)+":THRU";
             }
             string rim=String.Join("/",rims);
             facts["bm02Rim"]=rim;
             facts[phase+"Marks"]=String.Join(",",marks);
-            Check(rim==(left?"35,30,8.5/90,30,6.8":"35,30,5/90,30,6.8") &&
-                facts[phase+"Marks"]==(left?"M10-LH,M8":tapped?"M6,M8":"D5:THRU,D6.8:THRU"),phase+"MarkRoles");
+            Check(rim==(fine?"35,30,8.8/90,30,10.5":left?"35,30,8.5/90,30,6.8":"35,30,5/90,30,6.8") &&
+                facts[phase+"Marks"]==(fine?"M10X1.25,M12X1.5":left?"M10-LH,M8":tapped?"M6,M8":"D5:THRU,D6.8:THRU"),phase+"MarkRoles");
             facts[phase+"References"]="verified";
             return views.Positions().Concat(new[]{rim,sheet,facts[phase+"Marks"],stamp??""})
                 .Concat(views.All.Select(v=>Signature(v).Replace("@"+Path.GetFileName(doc.GetPathName())+" ","@drawing ")))

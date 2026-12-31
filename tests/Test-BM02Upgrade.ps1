@@ -87,6 +87,12 @@ if($original.trial.entryPoint -ceq 'SLDDRW'){
 if($original.mode -ceq 'engbm02suppresseddrawing'){
     Reject bm02Suppressed '170/90/10' -Trial
 }
+if($original.mode -cin 'engbm02finepart','engbm02finedrawing'){
+    Reject bm02TapDesign 'M10x1.5-6H:15/M12x1.5-6H:15' -Trial
+    Reject bm02WorkPrinted1 'M12' -Trial
+    Reject bm02SavedPrinted0 'M10X1a25' -Trial
+    Reject bm02Rim '35,30,8.5/90,30,10.5' -Trial
+}
 if($original.mode -cin 'engbm02lhpart','engbm02lhdrawing'){
     Reject bm02TapDesign 'M10x1.5-6H-RH:15/M8x1.25-6H-RH:15' -Trial
 }

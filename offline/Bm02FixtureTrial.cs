@@ -7,9 +7,52 @@ using SWOffline.Layout;
 
 namespace SWOffline {
     public sealed partial class DrawingTrial {
-        enum Bm02Kind { None, Plain, Tapped, LeftHand, Conflict, Suppressed }
+        enum Bm02Kind { None, Plain, Tapped, LeftHand, Fine, Conflict, Suppressed }
         const string Bm02CutName="BM02_Cut_170_90";
         const int Bm02Config=(int)swInConfigurationOpts_e.swThisConfiguration;
+
+        // Explicit fixture expectations in X order, independent of the schedule readback.
+        static (string size,double pilot,double nominal,double pitch)[] Bm02Taps(Bm02Kind kind){
+            switch(kind){
+                case Bm02Kind.Tapped:return new[]{("M6",5d,6d,1d),("M8",6.8,8d,1.25)};
+                case Bm02Kind.LeftHand:return new[]{("M10",8.5,10d,1.5),("M8",6.8,8d,1.25)};
+                case Bm02Kind.Fine:return new[]{("M10X1.25",8.8,10d,1.25),("M12X1.5",10.5,12d,1.5)};
+                default:return null;
+            }
+        }
+
+        static string Bm02PitchMark(string text)=>text?.Replace('x','X').Replace('×','X');
+
+        // TC-TAP-05 requires a native fine size, even if an explicit schedule
+        // could otherwise supplement a Wizard that returns only the nominal.
+        void CheckBm02Fine(IModelDoc2 part,string phase){
+            var taps=Bm02Taps(Bm02Kind.Fine);
+            for(int i=0;i<taps.Length;i++){
+                string id=i==0?"T01":"T02",key=phase+id;
+                var edge=((IPartDoc)part).GetEntityByName(id,(int)swSelectType_e.swSelEDGES) as IEdge;
+                Check(edge!=null,key+"Edge");
+                var adjacent=edge.GetTwoAdjacentFaces2() as object[];
+                Check(adjacent?.Length==2,key+"Faces");
+                var wall=adjacent.OfType<IFace2>().SingleOrDefault(f=>((ISurface)f.GetSurface()).IsCylinder());
+                Check(wall!=null,key+"Wall");
+                var axis=((ISurface)wall.GetSurface()).CylinderParams as double[];
+                Check(axis!=null && axis.Length>=7 && BoreGeometry.Mm(axis[0])==(i==0?35:90) &&
+                    BoreGeometry.Mm(axis[1])==30,key+"Axis");
+                double measured=BoreGeometry.Mm(2*axis[6]);
+                var feature=wall.GetFeature() as IFeature;
+                var data=feature?.GetDefinition() as IWizardHoleFeatureData2;
+                Check(data!=null && data.Type==(int)swWzdHoleTypes_e.swTapThruCosmeticThread &&
+                    data.ThreadEndCondition==(int)swWzdHoleThreadEndCondition_e.swEndThreadTypeTHROUGH_ALL &&
+                    (data.ThreadDepth==0 || Math.Abs(data.ThreadDepth-.015)<1e-8),key+"Wizard");
+                double drill=BoreGeometry.Mm(data.ThruTapDrillDiameter);
+                if(measured!=taps[i].pilot || drill!=taps[i].pilot){
+                    facts["bm02PilotMm"]=FormattableString.Invariant($"{measured:0.######}");
+                    facts["bm02WizardPilotMm"]=FormattableString.Invariant($"{drill:0.######}");
+                    Check(false,key+"Pilot");
+                }
+                Check(Bm02PitchMark(data.FastenerSize)==taps[i].size,key+"Size");
+            }
+        }
 
         // TC-ERR-03. The feature must survive save/reopen in the suppressed state.
         // Missing geometry alone would also pass if the third cut had been deleted.
@@ -34,8 +77,9 @@ namespace SWOffline {
         }
 
         void BuildBm02(IModelDoc2 part,string partPath,Bm02Kind kind){
-            bool left=kind==Bm02Kind.LeftHand;
-            bool tapped=kind==Bm02Kind.Tapped || left,conflict=kind==Bm02Kind.Conflict;
+            var taps=Bm02Taps(kind);
+            bool left=kind==Bm02Kind.LeftHand,fine=kind==Bm02Kind.Fine;
+            bool tapped=taps!=null,conflict=kind==Bm02Kind.Conflict;
             const string conflictHeader="7|Plate|R1|1";
             const string conflictRecord="T01|35|30|15|front|through|10.2|15|thread|12|1.75|15|6H|D01|0|0|0|-|-|-|-";
             var fixture=Path.GetFileName(Path.GetDirectoryName(partPath));
@@ -103,25 +147,29 @@ namespace SWOffline {
                 Check(point!=null && point.Length>=3 && Math.Abs(point[0]-x)<1e-9 &&
                     Math.Abs(point[1]-.030)<1e-9 && Math.Abs(point[2]-.015)<1e-9,key+"Point");
                 const int end=(int)swWzdHoleThreadEndCondition_e.swEndThreadTypeTHROUGH_ALL;
+                facts["stage"]=key+"Create";
                 var feature=part.FeatureManager.HoleWizard5((int)swWzdGeneralHoleTypes_e.swWzdTap,
                     (int)swWzdHoleStandards_e.swStandardISO,(int)swWzdHoleStandardFastenerTypes_e.swStandardISOTappedHole,
                     size,(short)1,pilot,.015,-1,.015,-1,-1,-1,-1,-1,
                     (int)swWzdHoleCosmeticThreadTypes_e.swCosmeticThreadWithoutCallout,
                     end,-1,-1,-1,-1,"6H",false,true,true,false,false,false);
                 Check(feature!=null,key+"Create");
-                var data=feature.GetDefinition() as IWizardHoleFeatureData2;
-                Check(data!=null && data.Type==(int)swWzdHoleTypes_e.swTapThruCosmeticThread &&
-                    data.ThreadEndCondition==end && Math.Abs(data.ThruTapDrillDiameter-pilot)<1e-8 &&
-                    (data.ThreadDepth==0 || Math.Abs(data.ThreadDepth-.015)<1e-8),key+"Through");
+                // The fine pair is checked on the rebuilt, named walls by CheckBm02Fine.
+                if(!fine){
+                    var data=feature.GetDefinition() as IWizardHoleFeatureData2;
+                    Check(data!=null && data.Type==(int)swWzdHoleTypes_e.swTapThruCosmeticThread &&
+                        data.ThreadEndCondition==end && Math.Abs(data.ThruTapDrillDiameter-pilot)<1e-8 &&
+                        (data.ThreadDepth==0 || Math.Abs(data.ThreadDepth-.015)<1e-8),key+"Through");
+                }
                 part.ClearSelection2(true);
+                facts["stage"]=key+"Rebuild";
                 part.ForceRebuild3(false);
             }
             BoreGeometry[] Read()=>BoreReader.ReadProfiles(Body()).Select(a=>BoreGeometry.ForCallout(a))
                 .OrderBy(b=>b.X).ToArray();
             if(tapped){
-                if(left)Tap("M10",.035,.0085);
-                else Tap("M6",.035,.005);
-                Tap("M8",.090,.0068);
+                Tap(taps[0].size,.035,taps[0].pilot*.001);
+                Tap(taps[1].size,.090,taps[1].pilot*.001);
             }else{
                 Cut();
                 if(conflict)part.ForceRebuild3(false);
@@ -151,6 +199,10 @@ namespace SWOffline {
                 if(conflict){
                     Add("SWP_Holes",conflictHeader);
                     Add("SWP_Hole_1",conflictRecord);
+                }else if(fine){
+                    Add("SWP_Holes","7|Plate|R1|2");
+                    Add("SWP_Hole_1","T01|35|30|15|front|through|8.8|15|thread|10|1.25|15|6H|D01|0|0|0|-|-|-|-");
+                    Add("SWP_Hole_2","T02|90|30|15|front|through|10.5|15|thread|12|1.5|15|6H|D02|0|0|0|-|-|-|-");
                 }else if(left){
                     // TC-TAP-05. Handedness is supplied by the design, not the pilot or a feature name.
                     Add("SWP_Holes","8|Plate|R1|2");
@@ -208,9 +260,10 @@ namespace SWOffline {
                     record.Basis=="D01" && record.Purpose==HoleDesign.Use.Thread && record.Nominal==12 &&
                     record.Pitch==1.75 && record.ThreadDepth==15 && record.Tolerance=="6H","bm02ConflictDesign");
             }else{
+                if(fine)CheckBm02Fine(part,"bm02Built");
                 var stamp=ModelHoleSchedule.Bind(part,"Plate",bores,null,out var linked);
-                Check(bores.Length==2 && bores[0].X==35 && bores[0].Size.Pilot==(left?8.5:5) &&
-                    bores[1].X==90 && bores[1].Size.Pilot==6.8 &&
+                Check(bores.Length==2 && bores[0].X==35 && bores[0].Size.Pilot==(taps?[0].pilot??5) &&
+                    bores[1].X==90 && bores[1].Size.Pilot==(taps?[1].pilot??6.8) &&
                     bores.All(b=>b.Y==30 && b.Size.Type==BoreGeometry.Kind.Through &&
                         b.Size.Face==BoreGeometry.Side.Both),"bm02Geometry");
                 if(tapped){
@@ -219,8 +272,8 @@ namespace SWOffline {
                         bores.All(b=>BoreGeometry.BoundTap(b.Size) && b.Size.ThreadDepth==15) &&
                         linked[0].LeftHand==left && !linked[1].LeftHand &&
                         bores[0].Size.LeftHand==left && !bores[1].Size.LeftHand &&
-                        bores[0].Size.Nominal==(left?10:6) && bores[0].Size.Pitch==(left?1.5:1) && bores[0].Size.Basis=="D01" &&
-                        bores[1].Size.Nominal==8 && bores[1].Size.Pitch==1.25 && bores[1].Size.Basis=="D02","bm02Tapped");
+                        bores[0].Size.Nominal==taps[0].nominal && bores[0].Size.Pitch==taps[0].pitch && bores[0].Size.Basis=="D01" &&
+                        bores[1].Size.Nominal==taps[1].nominal && bores[1].Size.Pitch==taps[1].pitch && bores[1].Size.Basis=="D02","bm02Tapped");
                 }else Check(stamp==null && linked==null && bores.All(b=>b.Size.Purpose==HoleDesign.Use.Plain &&
                     String.IsNullOrEmpty(b.Size.Basis)),"bm02Plain");
             }
@@ -229,7 +282,7 @@ namespace SWOffline {
             facts["fixtureId"]=fixture;
             facts["partHash"]=LayeredHash(partPath);
             if(conflict)facts["bm02ConflictInput"]="35/30/20/M12";
-            else facts["bm02Bound"]=left?"tap-lh-through-2":tapped?"tap-through-2":"plain-through-2";
+            else facts["bm02Bound"]=fine?"tap-fine-through-2":left?"tap-lh-through-2":tapped?"tap-through-2":"plain-through-2";
             if(kind==Bm02Kind.Suppressed)facts["bm02Suppressed"]="170/90/12";
         }
     }
