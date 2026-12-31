@@ -8,7 +8,7 @@ host=${SW_TEST_HOST:-win10}
 if [[ ("$1" == engh13part || "$1" == engh13drawing || "$1" == engh13change) && "$host" != win10 ]]; then
    echo 'Installed H13 requires the dedicated Win10 desktop' >&2; exit 2
 fi
-if [[ "$1" == engh07part && ( "$host" != win10 || -n ${SW_H13_PROFILE_SHA256:-} ) ]]; then
+if [[ ("$1" == engh07part || "$1" == engh07drawing) && ( "$host" != win10 || -n ${SW_H13_PROFILE_SHA256:-} ) ]]; then
    echo 'Installed H07 requires dedicated Win10 and factory defaults' >&2; exit 2
 fi
 cd "$(dirname "$0")"
@@ -52,14 +52,31 @@ def installed_delivery(data):
                   h13ThreadFirst='H10/H11',h13ReopenedThreadFirst='H10/H11',
                   draftPair='saved',h13Delivery='SLDDRW+PDF',h13Reopened='3',h13Source='unchanged')
     digests=['h13PdfSha256','h13DrawingSha256','partHash']
-    h07=sys.argv[2]=='engh07part'
+    h07=sys.argv[2] in ('engh07part','engh07drawing')
     if h07:
         expected=dict(stage='passed',entryPoint='SLDPRT',h07Bound='H07',h07Reopened='4',
-                      h07Source='unchanged',draftPair='saved')
+                      h07Source='unchanged',draftPair='saved',h07CutMm='4,6,10,10,15',h07Rim='75,45,15')
         digests=['h07PdfSha256','h07DrawingSha256','partHash']
+        if trial.get('h07SheetMm') not in ('210x297','420x297'):
+            return False
+        for prefix in ('h07Work','h07Saved'):
+            for suffix,value in dict(X='0,75',Y='0,45,90',Widths='120',XOverrides='0',YOverrides='0',
+                                     Marks='D10,D15,D6,Z10,Z4',References='verified').items():
+                expected[prefix+suffix]=value
+            for axis,count in (('X',2),('Y',3)):
+                refs=trial.get(prefix+axis+'Refs')
+                if (not isinstance(refs,str) or len(refs.split('/'))!=count or
+                        not all(re.fullmatch(r'[0-9]+(?:\+[0-9]+)*',ref) for ref in refs.split('/'))):
+                    return False
+        if sys.argv[2]=='engh07drawing':
+            expected.update(entryPoint='SLDDRW',h07Input='unchanged',h07Initial='3/0/0',
+                            h07KeptX='0,75',h07Repeat='unchanged')
+            digests.append('h07InputSha256')
+        elif any(k.startswith(('h07Input','h07Initial','h07KeptX','h07Repeat')) for k in trial):
+            return False
         if (data.get('inputPolicy')!='dedicated-win10' or 'inputChanged' in data
                 or data.get('moduleBeforeLoad') is not False or any(k.startswith('h13') for k in data)
-                or any(k.startswith(('h13','h07Preview','h07Auxiliary','h07Discard','h07Pilot','h07Blockers')) for k in trial)):
+                or any(k.startswith(('h13','h07Preview','h07Auxiliary','h07Discard','h07Pilot','h07Blockers','h07Check','draftDiscard')) for k in trial)):
             return False
     elif sys.argv[2]=='engh13change':
         expected=dict(stage='passed',entryPoint='SLDDRW',h13Before='5/5',h13After='6/5',h13Callouts='6/5',
@@ -127,7 +144,7 @@ if (result.get('runId')!=sys.argv[3] or result.get('mode')!=sys.argv[2]
             for k in ('beforeRegister','loadCode','beforeUnload','unloadCode')))
         or (sys.argv[2]=='h13' and (not isinstance(result.get('trial'),dict)
             or result['trial'].get('stage')!='passed' or result['trial'].get('h13Bound')!='12'))
-        or (sys.argv[2] in ('engh07part','engh13part','engh13drawing','engh13change') and not installed_delivery(result))
+        or (sys.argv[2] in ('engh07part','engh07drawing','engh13part','engh13drawing','engh13change') and not installed_delivery(result))
         or (sys.argv[2]=='a4auto' and (not isinstance(result.get('trial'),dict) or any(
             result['trial'].get(k)!=v for k,v in [('stage','passed'),('entryPoint','SLDPRT'),
             ('paperChoice','factory-A4'),('sheetMm','210x297'),('holeScales','1/1/0.8'),
@@ -180,11 +197,11 @@ case "$1" in
    fi ;;
 
 
- engmenu|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engh07part|engh13part|engh13drawing|engh13change|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test)
+ engmenu|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engh07part|engh07drawing|engh13part|engh13drawing|engh13change|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test)
    capture_trial "$1" ;;
  status|remove)
    sshcmd "powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\\Local\\SWOffline\\task.ps1 $1" | tee "reports/$1.log" ;;
- *) echo "usage: ./sw.sh build|engineer|engmenu|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engh07part|engh13part|engh13drawing|engh13change|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test|status|remove"; exit 2;;
+ *) echo "usage: ./sw.sh build|engineer|engmenu|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engh07part|engh07drawing|engh13part|engh13drawing|engh13change|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test|status|remove"; exit 2;;
 esac
 exit $?
 }

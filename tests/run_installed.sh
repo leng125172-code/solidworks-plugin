@@ -18,7 +18,7 @@ elif (( $# == 1 )) && [[ $1 == restart ]]; then
     set -- engsave engload
 else
     for mode in "$@"; do
-        case "$mode" in engmenu|engcoordgap|engrepeat|engbundle|engholes|engh07part|engh13part|engh13drawing|engtemplate|engclose|engslots|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel) ;; *) exit 2;; esac
+        case "$mode" in engmenu|engcoordgap|engrepeat|engbundle|engholes|engh07part|engh07drawing|engh13part|engh13drawing|engtemplate|engclose|engslots|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel) ;; *) exit 2;; esac
     done
 fi
 out=$(mktemp -d "$stage/acceptance-XXXXXXXX")
@@ -40,7 +40,7 @@ for mode in "$@"; do
         engpanel|engpartpanel)
             python3 tests/check_installed_panel.py "$mode" "$stage" "$out/$mode" --fetch
             continue ;;
-        engh07part)
+        engh07part|engh07drawing)
             python3 -B tests/check_installed_h07.py "$stage" "$out/$mode" --fetch
             continue ;;
         engh13change)

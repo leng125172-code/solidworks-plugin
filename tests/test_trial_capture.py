@@ -128,6 +128,10 @@ print(json.dumps(r))
                    h07Reopened='4',h07Source='unchanged',partHash='c'*64,h07CutMm='4,6,10,10,15',
                    h07Rim='75,45,15',h07SheetMm='420x297',h07PdfSha256='a'*64,
                    h07DrawingSha256='b'*64,commandIds='1,2,3',fixtureId='a'*32)
+        for prefix in ('h07Work','h07Saved'):
+            trial.update({prefix+k:v for k,v in dict(X='0,75',Y='0,45,90',Widths='120',
+                XOverrides='0',YOverrides='0',XRefs='1/1+1',YRefs='1/1+1/1+1',
+                Marks='D10,D15,D6,Z10,Z4',References='verified').items()})
         report=dict(mode=mode,trial=trial,revision='29.5.1',closeMethod='WM_CLOSE',commandIds='1,2,3',
                     preloaded=False,loaded=True,unloaded=True,installModule=True,engineerHash='A'*64,
                     templateHash='B'*64,probeHash='C'*64,h07FilesVerified=True,loadCode=0,unloadCode=0,
@@ -137,6 +141,15 @@ print(json.dumps(r))
             def run(**change):
                 return self.sample(json.dumps(dict(report,**change)),mode).returncode
             self.assertEqual(run(),0)
+            drawing=dict(entryPoint='SLDDRW',h07InputSha256='d'*64,h07Input='unchanged',
+                         h07Initial='3/0/0',h07KeptX='0,75',h07Repeat='unchanged')
+            def supplement(row):
+                return self.sample(json.dumps(dict(report,mode='engh07drawing',trial=row)),'engh07drawing').returncode
+            self.assertEqual(supplement({**trial,**drawing}),0)
+            self.assertNotEqual(supplement(trial),0)
+            for key in drawing:
+                self.assertNotEqual(run(trial={**trial,key:drawing[key]}),0,key)
+                self.assertNotEqual(supplement({k:v for k,v in {**trial,**drawing}.items() if k!=key}),0,key)
             for key in ('h07Bound','h07Reopened','partHash','draftPair','h07Source','h07PdfSha256'):
                 self.assertNotEqual(run(trial={k:v for k,v in trial.items() if k!=key}),0,key)
             for diff in (dict(h13Template={}),dict(h07FilesVerified=False),dict(remaining=1),

@@ -60,6 +60,34 @@ class InstalledH07(unittest.TestCase):
             with self.subTest(key=key),self.assertRaises(ValueError):
                 verify_product(dict(self.row,trial={**self.trial,key:value}),h07.MODE,self.digest)
 
+    def drawing_input(self):
+        self.files['demo.SLDDRW']=b'original'
+        self.trial.update(entryPoint='SLDDRW',h07InputSha256=sha256(b'original').hexdigest(),
+                          h07Input='unchanged',h07Initial='3/0/0',h07KeptX='0,75',h07Repeat='unchanged')
+        self.row['mode']=h07.DRAWING
+
+    def test_entry_points_are_exclusive(self):
+        part=self.trial.copy()
+        with self.assertRaises(ValueError):
+            verify_product(self.row,h07.DRAWING,self.digest)
+        self.drawing_input()
+        verify_product(self.row,h07.DRAWING,self.digest)
+        with self.assertRaises(ValueError):
+            verify_product(self.row,h07.MODE,self.digest)
+        for key in self.trial.keys()-part.keys():
+            with self.subTest(missing=key),self.assertRaises(ValueError):
+                verify_product(dict(self.row,trial={k:v for k,v in self.trial.items() if k!=key}),
+                               h07.DRAWING,self.digest)
+            with self.subTest(unexpected=key),self.assertRaises(ValueError):
+                verify_product(dict(self.row,mode=h07.MODE,trial={**part,key:self.trial[key]}),
+                               h07.MODE,self.digest)
+        for key,value in dict(entryPoint='SLDPRT',h07InputSha256=part['h07DrawingSha256'],
+                              h07Input='changed',h07Initial='6/0/0',h07KeptX='0,75,120',
+                              h07Repeat='changed',h07SavedMarks='D10,D10,D15,D6,Z4',
+                              h07WorkReferences='').items():
+            with self.subTest(invalid=key),self.assertRaises(ValueError):
+                verify_product(dict(self.row,trial={**self.trial,key:value}),h07.DRAWING,self.digest)
+
     def test_page_orientation_and_count(self):
         h07.check_page(A4,'210x297')
         h07.check_page(A3,'420x297')
@@ -69,18 +97,26 @@ class InstalledH07(unittest.TestCase):
                 h07.check_page(info,'210x297')
 
     def test_collect_and_reaudit(self):
+        self.collect_and_reaudit()
+
+    def test_collect_and_reaudit_drawing(self):
+        self.drawing_input()
+        self.collect_and_reaudit()
+
+    def collect_and_reaudit(self):
+        mode=self.row['mode']
         with TemporaryDirectory() as tmp,patch.object(h07,'ROOT',Path(tmp)),\
                 patch.dict(os.environ,SW_TEST_HOST='win10'),patch.object(h07.subprocess,'run') as scp,\
                 patch.object(h07.subprocess,'check_output',return_value=A3) as pdfinfo:
             stage=Path(tmp)/'stage'
-            out=stage/'acceptance-id'/'engh07part'
+            out=stage/'acceptance-id'/mode
             out.mkdir(parents=True)
             (stage/'SWPlateAssistant.dll').write_bytes(b'dll')
             (stage/'templates.json').write_bytes(b'templates')
             self.trial['h07SheetMm']='420x297'
             raw=json.dumps(self.row).encode()
             (out/'result.json').write_bytes(raw)
-            folder='reports/runs/engh07part-'+self.row['runId']
+            folder='reports/runs/'+mode+'-'+self.row['runId']
             (out/'controller.log').write_text('Trial evidence: '+folder+'\n')
             run=Path(tmp)/folder
             run.mkdir(parents=True)
@@ -101,7 +137,12 @@ class InstalledH07(unittest.TestCase):
             self.assertEqual(h07.audit(stage,out),dest)
             with self.assertRaises(ValueError):
                 h07.audit(stage,out,fetch=True)
-            self.assertEqual(scp.call_count,3)
+            self.assertEqual(scp.call_count,len(self.files))
+            if mode==h07.MODE:
+                (dest/'demo.SLDDRW').write_bytes(b'extra')
+                with self.assertRaisesRegex(ValueError,'unexpected H07 input'):
+                    h07.audit(stage,out)
+                (dest/'demo.SLDDRW').unlink()
             for name,content in self.files.items():
                 (dest/name).write_bytes(b'wrong')
                 with self.assertRaises(ValueError):

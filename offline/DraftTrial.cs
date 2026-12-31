@@ -9,10 +9,10 @@ using SWOffline.Layout;
 namespace SWOffline {
     public sealed partial class DrawingTrial {
         void DraftTrial(IModelDoc2 original,IView view,string source,string folder,bool withNotes,bool multiple,bool stepped=false,bool slot=false,bool previewOnly=false,string control=null){
-            bool h13Drawing=control=="engh13drawing";
-            bool h07=control=="engh07part";
+            bool existingPlate=control=="engh13drawing" || control=="engh07drawing";
+            bool h07=control=="engh07part" || control=="engh07drawing";
             string plateId=h07?"h07":"h13";
-            bool installedPlate=h07 || h13Drawing || control=="engh13part";
+            bool installedPlate=h07 || existingPlate || control=="engh13part";
             const string title="安装板助手 · 坐标补标与交付";
             var root=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline");
             var pid=app.GetProcessID();
@@ -146,14 +146,14 @@ namespace SWOffline {
             facts["fixtureId"]=Path.GetFileName(folder);
             var before=ReadDrawing();
             if(installedPlate){
-                int sourceCount=h13Drawing?2:1;
-                var model13=h13Drawing?(IModelDoc2)view.ReferencedDocument:original;
+                int sourceCount=existingPlate?2:1;
+                var model13=existingPlate?(IModelDoc2)view.ReferencedDocument:original;
                 string[] InspectPlate(IModelDoc2 document,bool delivered)=>h07?
                     InspectH07(document,model13,delivered):InspectH13(document,model13,delivered);
-                var anchors13=h13Drawing?H13Anchors(original):null;
+                var anchors13=existingPlate?PlateAnchors(original,h07):null;
                 void CheckAnchors(IModelDoc2 drawing){
-                    if(!h13Drawing)return;
-                    Check(anchors13.SequenceEqual(H13Anchors(drawing)),plateId+"XMoved");
+                    if(!existingPlate)return;
+                    Check(anchors13.SequenceEqual(PlateAnchors(drawing,h07)),plateId+"XMoved");
                 }
                 Check(product!=null && app.GetDocumentCount()==sourceCount && ReferenceEquals(app.IActiveDoc2,original),plateId+"InstalledSource");
                 Run("确认基准并补孔注");WaitDone();
@@ -225,7 +225,7 @@ namespace SWOffline {
                     Check(openError13==0 && openWarning13==0,plateId+"PairOpenStatus");
                     CheckAnchors(saved13);
                     Check(positions13.SequenceEqual(InspectPlate(saved13,true)),plateId+"PairChanged");
-                    if(h13Drawing){
+                    if(existingPlate){
                         Check(OwnDelivery() && !saved13.GetSaveFlag(),plateId+"RepeatOwner");
                         facts[plateId+"OpenLock"]=File.Exists(lock13)?"present":"absent";
                         Check(RealPair(true),plateId+"RepeatFiles");
@@ -238,7 +238,7 @@ namespace SWOffline {
                         try{
                             CheckAnchors(again13);
                             // No direct fill or edit. Read the result of the second menu invocation.
-                            same=positions13.SequenceEqual(InspectH13(again13,model13,true));
+                            same=positions13.SequenceEqual(InspectPlate(again13,true));
                         }finally{
                             if(ReferenceEquals(again13,app.IActiveDoc2) && again13.GetPathName()==repeatPath13){
                                 Run("放弃并删除副本");Click("确认放弃");WaitDone();
@@ -255,9 +255,9 @@ namespace SWOffline {
                 Check(app.GetDocumentCount()==sourceCount && ReferenceEquals(app.IActiveDoc2,original) &&
                     app.GetOpenDocumentByName(drawing13)==null && RealPair() &&
                     drawingHash==LayeredHash(drawing13) && pdfHash==LayeredHash(pdf13),plateId+"PairClose");
-                if(h13Drawing){
+                if(existingPlate){
                     CheckAnchors(original);
-                    facts[plateId+"KeptX"]="0,15,45,75,105,120";
+                    facts[plateId+"KeptX"]=h07?"0,75":"0,15,45,75,105,120";
                 }
                 facts["draftPair"]="saved";
                 facts[plateId+"Delivery"]="SLDDRW+PDF";

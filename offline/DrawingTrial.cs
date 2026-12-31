@@ -46,7 +46,8 @@ namespace SWOffline {
             bool installedHoles=mode=="engholes";
             bool h13Drawing=mode=="engh13drawing";
             bool h13Menu=mode=="engh13part" || h13Drawing;
-            bool h07=mode=="engh07part";
+            bool h07Drawing=mode=="engh07drawing";
+            bool h07=h07Drawing || mode=="engh07part";
             bool installed=h07 || h13Menu || mode=="engh13change" || repeat || mode=="engcoordgap" || mode=="engtitlesave" || mode=="engtitleload" || mode=="engbundle" || mode=="engsave" || mode=="engload" || mode=="engtemplate" || mode=="engmenu" || mode=="engholes" || mode=="engxspace" || mode=="engspace" || mode=="engmissingdim" || mode=="engblock" || mode=="engreview" || mode=="engstepped" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
             if(installed){
                 product=((string)CadSession.ReadCommandInfo(app,"CommandIds")).Split(',').Select(int.Parse).ToArray();
@@ -134,7 +135,7 @@ namespace SWOffline {
                         app.GetDocumentCount()==1 && ReferenceEquals(app.IActiveDoc2,part),"h13PartOpen");
                     try{
                         if(h13Drawing){
-                            PrepareH13Input(ref doc,part,drawingPath,drawing,format);
+                            PreparePlateInput(ref doc,part,drawingPath,drawing,format,false);
                             DraftTrial(doc,new Layout.PlateViews((IDrawingDoc)doc).Main,drawingPath,folder,true,true,control:mode);
                         }else DraftTrial(part,null,partPath,folder,true,true,control:mode);
                     }
@@ -219,14 +220,25 @@ namespace SWOffline {
                 Check(part!=null,"part");
                 if(h07){
                     Check(product!=null,"h07Installed");
-                    facts["entryPoint"]="SLDPRT";
+                    facts["entryPoint"]=h07Drawing?"SLDDRW":"SLDPRT";
                     MakeH07(part,partPath);
-                    try{DraftTrial(part,null,partPath,folder,true,true,control:mode);}
+                    try{
+                        if(h07Drawing){
+                            PreparePlateInput(ref doc,part,drawingPath,drawing,format,true);
+                            DraftTrial(doc,new Layout.PlateViews((IDrawingDoc)doc).Main,drawingPath,folder,true,true,control:mode);
+                        }else DraftTrial(part,null,partPath,folder,true,true,control:mode);
+                    }
                     finally{
                         bool intact=part.GetPathName()==partPath && !part.GetSaveFlag() &&
                             LayeredHash(partPath)==facts["partHash"];
                         facts["h07Source"]=intact?"unchanged":"changed";
                         if(!intact)Check(false,"h07OriginalHash");
+                        if(h07Drawing && facts.TryGetValue("h07InputSha256",out string initial)){
+                            bool kept=doc!=null && doc.GetPathName()==drawingPath && !doc.GetSaveFlag() &&
+                                LayeredHash(drawingPath)==initial;
+                            facts["h07Input"]=kept?"unchanged":"changed";
+                            if(!kept)Check(false,"h07InputHash");
+                        }
                     }
                     facts["stage"]="passed";
                     return facts;
@@ -498,12 +510,12 @@ namespace SWOffline {
                 facts["stage"]="passed";
             } catch(Exception ex){if((mode=="h13" || h07 || h13Menu || mode=="bores" || stepMenu || mode=="views" || dual || mode=="slots" || mode=="slotmix" || window) && ex is InvalidDataException)facts["detail"]=ex.Message.Split(' ')[0];facts["error"]=ex.GetType().Name;facts["hr"]=ex.HResult.ToString();}
             finally {
-                if(doc!=null && h13Drawing){
+                if(doc!=null && (h07Drawing || h13Drawing)){
                     if(app.GetDocumentCount()==2 && ReferenceEquals(app.IActiveDoc2,doc) &&
                         doc.GetPathName()==drawingPath && !doc.GetSaveFlag() &&
-                        facts.TryGetValue("h13InputSha256",out var digest) && LayeredHash(drawingPath)==digest)
+                        facts.TryGetValue(h07?"h07InputSha256":"h13InputSha256",out var digest) && LayeredHash(drawingPath)==digest)
                         app.CloseDoc(doc.GetTitle());
-                    else facts["h13Retained"]="unconfirmed-drawing-state";
+                    else facts[h07?"h07Retained":"h13Retained"]="unconfirmed-drawing-state";
                 }else if(doc!=null) app.CloseDoc(doc.GetTitle());
                 if(part!=null && (h07 || h13Menu)){
                     // The only model we own is the untouched copy in this run's fixture.
