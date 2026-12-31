@@ -13,6 +13,8 @@ class MatrixTests(unittest.TestCase):
         rows=load()
         self.assertEqual((DOC/'V1Matrix.md').read_text(),render(rows))
         self.assertEqual(len(rows),125)
+        plate=next(r for r in rows if r['ID']=='H13')
+        self.assertEqual(plate['视图要求'],'主侧轴＋坐标引线')
         self.assertEqual(len(rows[0]),45)
 
     def test_no_silent_scope_or_evidence_change(self):

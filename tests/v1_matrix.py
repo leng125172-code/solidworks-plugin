@@ -19,7 +19,7 @@ GATES=NATIVE+HUMAN+CLOUD
 PROVENANCE='证据版本 基线commit 构建commit 安装包SHA256 DLL_SHA256 探针SHA256 测试证据 验收记录SHA256'.split()
 FIELDS=SPEC+GATES+PROVENANCE+['状态']
 STATES='已通过 部分通过 未开发 失败 原生通过 待人工验收 待研发云验收'.split()
-SCOPE='fafd2ca4401a1f32e94d2c85a60f552a8d7395cd85493e0787aa7a81f072da3a'
+SCOPE='28cbe85da1a203cc55bcc9d557f749364d4dc70d5df730ef625be43d76567e56'
 UNKNOWN='待核'
 # Inner installer archives, not the outer engineering handoff ZIP.
 PACKAGES={
