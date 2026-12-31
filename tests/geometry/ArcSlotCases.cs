@@ -1,0 +1,105 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using SWOffline.Layout;
+using Edge=SWOffline.Layout.WindowContour.Edge;
+using Wall=SWOffline.Layout.ArcSlotProfile.Wall;
+using Kind=SWOffline.Layout.SlotProfile.Kind;
+
+internal static class ArcSlotCases {
+    const double Rad=Math.PI/180;
+    static bool Near(double a,double b)=>Math.Abs(a-b)<1e-6;
+    static bool NearPoint(Point a,Point b)=>Near(a.X,b.X) && Near(a.Y,b.Y);
+    static Edge Reverse(Edge e)=>new Edge(e.B,e.A,e.Center,0,e.Mid);
+    static Point Direction(double degrees)=>new Point(Math.Cos(degrees*Rad),Math.Sin(degrees*Rad));
+    static Edge Trim(Point center,double radius,double from,double to)=>new Edge(
+        center+Direction(from)*radius,center+Direction(to)*radius,center,0,center+Direction((from+to)/2)*radius);
+    static Wall Face(Point c,double r,double start,double stop,double depth){
+        // The two rims need not have identical seam partitions.
+        var mid=start+(stop-start)*.37;
+        var bottom=new[]{Reverse(Trim(c,r,mid,stop)),Trim(c,r,start,mid)};
+        var top=new[]{Reverse(Trim(c,r,start,stop))};
+        return new Wall(bottom,top,r*Rad*(stop-start)*depth);
+    }
+    static Wall[] Sample(Point c,double r,double w,double from,double sweep,double depth){
+        var to=from+sweep;
+        return new[]{
+            Face(c,r-w/2,from,to,depth),
+            Face(c+Direction(from)*r,w/2,from-180,from,depth),
+            Face(c,r+w/2,from,to,depth),
+            Face(c+Direction(to)*r,w/2,to,to+180,depth)
+        };
+    }
+    internal static void Run(Action<bool,string> assert){
+        var origin=new Point(75,60);
+        // Measured after STEP re-import and subtraction from the original stock.
+        var rows=File.ReadLines(Path.Combine(AppContext.BaseDirectory,"arc-slot-fragments.csv"))
+            .Skip(1).Select(line=>line.Split(',').Select(s=>double.Parse(s,CultureInfo.InvariantCulture)).ToArray()).ToArray();
+        assert(rows.Length>0 && rows.All(r=>r.Length==13 && (r[1]==0 || r[1]==15)),"arc-slot STEP measurement schema");
+        Point At(double[] row,int column)=>new Point(row[column],row[column+1]);
+        var measured=rows.GroupBy(r=>r[0]).Select(g=>{
+            Edge[] Rim(double z)=>g.Where(r=>r[1]==z).Select(r=>new Edge(At(r,2),At(r,4),At(r,8),0,At(r,6))).ToArray();
+            return new Wall(Rim(0),Rim(15),g.Select(r=>r[10]).Distinct().Single());
+        }).ToArray();
+        double planar=rows.Select(r=>r[11]).Distinct().Single();
+        var actual=new ArcSlotProfile(15,0,15,planar,planar,rows.Select(r=>r[12]).Distinct().Single(),measured);
+        assert(actual.Type==Kind.Through && Near(15,actual.Depth) && NearPoint(origin,actual.Center) &&
+            Near(40,actual.Radius) && Near(8,actual.Width) && Near(330,actual.StartDegrees) && Near(110,actual.Degrees),
+            "TC-SLOT-02 measured STEP through arc slot radius, width and 0 degree crossing");
+        double Area(double r,double w,double sweep)=>r*w*sweep*Rad+Math.PI*w*w*.25;
+        foreach(double sweep in new[]{5d,45,90,110,180,239,345})
+        foreach(double a in new[]{0d,177,330})
+        foreach(var levels in new[]{(0d,15d,Kind.Through),(9d,15d,Kind.FrontBlind),(0d,8d,Kind.RearBlind)}){
+            var depth=levels.Item2-levels.Item1;
+            var walls=Sample(origin,40,8,a,sweep,depth);
+            var area=Area(40,8,sweep);
+            var slot=new ArcSlotProfile(15,levels.Item1,levels.Item2,area,area,area*depth,walls.Reverse().ToArray());
+            assert(slot.Type==levels.Item3 && Near(slot.Depth,depth) && Near(slot.Web,15-depth),
+                "arc slot stock face, depth and remaining web");
+            assert(Near(slot.Degrees,sweep) && Near(slot.StartDegrees,a) && Near(slot.Radius,40) && Near(slot.Width,8) &&
+                NearPoint(slot.Center,origin) && NearPoint(slot.Start,origin+Direction(a)*40) &&
+                NearPoint(slot.End,origin+Direction(a+sweep)*40),"arc slot actual orientation and trimmed sweep");
+            assert(slot.InnerWalls.Single()==3 && slot.StartWalls.Single()==2 &&
+                slot.OuterWalls.Single()==1 && slot.EndWalls.Single()==0,"arc slot source wall provenance");
+        }
+        // Split one face as well as its rims and interleave the source faces.
+        var sample=Sample(origin,40,8,330,110,15);
+        double cap=Area(40,8,110);
+        var split=new[]{sample[3],Face(origin,36,330,375,15),sample[1],sample[2],Face(origin,36,375,440,15)};
+        var joined=new ArcSlotProfile(15,0,15,cap,cap,cap*15,split);
+        assert(joined.InnerWalls.SequenceEqual(new[]{1,4}) && Near(joined.Degrees,110),"cylindrical seam split across faces");
+
+        void Reject(string name,Wall[] walls,double low=0,double high=15,double? area=null,double? volume=null){
+            try{new ArcSlotProfile(15,low,high,area??cap,area??cap,volume??(area??cap)*(high-low),walls);}
+            catch(InvalidDataException){assert(true,name);return;}
+            assert(false,"invalid arc slot accepted: "+name);
+        }
+        Wall[] Replace(int i,Wall wall)=>sample.Select((value,k)=>i==k?wall:value).ToArray();
+        Reject("missing cap",sample.Take(3).ToArray());
+        Reject("duplicate rim",sample.Concat(new[]{sample[2]}).ToArray());
+        Reject("missing face",Replace(2,null));
+        Reject("shifted rail",Replace(0,Face(origin+new Point(.01,0),36,330,440,15)));
+        Reject("complementary rail",Replace(0,Face(origin,36,440,690,15)));
+        Reject("cap points inwards",Replace(1,Face(origin+Direction(330)*40,4,330,510,15)));
+        Reject("end not tangent",Replace(3,Face(origin+Direction(440)*40,4,441,621,15)));
+        Reject("unequal end radius",Replace(1,Face(origin+Direction(330)*40,3.9,150,330,15)));
+        Reject("different upper rim",Replace(0,new Wall(sample[0].Lower,sample[2].Upper,sample[0].Area)));
+        Reject("incorrect wall area",Replace(0,new Wall(sample[0].Lower,sample[0].Upper,sample[0].Area+.1)));
+        Reject("wall area missing",Replace(0,new Wall(sample[0].Lower,sample[0].Upper,double.NaN)));
+        Reject("slot exceeds plate thickness",sample,0,15.1);
+        Reject("slot closed on both sides",Sample(origin,40,8,330,110,12),2,14);
+        Reject("volume mismatch",sample,volume:cap*15+1);
+        Reject("end area mismatch",sample,area:cap+1);
+        Reject("overlapping tips across seam",Sample(origin,40,8,0,350,15),area:Area(40,8,350));
+        Reject("more than one revolution",Sample(origin,40,8,0,380,15),area:Area(40,8,380));
+        Reject("incomplete wall chain",split.Take(4).ToArray());
+        Reject("disconnected rail",split.Take(4).Concat(new[]{Face(origin,36,376,440,15)}).ToArray());
+        Reject("closed ring",Sample(origin,40,8,0,360,15),area:Area(40,8,360));
+        // Four semicircles can describe an arc slot, so cap detection cannot
+        // rely on 180 degrees or on the radius alone.
+        var same=Area(8,8,180);
+        var half=new ArcSlotProfile(15,0,15,same,same,15*same,Sample(origin,8,8,0,180,15));
+        assert(Near(half.Radius,8) && Near(half.Width,8) && Near(half.Degrees,180),"equal cap and inner radii");
+    }
+}

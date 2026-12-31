@@ -14,6 +14,15 @@ namespace SWOffline.Layout {
         static bool Near(Point a,Point b)=>Length(a-b)<1e-6;
         static double Angle(Point a,Point b)=>Math.Atan2(a.X*b.Y-a.Y*b.X,a.Dot(b));
         internal static Edge Join(Edge[] fragments,bool relief=false){
+            var arc=JoinTrimmed(fragments);
+            double expected=relief?1.5*Math.PI:arc.Sweep<.75*Math.PI?Math.PI/2:Math.PI;
+            Need(Math.Abs(arc.Sweep-expected)<1e-7);
+            return new Edge(arc.A,arc.B,arc.Center,expected,arc.Mid);
+        }
+
+        // An arc-slot rail can have any sweep shorter than a full turn.
+        // Other slot shapes retain their own strict angular constraints above.
+        internal static Edge JoinTrimmed(Edge[] fragments){
             Need(fragments!=null && fragments.Length>0);
             var center=fragments[0].Center;
             double r=Length(fragments[0].A-center);
@@ -39,11 +48,10 @@ namespace SWOffline.Layout {
             }
             Need(Near(current,ends[1]));
             double sweep=Math.Abs(total);
-            double expected=relief?1.5*Math.PI:sweep<.75*Math.PI?Math.PI/2:Math.PI;
-            Need(Math.Abs(sweep-expected)<1e-7);
+            Need(sweep>0 && sweep<2*Math.PI);
             var u=start-center;
             var mid=center+u*Math.Cos(total/2)+new Point(-u.Y,u.X)*Math.Sin(total/2);
-            return new Edge(start,current,center,expected,mid);
+            return new Edge(start,current,center,sweep,mid);
         }
     }
 }

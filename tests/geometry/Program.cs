@@ -507,4 +507,5 @@ MixedSectionCases.Run(Assert);
 SquareWindowCases.Run(Assert);
 LayeredSheetCases.Run(Assert);
 SlotFragmentCases.Run(Assert);
+ArcSlotCases.Run(Assert);
 Console.WriteLine($"PASS {checks} geometry checks");
