@@ -151,3 +151,22 @@ python3 -B tests/compare_bm02_suppressed.py "$stage" "$plain/engbm02drawing" "$s
 bash tests/run_installed.sh "$stage" engbm02lhpart engbm02lhdrawing
 python3 -B tests/compare_bm02_hand.py "$stage" "$out/engbm02lhpart" "$out/engbm02lhdrawing"
 ```
+
+## TC-ERR-01 坐标界线复验
+
+第 87–90 轮沿用第 85、86 轮的同一工程师安装包和控制器 `1bba006322f625823033a9faff115c8374f40c84`。宿主机检查版本 `e370b64` 将 X0、X35、X90 的界线检查扩展到所有 BM-02 交付图。每根引线都与 PDF 上实测的界线区间比较。缺线、重复界线或相交均拒绝。第 74 和 76 轮的原始结论仍为排版失败。
+
+|样件|补标|新建|另存重开的孔注|两份原生 PDF 整页灰度 SHA-256（300 dpi）|
+|---|---|---|---|---|
+|向导攻丝及逐孔设计记录|87|88|M6、M8|`deeb60f3ef8abc32fe7b15ed80c628d7053cd8632a3bca089e4a7ec0d55ae63c`|
+|普通切除|89|90|Ø5 贯穿、Ø6.80 贯穿|`230078dadcbb21530e0888ebbbbe311b68b2b18fb7e52145125cd3c3fdbbc1c4`|
+
+两组实测几何相同，均在 X35、X90 和 Y30，底孔直径分别为 5 和 6.8 mm，贯穿 15 mm 板。光孔未推断螺纹，攻丝件均按各自的设计记录标注。原 PDF 矢量检查和整页目检均未见前述引线穿越界线。第 87 轮的 M8 引线经过 X35 时位于板底上方约 21.86 mm。原有总宽和三个 X 坐标保留，补标再次执行无变化。四次使用不同自建原件，均未改变源文件。退出前文档数为零，主程序与监控正常退出，事件检查通过。
+
+每轮安装包、DLL、样件与交付物的 SHA-256 见[原始证据索引](Bm02Evidence.json)。核对同一安装版的四份交付时，分别指定 `engbm02part`、`engbm02tappart`、`engbm02drawing`、`engbm02tapdrawing` 的结果目录。
+
+```bash
+python3 -B tests/compare_bm02.py "$stage" "$plainPart" "$tapPart" --drawings "$plainDrawing" "$tapDrawing"
+```
+
+本轮宿主机含历史文件的 Python 回归 270 项通过，几何断言 18,908 项通过。范围限于上述受控样件。仍需工程师复核、实际打印及研发云验收，未将本轮结果扩展为全量 V1 通过。
