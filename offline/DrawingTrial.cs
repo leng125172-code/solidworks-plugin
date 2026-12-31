@@ -14,6 +14,10 @@ namespace SWOffline {
         readonly Dictionary<string,string> facts=new Dictionary<string,string>();
         public DrawingTrial(ISldWorks sw) { app=sw; }
         string h13Trace;
+        static bool Bm02Mode(string mode,out bool tapped){
+            tapped=mode=="engbm02tappart" || mode=="engbm02tapdrawing";
+            return tapped || mode=="engbm02part" || mode=="engbm02drawing";
+        }
         static int SingleBoreIndex(string mode){
             switch(mode){
                 case "engh07part":case "engh07drawing":return 7;
@@ -56,9 +60,8 @@ namespace SWOffline {
             bool h13Menu=mode=="engh13part" || h13Drawing;
             int singleIndex=SingleBoreIndex(mode);
             bool singleBore=singleIndex!=0;
-            bool singleDrawing=singleBore && mode.EndsWith("drawing",StringComparison.Ordinal);
-            bool tappedControl=mode=="engbm02tappart";
-            bool bm02=mode=="engbm02part" || tappedControl;
+            bool bm02=Bm02Mode(mode,out var tappedControl);
+            bool seededDrawing=(singleBore || bm02) && mode.EndsWith("drawing",StringComparison.Ordinal);
             string plateId=bm02?"bm02":singleBore?mode.Substring(3,3):"h13";
             bool installed=mode=="engassembly" || singleBore || bm02 || h13Menu || mode=="engh13change" || repeat || mode=="engcoordgap" || mode=="engtitlesave" || mode=="engtitleload" || mode=="engbundle" || mode=="engsave" || mode=="engload" || mode=="engtemplate" || mode=="engmenu" || mode=="engholes" || mode=="engxspace" || mode=="engspace" || mode=="engmissingdim" || mode=="engblock" || mode=="engreview" || mode=="engstepped" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
             if(installed){
@@ -238,12 +241,12 @@ namespace SWOffline {
                 Check(part!=null,"part");
                 if(singleBore || bm02){
                     Check(product!=null,plateId+"Installed");
-                    facts["entryPoint"]=singleDrawing?"SLDDRW":"SLDPRT";
+                    facts["entryPoint"]=seededDrawing?"SLDDRW":"SLDPRT";
                     if(bm02)MakeBm02(part,partPath,tappedControl);
                     else if(singleIndex==7)MakeH07(part,partPath);
                     else MakeSingleBore(part,partPath,singleIndex);
                     try{
-                        if(singleDrawing){
+                        if(seededDrawing){
                             PreparePlateInput(ref doc,part,drawingPath,drawing,format,plateId);
                             DraftTrial(doc,new Layout.PlateViews((IDrawingDoc)doc).Main,drawingPath,folder,true,true,control:mode);
                         }else DraftTrial(part,null,partPath,folder,true,true,control:mode);
@@ -253,7 +256,7 @@ namespace SWOffline {
                             LayeredHash(partPath)==facts["partHash"];
                         facts[plateId+"Source"]=intact?"unchanged":"changed";
                         if(!intact)Check(false,plateId+"OriginalHash");
-                        if(singleDrawing && facts.TryGetValue(plateId+"InputSha256",out string initial)){
+                        if(seededDrawing && facts.TryGetValue(plateId+"InputSha256",out string initial)){
                             bool kept=doc!=null && doc.GetPathName()==drawingPath && !doc.GetSaveFlag() &&
                                 LayeredHash(drawingPath)==initial;
                             facts[plateId+"Input"]=kept?"unchanged":"changed";
@@ -530,7 +533,7 @@ namespace SWOffline {
                 facts["stage"]="passed";
             } catch(Exception ex){if((mode=="engassembly" || mode=="h13" || singleBore || bm02 || h13Menu || mode=="bores" || stepMenu || mode=="views" || dual || mode=="slots" || mode=="slotmix" || window) && ex is InvalidDataException)facts["detail"]=ex.Message.Split(' ')[0];facts["error"]=ex.GetType().Name;facts["hr"]=ex.HResult.ToString();}
             finally {
-                if(doc!=null && (singleDrawing || h13Drawing)){
+                if(doc!=null && (seededDrawing || h13Drawing)){
                     if(app.GetDocumentCount()==2 && ReferenceEquals(app.IActiveDoc2,doc) &&
                         doc.GetPathName()==drawingPath && !doc.GetSaveFlag() &&
                         facts.TryGetValue(plateId+"InputSha256",out var digest) && LayeredHash(drawingPath)==digest)

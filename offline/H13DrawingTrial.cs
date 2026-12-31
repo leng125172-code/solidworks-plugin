@@ -10,10 +10,12 @@ namespace SWOffline {
         // Create ONLY the starting SLDDRW. The installed command owns every
         // subsequent edit and export. No changes to the source after SaveAs.
         void PreparePlateInput(ref IModelDoc2 input,IModelDoc2 part,string path,string template,string format,string id){
-            bool single=id!="h13";
+            bool bm02=id=="bm02",seedWidth=id!="h13";
+            double width=bm02?250:120,height=bm02?150:90;
             var seed=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFiles),
                 "SWPlateAssistant","templates.json");
-            var set=new ProfileStore(Probe.ProfilePath()).Load(seed);
+            var store=new ProfileStore(Probe.ProfilePath());
+            var set=store.Load(seed);
             var profile=set.profiles.Single(p=>p.name==set.Default);
             Check(!File.Exists(path) && part.GetPathName()==Path.ChangeExtension(path,"SLDPRT") &&
                 String.Equals(template,DrawingProfile.Resolve(profile.drawing,false),StringComparison.OrdinalIgnoreCase) &&
@@ -37,14 +39,17 @@ namespace SWOffline {
             }
             IView main;
             SheetPlan plan=null;
-            if(single){
+            if(seedWidth){
                 // Seed the existing drawing with the production plate layout and a
                 // single overall width. The installed command must retain the three views.
                 var body=(IBody2)((object[])((IPartDoc)part).GetBodies2(0,false)).Single();
                 var bores=BoreReader.ReadProfiles(body).Select(a=>BoreGeometry.ForCallout(a,true)).ToArray();
                 ModelHoleSchedule.Bind(part,"Plate",bores,null,out _);
-                plan=SheetPlan.Plate(set,false,120,90,20,bores,out _,out _,out _);
-                Check(!plan.WidthOnAxis,id+"InputPlan");
+                // Straight BM-02 holes keep the same factory layout as PartDraft,
+                // even when their metadata specifies two through taps.
+                if(bm02)Check(store.UsingSeed && bores.Length==2 && !SheetPlan.NeedsCutPlan(bores),id+"InputBores");
+                plan=SheetPlan.Plate(set,bm02,width,height,bm02?15:20,bm02?null:bores,out var selected,out _,out _);
+                Check(selected.name==profile.name && !plan.WidthOnAxis,id+"InputPlan");
                 main=Add(1,plan.X*.001,plan.Y*.001,plan.Scale);
                 PlateViews.ShowSideEdges(Add(4,plan.SideX*.001,plan.Y*.001,plan.Scale));
                 PlateViews.SetIsoLines(Add(7,plan.IsoX*.001,plan.IsoY*.001,plan.IsoScale),profile.isoHiddenLines);
@@ -65,19 +70,19 @@ namespace SWOffline {
                 return BoreGeometry.Mm(a[axis])==mm && BoreGeometry.Mm(b[axis])==mm;
             });
             var datum=new[]{Border(0,0),Border(1,0)};
-            var far=new[]{Border(0,120),Border(1,90)};
+            var far=new[]{Border(0,width),Border(1,height)};
             var rims=BoreReader.Openings(Holes(edges),BoreReader.Read(main));
             double seedX=.170,seedY=.110;
-            if(single){
+            if(seedWidth){
                 var bounds=new ViewEnvelope(main);
                 Check(main.SelectEntity(far[1],false) &&
                     doc.AddHorizontalDimension2((bounds.Left+bounds.Right)*.0005,(bounds.Top+23)*.001,0)!=null,
                     id+"InputWidth");
                 doc.ClearSelection2(true);
                 seedX=plan.X*.001;
-                seedY=Math.Max(((double[])main.GetOutline())[1]-.028,(plan.Y-45*plan.Scale-33)*.001);
+                seedY=Math.Max(((double[])main.GetOutline())[1]-.028,(plan.Y-height*.5*plan.Scale-33)*.001);
             }
-            Check(rims.Length==(single?1:12) && PlateCoordinates.Fill(app,doc,main,0,datum[0],rims,seedX,seedY,profile.widthMm-10,
+            Check(rims.Length==(bm02?2:seedWidth?1:12) && PlateCoordinates.Fill(app,doc,main,0,datum[0],rims,seedX,seedY,profile.widthMm-10,
                     profile.clearanceMm,datumEdges:datum,farEdges:far)=="created",id+"InputX");
             doc.ClearSelection2(true);
             int err=0,warn=0;
@@ -95,22 +100,25 @@ namespace SWOffline {
                 LayeredHash(path)==facts[id+"InputSha256"],id+"InputOpen");
             var layout=new PlateViews((IDrawingDoc)input);
             facts[id+"Initial"]=String.Join("/",layout.All.Select(v=>PlateCoordinates.All(v).Count()));
-            Check(facts[id+"Initial"]==(single?"3/0/0":"6/0/0") && layout.All.All(v=>ReferenceEquals(v.ReferencedDocument,part)
+            Check(facts[id+"Initial"]==(bm02?"4/0/0":seedWidth?"3/0/0":"6/0/0") && layout.All.All(v=>ReferenceEquals(v.ReferencedDocument,part)
                 && v.ReferencedConfiguration=="Plate"),id+"InputExisting");
         }
 
-        string[] PlateAnchors(IModelDoc2 doc,string id){
-            bool single=id!="h13";
-            var layout=new PlateViews((IDrawingDoc)doc,allowSections:single);
+        string[] PlateAnchors(IModelDoc2 doc,string id,out string measuredX){
+            bool bm02=id=="bm02",seedWidth=id!="h13";
+            var layout=new PlateViews((IDrawingDoc)doc,allowSections:seedWidth && !bm02);
             var x=PlateCoordinates.Axis(layout.Main,0);
-            Check(x.Select(d=>BoreGeometry.Mm(d.GetDimension2(0).SystemValue))
-                .SequenceEqual(single?new[]{0d,id=="h07"?75d:105d}:new[]{0d,15,45,75,105,120}) && x.All(d=>!d.GetOverride()),id+"ExistingX");
+            var expectedX=bm02?new[]{0d,35,90}:seedWidth?new[]{0d,id=="h07"?75d:105d}:new[]{0d,15,45,75,105,120};
+            var values=x.Select(d=>BoreGeometry.Mm(d.GetDimension2(0).SystemValue)).ToArray();
+            Check(values.SequenceEqual(expectedX) && x.All(d=>!d.GetOverride() &&
+                !((IAnnotation)d.GetAnnotation()).IsDangling()),id+"ExistingX");
+            measuredX=String.Join(",",values.Select(n=>n.ToString("0.######",System.Globalization.CultureInfo.InvariantCulture)));
             var suffix="@"+Path.GetFileName(doc.GetPathName());
             // Only the initial views are immutable. Additional sections are
             // checked separately by InspectH07, including after reopening.
-            if(single){
+            if(seedWidth){
                 var edgeWidth=PlateCoordinates.All(layout.Main).Single(d=>!d.IsHoleCallout() &&
-                    BoreGeometry.Mm(d.GetDimension2(0).SystemValue)==120);
+                    BoreGeometry.Mm(d.GetDimension2(0).SystemValue)==(bm02?250:120));
                 Check(!edgeWidth.GetOverride() && !((IAnnotation)edgeWidth.GetAnnotation()).IsDangling(),id+"ExistingWidth");
                 x.Add(edgeWidth);
             }

@@ -50,6 +50,13 @@ class BM02PDF(unittest.TestCase):
             with self.subTest(dup=i),self.assertRaises(ValueError):
                 bm.check_callouts(lines+[lines[i]],words,bm.TAP_MODE)
 
+    def test_drawing_callouts_keep_plain_and_threaded_rules_separate(self):
+        for mode in (bm.DRAWING,bm.TAP_DRAWING):
+            tapped=mode==bm.TAP_DRAWING
+            bm.check_callouts(*sheet(tapped=tapped),mode)
+            with self.assertRaises(ValueError):
+                bm.check_callouts(*sheet(tapped=not tapped),mode)
+
     def test_tap_labels_swapped_missing_extra_or_obscured(self):
         lines,words=sheet(tapped=True)
         x,y=lines[5][1]
@@ -114,6 +121,9 @@ class BM02PDF(unittest.TestCase):
 
 class BM02Receipt(unittest.TestCase):
     def setUp(self):
+        self.configure(bm.MODE)
+
+    def configure(self,mode):
         base=h07.InstalledH07()
         base.setUp()
         self.files=base.files
@@ -131,6 +141,14 @@ class BM02Receipt(unittest.TestCase):
         self.row=base.row
         del self.row['h07FilesVerified']
         self.row.update(mode='engbm02part',bm02FilesVerified=True,trial=self.trial)
+        if mode in (bm.TAP_MODE,bm.TAP_DRAWING):
+            self.tapped()
+        if mode in (bm.DRAWING,bm.TAP_DRAWING):
+            self.row['mode']=mode
+            self.files['demo.SLDDRW']=b'original'
+            self.trial.update(entryPoint='SLDDRW',bm02Initial='4/0/0',bm02KeptX='0,35,90',
+                              bm02Input='unchanged',bm02Repeat='unchanged',
+                              bm02InputSha256=sha256(b'original').hexdigest())
 
     def tapped(self):
         self.row['mode']=bm.TAP_MODE
@@ -180,11 +198,34 @@ class BM02Receipt(unittest.TestCase):
             with self.subTest(key=key),self.assertRaises(ValueError):
                 verify_product(dict(self.row,trial={**self.trial,key:value}),bm.MODE,digest)
 
+    def test_drawing_must_keep_original_and_repeat_without_changes(self):
+        for mode in (bm.DRAWING,bm.TAP_DRAWING):
+            self.configure(mode)
+            digest=self.row['engineerHash']
+            verify_product(self.row,mode,digest)
+            for key in self.trial:
+                with self.subTest(mode=mode,missing=key),self.assertRaises(ValueError):
+                    verify_product(dict(self.row,trial={k:v for k,v in self.trial.items() if k!=key}),mode,digest)
+            changes=dict(entryPoint='SLDPRT',bm02Initial='3/0/0',bm02KeptX='0,35,95',bm02Input='changed',
+                         bm02Repeat='duplicated',bm02InputSha256=self.trial['bm02DrawingSha256'],
+                         bm02Preview='yes',bm02OpenLock='invalid')
+            for key,value in changes.items():
+                with self.subTest(mode=mode,key=key),self.assertRaises(ValueError):
+                    verify_product(dict(self.row,trial={**self.trial,key:value}),mode,digest)
+
+    def test_mode_cannot_be_reassigned(self):
+        for mode in bm.MODES:
+            self.configure(mode)
+            for other in bm.MODES:
+                if mode==other:
+                    continue
+                with self.subTest(mode=mode,other=other),self.assertRaises(ValueError):
+                    verify_product(dict(self.row,mode=other),other,self.row['engineerHash'])
+
     def test_archive_before_pdf_and_inventory_after_pdf_only(self):
         for mode in bm.MODES:
             with self.subTest(mode=mode):
-                if mode==bm.TAP_MODE:
-                    self.tapped()
+                self.configure(mode)
                 self.check_archive(mode)
 
     def check_archive(self,mode):
@@ -230,15 +271,26 @@ class BM02Receipt(unittest.TestCase):
             inventory=json.loads(manifest.read_bytes())
             self.assertEqual(inventory['stock'],[250,150,15])
             self.assertEqual(inventory['case'],'TC-ERR-01')
+            self.assertEqual(inventory['files'],{name:sha256(buf).hexdigest() for name,buf in self.files.items()})
             self.assertEqual(len(inventory['features']),2)
             for row,x,d,t,p in zip(inventory['features'],(35,90),(5,6.8),('M6','M8'),(1,1.25)):
-                thread=dict(designation=t,pitch=p,tolerance='6H',depth=15) if mode==bm.TAP_MODE else None
+                thread=dict(designation=t,pitch=p,tolerance='6H',depth=15) if mode in bm.TAPPED else None
                 self.assertEqual(row,dict(type='through-hole',view='front',semantic='thread' if thread else 'plain',thread=thread,
                     geometry=dict(x=x,y=30,diameter=d,depth=15,through=True,remaining=0)))
             self.assertEqual(audit(),dest)
             with self.assertRaises(ValueError):
                 audit(True)
-            self.assertEqual(scp.call_count,3)
+            self.assertEqual(scp.call_count,len(self.files))
+            if mode in bm.DRAWINGS:
+                source=dest/'demo.SLDDRW'
+                source.rename(dest/'wrong.SLDDRW')
+                with self.assertRaisesRegex(ValueError,'archive layout'):
+                    audit()
+                (dest/'wrong.SLDDRW').rename(source)
+                source.write_bytes((dest/(bm.STEM+'.SLDDRW')).read_bytes())
+                with self.assertRaisesRegex(ValueError,'bm02InputSha256'):
+                    audit()
+                source.write_bytes(self.files['demo.SLDDRW'])
             for name,content in self.files.items():
                 (dest/name).write_bytes(b'changed')
                 with self.assertRaises(ValueError):

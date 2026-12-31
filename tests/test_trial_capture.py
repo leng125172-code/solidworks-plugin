@@ -206,6 +206,18 @@ print(json.dumps(r))
             with patch.dict(os.environ,SW_H13_PROFILE_SHA256='A'*64):
                 self.assertEqual(run(),2)
 
+            for mode,base,other in (('engbm02drawing',t,tap),('engbm02tapdrawing',tap,t)):
+                existing=dict(entryPoint='SLDDRW',bm02Initial='4/0/0',bm02KeptX='0,35,90',
+                              bm02Input='unchanged',bm02Repeat='unchanged',bm02InputSha256='d'*64)
+                draw=dict(base,**existing)
+                report.update(mode=mode,trial=draw)
+                self.assertEqual(run(),0)
+                self.assertNotEqual(run(trial=base),0)
+                self.assertNotEqual(run(trial=dict(other,**existing)),0)
+                for key,value in dict(bm02Initial='3/0/0',bm02KeptX='0,35',bm02Input='changed',
+                                      bm02Repeat='changed',bm02InputSha256='b'*64).items():
+                    self.assertNotEqual(run(trial={**draw,key:value}),0,key)
+
     def test_installed_h08_h12_single_bore_modes(self):
         from unittest.mock import patch
         for site,other in [('h08','h12'),('h12','h08')]:

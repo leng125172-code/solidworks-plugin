@@ -1,4 +1,4 @@
-"""BM-02 / TC-ERR-01. Audit the installed part command and its original export."""
+"""BM-02 / TC-ERR-01. Audit the installed part and drawing commands and original exports."""
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -20,8 +20,13 @@ from offline_host import host_alias
 ROOT=Path(__file__).resolve().parents[1]
 MODE='engbm02part'
 TAP_MODE='engbm02tappart'
-MODES=(MODE,TAP_MODE)
+DRAWING='engbm02drawing'
+TAP_DRAWING='engbm02tapdrawing'
+DRAWINGS=(DRAWING,TAP_DRAWING)
+TAPPED=(TAP_MODE,TAP_DRAWING)
+MODES=(MODE,TAP_MODE,*DRAWINGS)
 FILES={'demo.SLDPRT':'partHash',STEM+'.SLDDRW':'bm02DrawingSha256',STEM+'.pdf':'bm02PdfSha256'}
+BY_MODE={mode:({**FILES,'demo.SLDDRW':'bm02InputSha256'} if mode in DRAWINGS else FILES) for mode in MODES}
 SITES=((35,30,5),(90,30,6.8))
 TAPS=('M6','M8')
 
@@ -35,7 +40,7 @@ def verify_delivery(data,mode=MODE):
                                         'registeredAt','failedAt')),'installed BM-02 session')
     require(not any(re.match(r'(?:h|bm)[0-9]{2}',k,re.I) and not k.startswith('bm02')
                     for row in (data,trial) for k in row),'foreign bore evidence')
-    require(not any(re.match(r'bm02(Input|Initial|KeptX|Repeat|OpenLock|Dwg|Dxf|Preview|Auxiliary|'
+    require(not any(re.match(r'bm02(Dwg|Dxf|Preview|Auxiliary|'
                              r'Discard|Pilot|Blockers|Mismatch|Check|Cut|Section)|draftDiscard|deliveryBlocked',k,re.I)
                     for k in trial),'unexpected drawing, diagnostic or blocked evidence')
     for key in ('templateHash','probeHash'):
@@ -43,12 +48,23 @@ def verify_delivery(data,mode=MODE):
     for row,key in ((data,'runId'),(trial,'fixtureId')):
         require(isinstance(row.get(key),str) and re.fullmatch('[0-9a-f]{32}',row[key]),key)
     require(data['runId']!=trial['fixtureId'],'run and fixture identity')
-    tapped=mode==TAP_MODE
+    drawing=mode in DRAWINGS
+    tapped=mode in TAPPED
+    if drawing:
+        for key,value in dict(bm02Initial='4/0/0',bm02KeptX='0,35,90',bm02Input='unchanged',
+                              bm02Repeat='unchanged').items():
+            require(trial.get(key)==value,key)
+        if 'bm02OpenLock' in trial:
+            require(trial['bm02OpenLock'] in ('absent','present'),'BM-02 source lock observation')
+    else:
+        require(not any(re.match(r'bm02(Input|Initial|KeptX|Repeat|OpenLock)',key,re.I)
+                        for key in trial),'BM-02 drawing evidence on part command')
     if tapped:
         require(trial.get('bm02TapDesign')=='M6x1-6H:15/M8x1.25-6H:15','BM-02 bound tap design')
     else:
         require('bm02TapDesign' not in trial,'BM-02 unexpected tap design')
-    for key,value in dict(entryPoint='SLDPRT',draftPair='saved',bm02Bound='tap-through-2' if tapped else 'plain-through-2',
+    for key,value in dict(entryPoint='SLDDRW' if drawing else 'SLDPRT',draftPair='saved',
+                          bm02Bound='tap-through-2' if tapped else 'plain-through-2',
                           bm02Source='unchanged',bm02Reopened='3',bm02ReviewButton='available',
                           bm02DatumPrompt='verified',bm02SavePrompt='verified',bm02Formats='default',
                           bm02Delivery='SLDDRW+PDF',bm02Rim='35,30,5/90,30,6.8').items():
@@ -71,7 +87,7 @@ def verify_delivery(data,mode=MODE):
             require(isinstance(refs,str) and len(refs.split('/'))==3 and
                     all(re.fullmatch(r'[ES](?:\+[ES])*',ref) and 'E' in ref for ref in refs.split('/')),
                     prefix+axis)
-    keys=set(FILES.values())
+    keys=set(BY_MODE[mode].values())
     require({k for k in trial if k.lower().endswith(('sha256','hash'))}==keys,'BM-02 file receipts')
     hashes=[trial[k] for k in keys]
     require(all(isinstance(h,str) and re.fullmatch('[0-9a-f]{64}',h) for h in hashes)
@@ -160,7 +176,7 @@ def check_callouts(lines,words,mode=MODE):
     # Reading order can put a coordinate immediately after a tap in the
     # extracted text. Verify the actual digits by position at each shelf.
     taps=re.findall(r'[MＭ]\s*\d',text,re.I)
-    if mode==TAP_MODE:
+    if mode in TAPPED:
         require(len(re.findall('[MＭ]',text,re.I))==2 and not re.search(r'贯|穿|深|6H|[×xX]\s*\d',text),
                 'BM-02 missing or redundant tap text')
     else:
@@ -183,7 +199,7 @@ def check_callouts(lines,words,mode=MODE):
                     (a[0]-centre[0])*(b[0]-a[0])+(a[1]-centre[1])*(b[1]-a[1])>0):
                 hits.append((a,b))
         require(len(hits)==1,'BM-02 missing or repeated leader at X='+str(x))
-        if mode==TAP_MODE:
+        if mode in TAPPED:
             _tap_row(lines,words,hits[0],TAPS[index])
         else:
             _plain_row(lines,words,hits[0][1],d)
@@ -198,13 +214,14 @@ def check_pdf(raw,mode=MODE):
     check_callouts(list(segments(BytesIO(svg))),pdf_words(raw),mode)
 
 
-def check_files(root,trial):
+def check_files(root,trial,mode=MODE):
     output=root/'demo-复核'
+    expected={Path(name).parts[0] for name in BY_MODE[mode]}
     require(not root.is_symlink() and root.is_dir() and not output.is_symlink() and output.is_dir()
-            and {p.name for p in root.iterdir()}=={'demo.SLDPRT','demo-复核'}
+            and {p.name for p in root.iterdir()}==expected
             and {p.name for p in output.iterdir()}=={'demo-复核.SLDDRW','demo-复核.pdf'},
             'BM-02 archive layout')
-    for name,key in FILES.items():
+    for name,key in BY_MODE[mode].items():
         path=root/name
         require(not path.is_symlink() and path.is_file() and path.stat().st_size>0 and
                 sha256(path.read_bytes()).hexdigest()==trial[key],key)
@@ -221,7 +238,7 @@ def _features(data):
     for rim,remaining in zip(t['bm02Rim'].split('/'),t['bm02SavedRemaining'].split('/')):
         x,y,d=map(float,rim.split(','))
         thread=None
-        if data['mode']==TAP_MODE:
+        if data['mode'] in TAPPED:
             # Carry the controller's checked design binding into the inventory.
             # Never look up intent from the measured pilot diameter.
             size,detail=t['bm02TapDesign'].split('/')[len(rows)].split('x')
@@ -234,7 +251,7 @@ def _features(data):
     return dict(case='TC-ERR-01',part='BM-02',units='mm',stock=[width,height,thickness],
                 runId=data['runId'],fixtureId=t['fixtureId'],revision=data['revision'],
                 engineerHash=data['engineerHash'],probeHash=data['probeHash'],templateHash=data['templateHash'],
-                files={name:t[key] for name,key in FILES.items()},features=rows)
+                files={name:t[key] for name,key in BY_MODE[data['mode']].items()},features=rows)
 
 
 def audit(stage,out,fetch=False,mode=MODE):
@@ -258,14 +275,14 @@ def audit(stage,out,fetch=False,mode=MODE):
         with TemporaryDirectory(dir=out) as tmp:
             root=Path(tmp)/fixture
             (root/'demo-复核').mkdir(parents=True)
-            for name in FILES:
+            for name in BY_MODE[mode]:
                 subprocess.run(['scp','-q','-oBatchMode=yes','-oConnectTimeout=8',
                                 f'win10:AppData/Local/SWOffline/fixtures/{fixture}/{name}',root/name],
                                check=True,timeout=90)
-            check_files(root,trial)
+            check_files(root,trial,mode)
             root.rename(dest)
     else:
-        check_files(dest,trial)
+        check_files(dest,trial,mode)
     pdf=(dest/(STEM+'.pdf')).read_bytes()
     require(sha256(pdf).hexdigest()==trial['bm02PdfSha256'],'BM-02 PDF changed')
     check_page(subprocess.check_output(['pdfinfo','-'],input=pdf,env=dict(os.environ,LC_ALL='C'),

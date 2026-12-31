@@ -58,10 +58,9 @@ namespace SWOffline {
         void DraftTrial(IModelDoc2 original,IView view,string source,string folder,bool withNotes,bool multiple,bool stepped=false,bool slot=false,bool previewOnly=false,string control=null){
             int singleIndex=SingleBoreIndex(control);
             bool singleBore=singleIndex!=0;
-            bool existingPlate=control=="engh13drawing" || (singleBore && control.EndsWith("drawing",StringComparison.Ordinal));
+            bool bm02=Bm02Mode(control,out var tappedControl);
+            bool existingPlate=control=="engh13drawing" || ((singleBore || bm02) && control.EndsWith("drawing",StringComparison.Ordinal));
             bool exportAll=control=="engh07drawing";
-            bool tappedControl=control=="engbm02tappart";
-            bool bm02=control=="engbm02part" || tappedControl;
             string plateId=bm02?"bm02":singleBore?control.Substring(3,3):"h13";
             bool installedPlate=singleBore || bm02 || existingPlate || control=="engh13part";
             const string title="安装板助手 · 出图、补标与另存";
@@ -221,10 +220,12 @@ namespace SWOffline {
                     InspectBm02(document,model13,delivered,tappedControl):singleIndex==7?
                     InspectH07(document,model13,delivered):singleBore?
                     InspectSingleBore(document,model13,delivered,singleIndex):InspectH13(document,model13,delivered);
-                var anchors13=existingPlate?PlateAnchors(original,plateId):null;
-                void CheckAnchors(IModelDoc2 drawing){
-                    if(!existingPlate)return;
-                    Check(anchors13.SequenceEqual(PlateAnchors(drawing,plateId)),plateId+"XMoved");
+                var anchors13=existingPlate?PlateAnchors(original,plateId,out _):null;
+                string CheckAnchors(IModelDoc2 drawing){
+                    if(!existingPlate)return null;
+                    var current=PlateAnchors(drawing,plateId,out var kept);
+                    Check(anchors13.SequenceEqual(current),plateId+"XMoved");
+                    return kept;
                 }
                 Check(product!=null && app.GetDocumentCount()==sourceCount && ReferenceEquals(app.IActiveDoc2,original),plateId+"InstalledSource");
                 Run("标尺寸和孔注");WaitDone();
@@ -328,10 +329,7 @@ namespace SWOffline {
                 Check(app.GetDocumentCount()==sourceCount && ReferenceEquals(app.IActiveDoc2,original) &&
                     app.GetOpenDocumentByName(drawing13)==null && RealPair() &&
                     SameFiles(),plateId+"PairClose");
-                if(existingPlate){
-                    CheckAnchors(original);
-                    facts[plateId+"KeptX"]=singleBore?(singleIndex==7?"0,75":"0,105"):"0,15,45,75,105,120";
-                }
+                if(existingPlate)facts[plateId+"KeptX"]=CheckAnchors(original);
                 facts["draftPair"]="saved";
                 facts[plateId+"Delivery"]=exportAll?"SLDDRW+PDF+DWG+DXF":"SLDDRW+PDF";
                 facts[plateId+"Reopened"]=(singleBore || bm02)?facts[plateId+"SavedViews"]:"3";
