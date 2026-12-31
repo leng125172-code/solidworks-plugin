@@ -60,8 +60,9 @@ namespace SWOffline {
             bool singleBore=singleIndex!=0;
             bool existingPlate=control=="engh13drawing" || (singleBore && control.EndsWith("drawing",StringComparison.Ordinal));
             bool exportAll=control=="engh07drawing";
-            string plateId=singleBore?control.Substring(3,3):"h13";
-            bool installedPlate=singleBore || existingPlate || control=="engh13part";
+            bool bm02=control=="engbm02part";
+            string plateId=bm02?"bm02":singleBore?control.Substring(3,3):"h13";
+            bool installedPlate=singleBore || bm02 || existingPlate || control=="engh13part";
             const string title="安装板助手 · 出图、补标与另存";
             var root=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline");
             var pid=app.GetProcessID();
@@ -131,7 +132,7 @@ namespace SWOffline {
                         }
                         expectDelivery=null;
                     }
-                    if(singleBore && button!=IntPtr.Zero && (caption=="标尺寸和孔注" || caption==PlatePrompts.Save)){
+                    if((singleBore || bm02) && button!=IntPtr.Zero && (caption=="标尺寸和孔注" || caption==PlatePrompts.Save)){
                         bool saving=caption==PlatePrompts.Save;
                         string[] required=saving?new[]{"原文件","保存位置"}:
                             new[]{"左边为 X 零点","下边为 Y 零点","不能用插件另存","出图、补标与另存"};
@@ -215,7 +216,8 @@ namespace SWOffline {
             if(installedPlate){
                 int sourceCount=existingPlate?2:1;
                 var model13=existingPlate?(IModelDoc2)view.ReferencedDocument:original;
-                string[] InspectPlate(IModelDoc2 document,bool delivered)=>singleIndex==7?
+                string[] InspectPlate(IModelDoc2 document,bool delivered)=>bm02?
+                    InspectBm02(document,model13,delivered):singleIndex==7?
                     InspectH07(document,model13,delivered):singleBore?
                     InspectSingleBore(document,model13,delivered,singleIndex):InspectH13(document,model13,delivered);
                 var anchors13=existingPlate?PlateAnchors(original,plateId):null;
@@ -331,7 +333,7 @@ namespace SWOffline {
                 }
                 facts["draftPair"]="saved";
                 facts[plateId+"Delivery"]=exportAll?"SLDDRW+PDF+DWG+DXF":"SLDDRW+PDF";
-                facts[plateId+"Reopened"]=singleBore?facts[plateId+"SavedViews"]:"3";
+                facts[plateId+"Reopened"]=(singleBore || bm02)?facts[plateId+"SavedViews"]:"3";
                 facts[plateId+"PdfSha256"]=hashes[1];
                 facts[plateId+"DrawingSha256"]=hashes[0];
                 if(exportAll){

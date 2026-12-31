@@ -1,0 +1,161 @@
+"""Offline BM-02 evidence and printed-vector tests. No desktop or network."""
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from check_engineer import verify_product
+import check_installed_bm02 as bm
+from test_h13_callouts import dia, word
+import test_installed_h07 as h07
+
+
+def sheet(scale=.5):
+    left,bottom=48,126
+    right,top=left+250*scale,bottom-150*scale
+    corners=[(left,top),(right,top),(right,bottom),(left,bottom)]
+    lines=list(zip(corners,corners[1:]+corners[:1]))
+    words=[]
+    for x,r,direction,text in ((35,2.5,-1,'5'),(90,3.4,1,'6.8')):
+        cx,cy=left+x*scale,bottom-30*scale
+        px,py=cx-.8*r*scale,cy+.6*r*scale*direction
+        x,y=cx-36,cy+27*direction
+        lines.extend([((px,py),(x,y)),((x-22,y),(x,y))])
+        lines+=dia(x-19,y-2.5)
+        words.extend([word(x-15,y-2.5,text),word(x-8,y-2.5,'贯穿')])
+    return lines,words
+
+
+class BM02PDF(unittest.TestCase):
+    def test_scaled_front_and_original_glyph_roles(self):
+        for scale in (.25,.4,.5,1):
+            lines,words=sheet(scale)
+            bm.check_callouts(lines,words)
+            bm.check_callouts([(b,a) for a,b in lines],list(reversed(words)))
+
+    def test_no_invented_threads_sections_or_fits(self):
+        lines,words=sheet()
+        for note in ('M6','M8×1.25','m 12','螺纹','配合','A-A','剖视','贯穿'):
+            with self.subTest(note=note),self.assertRaises(ValueError):
+                bm.check_callouts(lines,words+[word(60,70,note)])
+        for i,note in ((0,'6.8'),(2,'5'),(2,'6.8H7'),(1,'深'),(1,'2×贯穿')):
+            copy=words.copy()
+            copy[i]=(note,copy[i][1])
+            with self.assertRaises(ValueError):
+                bm.check_callouts(lines,copy)
+        with self.assertRaises(ValueError):
+            bm.check_callouts(lines,[('6.8',words[0][1]),words[1],('5',words[2][1]),words[3]])
+
+    def test_missing_or_ambiguous_geometry(self):
+        lines,words=sheet()
+        for i in (0,1,4,5,6,7,len(lines)-1):
+            with self.subTest(i=i),self.assertRaises(ValueError):
+                bm.check_callouts(lines[:i]+lines[i+1:],words)
+        for item in (lines[4],lines[5],lines[6]):
+            with self.assertRaises(ValueError):
+                bm.check_callouts(lines+[item],words)
+        with self.assertRaises(ValueError):
+            bm.check_callouts(lines[:4]+[((65.5,111),lines[4][1])]+lines[5:],words)
+
+
+class BM02Receipt(unittest.TestCase):
+    def setUp(self):
+        base=h07.InstalledH07()
+        base.setUp()
+        self.files=base.files
+        self.trial={k:v for k,v in base.trial.items() if not k.startswith('h07')}
+        self.trial.update(bm02Bound='plain-through-2',bm02Source='unchanged',bm02Reopened='3',
+                          bm02ReviewButton='available',bm02DatumPrompt='verified',bm02SavePrompt='verified',
+                          bm02Formats='default',bm02Delivery='SLDDRW+PDF',bm02SheetMm='210x297',
+                          bm02Rim='35,30,5/90,30,6.8',bm02DrawingSha256=sha256(b'drawing').hexdigest(),
+                          bm02PdfSha256=sha256(b'pdf').hexdigest())
+        for prefix in ('bm02Work','bm02Saved'):
+            self.trial.update({prefix+k:v for k,v in dict(X='0,35,90',Y='0,30,150',Widths='250',
+                Thickness='15',XOverrides='0',YOverrides='0',XRefs='E/E/E+S',YRefs='E/E+E/E',
+                Views='3',Sections='0',Face='both',Marks='D5:THRU,D6.8:THRU',References='verified',
+                Remaining='0/0',Segments='1/1',Threads='0').items()})
+        self.row=base.row
+        del self.row['h07FilesVerified']
+        self.row.update(mode='engbm02part',bm02FilesVerified=True,trial=self.trial)
+
+    def test_installed_evidence(self):
+        digest=self.row['engineerHash']
+        verify_product(self.row,bm.MODE,digest)
+        for key,value in dict(mode='engh07part',h07FilesVerified=True,bm02FilesVerified=1,
+                              runId=self.trial['fixtureId'],moduleBeforeLoad=True,templateHash='').items():
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                verify_product({**self.row,key:value},bm.MODE,digest)
+        for key in self.trial:
+            with self.subTest(missing=key),self.assertRaises(ValueError):
+                verify_product(dict(self.row,trial={k:v for k,v in self.trial.items() if k!=key}),bm.MODE,digest)
+        invalid=dict(h08SavedX='0,105',bm03Bound='ok',bm02Initial='3/0/0',bm02Cut='ok',bm02Preview='ok',
+                     bm02Bound='threaded',bm02Rim='35,30,6.8/90,30,5',bm02SheetMm='297x210',
+                     bm02DxfSha256='d'*64,bm02DrawingSha256=self.trial['partHash'],bm02PdfSha256='A'*64)
+        for prefix in ('bm02Work','bm02Saved'):
+            invalid.update({prefix+k:v for k,v in dict(X='0,35,90,250',Y='0,30',Threads='1',Sections='1',
+                Marks='M6:THRU,M8:THRU',References='',Remaining='0/1',XRefs='E/S/E',YRefs='E/E').items()})
+        for key,value in invalid.items():
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                verify_product(dict(self.row,trial={**self.trial,key:value}),bm.MODE,digest)
+
+    def test_archive_before_pdf_and_inventory_after_pdf_only(self):
+        with TemporaryDirectory() as tmp,patch.object(bm,'ROOT',Path(tmp)),\
+                patch.dict(os.environ,SW_TEST_HOST='win10'),patch.object(bm.subprocess,'run') as scp,\
+                patch.object(bm.subprocess,'check_output',return_value=h07.A4.encode()),\
+                patch.object(bm,'check_pdf',side_effect=ValueError('bad PDF')) as printed:
+            stage=Path(tmp)/'stage'
+            out=stage/'acceptance'/bm.MODE
+            out.mkdir(parents=True)
+            (stage/'SWPlateAssistant.dll').write_bytes(b'dll')
+            (stage/'templates.json').write_bytes(b'templates')
+            raw=json.dumps(self.row).encode()
+            (out/'result.json').write_bytes(raw)
+            folder='reports/runs/'+bm.MODE+'-'+self.row['runId']
+            run=Path(tmp)/folder
+            run.mkdir(parents=True)
+            (run/'output.log').write_bytes(raw)
+            (out/'controller.log').write_text('Trial evidence: '+folder+'\n')
+            fixture=self.trial['fixtureId']
+            dest=out/fixture
+            manifest=out/'features.json'
+            def transfer(cmd,**kwargs):
+                self.assertEqual(cmd[0],'scp')
+                name=cmd[-1].relative_to(next(p for p in cmd[-1].parents if p.name==fixture)).as_posix()
+                self.assertEqual(cmd[-2],f'win10:AppData/Local/SWOffline/fixtures/{fixture}/{name}')
+                cmd[-1].write_bytes(self.files[name])
+            scp.side_effect=transfer
+            with patch.dict(os.environ,SW_TEST_HOST='win11'),self.assertRaises(ValueError):
+                bm.audit(stage,out,fetch=True)
+            scp.assert_not_called()
+            with self.assertRaisesRegex(ValueError,'bad PDF'):
+                bm.audit(stage,out,fetch=True)
+            printed.assert_called_once_with(b'pdf')
+            self.assertFalse(manifest.exists())
+            self.assertTrue((dest/(bm.STEM+'.pdf')).exists())
+            printed.side_effect=None
+            self.assertEqual(bm.audit(stage,out),dest)
+            inventory=json.loads(manifest.read_bytes())
+            self.assertEqual(inventory['stock'],[250,150,15])
+            self.assertEqual(inventory['case'],'TC-ERR-01')
+            self.assertEqual(len(inventory['features']),2)
+            for row,x,d in zip(inventory['features'],(35,90),(5,6.8)):
+                self.assertEqual(row,dict(type='through-hole',view='front',semantic='plain',thread=None,
+                    geometry=dict(x=x,y=30,diameter=d,depth=15,through=True,remaining=0)))
+            self.assertEqual(bm.audit(stage,out),dest)
+            with self.assertRaises(ValueError):
+                bm.audit(stage,out,fetch=True)
+            self.assertEqual(scp.call_count,3)
+            for name,content in self.files.items():
+                (dest/name).write_bytes(b'changed')
+                with self.assertRaises(ValueError):
+                    bm.audit(stage,out)
+                (dest/name).write_bytes(content)
+            manifest.write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError,'inventory'):
+                bm.audit(stage,out)
+            (run/'output.log').write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError,'run evidence'):
+                bm.audit(stage,out)
