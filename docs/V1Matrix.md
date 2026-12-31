@@ -71,7 +71,7 @@ D 为历史安装包，C 为先行包。参考和探针仅供定位。基线 com
 |H10|贯穿螺纹孔|M10 × 1.5 - 6H 贯穿，模型仅含 Ø8.5 底孔，底孔不能代替螺纹|待验 / 待验|拦截|探针/5E8C2284/定义反例|部分通过|[F8](Features.md#L8) [E16](../examples/README.md#L16) [S57](StructureTests.md#L57)|
 |H11|盲螺纹孔|M10 × 1.5 - 6H 有效深 12，底孔 Ø8.5 深 16，另有 118° 钻尖，尖端止于 18.5537|待验 / 待验|拦截|探针/5E8C2284/定义反例|部分通过|[F8](Features.md#L8) [E17](../examples/README.md#L17) [S57](StructureTests.md#L57)|
 |H12|锥底台肩|Ø14 直段深 4，锥底 90°，Ø8 深 14，钻尖 118°，单独识别台阶过渡和末端钻尖，锥肩止于 7，钻尖止于 16.4034|待验 / 待验|—|REF-H|未开发|[F8](Features.md#L8) [E18](../examples/README.md#L18) [S57](StructureTests.md#L57)|
-|H13|十二孔整板|120×90×20，4 列 3 行，01 与 09 等径异义，检查串组和遮挡|待验 / 失败|几何、尺寸、加工面、贯穿、深度、数量、语义、主视、侧视、轴测、背视、剖面失败|探针/43CECE46/H13轴剖|失败|[E3](../examples/README.md#L3) [F8](Features.md#L8) [S57](StructureTests.md#L57)|
+|H13|十二孔整板|120×90×20，4 列 3 行，01 与 09 等径异义，检查串组和遮挡|待验 / 失败|几何、尺寸、加工面、贯穿、深度、数量、语义、主视、侧视、轴测、背视、剖面失败|探针/D2AADA3D/H13轴剖|失败|[E3](../examples/README.md#L3) [F8](Features.md#L8) [S57](StructureTests.md#L57)|
 |P05|深孔|Ø4，沿长度方向贯穿 66|待验 / 待验|—|REF-P|未开发|[F11](Features.md#L11) [S57](StructureTests.md#L57)|
 |P06|交叉孔|Ø4 与 Ø6 在板厚中面相交|待验 / 待验|—|REF-P|未开发|[F11](Features.md#L11) [S57](StructureTests.md#L57)|
 

@@ -1,9 +1,9 @@
-"""Validate one native H13 model run. No drawing acceptance is inferred."""
+"""Verify a native H13 model and, optionally, its separate menu preview."""
+import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
 import re
-import sys
 
 AXES = {
     "15_75":"Straight 8>8@20", "45_75":"Straight 10>10@12",
@@ -15,11 +15,11 @@ AXES = {
 }
 
 
-def check(report, run, part_hash):
+def _session(report, run, part_hash, mode):
     if not (report.get('inputChanged') is False and 'inputPolicy' not in report or
             report.get('inputPolicy') == 'dedicated-win10' and 'inputChanged' not in report):
         raise ValueError('input policy')
-    expected = dict(mode="h13", revision="29.5.1", runId=run, phase="done",
+    expected = dict(mode=mode, revision="29.5.1", runId=run, phase="done",
                     status="passed", loaded=True, unloaded=True, closed=True,
                     beforeRegister=0, beforeUnload=0, beforeClose=0, loadCode=0,
                     unloadCode=0, closeMethod="SC_CLOSE",
@@ -36,6 +36,11 @@ def check(report, run, part_hash):
     trial = report["trial"]
     if trial["stage"] != "passed" or trial["h13Bound"] != "12" or trial["partHash"] != part_hash:
         raise ValueError("binding or part digest")
+    return trial
+
+
+def check(report, run, part_hash):
+    trial = _session(report, run, part_hash, "h13")
     if {k[4:]:v for k,v in trial.items() if k.startswith("axis")} != AXES:
         raise ValueError("axis profile")
     if trial["h13Hole10"] not in ("48 0.0085 M10 6H 0.02", "48 0.0085 M10 6H 0 end=1",
@@ -56,5 +61,31 @@ def proof(folder):
                 log=sha256(raw).hexdigest(), scope="model-reopen-only")
 
 
+def preview(model, folder, probe):
+    source = proof(model)
+    if not re.fullmatch(r"h13part-[0-9a-f]{32}", folder.name):
+        raise ValueError("expected h13part run")
+    raw = (folder / "output.log").read_bytes()
+    report = json.loads(raw.decode("utf-8-sig"))
+    trial = _session(report, folder.name[8:], source["part"], "h13part")
+    if report["probeHash"].lower() != probe.lower() or report["runId"] == source["run"]:
+        raise ValueError("preview build or run")
+    if any(trial.get(k) != v for k,v in dict(entryPoint="SLDPRT", h13Views="7",
+                                             h13Discard="clean").items()):
+        raise ValueError("menu preview or discard")
+    if not (type(report.get("monitorsBefore")) is int and report["monitorsBefore"] == 0
+            and type(report.get("observationSeconds")) in (int,float) and report["observationSeconds"] >= 10
+            and type(report.get("monitorCorePercent")) in (int,float) and 0 <= report["monitorCorePercent"] < 50
+            and report.get("detachedAt") and not report.get("recoveredController")):
+        raise ValueError("preview exit observation")
+    return dict(model=source, run=report["runId"], probe=probe.lower(),
+                log=sha256(raw).hexdigest(), scope="SLDPRT-preview-discard-only")
+
+
 if __name__ == "__main__":
-    print(json.dumps(proof(Path(sys.argv[1])), indent=2))
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("model",type=Path)
+    parser.add_argument("--preview",nargs=2,metavar=("RUN_DIR","PROBE_SHA256"))
+    args=parser.parse_args()
+    result=preview(args.model,Path(args.preview[0]),args.preview[1]) if args.preview else proof(args.model)
+    print(json.dumps(result,indent=2))
