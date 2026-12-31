@@ -1,12 +1,12 @@
 # Solidworks插件
 
-[A4 / A3 整图试印稿 R1](docs/PrintReference.pdf) · [五张样件与试印方法](docs/PrintReference.md)
+[A4 前四页 R1、A3 十二孔板 R2](docs/PrintReference.pdf) · [五张样件与试印方法](docs/PrintReference.md)
 
 [V1 验收图册（PDF）](docs/V1Atlas.pdf) · [按图号验证](docs/V1Atlas.md) · [125 项验收矩阵](docs/V1Matrix.md)
 
 **V1 全量硬目标**　[目标与发布规范](docs/V1Scope.md) · [逐项验收矩阵](docs/V1Matrix.md) · [完整 CSV](docs/V1Matrix.csv)。安装板为先行工程师测试候选，完整 V1 尚未达标。
 
-**出图验收目标**　新建默认 A4 竖版，必要时用 A3。已确认用 R1 整图逐页对照，按实际纸幅试印另验。见[纸幅与五项验收要求](docs/V1Scope.md#纸幅加工表达与打印验收)。当前候选默认仍为 GB-A3。
+**出图验收目标**　新建默认 A4 竖版，必要时用 A3。十二孔板以第 5 页 R2 为准，侧视在主视右侧，轴测在右下，用坐标和孔口引线直接标注。按实际纸幅试印另验。见[纸幅与五项验收要求](docs/V1Scope.md#纸幅加工表达与打印验收)。历史冻结候选默认仍为 GB-A3，开发探针已在普通通孔板新建入口验证 A4 优先。
 
 面向机加工工程图的自动标注与排版项目。当前公开代码包含 **SOLIDWORKS 2021 SP5.1 安装板助手候选版**、离线安装脚本和自动化测试。尚未完成生产验收。请只在专用测试环境中运行。
 

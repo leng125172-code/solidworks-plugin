@@ -2,6 +2,8 @@
 
 [打开 32 页验收图册](V1Atlas.pdf) · [逐项矩阵](V1Matrix.md) · [发布条件](V1Scope.md) · [逐孔设计清单](HoleSchedule.md) · [四角模板换图校样](CornerProof.pdf)（独立两页）
 
+十二孔板版式以[整图试印稿第 5 页 REF-05-R2](PrintReference.pdf#page=5)为准。图册第 3 页直接取该页。X 在下、Y 在右，孔口用引线直标，侧视在主视右侧对齐，带隐藏线的轴测在右下。第 4 页剖面编号按主视从上至下、每排从左至右对应 H01–H04、H05–H08、H09–H12。旧 plate-A3 仅供回查几何。第 3 页不能替代原生剖面、背面和改模重开检查。
+
 以同一图号的图例、清单预期和设计记录作为测试输入。第 1 页目录可跳转，书签按分组定位。第 2 页规定两个入口的测试顺序。第 30 页每个运行各填一份，31–32 页为 A4 试印附页，前 30 页为 A3。插图页内原页码属于各个分册，以下采用 PDF 文件页码。
 
 |页|图号|样件与检查|
@@ -20,7 +22,7 @@
 
 ## 重建
 
-在 examples 下依次运行 FreeCAD Python 脚本 hole_plate.py、slot_plate.py、grooves.py，再用系统 Python 与 pycairo、Noto Sans CJK SC 运行 holes.py、plate_sheet.py、slot_sheet.py。在仓库根目录用含 ReportLab、pypdf 的 Python 运行 `tests/v1_atlas.py --write`。需安装 DroidSansFallbackFull、DejaVuSans 和 Poppler。重建时逐页渲染对比 8 张原始矢量参考页，再检查清单和签核页。仅在评审后提交 PDF 和哈希。严禁用工程师原图或非脱敏素材替换自建参考。
+在 examples 下依次运行 FreeCAD Python 脚本 hole_plate.py、slot_plate.py、grooves.py，再用系统 Python 与 pycairo、Noto Sans CJK SC 运行 holes.py、plate_sheet.py、slot_sheet.py。按[试印稿复现步骤](PrintReference.md)核对 PrintReference.pdf。再在仓库根目录用含 ReportLab、pypdf 的 Python 运行 `tests/v1_atlas.py --write`。需安装 DroidSansFallbackFull、DejaVuSans 和 Poppler。重建时逐页渲染对比 8 张原始矢量参考页，再检查清单和签核页。仅在评审后提交 PDF 和哈希。严禁用工程师原图或非脱敏素材替换自建参考。
 
 ### 第 8 页 P05 / P06 深孔与交叉孔
 

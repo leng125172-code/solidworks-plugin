@@ -20,7 +20,7 @@
 ## 重建与核对
 
 1. 在有 FreeCAD、Part、TechDraw 模块的 Python 中运行 `examples/hole_plate.py`。脚本生成 STEP，重开检查体积和 48 个内外点，并提取原生投影路径与按孔心分组所需的壁面数据。核对 `sections.csv` 与预期清单。该 CSV 保存实际 STEP 读回几何，不含设计配合与螺纹标签。
-2. 在有 pycairo 与 Noto Sans CJK SC 的 Python 中依次运行 `examples/holes.py` 和 `examples/plate_sheet.py`。用 `pdfunite examples/plate-A3.pdf examples/holes-A3.pdf reports/plate-12-A3.pdf` 合并 A3 总图与孔型剖面。A4 分页对照见 `examples/holes-A4.pdf`。输出为合成参考，不是 SOLIDWORKS 插件的原生工程图。
+2. 在有 pycairo 与 Noto Sans CJK SC 的 Python 中依次运行 `examples/holes.py` 和 `examples/plate_sheet.py`。旧 plate-A3 只供核对几何。当前十二孔板总图与剖面请看[验收图册第 3–4 页](../docs/V1Atlas.pdf#page=3)，总图与[试印稿第 5 页 R2](../docs/PrintReference.pdf#page=5)一致。A4 分页对照见 `examples/holes-A4.pdf`。输出为合成参考，不是 SOLIDWORKS 插件的原生工程图。
 3. 运行 `dotnet run --project tests/geometry -c Release`。独立的 HoleProfile 分类器从 CSV 识别同轴壁面，先验证几何连续性，再区分孔口、肩部和孔底。输入约定为各回转壁面首末完整圆，零直径表示钻尖。当前只验收这些样件和已列反例。未接入 SOLIDWORKS 视图选边及原生标注。
 
 不能仅从同径孔推断螺纹、配合或用途。真实插件仍需读取可信的特征或由工程师确认。无依据时保留人工复核，不能自动合并这些孔注。未处理特殊要求前，已有图仅选坐标预览。

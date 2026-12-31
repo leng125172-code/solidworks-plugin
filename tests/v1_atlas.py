@@ -12,10 +12,13 @@ DOC=matrix.DOC
 ATLAS=DOC/'V1Atlas.pdf'
 TITLES=dict(H='十二孔安装板',G='九类独立槽',B='槽窗综合板',P='边缘、通道与实体轮廓',
             X='扩展结构',N='原生出图样件',Q='专项回归',V='交付与跨项检查')
-REFS=[('plate-A3',0,'十二孔板总图'),('holes-A3',0,'孔型剖面'),
+REFS=[('PrintReference',4,'十二孔板总图 R2'),('holes-A3',0,'孔型剖面'),
       ('slots-A3',0,'九类独立槽'),('slots-A3',1,'槽窗综合板'),
       ('slots-A3',2,'槽口与余厚剖面'),('slots-A3',3,'扩展样件 P01–P12')]
 A4=[('holes-A4',0,'A4 孔型 01–06'),('holes-A4',1,'A4 孔型 07–12')]
+def source(name):
+    return DOC/'PrintReference.pdf' if name=='PrintReference' else ROOT/'examples'/(name+'.pdf')
+
 def plan():
     rows=matrix.load()
     matrix.check(rows)
@@ -76,7 +79,7 @@ def build(dest):
         out.add_page(PdfReader(buf).pages[0]);out.add_outline_item(title,len(out.pages)-1)
     def append(refs):
         for name,num,title in refs:
-            out.add_page(PdfReader(ROOT/'examples'/(name+'.pdf')).pages[num])
+            out.add_page(PdfReader(source(name)).pages[num])
             out.add_outline_item(title,len(out.pages)-1)
     buf=c=None
     record=9+len(pages)
@@ -167,9 +170,12 @@ def verify(path):
 def fingerprint(path):
     return sha256(path.read_bytes()).hexdigest()
 
+def pixels(path,page):
+    return subprocess.check_output(['pdftoppm','-singlefile','-scale-to','1100','-f',str(page),'-l',str(page),str(path)])
+
 def check():
     lock=DOC/'V1Atlas.sha256'
-    files=[ATLAS,DOC/'V1Matrix.csv']+[ROOT/'examples'/s for s in (
+    files=[ATLAS,DOC/'V1Matrix.csv',DOC/'PrintReference.pdf',ROOT/'examples'/'H13.properties']+[ROOT/'examples'/s for s in (
         'holes.py','plate_sheet.py','hole_plate.py','sections.csv','grooves.py',
         'slot_plate.py','slot_sheet.py','slot-walls.csv','slot-fragments.csv','slot-sections.csv',
         'channel_probe.py','channel-profiles.csv','channel-sections.csv')]
@@ -180,22 +186,23 @@ def check():
             build(pdf)
             verify(pdf)
             for i,(name,num,_) in enumerate(REFS+A4):
-                def pixels(path,page):
-                    return subprocess.check_output(['pdftoppm','-singlefile','-scale-to','1100','-f',str(page),str(path)])
                 target=i+3 if i<6 else 10+len(plan())+i-6
-                if pixels(pdf,target)!=pixels(ROOT/'examples'/(name+'.pdf'),num+1):
+                if pixels(pdf,target)!=pixels(source(name),num+1):
                     raise ValueError(f'render changed on page {target}')
             pdf.replace(ATLAS)
     listing=''.join(f'{fingerprint(p)}  {p.relative_to(ROOT)}\n' for p in files)
     if write:lock.write_text(listing)
     elif listing!=lock.read_text():raise ValueError('reference or matrix changed, rebuild and review atlas')
-    else:verify(ATLAS)
+    else:
+        verify(ATLAS)
+        if pixels(ATLAS,3)!=pixels(DOC/'PrintReference.pdf',5):
+            raise ValueError('H13 overview differs from print reference page 5')
 
 def cases(modes):
     index={row['类型'].split('·')[-1]:(n,row) for n,(_,group) in enumerate(plan(),9)
            for row in group if row['ID'].startswith('N')}
     layered=[f'B{i:02}' for i in range(1,11)]
-    extras={'a4auto':['N01'],'layered':layered,'partlayered':layered,'layeredpair':layered,'partlayeredpair':layered,'draftonly':['V18','V19'],'mixed':['V18'],
+    extras={'h13part':['H13'],'h13':['H13'],'a4auto':['N01'],'layered':layered,'partlayered':layered,'layeredpair':layered,'partlayeredpair':layered,'draftonly':['V18','V19'],'mixed':['V18'],
             'teeslot':['G02'],'partteeslot':['G02'],'dovetail':['G03'],'partdovetail':['G03'],
             'deepchannel':['P05'],'partdeepchannel':['P05'],'crosschannel':['P06'],'partcrosschannel':['P06']}
     by_id={row['ID']:(n,row) for n,(_,group) in enumerate(plan(),9) for row in group}

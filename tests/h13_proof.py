@@ -61,6 +61,25 @@ def proof(folder):
                 log=sha256(raw).hexdigest(), scope="model-reopen-only")
 
 
+def right_column(boxes):
+    """Read measured solid envelopes, in sheet mm from the lower left of A3."""
+    if not isinstance(boxes,str):
+        raise ValueError("missing H13 view bounds")
+    front,side,axon = [tuple(map(float, row.split(","))) for row in boxes.split("/")]
+    for left,bottom,right,top in (front,side,axon):
+        if not (0 <= left < right <= 420 and 0 <= bottom < top <= 297):
+            raise ValueError("H13 view outside paper")
+    if not (side[0] > front[2] and abs(side[1]-front[1]) <= .1 and abs(side[3]-front[3]) <= .1
+            and axon[3] < min(148.5,side[1]) and axon[0] > 210
+            and axon[0] < side[2] and axon[2] > side[0]):
+        raise ValueError("H13 side and axon placement")
+    # Factory H13 preview only. An undersized projection must not pass by
+    # merely landing in the right quadrant.
+    for box,w,h in ((front,120,90),(side,20,90),(axon,140*.4/2**.5,320*.4/6**.5)):
+        if abs(box[2]-box[0]-w)>.1 or abs(box[3]-box[1]-h)>.1:
+            raise ValueError("H13 view size")
+
+
 def preview(model, folder, probe):
     source = proof(model)
     if not re.fullmatch(r"h13part-[0-9a-f]{32}", folder.name):
@@ -73,6 +92,7 @@ def preview(model, folder, probe):
     if any(trial.get(k) != v for k,v in dict(entryPoint="SLDPRT", h13Views="7",
                                              h13Discard="clean").items()):
         raise ValueError("menu preview or discard")
+    right_column(trial.get("h13ViewBoxesMm"))
     if not (type(report.get("monitorsBefore")) is int and report["monitorsBefore"] == 0
             and type(report.get("observationSeconds")) in (int,float) and report["observationSeconds"] >= 10
             and type(report.get("monitorCorePercent")) in (int,float) and 0 <= report["monitorCorePercent"] < 50

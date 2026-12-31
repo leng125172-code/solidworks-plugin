@@ -23,7 +23,8 @@ class NativeH13(unittest.TestCase):
                          **{"axis"+k:v for k,v in AXES.items()})
         good=dict(common,mode="h13part",probeHash=probe,runId=run,
                   monitorsBefore=0,monitorCorePercent=.7,observationSeconds=10,detachedAt="observed",
-                  trial=dict(binding,h13Views="7",entryPoint="SLDPRT",h13Discard="clean"))
+                  trial=dict(binding,h13Views="7",entryPoint="SLDPRT",h13Discard="clean",
+                             h13ViewBoxesMm="110,127,230,217/341,127,361,217/332.2,69.87,371.8,122.13"))
         with TemporaryDirectory() as tmp:
             src=Path(tmp)/("h13-"+model_id)
             src.mkdir()
@@ -41,7 +42,11 @@ class NativeH13(unittest.TestCase):
                 with self.subTest(key=key),self.assertRaises(ValueError):
                     verify(dict(good,**{key:value}))
             for key,value in [('entryPoint','SLDDRW'),('h13Views','6'),('h13Discard','missing'),
-                              ('h13Bound','11'),('partHash','a'*64)]:
+                              ('h13Bound','11'),('partHash','a'*64),('h13ViewBoxesMm',None),
+                              ('h13ViewBoxesMm','110,127,230,217/341,127,361,217/100,70,139.6,122.26'),
+                              ('h13ViewBoxesMm','110,127,230,217/341,128,361,218/332,70,371.6,122.26'),
+                              ('h13ViewBoxesMm','110,127,230,217/341,127,361,217/342,70,353,80'),
+                              ('h13ViewBoxesMm','110,127,230,217/341,127,361,217/NaN,70,371.6,122.26')]:
                 with self.subTest(key=key),self.assertRaises(ValueError):
                     verify(dict(good,trial=dict(good['trial'],**{key:value})))
             (src/"demo.SLDPRT").write_bytes(part+b"modified")
