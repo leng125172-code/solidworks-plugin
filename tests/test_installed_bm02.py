@@ -36,6 +36,14 @@ class BM02PDF(unittest.TestCase):
             bm.check_callouts(lines,words)
             bm.check_callouts([(b,a) for a,b in lines],list(reversed(words)))
 
+    def test_neighbouring_diameters_need_independent_rows(self):
+        # Original failed export. Two shelves were only 4.83 mm apart.
+        lines=[((57.30,80.40),(79.31,80.40))]+dia(59.4,77.9)
+        words=[word(62,77.9,'6.80'),word(71,77.9,'贯穿')]
+        bm._plain_row(lines,words,(79.31,80.40),6.8)
+        with self.assertRaisesRegex(ValueError,'displaced or second row'):
+            bm._plain_row(lines,words+[word(64.66,82.91,'5')],(79.31,80.40),6.8)
+
     def test_no_invented_threads_sections_or_fits(self):
         lines,words=sheet()
         for note in ('M6','M8×1.25','m 12','螺纹','配合','A-A','剖视','贯穿'):

@@ -113,19 +113,25 @@ function Assert-H07Delivery($Report) {
        (Digest "$install\templates.json") -ne $Report.templateHash -or
        $Report.probeHash -eq $Report.engineerHash){throw 'Installed H07 candidate changed'}
 }
-function Assert-BM02H10($Report) {
-    # The only acceptable failure is the installed part command stopping at H10.
-    # This permits a package upgrade only. No output or trial pass is expected.
-    $t=$Report.trial
-    $expected=@{runId=$StepRun;phase='done';eventCheck='clear';mode='engbm02part';failedAt='engbm02part'
-                status='failed';inputPolicy='dedicated-win10';revision='29.5.1';closeMethod='WM_CLOSE'}
+function Assert-BM02Session($Report,[bool]$Delivered) {
+    $expected=@{runId=$StepRun;phase='done';eventCheck='clear';mode='engbm02part'
+                inputPolicy='dedicated-win10';revision='29.5.1';closeMethod='WM_CLOSE'}
     $yes='frameReady','loaded','unloaded','installModule','closed','exitOk','exitRequested'
     $no='errorReport','preloaded','moduleBeforeLoad'
     $zero='monitorsBefore','beforeClose','beforeUnload','loadCode','unloadCode','exitCode','remaining'
     $times='startedAt','trialEnded','unloadedAt','detachedAt','closeRequestedAt','observedAt','finishedAt'
     $hashes='engineerHash','templateHash','probeHash'
-    $other='session','process','monitorSamples','monitorCorePercent','commandIds','trial','line','hresult',
+    $other='session','process','monitorSamples','monitorCorePercent','commandIds','trial',
            'observationSeconds','monitorDuringClose','remainingPids','monitorPids'
+    if($Delivered){
+        $expected.status='passed'
+        $yes+='bm02FilesVerified'
+    }else{
+        $expected.status='failed'
+        $expected.failedAt='engbm02part'
+        $other+=@('line','hresult')
+        if($Report.line -lt 1 -or $Report.hresult -ne -2146233087){throw 'Unexpected BM02 desktop failure'}
+    }
     # result.json is written before task.ps1 emits probeCleanup on stdout.
     # Reject extra error fields, registration attempts and unrelated evidence.
     $keys=@($expected.Keys)+$yes+$no+$zero+$times+$hashes+$other
@@ -152,7 +158,7 @@ function Assert-BM02H10($Report) {
     foreach($key in $hashes){
         if($Report.$key -isnot [string] -or $Report.$key -notmatch '^[a-f0-9]{64}\z'){throw "Invalid BM02 hash: $key"}
     }
-    if($Report.session -lt 1 -or $Report.process -lt 1 -or $Report.line -lt 1 -or $Report.hresult -ne -2146233087 -or
+    if($Report.session -lt 1 -or $Report.process -lt 1 -or
        $Report.monitorSamples.Count -lt 3 -or $Report.monitorCorePercent -lt 0 -or $Report.monitorCorePercent -ge 50 -or
        $Report.observationSeconds -lt 10 -or $null -ne $Report.monitorDuringClose -or
        $Report.monitorPids -isnot [array] -or $Report.monitorPids.Count -or
@@ -160,6 +166,16 @@ function Assert-BM02H10($Report) {
        $Report.commandIds -isnot [string] -or $Report.commandIds -cnotmatch '^[1-9][0-9]*(,[1-9][0-9]*){2}\z'){
         throw 'Unverified BM02 desktop exit'
     }
+    Assert-Plain $install
+    if((Digest "$install\SWPlateAssistant.dll") -ne $Report.engineerHash -or
+       (Digest "$install\templates.json") -ne $Report.templateHash -or
+       $Report.probeHash -eq $Report.engineerHash){throw 'Installed BM02 candidate changed'}
+}
+function Assert-BM02H10($Report) {
+    # The only acceptable failure is the installed part command stopping at H10.
+    # This permits a package upgrade only. No output or trial pass is expected.
+    Assert-BM02Session $Report $false
+    $t=$Report.trial
     $facts=@{stage='bm02CommandError';commandIds=$Report.commandIds;entryPoint='SLDPRT'
              bm02Bound='plain-through-2';bm02DatumPrompt='verified';bm02Blockers='H10'
              bm02Source='unchanged';error='InvalidOperationException';hr='-2146233079'}
@@ -173,13 +189,52 @@ function Assert-BM02H10($Report) {
         throw 'Unverified BM02 fixture identity'
     }
     $fixture=Join-Path "$base\fixtures" $t.fixtureId
-    foreach($dir in @("$base\fixtures",$fixture,$install)){Assert-Plain $dir}
+    foreach($dir in @("$base\fixtures",$fixture)){Assert-Plain $dir}
     $files=@(Get-ChildItem -LiteralPath $fixture -Force)
     if($files.Count -ne 1 -or $files[0].PSIsContainer -or $files[0].Name -cne 'demo.SLDPRT' -or
        (Digest "$fixture\demo.SLDPRT") -ne $PinnedBM02Hash){throw 'BM02 source or fixture content changed'}
-    if((Digest "$install\SWPlateAssistant.dll") -ne $Report.engineerHash -or
-       (Digest "$install\templates.json") -ne $Report.templateHash -or
-       $Report.probeHash -eq $Report.engineerHash){throw 'Installed BM02 candidate changed'}
+}
+function Assert-BM02Delivery($Report) {
+    # CAD delivery and clean exit permit an upgrade. PDF layout is evaluated
+    # independently on the host and is not certified by this preflight.
+    Assert-BM02Session $Report $true
+    $t=$Report.trial
+    $facts=@{stage='passed';commandIds=$Report.commandIds;entryPoint='SLDPRT'
+             bm02Bound='plain-through-2';bm02DatumPrompt='verified';bm02Source='unchanged'
+             bm02SheetMm='420x297';bm02Rim='35,30,5/90,30,6.8';bm02ReviewButton='available'
+             bm02Formats='default';bm02SavePrompt='verified';draftPair='saved'
+             bm02Delivery='SLDDRW+PDF';bm02Reopened='3'}
+    $through=[string][char]0x8D2F+[char]0x7A7F
+    $view=@{Views='3';Sections='0';Face='both';Remaining='0/0';Segments='1/1';Threads='0'
+            Thickness='15';Widths='250';X='0,35,90';XOverrides='0';XRefs='E/E+S/E+S'
+            Y='0,30,150';YOverrides='0';YRefs='E/E+S/E+E';Marks='D5:THRU,D6.8:THRU'
+            Printed0="<MOD-DIAM>5$through";Printed1="<MOD-DIAM>6.80$through";References='verified'}
+    foreach($prefix in 'bm02Work','bm02Saved'){
+        foreach($key in $view.Keys){$facts[$prefix+$key]=$view[$key]}
+    }
+    foreach($key in $facts.Keys){
+        if($t.$key -isnot [string] -or $t.$key -cne $facts[$key]){throw "Unexpected BM02 delivery: $key"}
+    }
+    $trialKeys=@($facts.Keys)+@('fixtureId','partHash','bm02DrawingSha256','bm02PdfSha256')
+    if(@($t.PSObject.Properties.Name | Where-Object {$_ -cnotin $trialKeys}).Count -or
+       $t.fixtureId -isnot [string] -or $t.fixtureId -cnotmatch '^[a-f0-9]{32}\z' -or
+       $t.partHash -ne $PinnedBM02Hash){throw 'Unverified BM02 delivery identity'}
+    $fixture=Join-Path "$base\fixtures" $t.fixtureId
+    $leaf='demo-'+[char]0x590D+[char]0x6838
+    $output=Join-Path $fixture $leaf
+    foreach($dir in @("$base\fixtures",$fixture,$output)){Assert-Plain $dir}
+    if(@(Get-ChildItem -LiteralPath $fixture -Force).Count -ne 2 -or
+       @(Get-ChildItem -LiteralPath $output -Force).Count -ne 2){throw 'Unexpected BM02 fixture content'}
+    $files=@{partHash="$fixture\demo.SLDPRT";bm02DrawingSha256="$output\$leaf.SLDDRW";bm02PdfSha256="$output\$leaf.pdf"}
+    $seen=@{}
+    foreach($key in $files.Keys){
+        $sha=$t.$key
+        $file=Get-Item -LiteralPath $files[$key] -Force
+        if($sha -isnot [string] -or $sha -cnotmatch '^[a-f0-9]{64}\z' -or $seen.ContainsKey($sha) -or
+           $file.PSIsContainer -or $file.Length -le 0 -or $file.Name -cne (Split-Path -Leaf $files[$key]) -or
+           (Digest $files[$key]) -ne $sha){throw "BM02 file changed: $key"}
+        $seen[$sha]=$true
+    }
 }
 Assert-Quiet
 if($PinnedH07Hash -or $PinnedBM02Hash){
@@ -201,7 +256,7 @@ if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash){
     }
 }
 if($PinnedBM02Hash){
-    Assert-BM02H10 $r
+    if($r.status -ceq 'passed'){Assert-BM02Delivery $r}else{Assert-BM02H10 $r}
 }elseif($PinnedH07Hash){
     Assert-H07Delivery $r
 }elseif($PinnedH13Hash){
