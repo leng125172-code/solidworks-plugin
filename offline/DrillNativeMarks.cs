@@ -62,7 +62,14 @@ namespace SWOffline.Layout {
                         Near(d.GetDimension2(0).SystemValue*1000,remaining);
                 }
                 var existing=PlateCoordinates.All(v).Where(Targets).ToArray();
-                if(existing.Length==1 && Correct(existing[0]))continue;
+                bool ClearText(Mark item)=>item.Review.Count==0 && item.Text.Count>0 &&
+                    item.Text.All(t=>axis.ClearsDepthLevels(t,stock,z,Math.Max(.75,gap)));
+                if(existing.Length==1 && Correct(existing[0])){
+                    // Never move a pre-existing annotation on the user's drawing.
+                    Need(ClearText(new Mark(existing[0],DisplayReader.Read(existing[0]))),
+                        where+"[text] 参考尺寸文字与自身尺寸界线重叠，请将文字移到板面外。");
+                    continue;
+                }
                 Need(create && existing.Length==0,where+"[existing] 参考深度缺失、重复、被覆盖或引用不符。");
                 var tip=rims[witness.VertexRim];
                 var apex=(IVertex)(AtVertex(tip.Ends[0])?tip.Entity.GetStartVertex():tip.Entity.GetEndVertex());
@@ -135,8 +142,11 @@ namespace SWOffline.Layout {
                     Need(Targets(mark),where+"[rebuild-refs] 重建后剖面引用不符。");
                     Need(Correct(mark),where+"[rebuild-value] 剖面参考深度或参考标识不符。");
                     var offsets=mixed?lanes.Skip(1).Select(t=>t-lane).ToArray():new[]{2d,-2d,4d}.Select(t=>t*Math.Sign(lane)).ToArray();
-                    var endsOutside=mixed?null:DrillLayout.EndLabels(cut,id,axis,lane,thickness,layout.Scale,stock==0);
-                    if(!LayeredMarks.Arrange(doc,mark,fixedMarks,others,zones,gap,axis.Along,offsets,owner,endLabels:endsOutside))warnings++;
+                    var endsOutside=axis.WebLabels(lane,stock,stock==0);
+                    if(!LayeredMarks.Arrange(doc,mark,fixedMarks,others,zones,gap,axis.Along,offsets,owner,
+                        inside:ClearText,endLabels:endsOutside))warnings++;
+                    Need(ClearText(new Mark(mark,DisplayReader.Read(mark))),
+                        where+"[text] 无法避开参考尺寸自身的尺寸界线。");
                     Need(Targets(mark) && Correct(mark),where+"[move] 移位后剖面参考深度或引用不符。");
                 }finally{doc.ClearSelection2(true);}
                 rims=LayeredHatches.Verify(v,cut,thickness,origin);

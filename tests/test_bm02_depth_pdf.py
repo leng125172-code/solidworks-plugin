@@ -2,12 +2,12 @@
 from hashlib import sha256
 from io import BytesIO
 from math import cos, dist, sin, tau
-from pathlib import Path
 import subprocess
 from unittest import TestCase
 from unittest.mock import patch
 
 import bm02_depth_pdf as pdf
+from check_installed_h07 import ROOT
 from test_h13_callouts import depth, dia, word
 from test_installed_h07 import A3, A4
 
@@ -33,11 +33,12 @@ def _cut(scale=.5, direction=1):
     return [(point(a),point(b)) for a,b in lines]
 
 
-def _reference(scale,direction):
+def _reference(scale,direction,offset=10):
     apex = 220+22.042926*scale*direction
     rear = 220+25*scale*direction
-    y = (apex+rear)/2
-    edges = [((42,apex),(50+90*scale,apex)),((42,rear),(50,rear)),((44,apex),(44,rear))]
+    y = rear+offset*direction
+    edges = [((42,apex),(50+90*scale,apex)),((42,rear),(50,rear)),
+             ((44,apex),(44,rear)),((44,rear),(44,y))]
     for sign in (-1,1):
         points = [(41.5+2.5*i/8,y+sign*(4.1-.6*(i/8)**2)) for i in range(-8,9)]
         edges.extend(zip(points,points[1:]))
@@ -73,7 +74,7 @@ class DepthPDF(TestCase):
     def test_reference_requires_the_two_vector_arcs_and_both_witnesses(self):
         lines,words = _sheet()
         edges,digits = _reference(.5,1)
-        for i in (0,1,2,3,10,22,-1):
+        for i in (0,1,2,3,4,10,22,-1):
             for bad in (lines+[edges[i]],[e for e in lines if e!=edges[i]]):
                 with self.subTest(edge=i),self.assertRaisesRegex(ValueError,'2.96'):
                     pdf._axial_section(bad,words)
@@ -82,17 +83,49 @@ class DepthPDF(TestCase):
             with self.assertRaisesRegex(ValueError,'2.96'):
                 pdf._axial_section(lines,bad)
 
-    def test_native_93_valid_section_but_crossed_ordinate(self):
-        archive = Path(__file__).resolve().parents[1]/'reports/engineer-dVpGjUe1/acceptance-UXnioyOz'
-        path = archive/'engbm02depthpart/02c9c738642b4d22a867008d2a78adac/demo-复核/demo-复核.pdf'
+    def test_fixed_rail_continues_to_the_displaced_reference(self):
+        cut = _cut()
+        for offset in (6,10,14):
+            edges,digits = _reference(.5,1,offset)
+            pdf._axial_section(cut+edges,[digits])
+            merged = (edges[2][0],edges[3][1])
+            pdf._axial_section(cut+edges[:2]+[merged]+edges[4:],[digits])
+            for bad in (((44,233),(44,233+offset)),((45,232.5),(45,232.5+offset)),
+                        ((44,232.5),(44,231.5+offset))):
+                with self.subTest(offset=offset,bad=bad),self.assertRaisesRegex(ValueError,'dimension line'):
+                    pdf._axial_section(cut+edges[:3]+[bad]+edges[4:],[digits])
+        edges,digits = _reference(.5,1,8)
+        with self.assertRaisesRegex(ValueError,'outside the rear face'):
+            pdf._axial_section(cut+edges,[digits])
+        for offset,witness in ((-5,'apex'),(4,'rear face')):
+            edges,digits = _reference(.5,1,offset)
+            with self.assertRaisesRegex(ValueError,witness+' witness overlaps'):
+                pdf._axial_section(cut+edges,[digits])
+
+    def _native_overlap(self,folder,fixture,digest,reason):
+        path = ROOT/'reports'/folder/'engbm02depthpart'/fixture/'demo-复核/demo-复核.pdf'
         if not path.exists():
-            self.skipTest('local round 93 archive not present')
+            self.skipTest('local TC-TAP-02 archive not present')
         raw = path.read_bytes()
-        self.assertEqual(sha256(raw).hexdigest(),'871dffd20dec0f438c88a7b3f9f5951ad41b105f36886d4996450ffea262fad7')
+        self.assertEqual(sha256(raw).hexdigest(),digest)
         svg = subprocess.check_output(['pdftocairo','-svg','-','-'],input=raw,timeout=30)
-        pdf._axial_section(list(pdf.segments(BytesIO(svg))),pdf.pdf_words(raw))
-        with self.assertRaisesRegex(ValueError,'crosses X0 witness'):
+        lines,words = list(pdf.segments(BytesIO(svg))),pdf.pdf_words(raw)
+        pdf._section_geometry(lines)
+        pdf._web_label(lines,words)
+        with self.assertRaisesRegex(ValueError,'witness overlaps reference text'):
+            pdf._axial_section(lines,words)
+        with self.assertRaisesRegex(ValueError,reason):
             pdf.check_depth_pdf(raw)
+
+    def test_native_93_crossed_ordinate_and_overprinted_reference(self):
+        self._native_overlap('engineer-dVpGjUe1/acceptance-UXnioyOz','02c9c738642b4d22a867008d2a78adac',
+                             '871dffd20dec0f438c88a7b3f9f5951ad41b105f36886d4996450ffea262fad7',
+                             'crosses X0 witness')
+
+    def test_native_94_clear_ordinate_but_overprinted_reference(self):
+        self._native_overlap('engineer-HiH9uLRB/acceptance-f21ctB2j','c48d4e83983647d3844aadb34e461814',
+                             'b9df321222b756df518dba34c29f2f4897c010b27f192f63d587c8bde33848d2',
+                             'witness overlaps reference text')
 
     def test_both_section_scales_and_opening_directions(self):
         for scale in (.5,1):

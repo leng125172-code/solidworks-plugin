@@ -158,17 +158,15 @@ def _termination(lines):
     require(abs(limit-94)<.14,'TC-TAP-02 missing or incomplete M8 thread termination at 16 mm')
 
 
-def _web_reference(lines,words,local,scale):
+def _web_label(lines,words):
     # In the factory PDF only the digits are searchable. The two parentheses
     # are polylines above and below the rotated number, in paper mm.
     boxes = [box for t,box in words if t==f'{25-TIP:.2f}']
     require(len(boxes)==1,'TC-TAP-02 expected one 2.96 apex-to-back reference')
     box = boxes[0]
     x,y = _mid(box)
-    u,z = local((x,y))
-    require(-22<u*scale<-3 and abs(z-(25+TIP)/2)*scale<.15 and
-            abs(box[2]-box[0]-5.1)<.2 and abs(box[3]-box[1]-7)<.2,
-            'TC-TAP-02 displaced or unrotated 2.96 reference')
+    require(abs(box[2]-box[0]-5.1)<.2 and abs(box[3]-box[1]-7)<.2,
+            'TC-TAP-02 unrotated 2.96 reference')
     for direction in (-1,1):
         def inside(p):
             return abs(p[0]-x)<2.8 and 3.1<(p[1]-y)*direction<4.5
@@ -180,20 +178,53 @@ def _web_reference(lines,words,local,scale):
                 and all(abs((v-y)*direction-(4.1-.6*((r-x)/2.5)**2))<.14
                         for arc in arcs for r,v in arc),
                 'TC-TAP-02 missing or broken 2.96 reference parenthesis')
-    # Both extension lines must terminate at their own model feature and
-    # meet the same short dimension line just to the right of the digits.
-    rail = x+2.5
-    levels = {}
+    return box
+
+
+def _web_rail(lines,rail,levels,y):
+    # SOLIDWORKS can export a single extended line or split it at the
+    # witnesses. Require one continuous path past both tips to the text.
+    low,high = min(*levels,y),max(*levels,y)
+    spans = []
+    for a,b in lines:
+        if abs(a[0]-b[0])>.04 or max(abs(p[0]-rail) for p in (a,b))>.1:
+            continue
+        start,end = sorted((a[1],b[1]))
+        if min(end,high)-max(start,low)>.05:
+            spans.append((max(start,low),min(end,high)))
+    reached = low
+    for start,end in sorted(spans):
+        require(abs(start-reached)<.08,'TC-TAP-02 broken or repeated 2.96 dimension line')
+        reached = end
+    require(high-reached<.12,'TC-TAP-02 2.96 dimension line misses a witness or label')
+
+
+def _web_reference(lines,words,local,scale):
+    box = _web_label(lines,words)
+    x,y = _mid(box)
+    # The rail stays 6 paper mm left of the section. Determine its position
+    # from the stock, independently of the label and its two witnesses.
+    rail = -local((0,0))[0]*scale-6
+    require(abs(x+2.5-rail)<.16,'TC-TAP-02 displaced 2.96 dimension rail or label')
+    levels = []
     for name,depth,target in (('apex',TIP,90),('rear face',25,0)):
-        hits = [a[1] for p,q in lines for a,b in [sorted((p,q))]
+        hits = [(a,b) for p,q in lines for a,b in [sorted((p,q))]
                 if abs(a[1]-b[1])<.05 and a[0]<rail<b[0] and
                 dist(local(b),(target,depth))<.14]
         require(len(hits)==1,'TC-TAP-02 2.96 witness missing or repeated at '+name)
-        levels[name] = hits[0]
-    _one(lines,(rail,levels['apex']),(rail,levels['rear face']),'2.96 dimension line',.16)
+        a,b = hits[0]
+        # Both native witnesses in rounds 93/94 entered the rotated digits,
+        # even though the value, parentheses and attachment were correct.
+        require(b[0]<box[0] or a[0]>box[2] or min(a[1],b[1])>y+4.3 or max(a[1],b[1])<y-4.3,
+                f'TC-TAP-02 2.96 {name} witness overlaps reference text')
+        levels.append(a[1])
+    offset = (local((x,y))[1]-25)*scale
+    require(min(abs(offset-target) for target in (6,10,14))<.25,
+            'TC-TAP-02 2.96 label must lie outside the rear face')
+    _web_rail(lines,rail,levels,y)
 
 
-def _axial_section(lines, words):
+def _section_geometry(lines):
     cut,local,scale = _section_frame(lines)
     # Local coordinates in model mm start on the opening face. The 20 mm
     # cylindrical walls, apex, cosmetic lines and limit must all be visible.
@@ -210,6 +241,11 @@ def _axial_section(lines, words):
         hatch = [(p,q) for p,q in cut if all(low-.1<=x<=high+.1 and -.1<=z<=25.1 for x,z in (p,q))
                  and dist(p,q)>4 and abs(abs(p[0]-q[0])-abs(p[1]-q[1]))<.15]
         require(len(hatch)>=2, f'TC-TAP-02 missing section hatching near X{low}')
+    return local,scale
+
+
+def _axial_section(lines, words):
+    local,scale = _section_geometry(lines)
     _web_reference(lines,words,local,scale)
 
 

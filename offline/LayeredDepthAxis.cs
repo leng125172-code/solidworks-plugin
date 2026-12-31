@@ -25,6 +25,24 @@ namespace SWOffline.Layout {
             start=new Point(m[9]*1000+scale*(x*m[0]+y*m[3]+z*m[6]),
                 m[10]*1000+scale*(x*m[1]+y*m[4]+z*m[7]));
         }
+        // SOLIDWORKS can extend a short dimension's own witness lines
+        // through the digits. Compare the actual text with both projected
+        // levels, even when the display list omits a witness segment.
+        internal bool ClearsDepthLevels(Footprint text,double stock,double vertex,double gap){
+            double Level(double value){
+                var p=Paper(0,value);
+                return HorizontalDimension?p.X:p.Y;
+            }
+            bool Clear(double value){
+                var level=Level(value);
+                return text.High(HorizontalDimension)+gap<level || text.Low(HorizontalDimension)-gap>level;
+            }
+            return Clear(stock) && Clear(vertex);
+        }
+        // Offer the first clear label position beyond the stock face, away
+        // from the external arrowheads. Offsets are paper millimetres.
+        internal Point[] WebLabels(double rail,double stock,bool bottom)=>
+            new[]{10d,14,6}.Select(mm=>Paper(rail,stock+(bottom?-mm:mm)/scale)).ToArray();
         internal Point Paper(double offset,double level)=>start+Along*offset+vertical*(level*scale);
     }
 }

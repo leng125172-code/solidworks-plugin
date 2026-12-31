@@ -340,6 +340,20 @@ internal static class MixedHoleCases {
                         double rail=DrillLayout.Rail(a,11,2,scale);
                         var face=axis.Paper(rail,bottom?0:20);
                         var outside=DrillLayout.EndLabels(a,11,axis,rail,20,scale,bottom);
+                        // A 2.957074 mm web printed at half scale left both
+                        // witnesses inside the digits on the original drawing.
+                        double stock=bottom?0:20,apex=stock+(bottom?1:-1)*2.957074;
+                        Footprint LabelAt(Point p)=>new Footprint(p,7,5.1,horizontal?Math.PI/2:0);
+                        var web=axis.WebLabels(rail,stock,bottom);
+                        assert(!axis.ClearsDepthLevels(LabelAt(axis.Paper(rail,(apex+stock)/2)),stock,apex,.75) &&
+                            !axis.ClearsDepthLevels(LabelAt(axis.Paper(rail,apex)),stock,apex,.75) &&
+                            web.All(p=>axis.ClearsDepthLevels(LabelAt(p),stock,apex,.75)),
+                            "TC-TAP-02 keep reference text clear of both its extension lines");
+                        assert(web.Length==3 && Math.Abs((web[0]-face).Dot(axis.Along))<1e-7 &&
+                            Math.Abs((web[0]-face).Dot(web[0]-face)-100)<1e-7,
+                            "TC-TAP-02 keep the rail and move 10 paper mm");
+                        assert(axis.ClearsDepthLevels(LabelAt(axis.Paper(rail,10)),0,20,.75),
+                            "leave a wide readable reference on its own rail");
                         var outward=(axis.Paper(0,20)-axis.Paper(0,0))*((bottom?-1d:1)/(20*scale));
                         assert(outside.Length==3 && outside.Select((p,i)=>
                             Math.Abs((p-face).Dot(axis.Along))<1e-7 &&
