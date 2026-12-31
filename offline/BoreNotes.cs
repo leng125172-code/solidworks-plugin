@@ -240,6 +240,10 @@ namespace SWOffline.Layout {
                     cx=x-rx-.016;
                     cy=py+.008;
                 }
+                if(fan && group.Count()==1 && SheetPlan.GridLanding(scheduled,b,rx*1000,ry*1000) is Point target){
+                    cx=x+target.X*.001;
+                    cy=y+target.Y*.001;
+                }
                 var note=Add(doc,view,b,group.Count(),cx,cy);
                 if(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,w*1000,h*1000,gap,out var tries,zones,neighbors)==CalloutPlacement.Result.NeedsReview)
                     throw new InvalidDataException("B18 孔注空间不足，请核对孔中心 X="+Num(b.X)+" Y="+Num(b.Y)+" mm。");

@@ -89,12 +89,45 @@ def blockers(trial):
 
 
 def check_section_log(path,trial):
-    if path.is_symlink() or not path.is_file() or sha256(path.read_bytes()).hexdigest()!=trial["h13AxesSha256"]:
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("missing section evidence")
+    raw=path.read_bytes()
+    if sha256(raw).hexdigest()!=trial["h13AxesSha256"]:
         raise ValueError("section digest mismatch")
-    records=path.read_text(encoding="utf-8-sig").splitlines()
-    if sorted(records)!=[k+"="+trial["h13Section"+k] for k in "ABC"]:
+    records=sorted(raw.decode("utf-8-sig").splitlines())
+    # TrialState.ps1 writes an ASCII transport. Only compare that projection
+    # to output.log. Verify degree and through symbols in the original bytes.
+    transport=[s.encode("ascii","replace").decode("ascii") for s in records]
+    if transport!=[k+"="+trial["h13Section"+k] for k in "ABC"]:
         raise ValueError("section record mismatch")
-    check_references(trial)
+    original={"h13Section"+s[0]:s[2:] for s in records}
+    check_references(original)
+    design,walls=_data()
+    shoulder=walls[105,15]
+    steps=walls[75,45]
+    taper=walls[105,45][0]
+    angles=[float(design[11][-2].split("@")[-1]),float(design[11][14])]
+    for letter,depths,diameters,through,degrees in (
+        ("A",[shoulder[0][1],shoulder[2][1]],[shoulder[0][2],shoulder[2][2]],[],angles),
+        ("B",[p[1] for p in steps[:-1]],[p[2] for p in steps[:-1]]+list(taper[2:]),[steps[-1][2]],[]),
+    ):
+        expected={f"{n:g}":n for n in depths}
+        expected.update({f"<MOD-DIAM>{n:g}贯穿":n for n in through})
+        # Native probe records SystemValue * 1000 for all dimensions, including radians.
+        expected.update({f"{n:g}°":math.radians(n)*1000 for n in degrees})
+        expected=list(expected.items())+[(f"<MOD-DIAM>{n:g}",n) for n in diameters]
+        for row in original["h13Section"+letter].split(";"):
+            _,value,reference,text=row.split(":",3)
+            if reference=="True":
+                continue
+            printed="".join(text.replace("|","").split())
+            match=next((pair for pair in expected if pair[0]==printed and
+                        math.isclose(float(value),pair[1],abs_tol=1e-6)),None)
+            if match is None:
+                raise ValueError("section display "+letter)
+            expected.remove(match)
+        if expected:
+            raise ValueError("missing section dimensions "+letter)
 
 
 def check_review(path,trial):

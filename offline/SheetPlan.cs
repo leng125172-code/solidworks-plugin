@@ -13,6 +13,22 @@ namespace SWOffline.Layout {
             WidthOnAxis=widthOnAxis;
             X=x;Y=y;SideX=side;IsoX=isoX;IsoY=isoY;Scale=scale;IsoScale=iso;
         }
+        // Four columns by three rows as in the approved plate. Positions
+        // are paper offsets from the plate centre, never model dimensions.
+        internal static Point? GridLanding(BoreGeometry[] bores,BoreGeometry b,double halfW,double halfH){
+            if(bores==null || bores.Length!=12 || !bores.Any(p=>p.Size.SectionOnly) ||
+                !bores.Any(p=>p.Size.Face==BoreGeometry.Side.Rear) || halfW<55 || halfH<42)return null;
+            var xs=bores.Select(p=>p.X).Distinct().OrderBy(v=>v).ToArray();
+            var ys=bores.Select(p=>p.Y).Distinct().OrderByDescending(v=>v).ToArray();
+            if(xs.Length!=4 || ys.Length!=3 || bores.Select(p=>(p.X,p.Y)).Distinct().Count()!=12)return null;
+            int col=Array.IndexOf(xs,b.X),row=Array.IndexOf(ys,b.Y);
+            if(col<0 || row<0)return null;
+            int side=col<2?-1:1;
+            bool outer=col==0 || col==3;
+            if(row==0)return new Point(side*(outer?halfW+35:halfW*.65),halfH+(outer?25:35));
+            double level=row==1?(outer?9:25):(outer?-halfH+9:-9);
+            return new Point(side*(halfW+(side<0?50:57)),level);
+        }
         internal static string Ratio(double scale){
             // Avoid rounding common fractional scales in the confirmation dialog.
             for(int d=1;d<=100;d++){
@@ -38,7 +54,8 @@ namespace SWOffline.Layout {
                 var zones=p.Zones();
                 double scale=p.scaleNumerator/p.scaleDenominator;
                 if(cuts==null)return Choose(width,height,thickness,p.widthMm,p.heightMm,zones,p.autoScale,scale);
-                return WithCuts(width,height,thickness,p.widthMm,p.heightMm,zones,p.autoScale,scale,cuts,p.clearanceMm)
+                return WithCuts(width,height,thickness,p.widthMm,p.heightMm,zones,p.autoScale,scale,cuts,p.clearanceMm,
+                    independent:cuts.Any(b=>b.Size.SectionOnly))
                     ??throw new InvalidDataException("P02 无法同时布置主、侧、轴测及必要的背视和剖面。");
             }
             var a4=set.profiles.SingleOrDefault(a=>a.name=="GB-A4");
@@ -72,7 +89,7 @@ namespace SWOffline.Layout {
         // Try compact aligned layouts before creating any drawing. Real views
         // and annotations are measured again by AddDrillCuts after insertion.
         internal static SheetPlan WithCuts(double width,double height,double thickness,double w,double h,
-            SheetZones zones,bool auto,double fixedScale,BoreGeometry[] bores,double gap){
+            SheetZones zones,bool auto,double fixedScale,BoreGeometry[] bores,double gap,bool independent=false){
             var planes=new System.Collections.Generic.List<LayeredSections[]>();
             foreach(bool vertical in new[]{true,false}){
                 try{planes.Add(LayeredSections.DrawingCuts(width,height,thickness,bores,vertical));}
@@ -85,6 +102,7 @@ namespace SWOffline.Layout {
             // Scale the preferred centres with the paper. Section and rear
             // footprints must still fit, including on a four-corner format.
             bool mixed=DrillLayout.NeedsRear(bores) && planes.All(c=>c.Length>=3);
+            bool detached=mixed && independent;
             int budget=32;
             foreach(double k in auto?new[]{2d,1.5,1,.75,2d/3,.5,.4,1d/3,.25}:new[]{fixedScale}){
                 if(Math.Max(width,height)*k<55)continue;
@@ -98,7 +116,7 @@ namespace SWOffline.Layout {
                     // column outwards if the sections need the central strip.
                     double ratio=Math.Min(k,Math.Max(.4,30/Math.Max(iw,ih)));
                     double isoY=h*98/297;
-                    var rows=new[]{h*178/297,h*192/297,h*206/297}
+                    var rows=(detached?new[]{h*172/297}:Array.Empty<double>()).Concat(new[]{h*178/297,h*192/297,h*206/297})
                         .Concat(zones.Centres(false,fh,2).Select(z=>z+7).OrderByDescending(z=>z)).Distinct().ToArray();
                     foreach(double sideX in new[]{w*351/420,w*385/420}){
                         var axon=new Footprint(new Point(sideX,isoY),iw*ratio,ih*ratio,0);
@@ -106,10 +124,17 @@ namespace SWOffline.Layout {
                         foreach(double frontX in new[]{w*170/420,xs.Min()+5}.Distinct())
                         foreach(double frontY in rows){
                             var main=new Footprint(new Point(frontX-5,frontY-7),fw,fh,0);
-                            var side=new Footprint(new Point(sideX,frontY+12),sw,sh,0);
+                            // The thickness mark is above the side view. R2
+                            // leaves a small clear gap below it for the axon.
+                            var side=new Footprint(new Point(sideX,frontY+(detached?16:12)),sw,sh,0);
                             if(frontX>=sideX || frontY<=isoY || !Available(main,2) || !Available(side,5) ||
-                               main.Conflicts(side,5) || main.Conflicts(axon,5) || side.Conflicts(axon,5))continue;
-                            var occupied=new[]{main,side,axon};
+                               main.Conflicts(side,5) || main.Conflicts(axon,5) || side.Conflicts(axon,detached?Math.Max(2,gap):5))continue;
+                            // The saved sheet used for the section check has
+                            // no front callouts or thickness mark on it.
+                            var occupied=detached?new[]{
+                                new Footprint(new Point(frontX,frontY),width*k,height*k,0),
+                                new Footprint(new Point(sideX,frontY),thickness*k,height*k,0),axon
+                            }:new[]{main,side,axon};
                             foreach(var cuts in planes){
                                 if(--budget<0)return null;
                                 if(DrillLayout.Plan(cuts,thickness,occupied,w,h,zones,gap,

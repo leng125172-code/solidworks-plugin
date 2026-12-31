@@ -39,6 +39,14 @@ internal static class MixedHoleCases {
             return b;
         }).ToArray();
         assert(axes.Length==12 && HoleDesign.Group(sites.ToArray(),records.Reverse().ToArray(),"Plate","R1").Length==12,"H13 semantic groups");
+        var grid=bores.Select(b=>SheetPlan.GridLanding(bores.Reverse().ToArray(),b,60,45).Value).ToArray();
+        assert(grid.Take(4).All(p=>p.Y>45) && grid.Take(4).Select(p=>p.X).SequenceEqual(grid.Take(4).Select(p=>p.X).OrderBy(n=>n)),
+            "H13 upper leaders in projected hole order");
+        assert(grid[5].X<-60 && grid[5].Y>grid[4].Y && grid[5].Y<30 &&
+            grid[6].X>60 && grid[6].Y>grid[7].Y && grid[6].Y<30 &&
+            grid[9].Y>grid[8].Y && grid[10].Y>grid[11].Y,"H13 middle leaders stay below top holes");
+        assert(!SheetPlan.GridLanding(bores.Take(11).Append(bores[0]).ToArray(),bores[0],60,45).HasValue &&
+            !SheetPlan.GridLanding(bores,bores[0],30,22.5).HasValue,"do not reuse on missing or reduced grids");
         var notes=BoreGeometry.NoteGroups(bores).Select(g=>Expected(g.Key,g.Count())).ToArray();
         assert(notes.Length==9 && notes.Distinct().Count()==9 && notes.Count(n=>n.Contains("H7"))==1 &&
             notes.Count(n=>n.Contains("M10"))==2 && notes.Count(n=>n.Contains("反面"))==1,"H13 distinct notes");
@@ -135,6 +143,8 @@ internal static class MixedHoleCases {
         assert(mixed.WidthOnAxis && standard.WidthOnAxis && plan.WidthOnAxis &&
             !normal.WidthOnAxis && !manual.WidthOnAxis,"only mixed layouts move width to the X rail");
         assert(standard.Scale==1,"H13 factory A3 keeps full-size front and side");
+        assert(mixed.Scale==1 && mixed.X==170 && mixed.Y==172 && mixed.SideX==351 && mixed.IsoY==98,
+            $"H13 R2 template anchors: {mixed.X} {mixed.Y} {mixed.SideX} {mixed.IsoY}");
         assert(plan.Scale>=.5 && plan.IsoScale*320/Math.Sqrt(6)>=30,"H13 minimum view extent");
         assert(SheetPlan.WithCuts(120,90,20,420,297,zones,false,2,bores,.75)==null,"H13 fixed ratio not silently reduced");
         var rows=LayeredSections.DrawingCuts(120,90,20,bores,false);

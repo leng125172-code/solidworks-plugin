@@ -207,6 +207,30 @@ namespace SWOffline {
                 foreach(var row in sections)facts["h13Section"+row[0]]=row[1];
                 facts["h13AxesSha256"]=LayeredHash(axisLog);
                 facts["h13Auxiliary"]="rear+ABC-discarded";
+                // Test-only capability check after the PDF is sealed. Restore
+                // the original display before reviewing and discarding.
+                var pilots=PlateCoordinates.All(views13.Main).Where(d13=>{
+                    if(!d13.IsHoleCallout())return false;
+                    var edge=(IEdge)((object[])((IAnnotation)d13.GetAnnotation()).GetAttachedEntities3()).Single();
+                    var c=(double[])((ICurve)edge.GetCurve()).CircleParams;
+                    return BoreGeometry.Mm(c[0])==15 && BoreGeometry.Mm(c[1])==45 && BoreGeometry.Mm(c[6]*2)==7;
+                }).ToArray();
+                if(pilots.Length==1){
+                    var pilot=pilots.Single();
+                    var initialLeader=pilot.LeaderVisibility;
+                    var initialText=BoreNotes.Label(pilot);
+                    try{
+                        pilot.LeaderVisibility=(int)SolidWorks.Interop.swconst.swLeaderLineVisibility_e.swLeaderLineNone;
+                        preview.GraphicsRedraw2();
+                        var read=DisplayReader.Read(pilot);
+                        facts["h13PilotVisibility"]=$"{initialLeader}->{pilot.LeaderVisibility} lines={read.Lines.Count} text={read.Text.Count} issues={read.Issues.Count}";
+                    }finally{
+                        pilot.LeaderVisibility=initialLeader;
+                        preview.GraphicsRedraw2();
+                    }
+                    Check(pilot.LeaderVisibility==initialLeader && BoreNotes.Label(pilot)==initialText &&
+                        LayeredHash(previewPdf)==facts["h13PreviewSha256"],"h13PilotRestore");
+                }
                 Run("放弃并删除副本");Click("确认放弃");WaitDone();
                 Check(app.GetDocumentCount()==initial && ReadDrawing().SequenceEqual(before) &&
                     !original.GetSaveFlag() && Directory.GetFiles(folder,"SWDraft-*").Length==0 &&

@@ -97,11 +97,28 @@ class TestH13Comparison(unittest.TestCase):
         with self.assertRaises(ValueError):
             h13.check_review(trace,dict(self.trial,h13Dimensions="24/1/0/0/8/8/1"))
         sections=self.run/h13.SECTION_LOG
-        sections.write_text("\n".join(k+"="+self.trial["h13Section"+k] for k in "CAB"))
+        original=dict(self.trial)
+        for key,values in (
+            ("A",["14:<MOD-DIAM>|14","4:4","1570.7963267949:90°","8:<MOD-DIAM>|8","14:14","2059.48851735:118°"]),
+            ("B",["15:<MOD-DIAM>|15","4:4","10:<MOD-DIAM>|10","10:10","6:<MOD-DIAM>|6 贯穿","8:<MOD-DIAM>|8"]),
+        ):
+            col="h13Section"+key
+            rows=original[col].split(";")
+            rows[1:7]=[f"RD{i}:"+v.replace(":",":False:") for i,v in enumerate(values,2)]
+            if key=="B":
+                rows[-1]="RD8:10:False:<MOD-DIAM>|10"
+            original[col]=";".join(rows)
+            self.trial[col]=original[col].encode("ascii","replace").decode()
+        raw="\n".join(k+"="+original["h13Section"+k] for k in "CAB")
+        sections.write_text(raw)
         self.trial["h13AxesSha256"]=sha256(sections.read_bytes()).hexdigest()
         h13.check_section_log(sections,self.trial)
         with self.assertRaises(ValueError):
             h13.check_section_log(sections,dict(self.trial,h13SectionB="wrong"))
+        for old,new in (("贯穿","贯窗"),("90°","90?"),("118°","118度")):
+            sections.write_text(raw.replace(old,new))
+            with self.assertRaisesRegex(ValueError,"section display"):
+                h13.check_section_log(sections,dict(self.trial,h13AxesSha256=sha256(sections.read_bytes()).hexdigest()))
         sections.write_text("")
         with self.assertRaises(ValueError):
             h13.check_section_log(sections,self.trial)
