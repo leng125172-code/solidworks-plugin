@@ -61,6 +61,19 @@ var box=new Footprint(new Point(0,0),10,2,0);
 Assert(box.Inside(new Point(0,0),12,4,1),"window exact margin");
 Assert(!box.Inside(new Point(0,.01),12,4,1),"window offset");
 Assert(!new Footprint(new Point(86,144),10,2,Math.PI/2).Inside(new Point(86,144),12,4,1),"rotated text beyond window");
+// The same relative layout after a rigid rotation exercises the
+// general oriented-box solver instead of the axis-aligned fast path.
+foreach(double dx in new[]{-9d,-7,-3,0,5,6,7,12})
+foreach(double dy in new[]{-5d,-2,0,1,2,4})
+foreach(double a13 in new[]{0d,2,9})
+foreach(double b13 in new[]{0d,2,5}){
+    const double theta=.47;
+    var flat=new Footprint(new Point(dx,dy),a13,b13,0);
+    var rotated=new Footprint(new Point(dx*Math.Cos(theta)-dy*Math.Sin(theta),
+        dx*Math.Sin(theta)+dy*Math.Cos(theta)),a13,b13,theta);
+    var rotatedBox=new Footprint(new Point(0,0),10,2,theta);
+    Assert(Math.Abs(box.Gap(flat)-rotatedBox.Gap(rotated))<1e-8,"aligned gap matches rigid rotation");
+}
 var edge=Footprint.Segment(new Point(-20,1),new Point(20,1));
 Assert(box.Conflicts(edge,0),"tangent");
 Assert(box.Conflicts(Footprint.Segment(new Point(0,5),new Point(0,-5)),0),"crossing");

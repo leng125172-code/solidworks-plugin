@@ -68,6 +68,14 @@ namespace SWOffline.Layout {
                    center.X+rx<=width-margin && center.Y+ry<=height-margin;
         }
         public double Gap(Footprint b){
+            // The section search compares axis-aligned rectangles on every
+            // grid step. Project directly on the sheet axes, retaining the
+            // general path's near-contact tolerance and diagonal distance.
+            if(u.Y==0 && b.u.Y==0){
+                double dx=Math.Max(0,Math.Abs(center.X-b.center.X)-(halfWidth+b.halfWidth));
+                double dy=Math.Max(0,Math.Abs(center.Y-b.center.Y)-(halfHeight+b.halfHeight));
+                return dx<=1e-9 && dy<=1e-9?0:Math.Sqrt(dx*dx+dy*dy);
+            }
             if(!Separated(b,u)&&!Separated(b,v)&&!Separated(b,b.u)&&!Separated(b,b.v))return 0;
             return Math.Sqrt(Math.Min(CornerGapSquared(b),b.CornerGapSquared(this)));
         }
