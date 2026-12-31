@@ -79,7 +79,10 @@ namespace SWOffline {
                         expectDelivery=null;
                     }
                     Check(button!=IntPtr.Zero && PostMessage(button,0xf5,IntPtr.Zero,IntPtr.Zero),"draftButton"+caption);
-                    for(int i=0;i<100 && FindReview(pid,expectedTitle)==dialog;i++)Thread.Sleep(100);
+                    // The mixed-plate command runs synchronously on the frame
+                    // thread. Do not cancel an accepted prompt after only 10s.
+                    int dismissPolls=control=="h13part"?dialogPolls:100;
+                    for(int i=0;i<dismissPolls && FindReview(pid,expectedTitle)==dialog;i++)Thread.Sleep(100);
                     Check(FindReview(pid,expectedTitle)!=dialog,"draftDismiss");
                 }finally{
                     if(dialog!=IntPtr.Zero && FindReview(pid,expectedTitle)==dialog)PostMessage(dialog,0x10,IntPtr.Zero,IntPtr.Zero);
@@ -261,6 +264,12 @@ namespace SWOffline {
                 facts["entryPoint"]="SLDPRT";
                 facts["h13ReviewSha256"]=LayeredHash(Path.Combine(folder,"H13-review-only.txt"));
                 facts["h13Discard"]="clean";
+                var reopened13=Path.Combine(folder,"H13-reopened-only.txt");
+                Check(File.Exists(reopened13) && File.ReadAllLines(reopened13).OrderBy(s=>s,StringComparer.Ordinal)
+                    .SequenceEqual(File.ReadAllLines(axisLog).OrderBy(s=>s,StringComparer.Ordinal)),
+                    "h13AuxiliaryReopen");
+                facts["h13ReopenedSha256"]=LayeredHash(reopened13);
+                facts["h13AuxiliaryReopen"]="rear+ABC-17";
                 return;
             }
             if(ChannelMode(control) || GrooveMode(control) || LayeredMode(control)){

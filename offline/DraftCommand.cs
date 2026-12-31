@@ -28,6 +28,7 @@ namespace SWOffline {
             internal int OpeningCount,Count,AddedNotes,AddedThickness,AddedSlot,IsoMode;
             internal string HoleStamp,DrillReview,ChannelRecord,GrooveRecord,AxialLabel;
             internal DrillPlan Drills;
+            internal DetachedSections Detached;
             internal bool HasWindow;
             internal PlateConsent Consent;
         }
@@ -407,6 +408,11 @@ namespace SWOffline {
             if(d.Drills!=null){
                 try{refs=ReviewDrills(d,zones);}
                 catch(InvalidDataException ex){drillIssue=ex.Message;}
+            }
+            if(d.Detached!=null){
+                try{RecheckSections(d,zones);}
+                catch(InvalidDataException ex){drillIssue=ex.Message;}
+                Require(IsCurrent(d),"H31 请先切回主图再复核。");
             }
             var review=SheetReview.Read(drawing,zones,d.Profile.clearanceMm,d.ExpectedLabels,d.Drills!=null,refs,d.Profile.decimals);
             if(drillIssue!=null)review.Add(drillIssue);
