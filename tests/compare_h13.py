@@ -1,0 +1,161 @@
+"""Compare a native H13 diagnostic export against the pinned R2 page, never release it."""
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import subprocess
+from tempfile import TemporaryDirectory
+
+import cairo
+from h13_proof import AXES, preview
+
+REFERENCE = Path(__file__).resolve().parents[1] / "docs/PrintReference.pdf"
+MASTER = "d0be0e3472a9492e5d8fd93fd104bad3ed6b3a04d8c0586c7de6dfc378bb10d1"
+PDF = "H13-preview-only.pdf"
+TRACE = "H13-review-only.txt"
+
+
+def coverage(trial):
+    # An axis is covered only by a real callout on its mouth. A separate
+    # pilot at the rear counterbore is not a second hole.
+    seen=set()
+    rims=trial["h13CalloutRims"]
+    for rim in rims.split("/") if rims else []:
+        x,y,d=rim.split(",")
+        key=x+"_"+y
+        if key not in AXES or rim in seen:
+            raise ValueError("unmatched or repeated callout rim")
+        diameter=AXES[key].split(" ")[1].split(">")[0]
+        if d!=diameter and rim!="15,45,7":
+            raise ValueError("wrong mouth diameter")
+        seen.add(rim)
+    return [f"H{i:02d}" for i,(key,shape) in enumerate(AXES.items(),1)
+            if key.replace("_",",")+","+shape.split(" ")[1].split(">")[0] not in seen]
+
+
+def blockers(trial):
+    missing=coverage(trial)
+    issues=[]
+    if missing:
+        issues.append("主视缺少孔口引线 "+"、".join(missing))
+    if "15,45,7" in trial["h13CalloutRims"].split("/"):
+        issues.append("H05 通孔另有引线，未合为一条")
+    if trial.get("h13HiddenViews")!="visible/visible/visible":
+        issues.append("主视、侧视或轴测未确认显示隐藏线")
+    if trial.get("h13ReviewButton")!="available":
+        issues.append("原生复核未允许另存")
+    return issues
+
+
+def check_review(path,trial):
+    if path.is_symlink() or not path.is_file() or sha256(path.read_bytes()).hexdigest()!=trial["h13ReviewSha256"]:
+        raise ValueError("review digest mismatch")
+    header,*details=path.read_text(encoding="utf-8-sig").splitlines()
+    hit=re.fullmatch(r"approved=(True|False) count=(\d+) issues=(\d+) marks=(\d+) warnings=(\d+)",header)
+    if not hit or (hit[1]=="True")!=(trial["h13ReviewButton"]=="available"):
+        raise ValueError("review state mismatch")
+    counts=trial["h13Dimensions"].split("/")
+    if (len(counts)!=7 or int(hit[2])!=sum(map(int,counts)) or int(hit[3])!=len(details) or
+            (hit[1]=="True" and int(hit[3])!=0)):
+        raise ValueError("review count mismatch")
+
+
+
+def check_file(path, trial):
+    if path.is_symlink() or not path.is_file() or sha256(path.read_bytes()).hexdigest() != trial.get("h13PreviewSha256"):
+        raise ValueError("preview digest mismatch")
+    info = subprocess.check_output(["pdfinfo", path], text=True)
+    size = re.search(r"^Page size:\s+([\d.]+) x ([\d.]+) pts", info, re.M)
+    if not (re.search(r"^Pages:\s+1\s*$", info, re.M) and size and
+            all(abs(float(pt)*25.4/72-mm) < .2 for pt,mm in zip(size.groups(),(420,297)))):
+        raise ValueError("expected one A3 landscape sheet")
+
+
+def bind(model, run, probe, fetch):
+    proof = preview(model, run, probe)
+    raw = (run/"output.log").read_bytes()
+    if sha256(raw).hexdigest()!=proof["log"]:
+        raise ValueError("report changed")
+    trial = json.loads(raw.decode("utf-8-sig"))["trial"]
+    fixture = trial.get("fixtureId","")
+    if not (re.fullmatch("[a-f0-9]{32}",fixture) and trial.get("h13SheetMm")=="420x297" and
+            trial.get("h13ReviewButton") in ("available","blocked") and
+            re.fullmatch("[0-9a-f]{64}",trial.get("h13PreviewSha256",""))):
+        raise ValueError("missing native export or review evidence")
+    if (trial.get("h13X")!="0,15,45,75,105,120" or trial.get("h13Y")!="0,15,45,75,90" or
+            not re.fullmatch("[0-9a-f]{64}",trial.get("h13ReviewSha256",""))):
+        raise ValueError("missing coordinate or review evidence")
+    for name,validate in [(PDF,check_file),(TRACE,check_review)]:
+        path=run/name
+        if fetch and not path.exists():
+            with TemporaryDirectory(dir=run) as tmp:
+                copied=Path(tmp)/name
+                subprocess.run(["scp","-q","-o","BatchMode=yes","-o","ConnectTimeout=8",
+                    f"win10:AppData/Local/SWOffline/fixtures/{fixture}/{name}",copied],check=True)
+                validate(copied,trial)
+                path.hardlink_to(copied)
+        validate(path,trial)
+    return proof,trial
+
+
+def compare(model, run, probe, fetch=False, diagnostic=False):
+    if sha256(REFERENCE.read_bytes()).hexdigest()!=MASTER:
+        raise ValueError("recheck R2 master")
+    proof,trial=bind(model,run,probe,fetch)
+    missing=coverage(trial)
+    target=run/"R2-vs-native-preview.pdf"
+    with TemporaryDirectory(dir=run) as tmp:
+        tmp=Path(tmp)
+        subprocess.run(["pdfseparate","-f","5","-l","5",REFERENCE,tmp/"R2-%d.pdf"],check=True)
+        sources=[tmp/"R2-5.pdf",run/PDF]
+        cover=tmp/"review.pdf"
+        surface=cairo.PDFSurface(str(cover),1240,620)
+        c=cairo.Context(surface)
+        c.set_source_rgb(.94,.95,.96)
+        c.paint()
+        c.select_font_face("Noto Sans CJK SC")
+        def label(x,y,title,size=14):
+            c.set_source_rgb(.08,.17,.25)
+            c.set_font_size(size)
+            c.move_to(x,y)
+            c.show_text(title)
+        label(28,34,"十二孔板    /    版式对照",23)
+        label(703,33,"SOLIDWORKS 2021 SP5.1    ·    探针 "+proof["probe"][:8]+"    ·    运行 "+proof["run"][:8])
+        for i,path in enumerate(sources):
+            x=28+602*i
+            label(x,68,["01    试印参考    /    REF-05-R2","02    原生预览    /    测试副本已放弃，禁止投产"][i],16)
+            subprocess.run(["pdftocairo","-singlefile","-png","-r","150",path,tmp/str(i)],check=True)
+            img=cairo.ImageSurface.create_from_png(str(tmp/f"{i}.png"))
+            c.save()
+            c.translate(x,83)
+            scale=582/img.get_width()
+            c.scale(scale,scale)
+            c.set_source_surface(img)
+            c.paint()
+            c.restore()
+        gate="复核窗口已拦截另存" if trial["h13ReviewButton"]=="blocked" else "复核窗口提供另存选项，未执行交付"
+        label(28,530,"本次状态    /    "+gate+"。第 2、3 页为原尺寸 A3，可逐页放大核对。",16)
+        label(28,562,"主视孔口关联覆盖 "+str(12-len(missing))+"/12    ·    "+
+              ("缺少原生孔注  "+"、".join(missing) if missing else "十二处孔口均有原生孔注")+
+              ("    ·    H05 反面沉孔与通孔分用两条引线" if "15,45,7" in trial["h13CalloutRims"].split("/") else ""))
+        findings=(run/TRACE).read_text(encoding="utf-8-sig").splitlines()[1:]
+        label(28,594,f"复核记录    /    共 {len(findings)} 项问题，其中 {sum(s.startswith('P03 ') for s in findings)} 项尺寸显示需核实，"+
+              f"{sum(s.startswith('文字压线或净距不足') for s in findings)} 项文字压线或净距不足。仍须核对加工面、引线归属、虚线和剖面。")
+        surface.finish()
+        subprocess.run(["pdfunite",cover,*sources,tmp/"out.pdf"],check=True)
+        (tmp/"out.pdf").replace(target)
+    issues=blockers(trial)
+    if issues and not diagnostic:
+        raise SystemExit(f"{target}\nH13 R2 未通过。"+"。".join(issues))
+    return target
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("model",type=Path)
+    parser.add_argument("run",type=Path)
+    parser.add_argument("probe")
+    parser.add_argument("--fetch",action="store_true",help="fetch only the verified synthetic preview from win10")
+    parser.add_argument("--diagnostic",action="store_true",help="generate comparison only, do not use as acceptance")
+    print(compare(**vars(parser.parse_args())))

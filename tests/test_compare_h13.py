@@ -1,0 +1,99 @@
+from hashlib import sha256
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import cairo
+import compare_h13 as h13
+
+
+class TestH13Comparison(unittest.TestCase):
+    def setUp(self):
+        directory=TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.run=Path(directory.name)
+        self.pdf=self.run/h13.PDF
+        self.trial=dict(fixtureId="b"*32,h13SheetMm="420x297",h13ReviewButton="blocked",
+                        h13X="0,15,45,75,105,120",h13Y="0,15,45,75,90",h13ReviewSha256="a"*64)
+        self.generate()
+
+    def generate(self,width=420,pages=1):
+        doc=cairo.PDFSurface(str(self.pdf),width*72/25.4,297*72/25.4)
+        ctx=cairo.Context(doc)
+        for i in range(pages):
+            ctx.move_to(15,20)
+            ctx.show_text("mock")
+            ctx.show_page()
+        doc.finish()
+        self.trial["h13PreviewSha256"]=sha256(self.pdf.read_bytes()).hexdigest()
+
+    def test_paper_and_count(self):
+        h13.check_file(self.pdf,self.trial)
+        for width,pages in [(210,1),(420,2)]:
+            self.generate(width,pages)
+            with self.assertRaisesRegex(ValueError,"one A3"):
+                h13.check_file(self.pdf,self.trial)
+
+    @patch("compare_h13.subprocess.run")
+    @patch("compare_h13.preview")
+    def test_no_cross_run_or_path(self,preview,remote):
+        def bind():
+            data=json.dumps(dict(trial=self.trial)).encode()
+            (self.run/"output.log").write_bytes(data)
+            preview.return_value=dict(log=sha256(data).hexdigest())
+            return h13.bind(None,self.run,"a"*64,True)
+        self.trial["fixtureId"]="../secret"
+        with self.assertRaises(ValueError):
+            bind()
+        self.trial["fixtureId"]="b"*32
+        self.trial["h13PreviewSha256"]="d"*64
+        with self.assertRaisesRegex(ValueError,"digest mismatch"):
+            bind()
+        remote.assert_not_called()
+
+    def test_coverage_is_per_site(self):
+        self.trial["h13CalloutRims"]="15,45,7/15,45,13/15,75,8/15,15,8"
+        missing=h13.coverage(self.trial)
+        self.assertEqual(len(missing),9)
+        self.assertNotIn("H05",missing)
+        for rim in ("15,45,13","15,75,9","15,46,13"):
+            with self.assertRaises(ValueError):
+                h13.coverage(dict(self.trial,h13CalloutRims=self.trial["h13CalloutRims"]+"/"+rim))
+
+    def test_review_evidence(self):
+        trace=self.run/h13.TRACE
+        trace.write_text("approved=False count=39 issues=2 marks=17 warnings=1\none\ntwo\n")
+        self.trial.update(h13ReviewSha256=sha256(trace.read_bytes()).hexdigest(),h13Dimensions="21/1/0/8/8/1/0")
+        h13.check_review(trace,self.trial)
+        for change in [dict(h13Dimensions="21/1/0/8/8/0/0"),dict(h13ReviewButton="available"),
+                       dict(h13ReviewSha256="c"*64)]:
+            with self.assertRaises(ValueError):
+                h13.check_review(trace,dict(self.trial,**change))
+        trace.write_text("approved=False count=39 issues=2 marks=17 warnings=1\none\n")
+        self.trial.update(h13ReviewSha256=sha256(trace.read_bytes()).hexdigest())
+        with self.assertRaises(ValueError):
+            h13.check_review(trace,self.trial)
+
+    def test_run36_cannot_pass_on_binding_or_raw_count(self):
+        trial=dict(self.trial,h13HiddenViews="visible/visible/visible",
+            h13CalloutRims="105,75,13/15,15,8/15,45,13/15,45,7/15,75,8/45,15,8.5/45,45,14/45,75,10/75,15,8.5/75,75,8")
+        self.assertEqual(h13.coverage(trial),["H07","H08","H12"])
+        self.assertEqual(len(h13.blockers(trial)),3)
+        trial["h13CalloutRims"]+="/75,45,15/105,45,10/105,15,14"
+        trial["h13ReviewButton"]="available"
+        self.assertEqual(len(h13.blockers(trial)),1)
+        trial["h13CalloutRims"]=trial["h13CalloutRims"].replace("/15,45,7/","/")
+        self.assertFalse(h13.blockers(trial))
+        trial["h13HiddenViews"]="visible/visible/removed"
+        self.assertTrue(h13.blockers(trial))
+
+    def test_swapped_pdf(self):
+        self.pdf.write_bytes(self.pdf.read_bytes()+b"\n")
+        with self.assertRaises(ValueError):
+            h13.check_file(self.pdf,self.trial)
+
+
+if __name__=="__main__":
+    unittest.main()
