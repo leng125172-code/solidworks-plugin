@@ -6,6 +6,27 @@ using SolidWorks.Interop.swconst;
 using SWOffline.Layout;
 
 namespace SWOffline {
+    // Controller-only access to the production read-only geometry checks.
+    public sealed partial class Probe {
+        internal static void AuditH07(ISldWorks sw,IModelDoc2 doc,PlateViews views,IEdge widthEdge){
+            var pattern=new Pattern(views.Main);
+            Require(pattern.Scheduled?.Length==1 && sw.IsSame(pattern.Far[1],widthEdge)==1,
+                "H07 上侧总宽边引用不符。");
+            for(int k=0;k<2;k++)
+                Require(PlateCoordinates.MatchesAxis(sw,views.Main,k,pattern.Datum[k],pattern.Locations(k),
+                    pattern.Datum,pattern.Far),"H07 坐标与模型引用不符。");
+            var seed=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFiles),
+                "SWPlateAssistant","templates.json");
+            var store=new Profiles.ProfileStore(ProfilePath());
+            var profiles=store.Load(seed);
+            var profile=profiles.profiles.Single(p=>p.name==profiles.Default);
+            var zones=MatchZones((IDrawingDoc)doc,profile);
+            Require(store.UsingSeed && zones!=null,"H34 出厂配置不符。");
+            var draft=new Draft{Document=doc,Profile=profile,Drills=ExistingDrills(views,pattern.Scheduled)};
+            CheckDrillCuts(draft,views,pattern.Scheduled,zones,false);
+            DrillReferences(draft,views);
+        }
+    }
     public sealed partial class DrawingTrial {
         // Read the product's actual drawing twice, before delivery and after reopening.
         string[] InspectH07(IModelDoc2 doc,IModelDoc2 part,bool delivered){
@@ -35,12 +56,44 @@ namespace SWOffline {
                 refs.Length>=2 && refs.All(r=>r!=null)),"h07AxialMarks");
             Check(side.Count==1 && !views.Thickness(doc,false) && PlateCoordinates.All(views.Iso).Count==0,"h07Thickness");
             Check(main.Count==7 && main.Count(d=>d.IsHoleCallout())==1,"h07Main");
-            for(int axis=0;axis<2;axis++){
+            var phase=delivered?"h07Saved":"h07Work";
+            // The part command creates a separate width on the upper edge of
+            // this sheet. Do not require a duplicate terminal X ordinate.
+            string ReadAxis(int axis){
+                var key=phase+(axis==0?"X":"Y");
+                facts["stage"]=key+"Read";
                 var dims=PlateCoordinates.Axis(views.Main,axis);
-                var numbers=dims.Select(d=>BoreGeometry.Mm(d.GetDimension2(0).SystemValue)).ToArray();
-                Check(numbers.SequenceEqual(axis==0?new[]{0d,75,120}:new[]{0d,45,90}) &&
-                    dims.All(d=>!d.GetOverride() && !((IAnnotation)d.GetAnnotation()).IsDangling()),"h07Axis"+axis);
+                facts[key]=string.Join(",",dims.Select(d=>BoreGeometry.Mm(d.GetDimension2(0).SystemValue)));
+                facts[key+"Refs"]=string.Join("/",dims.Select(d=>
+                    string.Join("+",((IAnnotation)d.GetAnnotation()).GetAttachedEntityTypes() as int[] ?? Array.Empty<int>())));
+                facts[key+"Overrides"]=dims.Count(d=>d.GetOverride()).ToString();
+                return facts[key];
             }
+            var x=ReadAxis(0);
+            var y=ReadAxis(1);
+            var widths=main.Where(d=>!d.IsHoleCallout() && (d.Type2==(int)swDimensionType_e.swLinearDimension ||
+                d.Type2==(int)swDimensionType_e.swHorLinearDimension)).ToArray();
+            facts[phase+"Widths"]=string.Join(",",widths.Select(d=>BoreGeometry.Mm(d.GetDimension2(0).SystemValue)));
+            Check(x=="0,75" && y=="0,45,90" && facts[phase+"XOverrides"]=="0" && facts[phase+"YOverrides"]=="0",phase+"Axes");
+            Check(widths.Length==1 && facts[phase+"Widths"]=="120" && !widths[0].GetOverride() &&
+                !widths[0].ShowParenthesis,phase+"Width");
+            var widthAnn=(IAnnotation)widths[0].GetAnnotation();
+            var attached=widthAnn.GetAttachedEntities3() as object[];
+            Check(!widthAnn.IsDangling() && attached?.Length==1 && attached[0] is IEdge,phase+"WidthRef");
+            var widthEdge=(IEdge)attached[0];
+            var marks=cut.Select(d=>{
+                var metres=d.GetDimension2(0).SystemValue;
+                var mm=BoreGeometry.Mm(metres);
+                var parts=DisplayReader.Read(d).Text.Select(t=>t.Text).ToArray();
+                if(StepWitness.DiameterText(parts,metres,mm==6))return "D"+mm;
+                if(parts.Length==1 && NominalText.Matches(parts[0],metres))return "Z"+mm;
+                return "invalid";
+            }).OrderBy(v=>v,StringComparer.Ordinal);
+            facts[phase+"Marks"]=string.Join(",",marks);
+            Check(facts[phase+"Marks"]=="D10,D15,D6,Z10,Z4",phase+"MarkRoles");
+            facts["stage"]=phase+"References";
+            Probe.AuditH07(app,doc,views,widthEdge);
+            facts[phase+"References"]="verified";
             var ann=(IAnnotation)main.Single(d=>d.IsHoleCallout()).GetAnnotation();
             var edge=(IEdge)((object[])ann.GetAttachedEntities3()).Single();
             var circle=(double[])((ICurve)edge.GetCurve()).CircleParams;

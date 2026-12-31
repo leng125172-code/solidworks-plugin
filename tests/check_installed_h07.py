@@ -33,6 +33,15 @@ def verify_delivery(data):
                           draftPair='saved',h07CutMm='4,6,10,10,15',h07Rim='75,45,15').items():
         require(trial.get(key)==value,key)
     require(trial.get('h07SheetMm') in SHEETS,'H07 sheet')
+    for prefix in ('h07Work','h07Saved'):
+        for suffix,value in dict(X='0,75',Y='0,45,90',Widths='120',XOverrides='0',YOverrides='0',
+                                 Marks='D10,D15,D6,Z10,Z4',References='verified').items():
+            require(trial.get(prefix+suffix)==value,prefix+suffix)
+        for axis,count in (('X',2),('Y',3)):
+            refs=trial.get(prefix+axis+'Refs')
+            require(isinstance(refs,str) and len(refs.split('/'))==count and
+                    all(re.fullmatch(r'[0-9]+(?:\+[0-9]+)*',ref) for ref in refs.split('/')),
+                    prefix+axis+'Refs')
     forbidden=('h13','h07Preview','h07Auxiliary','h07Discard','h07Pilot','h07Blockers','draftDiscard','deliveryBlocked')
     require(not any(k.startswith(forbidden) for k in trial),'diagnostic or blocked')
     hashes=[trial.get(key) for key in FILES.values()]

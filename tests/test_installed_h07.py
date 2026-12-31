@@ -25,6 +25,10 @@ class InstalledH07(unittest.TestCase):
                         h07CutMm='4,6,10,10,15',h07Rim='75,45,15',h07SheetMm='210x297',
                         partHash=sha256(b'part').hexdigest(),h07DrawingSha256=sha256(b'drawing').hexdigest(),
                         h07PdfSha256=sha256(b'pdf').hexdigest())
+        for prefix in ('h07Work','h07Saved'):
+            self.trial.update({prefix+k:v for k,v in dict(X='0,75',Y='0,45,90',Widths='120',
+                XOverrides='0',YOverrides='0',XRefs='1/1+1',YRefs='1/1+1/1+1',
+                Marks='D10,D15,D6,Z10,Z4',References='verified').items()})
         self.row=dict(mode='engh07part',runId='a'*32,status='passed',phase='done',revision='29.5.1',
                       engineerHash=self.digest,probeHash='B'*64,installModule=True,preloaded=False,
                       loaded=True,unloaded=True,exitRequested=True,closed=True,exitOk=True,probeCleanup=True,
@@ -48,6 +52,9 @@ class InstalledH07(unittest.TestCase):
     def test_native_receipt(self):
         for key,value in dict(fixtureId='../bad',entryPoint='SLDDRW',h07Bound='H08',h07Reopened='3',
                               h07Source='changed',draftPair='discarded',h07SheetMm='297x210',
+                              h07WorkX='0,75,120',h07SavedWidths='',h07SavedY='0,45',
+                              h07WorkXRefs='1/',h07SavedYRefs='1/1+1',h07SavedXOverrides='1',
+                              h07WorkReferences='',h07SavedMarks='D10,D10,D15,D6,Z4',
                               h07Rim='75,45,10',h07CutMm='4,6,10,15',h07Preview='ok',deliveryBlocked='yes',
                               h07Pilot='ok',h13Bound='12',h07DrawingSha256='A'*64,h07PdfSha256='a'*63,partHash=self.trial['h07PdfSha256']).items():
             with self.subTest(key=key),self.assertRaises(ValueError):
