@@ -79,6 +79,10 @@ namespace SWOffline.Layout {
             if(planes.Count==0)return null;
             double iw=(width+thickness)/Math.Sqrt(2),ih=(width+thickness+2*height)/Math.Sqrt(6);
             bool Available(Footprint f,double margin)=>f.Inside(w,h,margin) && zones.Conflict(new[]{f},margin)==null;
+            // Preserve the company front/side/axon arrangement on mixed plates.
+            // Scale the preferred centres with the paper. Section and rear
+            // footprints must still fit, including on a four-corner format.
+            bool mixed=DrillLayout.NeedsRear(bores) && planes.All(c=>c.Length>=3);
             int budget=32;
             foreach(double k in auto?new[]{2d,1.5,1,.75,2d/3,.5,.4,1d/3,.25}:new[]{fixedScale}){
                 if(Math.Max(width,height)*k<55)continue;
@@ -87,6 +91,34 @@ namespace SWOffline.Layout {
                 if(Math.Max(iw,ih)*iso<30)continue;
                 var xs=zones.Centres(true,fw,2);
                 if(xs.Length==0)continue;
+                if(mixed){
+                    // Keep the side and axon in the right column. Move the
+                    // column outwards if the sections need the central strip.
+                    double ratio=Math.Min(k,Math.Max(.4,30/Math.Max(iw,ih)));
+                    double isoY=h*98/297;
+                    var rows=new[]{h*178/297,h*192/297,h*206/297}
+                        .Concat(zones.Centres(false,fh,2).Select(z=>z+7).OrderByDescending(z=>z)).Distinct().ToArray();
+                    foreach(double sideX in new[]{w*351/420,w*385/420}){
+                        var axon=new Footprint(new Point(sideX,isoY),iw*ratio,ih*ratio,0);
+                        if(!Available(axon,5))continue;
+                        foreach(double frontX in new[]{w*170/420,xs.Min()+5}.Distinct())
+                        foreach(double frontY in rows){
+                            var main=new Footprint(new Point(frontX-5,frontY-7),fw,fh,0);
+                            var side=new Footprint(new Point(sideX,frontY+12),sw,sh,0);
+                            if(frontX>=sideX || frontY<=isoY || !Available(main,2) || !Available(side,5) ||
+                               main.Conflicts(side,5) || main.Conflicts(axon,5) || side.Conflicts(axon,5))continue;
+                            var occupied=new[]{main,side,axon};
+                            foreach(var cuts in planes){
+                                if(--budget<0)return null;
+                                if(DrillLayout.Plan(cuts,thickness,occupied,w,h,zones,gap,
+                                    fitsRear:proposal=>DrillLayout.Rear(width,height,
+                                        occupied.Concat(proposal.Select(c=>c.Box)).ToArray(),w,h,zones,gap)!=null)!=null)
+                                    return new SheetPlan(frontX,frontY,sideX,sideX,isoY,k,ratio);
+                            }
+                        }
+                    }
+                    continue;
+                }
                 double x=xs.Min(),mx=x+5;
                 double sx=Math.Max(x+fw/2+sw/2+5.1,mx+width*k/2+60+thickness*k/2);
                 foreach(double y in zones.Centres(false,fh,2).Select(z=>z+7).OrderBy(z=>z)){

@@ -45,6 +45,7 @@ namespace SWOffline.Layout {
                     Check(vertex!=null && At(Local(vertex),sign),"锥孔端点失效。");
                     return vertex;
                 }
+                bool zoomed=false;
                 void SelectOnSheet(){
                     // A failed append may leave an arbitrary partial selection.
                     // Start again in this section and recheck BOTH picks after each append.
@@ -107,6 +108,24 @@ namespace SWOffline.Layout {
                         last=Attempt(attempt.Reverse,attempt.Fraction);
                         if(last==null)return;
                         if(initial==null)initial=last;
+                    }
+                    // At fit-to-page a short shoulder can be within the pick
+                    // aperture of both walls. Only change the preview camera,
+                    // and require the same verified cut edges at this zoom.
+                    if(!shoulder && !taper){
+                        doc.ClearSelection2(true);
+                        Point Mid(LayeredHatches.Rim rim){
+                            var p=StepWitness.Interior(rim.Ends,.5);
+                            return axis.Paper(p.X*layout.Scale,p.Y);
+                        }
+                        var a=Mid(first);
+                        var b=Mid(second);
+                        doc.ViewZoomTo2((Math.Min(a.X,b.X)-3)*.001,(Math.Min(a.Y,b.Y)-3)*.001,0,
+                            (Math.Max(a.X,b.X)+3)*.001,(Math.Max(a.Y,b.Y)+3)*.001,0);
+                        zoomed=true;
+                        last=Attempt(false,.5);
+                        if(last==null)return;
+                        last="zoom "+last;
                     }
                     Check(false,$"[{(item.Diameter?"dia":"depth")}={item.Value}] "+initial+
                         (initial==last?"":" last="+last)+" 剖面选取或关联校验失败。");
@@ -188,7 +207,10 @@ namespace SWOffline.Layout {
                     if(!LayeredMarks.Arrange(doc,mark,fixedMarks,others,zones,gap,Position(1)-pos,
                         mixedDepth?lanes.Skip(1).Select(t=>t-lanes[0]).ToArray():new[]{2d,4,-2},owner))warnings++;
                     Check(Attached(mark) && Correct(mark),"移动后尺寸或实体引用已变化。");
-                }finally{doc.ClearSelection2(true);}
+                }finally{
+                    doc.ClearSelection2(true);
+                    if(zoomed)doc.ViewZoomtofit2();
+                }
                 rims=LayeredHatches.Verify(v,cut,thickness,origin);
             }
             return warnings;

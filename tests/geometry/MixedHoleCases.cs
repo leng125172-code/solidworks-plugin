@@ -99,6 +99,14 @@ internal static class MixedHoleCases {
         var zones=CornerProfile.Create(seed,"H13").Zones();
         var plan=SheetPlan.WithCuts(120,90,20,420,297,zones,true,1,bores,.75);
         assert(plan!=null,"H13 preplan on A3");
+        foreach(var layout in new[]{mixed,standard,plan}){
+            assert(layout.SideX>layout.X+70*layout.Scale && layout.SideX==layout.IsoX &&
+                layout.IsoX>420*.75 && layout.IsoY<297*.5 &&
+                layout.IsoY+160/Math.Sqrt(6)*layout.IsoScale<layout.Y-45*layout.Scale,
+                "H13 side on right with axon below in lower right quadrant");
+            assert(layout.IsoScale==.4,"H13 reference axon scale 2:5");
+        }
+        assert(standard.Scale==1,"H13 factory A3 keeps full-size front and side");
         assert(plan.Scale>=.5 && plan.IsoScale*320/Math.Sqrt(6)>=30,"H13 minimum view extent");
         assert(SheetPlan.WithCuts(120,90,20,420,297,zones,false,2,bores,.75)==null,"H13 fixed ratio not silently reduced");
         var rows=LayeredSections.DrawingCuts(120,90,20,bores,false);

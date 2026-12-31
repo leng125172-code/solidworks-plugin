@@ -139,6 +139,16 @@ namespace SWOffline {
                 Check(views13.All.Count==7 && views13.Side!=null && views13.Back!=null &&
                     views13.Iso!=null && views13.All.All(v=>v.ReferencedConfiguration=="Plate" &&
                     ((IModelDoc2)v.ReferencedDocument).GetPathName()==source),"h13Views");
+                var front13=new ViewEnvelope(views13.Main);
+                var side13=new ViewEnvelope(views13.Side);
+                var iso13=new ViewEnvelope(views13.Iso);
+                string Bounds13(ViewEnvelope frame13)=>FormattableString.Invariant(
+                    $"{frame13.Left:0.##},{frame13.Bottom:0.##},{frame13.Right:0.##},{frame13.Top:0.##}");
+                facts["h13ViewBoxesMm"]=string.Join("/",Bounds13(front13),Bounds13(side13),Bounds13(iso13));
+                Check(side13.Left>front13.Right && Math.Abs(front13.Top-side13.Top)<.1 &&
+                    Math.Abs(front13.Bottom-side13.Bottom)<.1 && iso13.Top<side13.Bottom &&
+                    iso13.Left>210 && iso13.Top<148.5 && iso13.Left<side13.Right &&
+                    iso13.Right>side13.Left,"h13RightColumn");
                 var mounted=BoreReader.Read(views13.Main);
                 Check(mounted.Length==12 && ModelHoleSchedule.Bind(views13.Main,mounted)!=null,"h13Rebind");
                 ModelHoleSchedule.CheckThreadViews(views13,mounted);

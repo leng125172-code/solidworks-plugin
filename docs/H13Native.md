@@ -72,3 +72,9 @@ python3 -B tests/h13_proof.py reports/runs/h13-72706c9787224ff88abddd0a4bd28df6 
   --preview reports/runs/h13part-939e691d2eb64e51bba01f3fd682dffd \
   d2aada3df5f471c32d157136e29fa1f4d1d1eb611b1ee792bf6ed03aa7ee1f4c
 ```
+
+## 第 31 轮 · B-B 选边误命中，宿主记录中断
+
+- 运行编号 `a040c5b16e7e4c75949d35881a8a3f09`，构建 `88d339e`，探针 SHA-256 为 `3af4de37a4a77456fed6518ce44083c975213c739f27cce4fb19af5b77fb795c`。同一第 10 轮样件。Win10 桌面原始 result.json SHA-256 为 `c18adcf43a13efa173a532d6f41cfae7e33c696fd242da6eb4f16682fcf8a427`。
+- 零件菜单预览失败。H38 深度 10，目标为剖面局部坐标 (79,10)，选中边端点为 (80,10) 和 (80,16)。反向再选 (78.5,10) 命中 (78,0) 至 (78,10)。两次都是竖壁，均被实体校验拒绝。未确认七视图及版式。
+- 宿主采集退出 143，原管道输出为空。原桌面任务自行结束，卸载成功，关闭前零文档，退出码 0，观察 10 秒，无残留，无错误事件。复查探针注册、启动项与本轮两个标记均已清除。保留原始 desktop-result.json 和注明 recoveredController 的恢复记录，后者 SHA-256 为 `57ef7786123eb456c155a97528fbc5ca920e0a5a010ca6a0da6022b19ba16898`。h13_proof 拒绝该失败记录。
