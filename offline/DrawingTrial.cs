@@ -16,7 +16,7 @@ namespace SWOffline {
         string h13Trace;
         static bool Bm02Mode(string mode,out bool tapped){
             tapped=mode=="engbm02tappart" || mode=="engbm02tapdrawing";
-            return tapped || mode=="engbm02part" || mode=="engbm02drawing";
+            return tapped || mode=="engbm02part" || mode=="engbm02drawing" || mode=="engbm02conflict";
         }
         static int SingleBoreIndex(string mode){
             switch(mode){
@@ -242,7 +242,8 @@ namespace SWOffline {
                 if(singleBore || bm02){
                     Check(product!=null,plateId+"Installed");
                     facts["entryPoint"]=seededDrawing?"SLDDRW":"SLDPRT";
-                    if(bm02)MakeBm02(part,partPath,tappedControl);
+                    if(mode=="engbm02conflict")MakeBm02Conflict(part,partPath);
+                    else if(bm02)MakeBm02(part,partPath,tappedControl);
                     else if(singleIndex==7)MakeH07(part,partPath);
                     else MakeSingleBore(part,partPath,singleIndex);
                     try{
@@ -252,10 +253,12 @@ namespace SWOffline {
                         }else DraftTrial(part,null,partPath,folder,true,true,control:mode);
                     }
                     finally{
-                        bool intact=part.GetPathName()==partPath && !part.GetSaveFlag() &&
+                        // Never call back into a CAD session with an unrecognized modal.
+                        bool retained=mode=="engbm02conflict" && facts.ContainsKey("bm02Retained");
+                        bool intact=!retained && part.GetPathName()==partPath && !part.GetSaveFlag() &&
                             LayeredHash(partPath)==facts["partHash"];
-                        facts[plateId+"Source"]=intact?"unchanged":"changed";
-                        if(!intact)Check(false,plateId+"OriginalHash");
+                        facts[plateId+"Source"]=retained?"unverified":intact?"unchanged":"changed";
+                        if(!retained && !intact)Check(false,plateId+"OriginalHash");
                         if(seededDrawing && facts.TryGetValue(plateId+"InputSha256",out string initial)){
                             bool kept=doc!=null && doc.GetPathName()==drawingPath && !doc.GetSaveFlag() &&
                                 LayeredHash(drawingPath)==initial;
@@ -540,7 +543,10 @@ namespace SWOffline {
                         app.CloseDoc(doc.GetTitle());
                     else facts[plateId+"Retained"]="unconfirmed-drawing-state";
                 }else if(doc!=null) app.CloseDoc(doc.GetTitle());
-                if(part!=null && (singleBore || bm02 || h13Menu)){
+                if(mode=="engbm02conflict" && facts.ContainsKey("bm02Retained")){
+                    // The desktop owner must identify the unexpected window first.
+                    if(facts["stage"]=="passed")facts["stage"]="bm02ConflictRetained";
+                }else if(part!=null && (singleBore || bm02 || h13Menu)){
                     // The only model we own is the untouched copy in this run's fixture.
                     if(app.GetDocumentCount()==1 && ReferenceEquals(app.IActiveDoc2,part) &&
                         part.GetPathName()==partPath && !part.GetSaveFlag() &&

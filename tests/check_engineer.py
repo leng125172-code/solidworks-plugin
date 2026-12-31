@@ -11,7 +11,10 @@ SINGLE_BORES=('engh07part','engh07drawing','engh08part','engh08drawing','engh12p
 
 def verify_product(data,mode,digest):
     direct=mode in ('engsave','engload')
-    require((direct or mode in ('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engbm02part','engbm02tappart','engbm02drawing','engbm02tapdrawing',*SINGLE_BORES,'engh13part','engh13drawing','engh13change','engclose','engslots','engtemplate','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel')) and data['mode']==mode and
+    if mode!='engbm02conflict':
+        require(not any(k.lower().startswith('bm02conflict') for row in (data,data['trial']) for k in row),
+                'unexpected BM-02 conflict evidence')
+    require((direct or mode in ('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engbm02conflict','engbm02part','engbm02tappart','engbm02drawing','engbm02tapdrawing',*SINGLE_BORES,'engh13part','engh13drawing','engh13change','engclose','engslots','engtemplate','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel')) and data['mode']==mode and
             data['status']=='passed' and data['phase']=='done' and data['revision']=='29.5.1','product session')
     require(re.fullmatch('[A-F0-9]{64}',digest) and data['engineerHash']==digest and
             digest!=data['probeHash'],'installed assembly')
@@ -128,6 +131,9 @@ def verify_product(data,mode,digest):
         require(re.fullmatch('[a-f0-9]{32}',trial.get('fixtureId','')),'assembly fixture')
         hashes=[trial.get(k,'') for k in ('partHash','assemblyHash','assemblyPdfSha256','assemblyProfileSha256')]
         require(len(set(hashes))==4 and all(re.fullmatch('[a-f0-9]{64}',v) for v in hashes),'assembly files')
+    elif mode=='engbm02conflict':
+        from check_bm02_conflict import verify_conflict
+        verify_conflict(data)
     elif mode in ('engbm02part','engbm02tappart','engbm02drawing','engbm02tapdrawing'):
         from check_installed_bm02 import verify_delivery
         verify_delivery(data,mode)

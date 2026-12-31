@@ -213,6 +213,27 @@ namespace SWOffline {
             }
             facts["fixtureId"]=Path.GetFileName(folder);
             var before=ReadDrawing();
+            if(control=="engbm02conflict"){
+                Check(product!=null && original is IPartDoc && original.GetPathName()==source && !original.GetSaveFlag() &&
+                    ReferenceEquals(app.IActiveDoc2,original) && app.GetDocumentCount()==1 &&
+                    facts["bm02ConflictInput"]=="35/30/20/M12" && LayeredHash(source)==facts["partHash"] &&
+                    Bm02SourceOnly(folder,source),"bm02ConflictSource");
+                // This negative case has no review or delivery actions. Do not
+                // use WaitDone's generic error dismissal on unexpected prompts.
+                facts["bm02Retained"]="unconfirmed-conflict-command";
+                Run("标尺寸和孔注");
+                VerifyBm02Conflict(pid,title,frame,ClickKnown);
+                facts.Remove("bm02Retained");
+                int remaining=app.GetDocumentCount();
+                facts["bm02ConflictDocuments"]=remaining.ToString();
+                Check(remaining==1 && ReferenceEquals(app.IActiveDoc2,original) &&
+                    original.GetPathName()==source && !original.GetSaveFlag() &&
+                    original.ConfigurationManager.ActiveConfiguration.Name=="Plate" &&
+                    ReadDrawing().SequenceEqual(before),"bm02ConflictOwner");
+                Check(Bm02SourceOnly(folder,source),"bm02ConflictUnexpectedFiles");
+                facts["bm02ConflictDelivery"]="none";
+                return;
+            }
             if(installedPlate){
                 int sourceCount=existingPlate?2:1;
                 var model13=existingPlate?(IModelDoc2)view.ReferencedDocument:original;

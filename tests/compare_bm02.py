@@ -1,10 +1,12 @@
 """Recheck two native BM-02 deliveries from the same menu entry and package."""
+from hashlib import sha256
 import argparse
+import subprocess
 import json
 from pathlib import Path
 
 from check_drawing import require
-from check_installed_bm02 import audit
+from check_installed_bm02 import STEM, audit
 
 
 def compare(plain, taps):
@@ -41,11 +43,53 @@ def check(stage, plain, taps):
         audit(stage,folder,mode=folder.name)
         rows.append(json.loads(manifest.read_bytes()))
     compare(*rows)
+    return rows
+
+
+def page(folder,row):
+    # Same Poppler invocation for both originals. Disregard PDF timestamps,
+    # keep every printed mark, including the frame and title block.
+    key=STEM+'.pdf'
+    raw=(folder/row['fixtureId']/key).read_bytes()
+    require(sha256(raw).hexdigest()==row['files'][key],'BM-02 PDF changed after audit')
+    pixels=subprocess.check_output(['pdftoppm','-gray','-singlefile','-r','300','-'],
+                                   input=raw,timeout=30)
+    require(pixels.startswith(b'P5') and len(pixels)>1000000,'BM-02 incomplete page')
+    return sha256(pixels).hexdigest()
+
+
+def compare_entries(rows,prints):
+    require(len(rows)==len(prints)==4,'BM-02 both entries required')
+    require(len({row[k] for row in rows for k in ('runId','fixtureId')})==8,
+            'BM-02 reused run or fixture')
+    for key in ('engineerHash','templateHash','revision','probeHash'):
+        require(len({row[key] for row in rows})==1,'BM-02 different '+key)
+    for i in (0,1):
+        require(rows[i]['features']==rows[i+2]['features'],'BM-02 inconsistent source features')
+        require(prints[i]==prints[i+2],'BM-02 different printed pages across entries')
+    require(prints[0]!=prints[1],'BM-02 identical plain and tap pages')
+
+
+def both(stage,plain,taps,drawings):
+    require((plain.name,taps.name,*[p.name for p in drawings])==(
+        'engbm02part','engbm02tappart','engbm02drawing','engbm02tapdrawing'),
+        'BM-02 expected part pair followed by drawing pair')
+    rows=check(stage,plain,taps)+check(stage,*drawings)
+    prints=[page(folder,row) for folder,row in zip((plain,taps,*drawings),rows)]
+    compare_entries(rows,prints)
+    return prints[:2]
 
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     for arg in ('stage','plain','taps'):
         parser.add_argument(arg,type=Path)
-    check(**vars(parser.parse_args()))
+    parser.add_argument('--drawings',nargs=2,type=Path,metavar=('PLAIN_DRAWING','TAP_DRAWING'),
+                        help='also compare the two seeded drawings with the part pair, at 300 dpi')
+    args=parser.parse_args()
+    if args.drawings:
+        hashes=both(**vars(args))
+        print('BM-02: identical printed pages per specimen across entries (300 dpi, gray)',*hashes)
+    else:
+        check(args.stage,args.plain,args.taps)
     print('BM-02: equal geometry, independent plain and M6/M8 callouts on one installed build')

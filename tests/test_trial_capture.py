@@ -152,6 +152,26 @@ print(json.dumps(r))
         report[site+'FilesVerified']=True
         return report
 
+    def test_bm02_conflict_only(self):
+        from unittest.mock import patch
+        mode='engbm02conflict'
+        data=self.single_bore_report('h08')
+        del data['h08FilesVerified']
+        t={k:v for k,v in data['trial'].items() if not k.startswith('h08') and k!='draftPair'}
+        t.update(bm02ConflictInput='35/30/20/M12',bm02DatumPrompt='verified',bm02ConflictCode='H20',
+                 bm02ConflictSite='35/30',bm02ConflictDelivery='none',bm02ConflictDocuments='1',bm02Source='unchanged')
+        data.update(mode=mode,trial=t,bm02ConflictVerified=True)
+        def run(**changes):
+            return self.sample(json.dumps(dict(data,**changes)),mode).returncode
+        with patch.dict(os.environ,SW_TEST_HOST='win10',SW_H13_PROFILE_SHA256=''):
+            self.assertEqual(run(),0)
+            for k,v in dict(bm02ConflictSite='30/35',bm02ConflictCode='H10',bm02Source='changed',draftPair='saved',
+                            bm02ConflictDelivery='PDF',bm02ConflictDocuments='0',bm02Delivery='SLDDRW+PDF').items():
+                self.assertNotEqual(run(trial=dict(t,**{k:v})),0)
+            self.assertNotEqual(run(bm02ConflictVerified=1),0)
+            self.assertNotEqual(run(bm02FilesVerified=True),0)
+            self.assertNotEqual(run(moduleBeforeLoad=True),0)
+
     def test_bm02_plain_installed_part_only(self):
         from unittest.mock import patch
         mode='engbm02part'

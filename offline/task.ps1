@@ -1,4 +1,4 @@
-param([ValidateSet('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engbm02part','engbm02tappart','engbm02drawing','engbm02tapdrawing','engh07part','engh07drawing','engh08part','engh08drawing','engh12part','engh12drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing','baseline','sysclose','syscom','systest','com','test','status','remove')]$Action,[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')),[switch]$DedicatedDesktop,[ValidatePattern('^[A-Fa-f0-9]{64}$')][string]$H13ProfileHash)
+param([ValidateSet('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engbm02conflict','engbm02part','engbm02tappart','engbm02drawing','engbm02tapdrawing','engh07part','engh07drawing','engh08part','engh08drawing','engh12part','engh12drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing','baseline','sysclose','syscom','systest','com','test','status','remove')]$Action,[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')),[switch]$DedicatedDesktop,[ValidatePattern('^[A-Fa-f0-9]{64}$')][string]$H13ProfileHash)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 . "$PSScriptRoot\TrialState.ps1"
@@ -26,15 +26,16 @@ if(!(Get-Process explorer -ea 0)){throw 'No interactive session'}
 if((Test-Path $startup) -or (Test-Path 'Registry::HKEY_CLASSES_ROOT\SWOffline.Probe') -or (Test-Path "Registry::HKEY_CLASSES_ROOT\CLSID\$id") -or (Test-Path $cls) -or (Test-Path $addin)){throw 'Probe registration collision'}
 $installedSingle=$Action -in 'engh07part','engh07drawing','engh08part','engh08drawing','engh12part','engh12drawing'
 $installedBM02=$Action -in 'engbm02part','engbm02tappart','engbm02drawing','engbm02tapdrawing'
+$bm02Conflict=$Action -eq 'engbm02conflict'
 $defaultPlate=$installedSingle -or $installedBM02
 if($installedBM02){$singleId='bm02'}
 if($installedSingle){$singleId=$Action.Substring(3,3)}
 $installedH13=$Action -in 'engh13part','engh13drawing','engh13change'
-$engineer=$Action -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engbm02part','engbm02tappart','engbm02drawing','engbm02tapdrawing','engh07part','engh07drawing','engh08part','engh08drawing','engh12part','engh12drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload'
+$engineer=$Action -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engbm02conflict','engbm02part','engbm02tappart','engbm02drawing','engbm02tapdrawing','engh07part','engh07drawing','engh08part','engh08drawing','engh12part','engh12drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload'
 $productExit=$Action -in 'engsave','engload'
 $productSettings="$env:LOCALAPPDATA\SWPlateAssistant\profiles.json"
 if($Action -eq 'engh13change' -and !$DedicatedDesktop){throw 'H13 model change requires the dedicated desktop'}
-if(($defaultPlate -or $Action -eq 'engassembly') -and !$DedicatedDesktop){throw 'Installed plate tests require the dedicated desktop'}
+if(($defaultPlate -or $bm02Conflict -or $Action -eq 'engassembly') -and !$DedicatedDesktop){throw 'Installed plate tests require the dedicated desktop'}
 if($H13ProfileHash -and !$installedH13){throw 'Invalid profile pin mode'}
 if($installedH13){
     . "$PSScriptRoot\Templates.ps1"
@@ -130,9 +131,11 @@ try {
             }
         }
     }
+    if($bm02Conflict -and ($r.bm02ConflictVerified -ne $true -or $r.moduleBeforeLoad -ne $false -or
+        $r.inputPolicy -cne 'dedicated-win10')){throw 'Installed BM-02 conflict checks failed'}
     if($defaultPlate -and ($r.($singleId+'FilesVerified') -ne $true -or $r.moduleBeforeLoad -ne $false -or
         $r.inputPolicy -cne 'dedicated-win10')){throw 'Installed H07 checks failed'}
-    if(($installedH13 -or $defaultPlate -or $Action -eq 'engassembly') -and ($attempted -or ($installedH13 -and $r.h13FilesVerified -ne $true) -or
+    if(($installedH13 -or $defaultPlate -or $bm02Conflict -or $Action -eq 'engassembly') -and ($attempted -or ($installedH13 -and $r.h13FilesVerified -ne $true) -or
         $r.templateHash -ne $templateHash -or $templateHash -ne (Get-FileHash (Join-Path $productRoot 'templates.json')).Hash -or
         $r.preloaded -ne $false -or $r.loadCode -ne 0 -or !$r.installModule -or !$r.commandIds -or
         $r.closeMethod -ne 'WM_CLOSE' -or $r.unloadCode -ne 0 -or $r.probeHash -eq $productHash)){

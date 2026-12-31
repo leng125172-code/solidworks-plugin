@@ -8,7 +8,16 @@ using SWOffline.Layout;
 namespace SWOffline {
     public sealed partial class DrawingTrial {
         // TC-ERR-01 and the positive control share stock, centres and pilot diameters.
-        void MakeBm02(IModelDoc2 part,string partPath,bool tapped=false){
+        void MakeBm02(IModelDoc2 part,string partPath,bool tapped=false)=>
+            BuildBm02(part,partPath,tapped?Bm02Kind.Tapped:Bm02Kind.Plain);
+        void MakeBm02Conflict(IModelDoc2 part,string partPath)=>BuildBm02(part,partPath,Bm02Kind.Conflict);
+
+        enum Bm02Kind { Plain, Tapped, Conflict }
+
+        void BuildBm02(IModelDoc2 part,string partPath,Bm02Kind kind){
+            bool tapped=kind==Bm02Kind.Tapped,conflict=kind==Bm02Kind.Conflict;
+            const string conflictHeader="7|Plate|R1|1";
+            const string conflictRecord="T01|35|30|15|front|through|10.2|15|thread|12|1.75|15|6H|D01|0|0|0|-|-|-|-";
             var fixture=Path.GetFileName(Path.GetDirectoryName(partPath));
             bool BlankPath()=>part is IPartDoc && ReferenceEquals(app.IActiveDoc2,part) &&
                 String.IsNullOrEmpty(part.GetPathName()) && !File.Exists(partPath);
@@ -36,8 +45,8 @@ namespace SWOffline {
                 return surface.IsPlane() && ((double[])f.Normal)[2]>.999 &&
                     Math.Abs(((double[])surface.PlaneParams)[5]-.015)<1e-8;
             });
-            void Plain(){
-                // One extruded cut. No wizard, named edges, schedule or cosmetic thread.
+            void Cut(){
+                // The plain and conflict specimens use an extruded cut without a wizard.
                 Check(((IEntity)Front()).Select4(false,null),"bm02Front");
                 sm.InsertSketch(true);
                 Check(sm.ActiveSketch!=null,"bm02Sketch");
@@ -45,7 +54,8 @@ namespace SWOffline {
                 var old=sm.AddToDB;
                 try{
                     sm.AddToDB=true;
-                    foreach(var site in new[]{(x:35d,d:5d),(x:90d,d:6.8d)}){
+                    var sites=conflict?new[]{(x:35d,d:20d)}:new[]{(x:35d,d:5d),(x:90d,d:6.8d)};
+                    foreach(var site in sites){
                         var point=(IMathPoint)math.CreatePoint(new[]{site.x*.001,.030,.015});
                         var p=(double[])((IMathPoint)point.MultiplyTransform(sm.ActiveSketch.ModelToSketchTransform)).ArrayData;
                         Check(Math.Abs(p[2])<1e-8 && sm.CreateCircleByRadius(p[0],p[1],0,site.d*.0005)!=null,
@@ -88,6 +98,11 @@ namespace SWOffline {
             if(tapped){
                 Tap("M6",.035,.005);
                 Tap("M8",.090,.0068);
+            }else{
+                Cut();
+                if(conflict)part.ForceRebuild3(false);
+            }
+            if(tapped || conflict){
                 // The nominal and pitch are explicit design inputs, never inferred from a pilot.
                 var holes=Read();
                 var edges=((object[])Body().GetEdges()).Cast<IEdge>().ToArray();
@@ -95,16 +110,21 @@ namespace SWOffline {
                 void Add(string key,string value){
                     Check(props.Add3(key,(int)swCustomInfoType_e.swCustomInfoText,value,0)==0,"bm02"+key);
                 }
-                Add("SWP_Holes","7|Plate|R1|2");
-                Add("SWP_Hole_1","T01|35|30|15|front|through|5|15|thread|6|1|15|6H|D01|0|0|0|-|-|-|-");
-                Add("SWP_Hole_2","T02|90|30|15|front|through|6.8|15|thread|8|1.25|15|6H|D02|0|0|0|-|-|-|-");
-                Check(holes.Length==2,"bm02TapCount");
-                for(int i=0;i<2;i++){
+                if(conflict){
+                    Add("SWP_Holes",conflictHeader);
+                    Add("SWP_Hole_1",conflictRecord);
+                }else{
+                    Add("SWP_Holes","7|Plate|R1|2");
+                    Add("SWP_Hole_1","T01|35|30|15|front|through|5|15|thread|6|1|15|6H|D01|0|0|0|-|-|-|-");
+                    Add("SWP_Hole_2","T02|90|30|15|front|through|6.8|15|thread|8|1.25|15|6H|D02|0|0|0|-|-|-|-");
+                }
+                Check(holes.Length==(conflict?1:2),"bm02DesignCount");
+                for(int i=0;i<holes.Length;i++){
                     string id=i==0?"T01":"T02";
                     var rim=edges.Single(e=>BoreNotes.IsOpening(e,holes[i],15));
                     Check(((IPartDoc)part).SetEntityName(rim,id),"bm02Rim"+id);
                 }
-            }else Plain();
+            }
             part.ForceRebuild3(false);
             part.ClearSelection2(true);
             Check(BlankPath() && sm.ActiveSketch==null,"bm02BeforeSave");
@@ -114,24 +134,56 @@ namespace SWOffline {
             Check(LayeredReader.Bounds(body,-1).Select(BoreGeometry.Mm).SequenceEqual(new[]{0d,0d,0d}) &&
                 LayeredReader.Bounds(body,1).Select(BoreGeometry.Mm).SequenceEqual(new[]{250d,150d,15d}),"bm02Bounds");
             var bores=Read();
-            var stamp=ModelHoleSchedule.Bind(part,"Plate",bores,null,out var linked);
-            Check(bores.Length==2 && bores[0].X==35 && bores[0].Size.Pilot==5 &&
-                bores[1].X==90 && bores[1].Size.Pilot==6.8 &&
-                bores.All(b=>b.Y==30 && b.Size.Type==BoreGeometry.Kind.Through &&
-                    b.Size.Face==BoreGeometry.Side.Both),"bm02Geometry");
-            if(tapped){
-                // Bind independently checks the wizard owning each measured wall.
-                Check(stamp!=null && linked?.Length==2 && linked[0].Site.Id=="T01" && linked[1].Site.Id=="T02" &&
-                    bores.All(b=>BoreGeometry.BoundTap(b.Size) && b.Size.ThreadDepth==15) &&
-                    bores[0].Size.Nominal==6 && bores[0].Size.Pitch==1 && bores[0].Size.Basis=="D01" &&
-                    bores[1].Size.Nominal==8 && bores[1].Size.Pitch==1.25 && bores[1].Size.Basis=="D02","bm02Tapped");
-            }else Check(stamp==null && linked==null && bores.All(b=>b.Size.Purpose==HoleDesign.Use.Plain &&
-                String.IsNullOrEmpty(b.Size.Basis)),"bm02Plain");
+            if(conflict){
+                // TC-ERR-02. Verify the independently valid inputs. Only the installed
+                // command is allowed to compare the schedule to this solid and reject it.
+                var edge=((IPartDoc)part).GetEntityByName("T01",(int)swSelectType_e.swSelEDGES) as IEdge;
+                Check(bores.Length==1 && bores[0].X==35 && bores[0].Y==30 && bores[0].Size.Pilot==20 &&
+                    bores[0].Size.Type==BoreGeometry.Kind.Through && bores[0].Size.Face==BoreGeometry.Side.Both &&
+                    edge!=null && BoreNotes.IsOpening(edge,bores[0],15),"bm02ConflictGeometry");
+                var props=part.Extension.get_CustomPropertyManager("Plate");
+                int CountFields(ICustomPropertyManager manager){
+                    var names=manager.GetNames() as object[];
+                    Check(names!=null || manager.Count==0,"bm02ConflictNames");
+                    return (names??Array.Empty<object>()).Cast<string>().Count(n=>
+                        n.Equals("SWP_Holes",StringComparison.OrdinalIgnoreCase) ||
+                        n.StartsWith("SWP_Hole_",StringComparison.OrdinalIgnoreCase));
+                }
+                Check(CountFields(props)==2 && CountFields(part.Extension.get_CustomPropertyManager(""))==0,
+                    "bm02ConflictFields");
+                string Field(string key){
+                    int status=props.Get6(key,false,out var raw,out var value,out var resolved,out var linked);
+                    Check(status==(int)swCustomInfoGetResult_e.swCustomInfoGetResult_ResolvedValue &&
+                        resolved && !linked && value==raw && value==(key=="SWP_Holes"?conflictHeader:conflictRecord),
+                        "bm02Conflict"+key);
+                    return value;
+                }
+                var record=HoleSchedule.Read(Field,"Plate",1).Single();
+                Check(record.Site.Id=="T01" && record.Site.X==35 && record.Site.Y==30 &&
+                    record.Site.Profile.Through && record.Site.Profile.Walls.Single().A==10.2 &&
+                    record.Basis=="D01" && record.Purpose==HoleDesign.Use.Thread && record.Nominal==12 &&
+                    record.Pitch==1.75 && record.ThreadDepth==15 && record.Tolerance=="6H","bm02ConflictDesign");
+            }else{
+                var stamp=ModelHoleSchedule.Bind(part,"Plate",bores,null,out var linked);
+                Check(bores.Length==2 && bores[0].X==35 && bores[0].Size.Pilot==5 &&
+                    bores[1].X==90 && bores[1].Size.Pilot==6.8 &&
+                    bores.All(b=>b.Y==30 && b.Size.Type==BoreGeometry.Kind.Through &&
+                        b.Size.Face==BoreGeometry.Side.Both),"bm02Geometry");
+                if(tapped){
+                    // Bind independently checks the wizard owning each measured wall.
+                    Check(stamp!=null && linked?.Length==2 && linked[0].Site.Id=="T01" && linked[1].Site.Id=="T02" &&
+                        bores.All(b=>BoreGeometry.BoundTap(b.Size) && b.Size.ThreadDepth==15) &&
+                        bores[0].Size.Nominal==6 && bores[0].Size.Pitch==1 && bores[0].Size.Basis=="D01" &&
+                        bores[1].Size.Nominal==8 && bores[1].Size.Pitch==1.25 && bores[1].Size.Basis=="D02","bm02Tapped");
+                }else Check(stamp==null && linked==null && bores.All(b=>b.Size.Purpose==HoleDesign.Use.Plain &&
+                    String.IsNullOrEmpty(b.Size.Basis)),"bm02Plain");
+            }
             Check(ReferenceEquals(app.IActiveDoc2,part) && !part.GetSaveFlag() && part.GetPathName()==partPath &&
                 part.ConfigurationManager.ActiveConfiguration.Name=="Plate","bm02Saved");
             facts["fixtureId"]=fixture;
             facts["partHash"]=LayeredHash(partPath);
-            facts["bm02Bound"]=tapped?"tap-through-2":"plain-through-2";
+            if(conflict)facts["bm02ConflictInput"]="35/30/20/M12";
+            else facts["bm02Bound"]=tapped?"tap-through-2":"plain-through-2";
         }
     }
 }

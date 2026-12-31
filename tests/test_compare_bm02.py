@@ -3,7 +3,7 @@ from copy import deepcopy
 from pathlib import Path
 import unittest
 
-from compare_bm02 import compare, check
+from compare_bm02 import both, compare, compare_entries, check, page
 
 
 class MatchedPair(unittest.TestCase):
@@ -31,3 +31,31 @@ class MatchedPair(unittest.TestCase):
             compare(taps,plain)
         with self.assertRaisesRegex(ValueError,'same entry'):
             check(Path('stage'),Path('engbm02drawing'),Path('engbm02tappart'))
+
+
+    def test_independent_entries(self):
+        rows=[dict(runId=str(2*i)*32,fixtureId=str(2*i+1)*32,engineerHash='A'*64,
+                   templateHash='B'*64,probeHash='C'*64,revision='29.5.1',features=[i%2])
+              for i in range(4)]
+        compare_entries(rows,'abab')
+        for prints in ('abba','aaaa','aba'):
+            with self.assertRaises(ValueError):
+                compare_entries(rows,prints)
+        for k,v in dict(fixtureId=rows[0]['runId'],engineerHash='D'*64,probeHash='E'*64,
+                        templateHash='F'*64,features=[0],revision='29.5.0').items():
+            with self.subTest(key=k),self.assertRaises(ValueError):
+                compare_entries(rows[:3]+[dict(rows[3],**{k:v})],'abab')
+        with self.assertRaisesRegex(ValueError,'part pair'):
+            both(Path('stage'),Path('engbm02part'),Path('engbm02tappart'),
+                 [Path('engbm02tappart'),Path('engbm02drawing')])
+
+    def test_page_checks_bytes_before_render(self):
+        from tempfile import TemporaryDirectory
+        from check_installed_bm02 import STEM
+        with TemporaryDirectory() as directory:
+            key=STEM+'.pdf'
+            pdf=Path(directory)/'fixture'/key
+            pdf.parent.mkdir(parents=True)
+            pdf.write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError,'changed after audit'):
+                page(Path(directory),dict(files={key:'0'*64},fixtureId='fixture'))
