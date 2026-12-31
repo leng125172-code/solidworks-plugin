@@ -13,140 +13,6 @@ namespace SWOffline {
             internal LayeredCutLayout[] Layout;
             internal int Count,Marks,Warnings,Retained;
         }
-        // Never hold COM objects or keep a second drawing open across callbacks.
-        // These bytes come only from our freshly generated and closed check copy.
-        sealed class DetachedSections {
-            internal byte[] Drawing;
-            internal DrillPlan Plan;
-            internal string[] Positions,Signatures;
-        }
-
-        void CloseSectionCopy(Draft test){
-            if(IsCurrent(test))application.CloseDoc(test.Document.GetTitle());
-            Require(application.GetOpenDocumentByName(test.Work)==null,"H31 请手动检查未关闭的轴剖副本。");
-        }
-
-        void RecheckSections(Draft d,SheetZones zones){
-            var saved=d.Detached;
-            Require(IsCurrent(d) && d.Ready && d.Drills==null && saved?.Drawing!=null && d.HoleStamp!=null,
-                "H31 独立轴剖尚未就绪。");
-            var front=new PlateViews((IDrawingDoc)d.Document);
-            var source=(IModelDoc2)front.Main.ReferencedDocument;
-            var config=front.Main.ReferencedConfiguration;
-            var original=AllSignatures(front,d.Work);
-            Require(d.Positions.SequenceEqual(front.Positions()) && new Pattern(front.Main).HoleStamp==d.HoleStamp,
-                "H31 主图视图或孔设计发生变化。");
-            var folder=Path.GetDirectoryName(d.Work);
-            var test=new Draft{Drills=saved.Plan,Profile=d.Profile,
-                Work=Path.Combine(folder,"SWDraft-"+Guid.NewGuid().ToString("N")+".SLDDRW")};
-            bool created=false;
-            try{
-                using(var output=new FileStream(test.Work,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
-                    created=true;
-                    output.Write(saved.Drawing,0,saved.Drawing.Length);
-                }
-                int error=0,warning=0;
-                test.Document=application.OpenDoc6(test.Work,3,1,"",ref error,ref warning);
-                Require(IsCurrent(test) && error==0 && warning==0,"H31 [reopen] 无法重开独立轴剖。");
-                test.Document.ForceRebuild3(false);
-                var check=new PlateViews((IDrawingDoc)test.Document,allowBack:true,allowSections:true);
-                Require(ReferenceEquals(source,check.Main.ReferencedDocument) && config==check.Main.ReferencedConfiguration &&
-                    saved.Positions.SequenceEqual(check.Positions()),"H31 [views] 重开后模型、配置或视图发生变化。");
-                var pattern=new Pattern(check.Main);
-                Require(pattern.Scheduled!=null && pattern.HoleStamp==d.HoleStamp,"H20 重开后逐孔设计不一致。");
-                VerifyPlateSource(d,check.Main,pattern,true);
-                CheckDrillCuts(test,check,pattern.Scheduled,zones,false);
-                DrillReferences(test,check);
-                Require(saved.Signatures.SequenceEqual(AllSignatures(check,test.Work)),
-                    "H31 [dimensions] 重开后轴剖标注发生变化。");
-                RecordSections(d,check,"H13-reopened-only.txt");
-            }finally{
-                if(created){
-                    CloseSectionCopy(test);
-                    File.Delete(test.Work);
-                }
-            }
-            Require(IsCurrent(d),"H31 请切回原预览，检查副本已关闭。");
-            var restored=new PlateViews((IDrawingDoc)d.Document);
-            Require(d.Positions.SequenceEqual(restored.Positions()) && original.SequenceEqual(AllSignatures(restored,d.Work)),
-                "H31 轴剖复验后主图位置或标注已变化。");
-        }
-
-        static partial void RecordSections(Draft d,PlateViews verified,string name);
-#if !ENGINEER_BUILD
-        static partial void RecordSections(Draft d,PlateViews verified,string name){
-            if(!Guid.TryParseExact(System.Environment.GetEnvironmentVariable("SWPLATE_H13_TRACE"),"N",out _) ||
-                d.PartSource==null || Path.GetFileName(d.PartSource)!="demo.SLDPRT")return;
-            var path=Path.Combine(Path.GetDirectoryName(d.Work),name);
-            using(var writer=new StreamWriter(new FileStream(path,FileMode.CreateNew,FileAccess.Write))){
-                foreach(var section in verified.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView)){
-                    var letter=((IDrSection)section.GetSection()).GetLabel();
-                    writer.WriteLine(letter+"="+String.Join(";",PlateCoordinates.All(section).Select(dim=>{
-                        var runs=DisplayReader.Read(dim).Text.Select(t=>t.Text);
-                        return FormattableString.Invariant($"{dim.GetNameForSelection().Split('@')[0]}:{dim.GetDimension2(0).SystemValue*1000:R}:{dim.ShowParenthesis}:{String.Join("|",runs)}");
-                    })));
-                }
-            }
-        }
-#endif
-
-        // The saved work file still contains the original sheet. Keep all
-        // verification geometry off the engineer's three-view drawing.
-        PlateViews SeparateDrillCheck(Draft d,PlateViews views,double w,double h,SheetZones zones){
-            Require(IsCurrent(d) && d.HoleStamp!=null && d.Positions.SequenceEqual(views.Positions()),
-                "H31 主图或孔设计已变化。");
-            var source=(IModelDoc2)views.Main.ReferencedDocument;
-            var original=AllSignatures(views,d.Work);
-            var folder=Path.GetDirectoryName(d.Work);
-            var test=new Draft{Profile=d.Profile,Work=Path.Combine(folder,"SWDraft-"+Guid.NewGuid().ToString("N")+".SLDDRW")};
-            int error=0,warning=0;
-            CopyOpenFile(d.Work,test.Work);
-            try{
-                test.Document=application.OpenDoc6(test.Work,3,1,"",ref error,ref warning);
-                Require(IsCurrent(test) && error==0 && warning==0,"H31 无法打开独立轴剖检查副本。");
-                var check=new PlateViews((IDrawingDoc)test.Document);
-                test.Positions=check.Positions();
-                Require(d.Positions.SequenceEqual(test.Positions) && ReferenceEquals(source,check.Main.ReferencedDocument) &&
-                    views.Main.ReferencedConfiguration==check.Main.ReferencedConfiguration,"H31 检查副本视图与主图不一致。");
-                PlateViews.ShowRearEdges(check.Main);
-                test.Document.ForceRebuild3(false);
-                check=new PlateViews((IDrawingDoc)test.Document);
-                var pattern=new Pattern(check.Main);
-                Require(pattern.HoleStamp==d.HoleStamp,"H20 独立检查副本逐孔设计不一致。");
-                VerifyPlateSource(d,check.Main,pattern,false);
-                var verified=AddDrillCuts(test,check,pattern.Scheduled,w,h,zones);
-                Require(verified.Back!=null && IsCurrent(test),"H33 背视核对失败或检查副本已切换。");
-                DrillReferences(test,verified);
-                var record=new DetachedSections{Plan=test.Drills,Positions=verified.Positions(),
-                    Signatures=AllSignatures(verified,test.Work)};
-                RecordSections(d,verified,"H13-axes-only.txt");
-                Require(test.Document.Save3(1,ref error,ref warning) && error==0 && warning==0 &&
-                    IsCurrent(test) && !test.Document.GetSaveFlag(),"H31 [save] 无法保存独立轴剖检查副本。");
-                CloseSectionCopy(test);
-                test.Document=null;
-                using(var input=new FileStream(test.Work,FileMode.Open,FileAccess.Read,FileShare.Read)){
-                    Require(input.Length>0 && input.Length<=64*1024*1024,"H31 轴剖检查文件为空或超过 64 MiB。");
-                    record.Drawing=new byte[(int)input.Length];
-                    int offset=0;
-                    while(offset<record.Drawing.Length){
-                        int n=input.Read(record.Drawing,offset,record.Drawing.Length-offset);
-                        Require(n>0,"H31 轴剖检查副本读取不完整。");
-                        offset+=n;
-                    }
-                }
-                d.Detached=record;
-            }finally{
-                CloseSectionCopy(test);
-                File.Delete(test.Work);
-            }
-            Require(IsCurrent(d),"H31 请切回原预览，核对独立检查结果。");
-            var restored=new PlateViews((IDrawingDoc)d.Document);
-            Require(d.Positions.SequenceEqual(restored.Positions()) && original.SequenceEqual(AllSignatures(restored,d.Work)),
-                "H31 检查后主图位置或标注已变化。");
-            d.DrillReview+=$"\r\n独立检查副本已关闭。轴剖 {test.Drills.Layout.Length} 张、尺寸 {test.Drills.Marks} 项。";
-            return restored;
-        }
-
         static LayeredSections[] DrillPlanes(IView main,BoreGeometry[] bores,bool vertical,out double thickness){
             Require(bores!=null && bores.Any(b=>b.Size.NeedsSection),"H32 缺少轴剖孔设计。");
             var origin=LayerOrigin(main);
@@ -212,20 +78,6 @@ namespace SWOffline {
                 plan.Count==cuts.Sum(c=>c.Targets.Length) && plan.Marks==cuts.Sum(StepWitness.Count),"H33 轴剖孔数或轴剖面数量已改变。");
             var origin=LayerOrigin(main);
             int warnings=0;
-#if !ENGINEER_BUILD
-            if(Guid.TryParseExact(System.Environment.GetEnvironmentVariable("SWPLATE_H13_TRACE"),"N",out var trace)){
-                string Values(double[] numbers)=>string.Join(",",numbers.Select(v=>v.ToString("R",System.Globalization.CultureInfo.InvariantCulture)));
-                var lines=actual.Select(v=>(IDrSection)v.GetSection()).Select(s=>s.GetLabel()+" "+Values((double[])s.GetLineInfo())).ToList();
-                lines.Add("main "+Values((double[])main.ModelToViewTransform.ArrayData));
-                lines.Add("sketch "+Values((double[])((ISketch)main.GetSketch()).ModelToSketchTransform.ArrayData));
-                lines.AddRange(cuts.Select((c,i)=>{
-                    var a=LayerProject(main,origin,c.Start);var b=LayerProject(main,origin,c.End);
-                    return LayeredCutCheck.Label(plan.Layout,i)+" mm "+Values(new[]{a.X,a.Y,b.X,b.Y});
-                }));
-                File.WriteAllLines(Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
-                    "SWOffline","fixtures",trace.ToString("N")+"-axes.log"),lines);
-            }
-#endif
             for(int i=0;i<cuts.Length;i++){
                 var cut=cuts[i];var target=plan.Layout[i];
                 Require(DrillLayout.Printable(cut,thickness,target.Scale),
@@ -290,14 +142,6 @@ namespace SWOffline {
             LayeredSections[] chosen=null;
             string reason="";
             var fixedBoxes=occupied.ToArray();
-#if !ENGINEER_BUILD
-            if(Guid.TryParseExact(System.Environment.GetEnvironmentVariable("SWPLATE_H13_TRACE"),"N",out var traceId)){
-                var log=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
-                    "SWOffline","fixtures",traceId.ToString("N")+"-layout.log");
-                File.WriteAllLines(log,fixedBoxes.Select(box=>string.Join(",",new[]{box.Low(true),box.Low(false),box.High(true),box.High(false)}
-                    .Select(v=>v.ToString("R",System.Globalization.CultureInfo.InvariantCulture)))));
-            }
-#endif
             foreach(bool vertical in new[]{false,true}){
                 if(prior!=null && vertical!=prior.Vertical)continue;
                 LayeredSections[] cuts;

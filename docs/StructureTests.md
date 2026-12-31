@@ -16,9 +16,9 @@ python3 tests/structure_suite.py --run combined
 
 `--run slots holes` 按顺序运行两组，`--run` 不指定组名时执行二十项测试（下表十九项及 N01 的自动选纸对照 a4auto）。复用 `tests/run_plate.sh` 和各样件的原生、PDF 检查。单次运行只允许同一插件构建。首个失败立即停测，保留日志和未运行行。输出目录为本地 `reports/structures-*/`，从 `index.md` 进入各组的样图和结果。测试图、原始日志及个人模板不发布。
 
-普通孔板可优先打开 `holes-screen.pdf`。首屏并排展示主视、侧视和轴测，各视图独立缩放。点击任一视图放大，底部三个按钮分别跳到孔注、横向坐标、纵向坐标。阅读器不支持跳转时可直接翻到第 2 至 7 页。安装版测试完成后可运行 `python3 tests/hole_screen.py <验收目录>/engholes/engholes.pdf` 生成同目录的 `engholes-screen.pdf`。生成这一屏幕版还需 Python 包 pypdf、reportlab 和 Linux 字体 DroidSansFallbackFull.ttf。打印仍用原生 `holes.pdf`。
+直接查看本次命令交付的原始 PDF，放大检查主视、侧视、轴测、孔注和两组坐标。结构套件和安装验收不再自动生成放大页或重排图。旧版屏幕对照页不得用作交付证据。
 
-在装有 Ghostscript 和 pdfunite 的主机上，holes、frompart、largepart、precision、a4auto、a4part、closeslot、tripleslot、parallelslot、offsetslot、partslots、partwindow 及 partpanel 另附放大复核 PDF。第一页为整图，第 2 至 4 页分别放大主视、侧视、轴测，保持和第一页相同的纸幅，便于连续滚动查看。普通孔板 holes、a4auto 和 a4part 的第 5 至 7 页分别放大孔注、X 坐标和 Y 坐标。分视图只供屏幕检查，打印交付仍使用单页原图。holes、frompart、largepart、precision 四种孔板样件均校验主视 160 × 100 mm、侧视 16 × 100 mm（precision 为 16.25 × 100 mm）、侧视七孔的 14 条隐藏边及轴测虚线。
+复核和打印使用同一份原图。holes、frompart、largepart、precision 四种孔板样件均校验主视 160 × 100 mm、侧视 16 × 100 mm（precision 为 16.25 × 100 mm）、侧视七孔的 14 条隐藏边及轴测虚线。
 
 |组别|样件|初始检查|变更或反例|
 |---|---|---|---|
@@ -130,7 +130,7 @@ done
 ./sw.sh build && bash tests/run_installed.sh "$stage" engmenu engpanel engpartpanel
 ```
 
-用命令输出的安装验收目录作为 `out`。保留同次运行的 reports/runs 原始日志后可离线复核。核对安装 DLL、命令编号、入口、源件保护、重开、退出、两张图的投影和归档摘要。放大复核页用于人工阅读。
+用命令输出的安装验收目录作为 `out`。保留同次运行的 reports/runs 原始日志后可离线复核。核对安装 DLL、命令编号、入口、源件保护、重开、退出、两张图的投影和归档摘要。人工复核直接打开原图。
 
 ```bash
 for mode in engpanel engpartpanel; do
@@ -191,7 +191,7 @@ done
 
 1. 核对六组孔注、原标注保护、重复执行、主视 16 项和侧视板厚一项、轴测无尺寸。主侧视比例 2:1，轴测 0.8:1。
 2. 在自建样件上将拉伸厚度从 8 改为 12，重开交付图。检查 17 项标注复核结果、原生板厚读数、孔组及坐标。原图和交付图均不得因测试改厚而被改写。
-3. 两份 A3 单页分别检查六组孔注打印位置和数字、正反面外圆线型、侧视投影轮廓及所有隐藏线覆盖区间、轴测虚线及净距。另附七页放大版供人工复核，末页看反面沉孔。
+3. 两份 A3 单页分别检查六组孔注打印位置和数字、正反面外圆线型、侧视投影轮廓及所有隐藏线覆盖区间、轴测虚线及净距。在原图上放大复核反面沉孔。
 4. 可用 `python3 tests/check_installed_step.py "$stage" "$out/engstepped" --live` 对照虚拟机样件重验原始 PDF。out 为本次输出的 acceptance 目录。省略 --live 可在本地核验日志、安装包及图形，不比对远端文件。
 
 ### 已安装版重复补标与人工位置保护

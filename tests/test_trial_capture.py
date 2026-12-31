@@ -98,8 +98,56 @@ print(json.dumps(r))
                     self.assertNotEqual(bad.returncode,0)
                     self.assertFalse((self.reports/(mode+'.log')).exists())
 
+    def test_retired_preview_cannot_dispatch(self):
+        from unittest.mock import patch
+        with patch.dict(os.environ,SW_TEST_HOST="win10"):
+            self.assertEqual(self.sample('interrupt','h13part').returncode,2)
+        with patch.dict(os.environ,SW_TEST_HOST="other"):
+            self.assertEqual(self.sample('interrupt','engh13part').returncode,2)
+        self.assertFalse(list(self.reports.rglob('*h13part*')))
+        folder=Path(__file__).resolve().parents[1]/'offline'
+        for name in ('task.ps1','desktop.ps1'):
+            lines=(folder/name).read_text().splitlines()
+            self.assertFalse(any("'h13part'" in line for line in lines))
+            self.assertIn("'engh13part'",lines[0])
+            self.assertIn("'engh13part'",next(line for line in lines if line.startswith('$engineer=')))
+            for line in lines:
+                if ('SWPLATE_TEST_PROFILE=' in line or '$Action -in' in line and "'systest'" in line
+                        or line.startswith('$systemClose=')):
+                    self.assertNotIn("'engh13part'",line)
+                self.assertNotIn('SWPLATE_H13_TRACE=',line)
+
+    def test_installed_h13_requires_delivery_and_distinct_product(self):
+        from unittest.mock import patch
+        mode='engh13part'
+        trial=dict(stage='passed',entryPoint='SLDPRT',h13Bound='12',h13Views='3',draftPair='saved',h13ReviewButton='available',
+                   h13Delivery='SLDDRW+PDF',h13Reopened='3',h13Source='unchanged',partHash='c'*64,
+                   h13PdfSha256='a'*64,h13DrawingSha256='b'*64,commandIds='1,2,3',fixtureId='a'*32)
+        report=dict(mode=mode,trial=trial,revision='29.5.1',closeMethod='WM_CLOSE',commandIds='1,2,3',
+                    preloaded=False,loaded=True,unloaded=True,installModule=True,engineerHash='A'*64,
+                    templateHash='B'*64,probeHash='C'*64,h13FilesVerified=True,loadCode=0,unloadCode=0,
+                    beforeUnload=0,beforeClose=0,detachedAt='2026-12-28T00:01:00Z')
+        with patch.dict(os.environ,SW_TEST_HOST='win10'):
+            good=self.sample(json.dumps(report),mode)
+            self.assertEqual(good.returncode,0,good.stderr)
+            changes=[dict(registeredAt='now'),dict(probeHash=report['engineerHash']),
+                     dict(preloaded=True,loadCode=2),dict(commandIds='1,1,3',trial=dict(trial,commandIds='1,1,3')),
+                     dict(trial=dict(trial,h13PdfSha256=trial['h13DrawingSha256'])),
+                     dict(trial=dict(trial,h13PreviewSha256='f'*64)),
+                     dict(trial=dict(trial,h13ReviewButton='blocked')),dict(trial=dict(trial,h13Blockers='H35')),
+                     dict(trial=dict(trial,h13Discard='clean')),dict(trial=dict(trial,h13Views='7')),
+                     dict(status='failed'),dict(monitorPids=[12]),dict(remainingPids=[23])]
+            changes.extend({key:None} for key in report)
+            changes.extend(dict(trial=dict(trial,**{key:None})) for key in trial)
+            for change in changes:
+                with self.subTest(change=change):
+                    bad=self.sample(json.dumps(dict(report,**change)),mode)
+                    self.assertNotEqual(bad.returncode,0)
+                    self.assertFalse((self.reports/(mode+'.log')).exists())
+            self.assertEqual(len(list((self.reports/'runs').glob(mode+'-*/output.log'))),1+len(changes))
+
     def test_system_close_requires_com_and_matching_callbacks(self):
-        for mode in ('syscom','systest','bores','h13','h13part'):
+        for mode in ('syscom','systest','bores','h13'):
             probe=mode!='syscom'
             report=dict(mode=mode,closeMethod='SC_CLOSE',inputChanged=False,
                         loaded=probe,unloaded=probe,revision='29.5.1',beforeClose=0,
@@ -111,19 +159,6 @@ print(json.dumps(r))
                 for trial in (dict(stage='passed'),dict(stage='failed',h13Bound='12'),
                               dict(stage='passed',h13Bound='11'),dict(stage='passed',h13Bound=12)):
                     self.assertNotEqual(self.sample(json.dumps(dict(report,trial=trial)),mode).returncode,0)
-            if mode=='h13part':
-                report['trial']=dict(stage='passed',h13Bound='12',entryPoint='SLDPRT',h13Views='3',
-                                     h13AxesSha256='1'*64,h13ReopenedSha256='2'*64,
-                                     h13Auxiliary='rear+ABC-discarded',h13AuxiliaryReopen='rear+ABC-17',h13Discard='clean')
-                for field in ('h13AxesSha256','h13ReopenedSha256','h13AuxiliaryReopen'):
-                    incomplete=report['trial'].copy()
-                    del incomplete[field]
-                    self.assertNotEqual(self.sample(json.dumps(dict(report,trial=incomplete)),mode).returncode,0)
-                old=dict(report,trial=dict(report['trial'],h13Views='7'))
-                self.assertNotEqual(self.sample(json.dumps(old),mode).returncode,0)
-                for field in report['trial']:
-                    bad=dict(report,trial=dict(report['trial'],**{field:'missing'}))
-                    self.assertNotEqual(self.sample(json.dumps(bad),mode).returncode,0)
             if mode=='bores':
                 report['trial']=dict(stage='passed',reopened='6+1+0',changedPair='4->5',issues='0')
                 for field in report['trial']:

@@ -8,21 +8,6 @@ using static SWOffline.Layout.BoreGeometry;
 
 namespace SWOffline.Layout {
     internal static class BoreNotes {
-#if !ENGINEER_BUILD
-        static void TraceNote(IDisplayDimension note,double[] c,string text){
-            if(!Guid.TryParseExact(System.Environment.GetEnvironmentVariable("SWPLATE_H13_TRACE"),"N",out var id))return;
-            var trace=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
-                "SWOffline","fixtures",id.ToString("N")+"-h13.log");
-            string Field(string s)=>System.Text.RegularExpressions.Regex.Replace(
-                (s??"").Replace("完全贯穿","ALLTHRU").Replace("贯穿","THRU").Replace("钻尖","TIP")
-                .Replace("反面","REAR").Replace("销孔配合","PIN").Replace("°","deg")
-                .Replace("锥肩","SHOULDER").Replace("锥度","TAPER").Replace("\r","").Replace("\n","/"),@"[^0-9A-Za-z<>_.:×/ -]","?");
-            var items=new[]{Mm(c[0]).ToString(),Mm(c[1]).ToString(),Field(text),
-                Mm(note.GetDimension2(0).SystemValue).ToString()};
-            File.AppendAllText(trace,String.Join("|",
-                items.Concat(Enumerable.Range(5,4).Select(i=>Field(note.GetText(i)))))+"\r\n");
-        }
-#endif
         static string Num(double n)=>n.ToString("0.######",System.Globalization.CultureInfo.InvariantCulture);
         internal static string Expected(Spec s,int count)=>BoreGeometry.Expected(s,count);
         internal static string Label(IDisplayDimension d)=>Label(d,DisplayReader.Read(d));
@@ -299,9 +284,6 @@ namespace SWOffline.Layout {
                     if(hit!=null)
                         throw new InvalidDataException($"H48 X={Mm(c[0])} Y={Mm(c[1])} 引线穿过或紧贴 X={hit.X} Y={hit.Y} 孔口。");
                 }
-#if !ENGINEER_BUILD
-                TraceNote(d,c,text);
-#endif
                 var upper=definitions?d.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition):null;
                 var lower=definitions?d.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition):null;
                 var central=definitions?d.GetText((int)swDimensionTextParts_e.swDimensionTextPrefixDefinition):null;

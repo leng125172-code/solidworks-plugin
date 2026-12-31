@@ -5,6 +5,9 @@ set -euo pipefail
 {
 host=${SW_TEST_HOST:-win10}
 [[ "$host" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || { echo 'Invalid SSH alias' >&2; exit 2; }
+if [[ "$1" == engh13part && "$host" != win10 ]]; then
+   echo 'Installed H13 requires the dedicated Win10 desktop' >&2; exit 2
+fi
 cd "$(dirname "$0")"
 target=AppData/Local/SWOffline
 sshcmd() { ssh -o BatchMode=yes -o ConnectTimeout=8 "$host" "$@"; }
@@ -29,28 +32,55 @@ capture_trial() {
 import json,sys,re
 with open(sys.argv[1],encoding='utf-8-sig') as file:
     result=json.load(file)
+def installed_h13(data):
+    trial=data.get('trial')
+    if not isinstance(trial,dict):
+        return False
+    expected=dict(stage='passed',entryPoint='SLDPRT',h13Bound='12',h13Views='3',h13ReviewButton='available',
+                  draftPair='saved',h13Delivery='SLDDRW+PDF',h13Reopened='3',h13Source='unchanged')
+    if any(trial.get(k)!=v for k,v in expected.items()):
+        return False
+    if any(k.startswith(('h13Preview','h13Auxiliary','h13Discard','h13Pilot','h13Section',
+                         'h13Check','h13Blockers','deliveryBlocked'))
+           for k in trial):
+        return False
+    def valid(d,k,pattern):
+        return isinstance(d.get(k),str) and re.fullmatch(pattern,d[k])
+    if (not valid(trial,'fixtureId','[a-f0-9]{32}')
+            or not all(valid(trial,k,'[a-f0-9]{64}') for k in ('h13PdfSha256','h13DrawingSha256','partHash'))
+            or not all(valid(data,k,'[A-F0-9]{64}') for k in ('engineerHash','probeHash','templateHash'))
+            or data['probeHash']==data['engineerHash']
+            or trial['h13PdfSha256']==trial['h13DrawingSha256']):
+        return False
+    if not valid(data,'commandIds','[1-9][0-9]{0,4}(,[1-9][0-9]{0,4}){2}'):
+        return False
+    ids=data['commandIds'].split(',')
+    return (len(set(ids))==3 and all(int(n)<=65535 for n in ids)
+            and trial.get('commandIds')==data['commandIds']
+            and data.get('revision')=='29.5.1' and data.get('closeMethod')=='WM_CLOSE'
+            and data.get('detachedAt') and data.get('preloaded') is False
+            and not any(k in data for k in ('beforeRegister','registerRequestedAt','registeredAt'))
+            and all(data.get(k) is True for k in ('loaded','installModule','unloaded','h13FilesVerified'))
+            and all(type(data.get(k)) is int and data[k]==0 for k in
+                    ('loadCode','beforeUnload','unloadCode','beforeClose')))
+
 input_ok=(result.get('inputChanged') is False and 'inputPolicy' not in result or
           sys.argv[4]=='win10' and result.get('inputPolicy')=='dedicated-win10' and 'inputChanged' not in result)
 if (result.get('runId')!=sys.argv[3] or result.get('mode')!=sys.argv[2]
         or (sys.argv[2] in ('baseline','sysclose') and (
             result.get('closeMethod')!=('SC_CLOSE' if sys.argv[2]=='sysclose' else 'WM_CLOSE')
             or not input_ok or result.get('loaded') is not False))
-        or (sys.argv[2] in ('syscom','systest','a4auto','bores','h13','h13part') and (
+        or (sys.argv[2] in ('syscom','systest','a4auto','bores','h13') and (
             result.get('closeMethod')!='SC_CLOSE' or not input_ok
             or not re.match(r'^29[.]5[.]1(?:[.]|$)',str(result.get('revision')))
             or not result.get('detachedAt') or type(result.get('beforeClose')) is not int
             or result['beforeClose']!=0 or result.get('loaded') is not (sys.argv[2]!='syscom')
             or result.get('unloaded') is not (sys.argv[2]!='syscom')))
-        or (sys.argv[2] in ('systest','a4auto','bores','h13','h13part') and any(type(result.get(k)) is not int or result[k]!=0
+        or (sys.argv[2] in ('systest','a4auto','bores','h13') and any(type(result.get(k)) is not int or result[k]!=0
             for k in ('beforeRegister','loadCode','beforeUnload','unloadCode')))
-        or (sys.argv[2] in ('h13','h13part') and (not isinstance(result.get('trial'),dict)
+        or (sys.argv[2]=='h13' and (not isinstance(result.get('trial'),dict)
             or result['trial'].get('stage')!='passed' or result['trial'].get('h13Bound')!='12'))
-        or (sys.argv[2]=='h13part' and any(result['trial'].get(k)!=v for k,v in
-            [('entryPoint','SLDPRT'),('h13Views','3'),('h13Auxiliary','rear+ABC-discarded'),
-             ('h13AuxiliaryReopen','rear+ABC-17'),('h13Discard','clean')]))
-        or (sys.argv[2]=='h13part' and any(not isinstance(result['trial'].get(k),str)
-            or not re.fullmatch('[0-9a-f]{64}',result['trial'][k])
-            for k in ('h13AxesSha256','h13ReopenedSha256')))
+        or (sys.argv[2]=='engh13part' and not installed_h13(result))
         or (sys.argv[2]=='a4auto' and (not isinstance(result.get('trial'),dict) or any(
             result['trial'].get(k)!=v for k,v in [('stage','passed'),('entryPoint','SLDPRT'),
             ('paperChoice','factory-A4'),('sheetMm','210x297'),('holeScales','1/1/0.8'),
@@ -103,11 +133,11 @@ case "$1" in
    fi ;;
 
 
- engmenu|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|h13part|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test)
+ engmenu|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engh13part|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test)
    capture_trial "$1" ;;
  status|remove)
    sshcmd "powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\\Local\\SWOffline\\task.ps1 $1" | tee "reports/$1.log" ;;
- *) echo "usage: ./sw.sh build|engineer|engmenu|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|h13part|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test|status|remove"; exit 2;;
+ *) echo "usage: ./sw.sh build|engineer|engmenu|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engh13part|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test|status|remove"; exit 2;;
 esac
 exit $?
 }

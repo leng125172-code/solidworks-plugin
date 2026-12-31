@@ -12,6 +12,40 @@ class InstalledCommandChecks(unittest.TestCase):
                           remainingPids=[],monitorPids=[],observationSeconds=10,commandIds='51,52,53',
                           trial=dict(stage='passed',commandIds='51,52,53',settings='opened-cancelled'))
 
+    def test_h13_requires_real_reviewed_pair(self):
+        trial=dict(self.session['trial'],fixtureId='b'*32,entryPoint='SLDPRT',h13Views='3',h13Bound='12',
+                   h13SheetMm='420x297',h13HiddenViews='visible/visible/visible',h13Dimensions='23/1/0',
+                   h13X='0,15,45,75,105,120',h13Y='0,15,45,75,90',h13ReviewButton='available',
+                   draftPair='saved',h13Delivery='SLDDRW+PDF',h13Reopened='3',h13Source='unchanged',
+                   h13ViewBoxesMm='110,130,230,220/341,130,361,220/331.2,71.87,370.8,124.13',
+                   h13CalloutRims='15,75,8/45,75,10/75,75,8/105,75,13/15,45,13/45,45,14/'
+                                  '75,45,15/105,45,10/15,15,8/45,15,8.5/75,15,8.5/105,15,14',
+                   h13PdfSha256='a'*64,h13DrawingSha256='b'*64,partHash='c'*64)
+        row=dict(self.session,mode='engh13part',trial=trial,templateHash='C'*64,h13FilesVerified=True,
+                 closeMethod='WM_CLOSE',detachedAt='2026-12-31T00:00:00+08:00')
+        def verify(data):
+            verify_product(data,'engh13part','A'*64)
+        verify(row)
+        for key,value in dict(h13Views='7',h13Bound='11',h13SheetMm='210x297',h13ViewBoxesMm='',
+                h13Dimensions='24/1/0',h13CalloutRims=trial['h13CalloutRims']+'/15,45,7',
+                h13X='0,120',h13Y='0,90',h13HiddenViews='removed',h13Discard='clean',
+                h13Blockers='H31/H47',h13ReviewButton='blocked',h13PreviewSha256='e'*64,
+                h13PilotSha256='a'*64,h13Delivery='PDF',h13Reopened='0',draftPair='discarded',
+                h13PdfSha256='b'*64,fixtureId='../wrong',h13Source='changed').items():
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                verify(dict(row,trial={**trial,key:value}))
+        for key,value in dict(mode='h13part',beforeRegister=0,h13FilesVerified=False,templateHash='').items():
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                verify(dict(row,**{key:value}))
+
+    def test_h13_pdf_shape(self):
+        from check_installed_h13 import check_page
+        page='Pages: 1\nPage size: 1190.55 x 841.89 pts (A3)\nPage rot: 0\n'
+        check_page(page)
+        for old,new in [('Pages: 1','Pages: 2'),('1190.55','842'),('rot: 0','rot: 90')]:
+            with self.assertRaises(ValueError):
+                check_page(page.replace(old,new))
+
     def test_repeat_requires_both_runs(self):
         checks=dict(fixtureId='a'*32,manualShiftMm='-6',fullRepeat='19-preserved-cancelled',
                     repairInput='18-without-6x3',firstDelivery='unchanged',

@@ -51,8 +51,8 @@ class SuiteTests(unittest.TestCase):
                             (reports/'new').write_bytes(b'%PDF-new')
                             (reports/'new').replace(reports/pdf)
                 if fault=='none':
-                    with patch('structure_suite.shutil.which',return_value=None):
-                        batch=run(['slots'],root,fake)
+                    batch=run(['slots'],root,fake)
+                    self.assertTrue(all(p.read_bytes()==b'%PDF-new' for p in batch.rglob('*.pdf')))
                     self.assertEqual(len(list(batch.rglob('*.pdf'))),15)
                     self.assertEqual(len(list(batch.rglob('result.json'))),9)
                 else:

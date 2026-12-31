@@ -28,7 +28,6 @@ namespace SWOffline {
             internal int OpeningCount,Count,AddedNotes,AddedThickness,AddedSlot,IsoMode;
             internal string HoleStamp,DrillReview,ChannelRecord,GrooveRecord,AxialLabel;
             internal DrillPlan Drills;
-            internal DetachedSections Detached;
             internal bool HasWindow;
             internal PlateConsent Consent;
         }
@@ -346,17 +345,22 @@ namespace SWOffline {
             if(plan.Slot!=null)draft.AddedSlot=plan.Slot.ApplyWidths(application,copy,true,gap,zones);
             var tips=plan.Scheduled?.Where(b=>b.Size.NeedsSection).ToArray();
             if(tips!=null && tips.Length>0)
-                draft.DrillReview="H31 有 "+tips.Length+" 处孔需轴剖。以下为预览时读数。\r\n"+
+                draft.DrillReview="请核对 "+tips.Length+" 处孔的加工要求。以下为模型读数。\r\n"+
                     String.Join("\r\n",tips.OrderByDescending(b=>b.Y).ThenBy(b=>b.X).Select(b=>b.TipReview()));
             if(draft.Consent.Notes)
                 draft.AddedNotes=plan.Stepped?BoreNotes.Fill(copy,v,bounds,w,h,gap,zones,plan.Slot,plan.Scheduled):
                     new ThroughHoles(v,plan.Holes,plan.Slot).Fill(copy,bounds,w,h,gap,zones,compact:draft.PartSource!=null && w<h);
             draft.AddedThickness=layout.Thickness(copy,true)?1:0;
             if(draft.DrillReview!=null && draft.Consent.Notes){
-                bool separate=layout.All.Count==3 && layout.Side!=null && layout.Iso!=null &&
-                    DrillLayout.NeedsRear(plan.Scheduled) && plan.Scheduled.Any(b=>b.Size.SectionOnly);
-                layout=separate?SeparateDrillCheck(draft,layout,w*1000,h*1000,zones):
-                    AddDrillCuts(draft,layout,plan.Scheduled,w*1000,h*1000,zones);
+                // Both menu entries keep the same three-view drawing. Do not
+                // create a second drawing, even temporarily, to inspect the bores.
+                if(SheetPlan.ThreeViewPlate(plan.Scheduled) && layout.Back==null &&
+                    !layout.All.Any(item=>item.Type==(int)swDrawingViewTypes_e.swDrawingSectionView)){
+                    Require(layout.All.Count==3 && layout.Side!=null && layout.Iso!=null,
+                        "V03 请核对主视、右侧侧视和右下轴测。");
+                }else{
+                    layout=AddDrillCuts(draft,layout,plan.Scheduled,w*1000,h*1000,zones);
+                }
             }
             // Capture only strings, without retaining COM references or locking manual layout.
             draft.ExpectedLabels=new Dictionary<string,string>(StringComparer.Ordinal);
@@ -409,17 +413,10 @@ namespace SWOffline {
                 try{refs=ReviewDrills(d,zones);}
                 catch(InvalidDataException ex){drillIssue=ex.Message;}
             }
-            if(d.Detached!=null){
-                try{RecheckSections(d,zones);}
-                catch(InvalidDataException ex){drillIssue=ex.Message;}
-                Require(IsCurrent(d),"H31 请先切回主图再复核。");
-            }
             var review=SheetReview.Read(drawing,zones,d.Profile.clearanceMm,d.ExpectedLabels,d.Drills!=null,refs,d.Profile.decimals);
             if(drillIssue!=null)review.Add(drillIssue);
             if(d.DrillReview!=null && d.Drills==null && d.Consent.Notes){
-                // The detached check covers creation only. Do not use it as a
-                // substitute for verifying an edited or reopened drawing.
-                review.Add("H31 独立轴剖结果尚未完成交付时复验，主图仅供预览。");
+                review.Add("H31 三视图中的复杂孔还未完成孔段及余厚的交付复核。");
                 try{
                     var current=new PlateViews(drawing);
                     CheckPlateNotes(current,new Pattern(current.Main),true);
@@ -440,17 +437,6 @@ namespace SWOffline {
                 catch(Exception){review.Add("无法读取当前标注或模型引用，请核对副本。");}
             }
             bool ok=approved!=null;
-#if !ENGINEER_BUILD
-            // Registered only by the isolated H13 synthetic desktop test.
-            if(Guid.TryParseExact(System.Environment.GetEnvironmentVariable("SWPLATE_H13_TRACE"),"N",out _) &&
-                d.PartSource!=null && Path.GetFileName(d.PartSource)=="demo.SLDPRT" && d.DrillReview!=null){
-                var trace=Path.Combine(Path.GetDirectoryName(d.Work),"H13-review-only.txt");
-                using(var writer=new StreamWriter(new FileStream(trace,FileMode.CreateNew,FileAccess.Write))){
-                    writer.WriteLine($"approved={ok} count={review.Count} issues={review.Findings.Count} marks={d.Drills?.Marks??0} warnings={d.Drills?.Warnings??0}");
-                    foreach(var finding in review.Findings)writer.WriteLine(finding);
-                }
-            }
-#endif
             var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length-d.AddedNotes-d.AddedThickness-d.AddedSlot-(d.Drills?.Marks??0)+(d.Drills?.Retained??0)} 项，孔注 {d.AddedNotes} 项，{(d.HasWindow?"开窗圆角":"槽宽")} {d.AddedSlot} 项，板厚 {d.AddedThickness} 项。请人工确认孔位、遗漏、加工要求和遮挡。{(zones==null?"未匹配禁放区，请人工核对图框和标题栏。":"已检查所配禁放区，请核对实际图框及标题栏内容。")}\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
                 "无法交付。请使用“复核当前图纸”查看详情或放弃副本。\r\n"+String.Join("\r\n",review.Findings.Take(3));
             if(viewIssue!=null)message=viewIssue+"\r\n"+message;
@@ -566,18 +552,7 @@ namespace SWOffline {
                         else if(application.GetOpenDocumentByName(pending.Work)==null){File.Delete(pending.Work);pending=null;}
                     }catch{msg+=" 请手动检查临时副本。";}
                 }
-                string caller="";
-#if !ENGINEER_BUILD
-                if(ex is System.Runtime.InteropServices.COMException &&
-                    Guid.TryParseExact(Environment.GetEnvironmentVariable("SWPLATE_H13_TRACE"),"N",out _)){
-                    // Method names only. Do not record arguments, file paths or document text.
-                    var frames=new System.Diagnostics.StackTrace(ex,false).GetFrames();
-                    if(frames!=null)caller=String.Join("/",frames.Select(f=>f.GetMethod())
-                        .Where(m=>m?.DeclaringType?.Assembly==typeof(Probe).Assembly)
-                        .Take(6).Select(m=>m.DeclaringType.Name+"."+m.Name))+" ";
-                }
-#endif
-                TestState("issue "+ex.HResult+" "+ex.GetType().Name+" "+ex.TargetSite?.Name+" "+caller+msg);
+                TestState("issue "+ex.HResult+" "+ex.GetType().Name+" "+ex.TargetSite?.Name+" "+msg);
                 Ask(msg,null);
             }finally{reviewing=false;TestState("done");}
         }

@@ -13,6 +13,11 @@ namespace SWOffline.Layout {
             WidthOnAxis=widthOnAxis;
             X=x;Y=y;SideX=side;IsoX=isoX;IsoY=isoY;Scale=scale;IsoScale=iso;
         }
+        // Select the same route when planning a new sheet and annotating
+        // an existing three-view plate. Never infer approval from a sample ID.
+        internal static bool ThreeViewPlate(BoreGeometry[] bores)=>
+            DrillLayout.NeedsRear(bores) && bores.Any(b=>b.Size.SectionOnly);
+
         // Four columns by three rows as in the approved plate. Positions
         // are paper offsets from the plate centre, never model dimensions.
         internal static Point? GridLanding(BoreGeometry[] bores,BoreGeometry b,double halfW,double halfH){
@@ -54,9 +59,10 @@ namespace SWOffline.Layout {
                 var zones=p.Zones();
                 double scale=p.scaleNumerator/p.scaleDenominator;
                 if(cuts==null)return Choose(width,height,thickness,p.widthMm,p.heightMm,zones,p.autoScale,scale);
-                return WithCuts(width,height,thickness,p.widthMm,p.heightMm,zones,p.autoScale,scale,cuts,p.clearanceMm,
-                    independent:cuts.Any(b=>b.Size.SectionOnly))
-                    ??throw new InvalidDataException("P02 无法同时布置主、侧、轴测及必要的背视和剖面。");
+                return WithCuts(width,height,thickness,p.widthMm,p.heightMm,zones,p.autoScale,scale,cuts,p.clearanceMm)
+                    ??throw new InvalidDataException(ThreeViewPlate(cuts)?
+                        "P02 主视、侧视、轴测与孔注的可用空间不足。":
+                        "P02 无法同时布置主、侧、轴测及必要的背视和剖面。");
             }
             var a4=set.profiles.SingleOrDefault(a=>a.name=="GB-A4");
             if(!factory || configured.name!="GB-A3" || !configured.autoScale ||
@@ -89,20 +95,19 @@ namespace SWOffline.Layout {
         // Try compact aligned layouts before creating any drawing. Real views
         // and annotations are measured again by AddDrillCuts after insertion.
         internal static SheetPlan WithCuts(double width,double height,double thickness,double w,double h,
-            SheetZones zones,bool auto,double fixedScale,BoreGeometry[] bores,double gap,bool independent=false){
+            SheetZones zones,bool auto,double fixedScale,BoreGeometry[] bores,double gap){
+            bool threeViews=ThreeViewPlate(bores);
             var planes=new System.Collections.Generic.List<LayeredSections[]>();
-            foreach(bool vertical in new[]{true,false}){
+            if(!threeViews)foreach(bool vertical in new[]{true,false}){
                 try{planes.Add(LayeredSections.DrawingCuts(width,height,thickness,bores,vertical));}
                 catch(InvalidDataException ex) when(ex.Message.StartsWith("H32 ")){ }
             }
-            if(planes.Count==0)return null;
+            if(!threeViews && planes.Count==0)return null;
             double iw=(width+thickness)/Math.Sqrt(2),ih=(width+thickness+2*height)/Math.Sqrt(6);
             bool Available(Footprint f,double margin)=>f.Inside(w,h,margin) && zones.Conflict(new[]{f},margin)==null;
             // Preserve the company front/side/axon arrangement on mixed plates.
-            // Scale the preferred centres with the paper. Section and rear
-            // footprints must still fit, including on a four-corner format.
-            bool mixed=DrillLayout.NeedsRear(bores) && planes.All(c=>c.Length>=3);
-            bool detached=mixed && independent;
+            // Reserve space only for views that will actually be created.
+            bool mixed=threeViews || DrillLayout.NeedsRear(bores) && planes.All(c=>c.Length>=3);
             int budget=32;
             foreach(double k in auto?new[]{2d,1.5,1,.75,2d/3,.5,.4,1d/3,.25}:new[]{fixedScale}){
                 if(Math.Max(width,height)*k<55)continue;
@@ -120,7 +125,7 @@ namespace SWOffline.Layout {
                     // configured for annotations is smaller. Keep the side
                     // aligned to the front and round its minimum Y upwards.
                     double minY=Math.Ceiling(isoY+ih*ratio/2+height*k/2+5);
-                    var rows=(detached?new[]{Math.Max(h*172/297,minY)}:Array.Empty<double>()).Concat(new[]{h*178/297,h*192/297,h*206/297})
+                    var rows=(threeViews?new[]{Math.Max(h*172/297,minY)}:Array.Empty<double>()).Concat(new[]{h*178/297,h*192/297,h*206/297})
                         .Concat(zones.Centres(false,fh,2).Select(z=>z+7).OrderByDescending(z=>z)).Distinct().ToArray();
                     foreach(double sideX in new[]{w*351/420,w*385/420}){
                         var axon=new Footprint(new Point(sideX,isoY),iw*ratio,ih*ratio,0);
@@ -130,15 +135,12 @@ namespace SWOffline.Layout {
                             var main=new Footprint(new Point(frontX-5,frontY-7),fw,fh,0);
                             // The thickness mark is above the side view. R2
                             // leaves a small clear gap below it for the axon.
-                            var side=new Footprint(new Point(sideX,frontY+(detached?16:12)),sw,sh,0);
+                            var side=new Footprint(new Point(sideX,frontY+(threeViews?16:12)),sw,sh,0);
                             if(frontX>=sideX || frontY<=isoY || !Available(main,2) || !Available(side,5) ||
-                               main.Conflicts(side,5) || main.Conflicts(axon,5) || side.Conflicts(axon,detached?Math.Max(5,gap):5))continue;
-                            // The saved sheet used for the section check has
-                            // no front callouts or thickness mark on it.
-                            var occupied=detached?new[]{
-                                new Footprint(new Point(frontX,frontY),width*k,height*k,0),
-                                new Footprint(new Point(sideX,frontY),thickness*k,height*k,0),axon
-                            }:new[]{main,side,axon};
+                               main.Conflicts(side,5) || main.Conflicts(axon,5) || side.Conflicts(axon,threeViews?Math.Max(5,gap):5))continue;
+                            if(threeViews)
+                                return new SheetPlan(frontX,frontY,sideX,sideX,isoY,k,ratio,widthOnAxis:true);
+                            var occupied=new[]{main,side,axon};
                             foreach(var cuts in planes){
                                 if(--budget<0)return null;
                                 if(DrillLayout.Plan(cuts,thickness,occupied,w,h,zones,gap,

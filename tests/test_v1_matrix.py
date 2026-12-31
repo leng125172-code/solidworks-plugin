@@ -36,6 +36,44 @@ class MatrixTests(unittest.TestCase):
             with self.subTest(changes=changes),self.assertRaises(ValueError):
                 check([dict(r,**changes) if r is row else r for r in rows])
 
+    def test_reference_or_discarded_preview_cannot_be_promoted(self):
+        rows=load()
+        row=next(r for r in rows if r['ID']=='H13')
+        row.update(安装包SHA256=sha256(b'package').hexdigest(),DLL_SHA256=sha256(b'installed').hexdigest(),
+                   探针SHA256=UNKNOWN,证据版本='安装版/engholes',测试证据='handoff/H13.pdf',
+                   PDF='已通过',视觉='待人工验收',状态='部分通过')
+        fields=('ID','样件编号','构建commit','安装包SHA256','DLL_SHA256','证据版本','测试证据')
+        proof=dict(运行编号='engineer-13',结论='已通过',预期='对照 PrintReference.pdf 第 5 页',
+                   实测='H13.pdf 与参考图一致',证据SHA256=sha256(b'final').hexdigest())
+        reference=sha256((DOC/'PrintReference.pdf').read_bytes()).hexdigest()
+        with tempfile.TemporaryDirectory() as tmp,patch('v1_matrix.DOC',Path(tmp)):
+            path=Path(tmp)/'V1Evidence'/'H13.json'
+            path.parent.mkdir()
+
+            def verify(source,gate):
+                candidate=dict(row,**source)
+                data={k:candidate[k] for k in fields}
+                data.update(SOLIDWORKS='2021 SP5.1',逐项证据={'PDF':dict(proof,**gate)})
+                path.write_text(json.dumps(data))
+                candidate['验收记录SHA256']=sha256(path.read_bytes()).hexdigest()
+                check([candidate if r is row else r for r in rows])
+
+            verify({}, {})
+            for source,gate in [
+                (dict(证据版本='安装版/h13part'),{}),
+                (dict(测试证据='docs/PrintReference.pdf#page=5'),{}),
+                (dict(测试证据=r'local\H13-PREVIEW-only.pdf'),{}),
+                ({},dict(mode='h13part')),
+                ({},dict(scope='SLDPRT-preview-discard-only')),
+                ({},dict(运行编号='reports/runs/h13part-'+'a'*32)),
+                ({},dict(运行编号='E658167AAA2B4FCC82016D2511810C18')),
+                ({},dict(证据文件='H13-pilot-only.pdf')),
+                ({},dict(证据SHA256=reference)),
+                ({},dict(证据SHA256='8b084fd90a9b285641a4b8d8e5a0b69411296972e351fc250a28a4a24757fadb')),
+            ]:
+                with self.subTest(source=source,gate=gate),self.assertRaisesRegex(ValueError,'diagnostic or reference'):
+                    verify(source,gate)
+
     def test_promotions_require_per_gate_bound_evidence(self):
         rows=load()
         row=rows[0]

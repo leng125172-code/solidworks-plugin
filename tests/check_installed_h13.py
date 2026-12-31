@@ -1,0 +1,77 @@
+"""Collect the installed menu's unmodified H13 delivery. Never render or export."""
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+from tempfile import TemporaryDirectory
+
+from check_drawing import require
+from h13_proof import AXES, right_column
+
+
+def verify_delivery(data):
+    trial=data['trial']
+    require(data.get('h13FilesVerified') is True and data.get('closeMethod')=='WM_CLOSE'
+            and data.get('detachedAt') and not any(k in data for k in
+                ('beforeRegister','registerRequestedAt','registeredAt')), 'installed session')
+    require(re.fullmatch('[0-9A-F]{64}',data.get('templateHash','')), 'installed template')
+    require(re.fullmatch('[0-9a-f]{32}',trial.get('fixtureId','')), 'fixture')
+    expected=dict(entryPoint='SLDPRT',h13Views='3',h13Bound='12',h13SheetMm='420x297',
+                  h13HiddenViews='visible/visible/visible',h13Dimensions='23/1/0',
+                  h13X='0,15,45,75,105,120',h13Y='0,15,45,75,90',h13ReviewButton='available',
+                  draftPair='saved',h13Delivery='SLDDRW+PDF',h13Reopened='3',h13Source='unchanged')
+    for key,value in expected.items():
+        require(trial.get(key)==value,key)
+    require(not any(k.startswith(('h13Preview','h13Auxiliary','h13Discard','h13Pilot','h13Section',
+                                  'h13Check','h13Blockers','deliveryBlocked')) for k in trial),'diagnostic or blocked')
+    right_column(trial.get('h13ViewBoxesMm'))
+    rims=[xy.replace('_',',')+','+profile.split()[1].split('>')[0] for xy,profile in AXES.items()]
+    require(sorted(trial.get('h13CalloutRims','').split('/'))==sorted(rims),'one outer rim per hole')
+    hashes=[trial.get(k,'') for k in ('partHash','h13DrawingSha256','h13PdfSha256')]
+    require(all(re.fullmatch('[a-f0-9]{64}',v) for v in hashes) and len(set(hashes))==3,'output identities')
+
+
+def check_page(info):
+    size=re.search(r'^Page size:\s+([\d.]+) x ([\d.]+) pts',info,re.M)
+    require(re.search(r'^Pages:\s+1\s*$',info,re.M) and re.search(r'^Page rot:\s+0\s*$',info,re.M)
+            and size and all(abs(float(actual)*25.4/72-mm)<.2 for actual,mm in zip(size.groups(),(420,297))),
+            'one A3 landscape sheet')
+
+
+def collect(stage,out):
+    from check_engineer import verify_product
+    raw=(out/'result.json').read_bytes()
+    data=json.loads(raw)
+    run=data.get('runId','')
+    require(re.fullmatch('[a-f0-9]{32}',run),'run id')
+    folder=Path('reports/runs')/('engh13part-'+run)
+    markers=[s for s in (out/'controller.log').read_text().splitlines() if s.startswith('Trial evidence:')]
+    require(markers==['Trial evidence: '+str(folder)] and
+            (Path(__file__).resolve().parents[1]/folder/'output.log').read_bytes()==raw,'run evidence')
+    verify_product(data,'engh13part',sha256((stage/'SWPlateAssistant.dll').read_bytes()).hexdigest().upper())
+    require(data['templateHash']==sha256((stage/'templates.json').read_bytes()).hexdigest().upper(),'template mismatch')
+    trial=data['trial']
+    fixture=trial['fixtureId']
+    dest=out/fixture
+    require(not os.path.lexists(dest),'existing evidence')
+    stem='demo-复核/demo-复核'
+    with TemporaryDirectory(dir=out) as tmp:
+        root=Path(tmp)/fixture
+        (root/'demo-复核').mkdir(parents=True)
+        for name,key in [('demo.SLDPRT','partHash'),(stem+'.SLDDRW','h13DrawingSha256'),(stem+'.pdf','h13PdfSha256')]:
+            path=root/name
+            subprocess.run(['scp','-q','-oBatchMode=yes','-oConnectTimeout=8',
+                            f'win10:AppData/Local/SWOffline/fixtures/{fixture}/{name}',path],check=True,timeout=90)
+            require(not path.is_symlink() and path.is_file() and path.stat().st_size>0 and
+                    sha256(path.read_bytes()).hexdigest()==trial[key],key)
+        check_page(subprocess.check_output(['pdfinfo',root/(stem+'.pdf')],env=dict(os.environ,LC_ALL='C'),
+                                           text=True,errors='replace',timeout=15))
+        root.rename(dest)
+    print('Installed H13 files verified. Visual and print checks pending.',dest)
+
+
+if __name__=='__main__':
+    import sys
+    collect(Path(sys.argv[1]),Path(sys.argv[2]))

@@ -29,6 +29,43 @@ PACKAGES={
          'cfd12a3eb06037afd40586a774d8092edb16319e7d405dc12b710c5bfabdda47')
 }
 
+# The "passed" result of h13part means preview/discard completed. These
+# immutable IDs and output hashes also catch bare IDs and renamed artifacts
+# on a clean checkout without access to the local reports directory.
+PREVIEW_RUNS={
+    '5f44744c38af46a793168e6ed4e5f39d', 'dc08e8a1c13f4655936bf26c426079a7',
+    '702ef858178d4f32804fe6920f0b33e8', '97a1cc9fd23f40548b4e1adfca2daf88',
+    '3fa1430ba71b40b3ae6e6497c4b03fc4', '2c35713404a146a9b216cc832a377f0e',
+    'e658167aaa2b4fcc82016d2511810c18',
+}
+NON_RELEASE_HASHES={
+    # PrintReference.pdf including superseded layouts, and CornerProof.pdf
+    '7825080aee20d27c5583eb573bd260c5f9f4925e4740081a2c77171d1f7b015d',
+    'd0be0e3472a9492e5d8fd93fd104bad3ed6b3a04d8c0586c7de6dfc378bb10d1',
+    '58cff143526101e58bd1a23d248bffe6bbf15a1b8894ea661d5c428602860a0a',
+    'dc17634da55be6756bac5f064c60f69ce9d81740fb93469abeffd203b389cb3d',
+    # H13-preview-only.pdf (36, 37, 39, 40, 42, 45) and H13-pilot-only.pdf
+    '6372388a4f72955a03106620b4f3b0aae7623f221420865484998294c4b820f5',
+    'f4f46f31e7554af0fa0652e76888fbfed575493279d86a986ca521e01420bf2e',
+    '5755527eea8fe629b4f6d148b2fc002a0d06447cfde248ce4abdb64c0c4fdf44',
+    'e884bda7d3b0a462ed339f777bee2ce2707966a53ce8352c4d3ad90e94e0c021',
+    'a0fbc101b240d0af082dc7487fe60c05e41cb3db87591c7541aa041aa3a22ef1',
+    '8b084fd90a9b285641a4b8d8e5a0b69411296972e351fc250a28a4a24757fadb',
+    '0b2b65a54388a6110c58b04f8bef1577f97ca4cb3430db1e80a0748ac563e909',
+    # Unmodified h13part output.log for each successful probe listed above
+    'b2546b4561c97855712a6c2139fc57b4b001b92ca505c254a0d0035317aef8c8',
+    'd59101f1467b90744643e50f2e5c554e6c5f182319cf27deffb67d32dbeabb87',
+    'ef61575b3c42cb6c06c089e933feb7399589df4d1245eafce8bbfd36c511cb37',
+    'd8e8ad0cd4546715b6e84e19d9a4ad34393e0ed7c8749c84a958af2aafe51696',
+    '6d5f5af31faf9621d1f47f3472af7d65f4049391ae47430445612ea6c32ba361',
+    '05b4725fd6fe529544f85efd9d34db06d17836f3f0724a5f54d36b395cf8d79b',
+    'd3de07cf21157c59749efa9ceeb91eeda56c0a2965e26b05000537fccd87a98c',
+}
+NON_RELEASE_SOURCE=re.compile(
+    r'(?<![a-z0-9])(?:h13part|SLDPRT-preview-discard-only|H05-diagnostic-only|'
+    r'H13-(?:preview|pilot)-only\.pdf|H13-(?:axes|reopened|review)-only\.txt|'
+    r'(?:PrintReference|CornerProof|V1Atlas|R2-vs-native-preview)\.pdf)(?![a-z0-9])',re.I)
+
 
 def load():
     with (DOC/'V1Matrix.csv').open(encoding='utf-8',newline='') as f:
@@ -52,6 +89,19 @@ def digest(value,size=64):
     return re.fullmatch('[a-f0-9]{'+str(size)+'}',value) and len(set(value))>1
 
 
+def check_origin(record,where):
+    # Only inspect provenance. Expected results and comparison notes may
+    # legitimately cite the reference sheet or discuss a rejected preview.
+    for field in ('证据版本','测试证据','运行编号','证据文件','模式','mode','scope','runId',
+                  '证据SHA256','PDF_SHA256','log','h13PreviewSha256','h13PilotSha256'):
+        value=record.get(field)
+        if not isinstance(value,str):
+            continue
+        ids=re.findall(r'(?<![a-f0-9])(?:[a-f0-9]{64}|[a-f0-9]{32})(?![a-f0-9])',value.lower())
+        require(not NON_RELEASE_SOURCE.search(value) and PREVIEW_RUNS.isdisjoint(ids)
+                and NON_RELEASE_HASHES.isdisjoint(ids),(where,field,'diagnostic or reference evidence'))
+
+
 def verify_record(row,passed):
     """A promotion requires a hashed, sanitized per-case record under source control."""
     code=row['ID']
@@ -67,6 +117,7 @@ def verify_record(row,passed):
     for key in ['ID','样件编号','构建commit','安装包SHA256','DLL_SHA256','证据版本','测试证据']:
         require(data.get(key)==row[key],(code,key))
     require(data.get('SOLIDWORKS')=='2021 SP5.1',(code,'revision'))
+    check_origin(data,code)
     proofs=data.get('逐项证据',{})
     require(isinstance(proofs,dict) and set(proofs)==passed,(code,'proof coverage'))
     for key,proof in proofs.items():
@@ -75,6 +126,7 @@ def verify_record(row,passed):
             value=proof.get(field)
             require(isinstance(value,str) and value.strip() and value not in ('—',UNKNOWN),(code,key,field))
         require(digest(proof['证据SHA256']),(code,key,'proof digest'))
+        check_origin(proof,(code,key))
         if row[key]=='审定不适用':
             reason=proof.get('审定理由')
             require(isinstance(reason,str) and reason.strip() and reason!=UNKNOWN,(code,key,'missing rationale'))

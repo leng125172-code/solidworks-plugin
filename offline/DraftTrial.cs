@@ -21,16 +21,18 @@ namespace SWOffline {
             bool expectH21=!withNotes && !slot;
             string noSideMessage=control=="noSide"?"V17 视图 "+view.Name+" 缺少表达板厚的侧视图。":null;
             string missingLabel=null;
-            void Click(string caption){
+            void Click(string caption)=>ClickKnown(caption,IntPtr.Zero);
+            void ClickKnown(string caption,IntPtr confirmed){
                 bool layeredStart=LayeredMode(control) && caption=="确认基准并预览";
                 string expectedTitle=layeredStart?"安装板助手 · 槽层复核":title;
                 IntPtr dialog=IntPtr.Zero,button=IntPtr.Zero;
-                // Mixed section preplanning and final review run on the CAD
-                // UI thread before the corresponding button is available.
-                int dialogPolls=control=="h13part"?1200:150;
+                // The production command runs on the CAD UI thread before
+                // the corresponding button is available.
+                int dialogPolls=control=="engh13part"?1200:150;
                 for(int i=0;i<dialogPolls;i++){
                     Thread.Sleep(100);
                     dialog=FindReview(pid,expectedTitle);
+                    if(confirmed!=IntPtr.Zero)Check(confirmed==dialog,"h13ReviewChanged");
                     if(dialog!=IntPtr.Zero && (button=FindButton(dialog,caption))!=IntPtr.Zero)break;
                 }
                 try {
@@ -57,8 +59,6 @@ namespace SWOffline {
                             FindButton(dialog,"确认基准并补孔注")==IntPtr.Zero &&
                             FindButton(dialog,"已复核，另存两份")==IntPtr.Zero,"missingSideMessage");
                     }
-                    if(control=="h13part" && caption=="放弃并删除副本" && dialog!=IntPtr.Zero)
-                        facts["h13ReviewButton"]=FindButton(dialog,"已复核，另存两份")==IntPtr.Zero?"blocked":"available";
                     if(expectDelivery.HasValue){
                         Check(dialog!=IntPtr.Zero && FindButton(dialog,"放弃并删除副本")!=IntPtr.Zero &&
                             (FindButton(dialog,"已复核，另存两份")!=IntPtr.Zero)==expectDelivery.Value,"deliveryAvailability");
@@ -81,11 +81,11 @@ namespace SWOffline {
                     Check(button!=IntPtr.Zero && PostMessage(button,0xf5,IntPtr.Zero,IntPtr.Zero),"draftButton"+caption);
                     // The mixed-plate command runs synchronously on the frame
                     // thread. Do not cancel an accepted prompt after only 10s.
-                    int dismissPolls=control=="h13part"?dialogPolls:100;
+                    int dismissPolls=control=="engh13part"?dialogPolls:100;
                     for(int i=0;i<dismissPolls && FindReview(pid,expectedTitle)==dialog;i++)Thread.Sleep(100);
                     Check(FindReview(pid,expectedTitle)!=dialog,"draftDismiss");
                 }finally{
-                    if(dialog!=IntPtr.Zero && FindReview(pid,expectedTitle)==dialog)PostMessage(dialog,0x10,IntPtr.Zero,IntPtr.Zero);
+                    if(control!="engh13part" && dialog!=IntPtr.Zero && FindReview(pid,expectedTitle)==dialog)PostMessage(dialog,0x10,IntPtr.Zero,IntPtr.Zero);
                 }
                 Thread.Sleep(500);
             }
@@ -98,7 +98,7 @@ namespace SWOffline {
             }
             void WaitDone(){
                 string state="";
-                for(int i=0;i<(LayeredMode(control) || control=="h13part"?1200:400);i++){
+                for(int i=0;i<(LayeredMode(control) || control=="engh13part"?1200:400);i++){
                     if(product!=null){
                         if(FindReview(pid,title)!=IntPtr.Zero)break;
                         try{
@@ -117,6 +117,11 @@ namespace SWOffline {
                 }
                 var h=FindReview(pid,title);
                 if(h!=IntPtr.Zero){
+                    if(control=="engh13part"){
+                        CaptureH13Issue(h);
+                        if(FindButton(h,"返回")!=IntPtr.Zero)ClickKnown("返回",h);
+                        Check(false,"h13CommandError");
+                    }
                     EnumChildWindows(h,(child,s)=>{
                         var b=new System.Text.StringBuilder(200);
                         if(SendMessageTimeout(child,13,new IntPtr(200),b,2,500,out var r)!=IntPtr.Zero && b.Length>3)
@@ -136,140 +141,79 @@ namespace SWOffline {
             }
             facts["fixtureId"]=Path.GetFileName(folder);
             var before=ReadDrawing();
-            if(control=="h13part"){
-                int initial=app.GetDocumentCount();
+            if(control=="engh13part"){
+                Check(product!=null && app.GetDocumentCount()==1 && ReferenceEquals(app.IActiveDoc2,original),"h13InstalledPart");
                 Run("确认基准并补孔注");WaitDone();
-                var preview=app.IActiveDoc2;
-                Check(preview is IDrawingDoc && preview.GetPathName()==
-                    Directory.GetFiles(folder,"SWDraft-*.SLDDRW").Single(),"h13Preview");
-                var drawing13=(IDrawingDoc)preview;
-                var views13=new PlateViews(drawing13);
-                Check(views13.All.Count==3 && views13.Side!=null && views13.Back==null &&
-                    views13.Iso!=null && views13.All.All(v=>v.ReferencedConfiguration=="Plate" &&
-                    ((IModelDoc2)v.ReferencedDocument).GetPathName()==source),"h13Views");
-                var front13=new ViewEnvelope(views13.Main);
-                var side13=new ViewEnvelope(views13.Side);
-                var iso13=new ViewEnvelope(views13.Iso);
-                string Bounds13(ViewEnvelope frame13)=>FormattableString.Invariant(
-                    $"{frame13.Left:0.##},{frame13.Bottom:0.##},{frame13.Right:0.##},{frame13.Top:0.##}");
-                facts["h13ViewBoxesMm"]=string.Join("/",Bounds13(front13),Bounds13(side13),Bounds13(iso13));
-                Check(side13.Left>front13.Right && Math.Abs(front13.Top-side13.Top)<.1 &&
-                    Math.Abs(front13.Bottom-side13.Bottom)<.1 && iso13.Top<side13.Bottom &&
-                    iso13.Left>210 && iso13.Top<148.5 && iso13.Left<side13.Right &&
-                    iso13.Right>side13.Left,"h13RightColumn");
-                var mounted=BoreReader.Read(views13.Main);
-                Check(mounted.Length==12 && ModelHoleSchedule.Bind(views13.Main,mounted)!=null,"h13Rebind");
-                ModelHoleSchedule.CheckThreadViews(views13,mounted);
-                facts["h13Bound"]="12";
-                facts["h13Views"]="3";
-                // Probe only. Export the unreviewed, synthetic preview before
-                // discarding it. Never use the production delivery directory.
-                var previewPdf=Path.Combine(folder,"H13-preview-only.pdf");
-                var viewPositions=views13.Positions();
-                double paperW=0,paperH=0;
-                ((ISheet)drawing13.GetCurrentSheet()).GetSize(ref paperW,ref paperH);
-                Check(drawing13.GetSheetCount()==1 && Math.Abs(paperW-.420)<1e-6 &&
-                    Math.Abs(paperH-.297)<1e-6 && !File.Exists(previewPdf),"h13Sheet");
-                facts["h13SheetMm"]="420x297";
-                facts["h13HiddenViews"]=string.Join("/",new[]{views13.Main,views13.Side,views13.Iso}
-                    .Select(item13=>item13.GetDisplayMode2()==(int)SolidWorks.Interop.swconst.swDisplayMode_e.swHIDDEN_GREYED?"visible":"removed"));
-                string Axis13(int axis13,double[] expected13){
-                    var axisRows=PlateCoordinates.Axis(views13.Main,axis13);
-                    var numbers=axisRows.Select(d13=>BoreGeometry.Mm(d13.GetDimension2(0).SystemValue)).ToArray();
-                    Check(numbers.SequenceEqual(expected13) && axisRows.All(d13=>{
-                        var p13=DisplayReader.Read(d13).Text.Single().RawPosition;
-                        return !d13.GetOverride() && (axis13==0?p13[1]*1000<front13.Bottom:p13[0]*1000>front13.Right);
-                    }),"h13Axis"+axis13);
-                    return String.Join(",",numbers);
+                var work13=app.IActiveDoc2;
+                var temporary=Directory.GetFiles(folder,"SWDraft-*.SLDDRW").Single();
+                var output13=Path.Combine(folder,"demo-复核");
+                bool Owned()=>app.GetDocumentCount()==2 && ReferenceEquals(work13,app.IActiveDoc2) &&
+                    work13 is IDrawingDoc && work13.GetPathName()==temporary &&
+                    original.GetPathName()==source && !original.GetSaveFlag() && ReadDrawing().SequenceEqual(before) &&
+                    !Directory.Exists(output13) && !File.Exists(output13);
+                Check(Owned(),"h13WorkingCopy");
+                string[] positions13=null;
+                try{positions13=InspectH13(work13,original,false);}
+                catch(Exception ex) when(ex is InvalidDataException || ex is InvalidOperationException){
+                    facts["h13Check"]=ex is InvalidDataException?ex.Message.Split(' ')[0]:facts["stage"];
                 }
-                facts["h13X"]=Axis13(0,new[]{0d,15,45,75,105,120});
-                facts["h13Y"]=Axis13(1,new[]{0d,15,45,75,90});
-                facts["h13CalloutRims"]=string.Join("/",PlateCoordinates.All(views13.Main)
-                    .Where(d13=>d13.IsHoleCallout()).Select(d13=>{
-                        var edges13=(object[])((IAnnotation)d13.GetAnnotation()).GetAttachedEntities3();
-                        var edge13=(IEdge)edges13.Single();
-                        var circle13=(double[])((ICurve)edge13.GetCurve()).CircleParams;
-                        return FormattableString.Invariant($"{circle13[0]*1000:0.###},{circle13[1]*1000:0.###},{circle13[6]*2000:0.###}");
-                    }).OrderBy(rim13=>rim13,StringComparer.Ordinal));
-                facts["h13Dimensions"]=string.Join("/",views13.All.Select(v13=>PlateCoordinates.All(v13).Count()));
-                int pdfError13=0,pdfWarning13=0;
-                preview.ClearSelection2(true);
-                bool exported13=preview.Extension.SaveAs(previewPdf,0,1,null,ref pdfError13,ref pdfWarning13);
-                Check(exported13 && pdfError13==0 && pdfWarning13==0 && new FileInfo(previewPdf).Length>0 &&
-                    preview.GetPathName()==Directory.GetFiles(folder,"SWDraft-*.SLDDRW").Single() &&
-                    viewPositions.SequenceEqual(new PlateViews(drawing13).Positions()),"h13Pdf");
-                facts["h13PreviewSha256"]=LayeredHash(previewPdf);
-                // Read the real preview without creating any extra dimensions.
-                BoreNotes.Verify(views13.Main,true,scheduled:mounted);
-                var axisLog=Path.Combine(folder,"H13-axes-only.txt");
-                var sections=File.ReadAllLines(axisLog).Select(row=>row.Split(new[]{'='},2)).ToArray();
-                Check(sections.All(row=>row.Length==2) &&
-                    sections.Select(row=>row[0]).OrderBy(k=>k).SequenceEqual(new[]{"A","B","C"}) &&
-                    Directory.GetFiles(folder,"SWDraft-*.SLDDRW").Length==1 &&
-                    app.GetDocumentCount()==initial+1,"h13IndependentSections");
-                foreach(var row in sections)facts["h13Section"+row[0]]=row[1];
-                facts["h13AxesSha256"]=LayeredHash(axisLog);
-                facts["h13Auxiliary"]="rear+ABC-discarded";
-                // Test-only capability check after the PDF is sealed. Restore
-                // the original display before reviewing and discarding.
-                var pilots=PlateCoordinates.All(views13.Main).Where(d13=>{
-                    if(!d13.IsHoleCallout())return false;
-                    var edge=(IEdge)((object[])((IAnnotation)d13.GetAnnotation()).GetAttachedEntities3()).Single();
-                    var c=(double[])((ICurve)edge.GetCurve()).CircleParams;
-                    return BoreGeometry.Mm(c[0])==15 && BoreGeometry.Mm(c[1])==45 && BoreGeometry.Mm(c[6]*2)==7;
-                }).ToArray();
-                if(pilots.Length==1){
-                    var pilot=pilots.Single();
-                    var initialLeader=pilot.LeaderVisibility;
-                    var initialText=BoreNotes.Label(pilot);
-                    var ann13=(IAnnotation)pilot.GetAnnotation();
-                    var initialCount=ann13.GetLeaderCount();
-                    var initialValue=pilot.GetDimension2(0).SystemValue;
-                    var variant=Path.Combine(folder,"H13-pilot-only.pdf");
-                    Check(!File.Exists(variant),"h13PilotFresh");
-                    string Lines13()=>String.Join("/",DisplayReader.Read(pilot).Lines.Select(l=>
-                        String.Join(",",l.Skip(4).Select(n=>(n*1000).ToString("0.###",System.Globalization.CultureInfo.InvariantCulture)))));
-                    var baseline13=Lines13();
-                    try{
-                        pilot.LeaderVisibility=(int)SolidWorks.Interop.swconst.swLeaderLineVisibility_e.swLeaderLineNone;
-                        preview.ForceRebuild3(false);
-                        preview.GraphicsRedraw2();
-                        var read=DisplayReader.Read(pilot);
-                        facts["h13PilotVisibility"]=$"{initialLeader}->{pilot.LeaderVisibility} lines={read.Lines.Count} text={read.Text.Count} issues={read.Issues.Count}";
-                        facts["h13PilotLines"]=baseline13+" -> "+Lines13();
-                        facts["h13PilotCounts"]=$"{initialCount}->{ann13.GetLeaderCount()}";
-                        facts["h13PilotIssues"]=String.Join(",",read.Issues);
-                        int err13=0,warn13=0;
-                        Check(!pilot.GetOverride() && !ann13.IsDangling() &&
-                            pilot.GetDimension2(0).SystemValue==initialValue &&
-                            preview.Extension.SaveAs(variant,0,1,null,ref err13,ref warn13) &&
-                            err13==0 && warn13==0 && new FileInfo(variant).Length>0 &&
-                            preview.GetPathName()==Directory.GetFiles(folder,"SWDraft-*.SLDDRW").Single() &&
-                            viewPositions.SequenceEqual(new PlateViews(drawing13).Positions()),"h13PilotPdf");
-                        facts["h13PilotSha256"]=LayeredHash(variant);
-                    }finally{
-                        pilot.LeaderVisibility=initialLeader;
-                        preview.ForceRebuild3(false);
-                        preview.GraphicsRedraw2();
-                    }
-                    Check(pilot.LeaderVisibility==initialLeader && ann13.GetLeaderCount()==initialCount &&
-                        Lines13()==baseline13 && BoreNotes.Label(pilot)==initialText &&
-                        LayeredHash(previewPdf)==facts["h13PreviewSha256"],"h13PilotRestore");
-                    BoreNotes.Verify(views13.Main,true,scheduled:mounted);
+                // Ask the installed product to review exactly this working copy.
+                // No direct export, auxiliary drawing, annotation edit or fallback.
+                Check(Owned() && FindReview(pid,title)==IntPtr.Zero &&
+                    PostMessage(frame,0x111,new IntPtr(command),IntPtr.Zero),"h13ReviewPost");
+                IntPtr review13=IntPtr.Zero;
+                for(int i=0;i<1200;i++){
+                    Thread.Sleep(100);
+                    review13=FindReview(pid,title);
+                    if(review13!=IntPtr.Zero && FindButton(review13,"放弃并删除副本")!=IntPtr.Zero)break;
                 }
-                Run("放弃并删除副本");Click("确认放弃");WaitDone();
-                Check(app.GetDocumentCount()==initial && ReadDrawing().SequenceEqual(before) &&
-                    !original.GetSaveFlag() && Directory.GetFiles(folder,"SWDraft-*").Length==0 &&
-                    !Directory.Exists(Path.Combine(folder,"demo-复核")),"h13Discard");
-                facts["entryPoint"]="SLDPRT";
-                facts["h13ReviewSha256"]=LayeredHash(Path.Combine(folder,"H13-review-only.txt"));
-                facts["h13Discard"]="clean";
-                var reopened13=Path.Combine(folder,"H13-reopened-only.txt");
-                Check(File.Exists(reopened13) && File.ReadAllLines(reopened13).OrderBy(s=>s,StringComparer.Ordinal)
-                    .SequenceEqual(File.ReadAllLines(axisLog).OrderBy(s=>s,StringComparer.Ordinal)),
-                    "h13AuxiliaryReopen");
-                facts["h13ReopenedSha256"]=LayeredHash(reopened13);
-                facts["h13AuxiliaryReopen"]="rear+ABC-17";
+                Check(review13!=IntPtr.Zero && FindButton(review13,"放弃并删除副本")!=IntPtr.Zero &&
+                    FindButton(review13,"继续调整")!=IntPtr.Zero,"h13ReviewDialog");
+                bool available=FindButton(review13,"已复核，另存两份")!=IntPtr.Zero;
+                facts["h13ReviewButton"]=available?"available":"blocked";
+                if(!available || positions13==null){
+                    if(!available)CaptureH13Issue(review13);
+                    ClickKnown("放弃并删除副本",review13);Click("确认放弃");WaitDone();
+                    Check(app.GetDocumentCount()==1 && ReferenceEquals(app.IActiveDoc2,original) &&
+                        !Directory.EnumerateFileSystemEntries(folder,"SWDraft-*").Any() &&
+                        !Directory.EnumerateDirectories(folder).Any() && !File.Exists(output13),"h13Discard");
+                    facts["h13Discard"]="clean";
+                    Check(false,available?"h13WorkingCopyInvalid":"h13DeliveryBlocked");
+                }
+                ClickKnown("已复核，另存两份",review13);WaitDone();
+                Check(app.GetDocumentCount()==1 && ReferenceEquals(app.IActiveDoc2,original) &&
+                    !Directory.EnumerateFileSystemEntries(folder,"SWDraft-*").Any() &&
+                    !original.GetSaveFlag() && ReadDrawing().SequenceEqual(before),"h13OriginalActive");
+                var stem13=Path.Combine(output13,"demo-复核");
+                var drawing13=stem13+".SLDDRW";
+                var pdf13=stem13+".pdf";
+                bool RealPair()=>Directory.Exists(output13) && Directory.GetDirectories(folder).SequenceEqual(new[]{output13}) &&
+                    (File.GetAttributes(output13)&FileAttributes.ReparsePoint)==0 &&
+                    Directory.GetFileSystemEntries(output13).Length==2 &&
+                    new[]{drawing13,pdf13}.All(path=>File.Exists(path) &&
+                        (File.GetAttributes(path)&FileAttributes.ReparsePoint)==0 && new FileInfo(path).Length>0);
+                Check(RealPair() && app.GetOpenDocumentByName(drawing13)==null,"h13Pair");
+                var drawingHash=LayeredHash(drawing13);
+                var pdfHash=LayeredHash(pdf13);
+                int openError13=0,openWarning13=0;
+                var saved13=app.OpenDoc6(drawing13,3,1,"",ref openError13,ref openWarning13);
+                bool OwnDelivery()=>saved13 is IDrawingDoc && ReferenceEquals(app.IActiveDoc2,saved13) &&
+                    app.GetDocumentCount()==2 && saved13.GetPathName()==drawing13;
+                Check(OwnDelivery(),"h13PairOpen");
+                try{
+                    Check(openError13==0 && openWarning13==0,"h13PairOpenStatus");
+                    Check(positions13.SequenceEqual(InspectH13(saved13,original,true)),"h13PairChanged");
+                }finally{
+                    if(OwnDelivery() && !saved13.GetSaveFlag())app.CloseDoc(saved13.GetTitle());
+                }
+                Check(app.GetDocumentCount()==1 && ReferenceEquals(app.IActiveDoc2,original) &&
+                    app.GetOpenDocumentByName(drawing13)==null && RealPair() &&
+                    drawingHash==LayeredHash(drawing13) && pdfHash==LayeredHash(pdf13),"h13PairClose");
+                facts["draftPair"]="saved";
+                facts["h13Delivery"]="SLDDRW+PDF";
+                facts["h13Reopened"]="3";
+                facts["h13PdfSha256"]=pdfHash;
+                facts["h13DrawingSha256"]=drawingHash;
                 return;
             }
             if(ChannelMode(control) || GrooveMode(control) || LayeredMode(control)){
@@ -802,6 +746,83 @@ namespace SWOffline {
                 facts["draftSource"]="unchanged";
             }
         }
+        void CaptureH13Issue(IntPtr dialog){
+            // Read only the product's reason codes. Never persist the dialog
+            // contents, file paths or model metadata in the controller log.
+            EnumChildWindows(dialog,(child,state)=>{
+                var buffer=new System.Text.StringBuilder(4096);
+                if(!IsWindowVisible(child) || SendMessageTimeout(child,13,new IntPtr(buffer.Capacity),
+                    buffer,2,500,out var length)==IntPtr.Zero)return true;
+                var msg=buffer.ToString();
+                int start=msg.IndexOf("无法交付",StringComparison.Ordinal);
+                var codes=System.Text.RegularExpressions.Regex.Matches(start<0?msg:msg.Substring(start),
+                    @"(?m)^([A-Z][0-9]{2,3}) ").Cast<System.Text.RegularExpressions.Match>()
+                    .Select(m=>m.Groups[1].Value).Distinct().ToArray();
+                if(codes.Length==0)return true;
+                facts["h13Blockers"]=string.Join("/",codes);
+                return false;
+            },IntPtr.Zero);
+        }
+
+        string[] InspectH13(IModelDoc2 document,IModelDoc2 part,bool delivered){
+            var drawing13=(IDrawingDoc)document;
+            var views13=new PlateViews(drawing13);
+            Check(views13.All.Count==3 && views13.Side!=null && views13.Back==null &&
+                views13.Iso!=null && views13.All.All(v=>v.ReferencedConfiguration=="Plate" &&
+                ReferenceEquals(v.ReferencedDocument,part)),"h13Views");
+            var front13=new ViewEnvelope(views13.Main);
+            var side13=new ViewEnvelope(views13.Side);
+            var iso13=new ViewEnvelope(views13.Iso);
+            string Bounds13(ViewEnvelope frame13)=>FormattableString.Invariant(
+                $"{frame13.Left:0.##},{frame13.Bottom:0.##},{frame13.Right:0.##},{frame13.Top:0.##}");
+            facts["h13ViewBoxesMm"]=string.Join("/",Bounds13(front13),Bounds13(side13),Bounds13(iso13));
+            Check(side13.Left>front13.Right && Math.Abs(front13.Top-side13.Top)<.1 &&
+                Math.Abs(front13.Bottom-side13.Bottom)<.1 && iso13.Top<side13.Bottom &&
+                iso13.Left>210 && iso13.Top<148.5 && iso13.Left<side13.Right &&
+                iso13.Right>side13.Left,"h13RightColumn");
+            var mounted=BoreReader.Read(views13.Main);
+            var stamp=ModelHoleSchedule.Bind(views13.Main,mounted);
+            Check(mounted.Length==12 && stamp!=null,"h13Rebind");
+            if(delivered)ModelHoleSchedule.SealCopy(document,stamp,false);
+            ModelHoleSchedule.CheckThreadViews(views13,mounted);
+            facts["h13Bound"]="12";
+            facts["h13Views"]="3";
+            double paperW=0,paperH=0;
+            ((ISheet)drawing13.GetCurrentSheet()).GetSize(ref paperW,ref paperH);
+            Check(drawing13.GetSheetCount()==1 && Math.Abs(paperW-.420)<1e-6 &&
+                Math.Abs(paperH-.297)<1e-6,"h13Sheet");
+            facts["h13SheetMm"]="420x297";
+            facts["h13HiddenViews"]=string.Join("/",new[]{views13.Main,views13.Side,views13.Iso}
+                .Select(item13=>item13.GetDisplayMode2()==(int)SolidWorks.Interop.swconst.swDisplayMode_e.swHIDDEN_GREYED?"visible":"removed"));
+            string Axis13(int axis13,double[] expected13){
+                var axisRows=PlateCoordinates.Axis(views13.Main,axis13);
+                var numbers=axisRows.Select(d13=>BoreGeometry.Mm(d13.GetDimension2(0).SystemValue)).ToArray();
+                Check(numbers.SequenceEqual(expected13) && axisRows.All(d13=>{
+                    var p13=DisplayReader.Read(d13).Text.Single().RawPosition;
+                    return !d13.GetOverride() && (axis13==0?p13[1]*1000<front13.Bottom:p13[0]*1000>front13.Right);
+                }),"h13Axis"+axis13);
+                return String.Join(",",numbers);
+            }
+            facts["h13X"]=Axis13(0,new[]{0d,15,45,75,105,120});
+            facts["h13Y"]=Axis13(1,new[]{0d,15,45,75,90});
+            facts["h13CalloutRims"]=string.Join("/",PlateCoordinates.All(views13.Main)
+                .Where(d13=>d13.IsHoleCallout()).Select(d13=>{
+                    var edges13=(object[])((IAnnotation)d13.GetAnnotation()).GetAttachedEntities3();
+                    var edge13=(IEdge)edges13.Single();
+                    var circle13=(double[])((ICurve)edge13.GetCurve()).CircleParams;
+                    return FormattableString.Invariant($"{circle13[0]*1000:0.###},{circle13[1]*1000:0.###},{circle13[6]*2000:0.###}");
+                }).OrderBy(rim13=>rim13,StringComparer.Ordinal));
+            facts["h13Dimensions"]=string.Join("/",views13.All.Select(v13=>PlateCoordinates.All(v13).Count()));
+            Check(facts["h13HiddenViews"]=="visible/visible/visible" &&
+                !views13.Thickness(document,false) && PlateCoordinates.All(views13.Iso).Count==0,"h13Display");
+            BoreNotes.Verify(views13.Main,true,scheduled:mounted);
+            Check(facts["h13Dimensions"]=="23/1/0" &&
+                PlateCoordinates.All(views13.Main).Count(d=>d.IsHoleCallout())==12,"h13SingleCallouts");
+            return views13.Positions().Concat(new[]{stamp,facts["h13CalloutRims"],facts["h13Dimensions"]})
+                .Concat(views13.All.Select(v=>Signature(v).Replace("@"+Path.GetFileName(document.GetPathName())+" ","@drawing ")))
+                .ToArray();
+        }
+
         void CheckReleased(string field,WeakReference[] proxies){
             CadSession.DrainController();
             facts[field]=proxies.Count(p=>p.IsAlive).ToString();

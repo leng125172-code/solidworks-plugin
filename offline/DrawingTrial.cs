@@ -39,11 +39,12 @@ namespace SWOffline {
         int[] product;
         bool missingTrial,blockTrial,spaceTrial,xSpace;
         public Dictionary<string,string> Run(string drawing,string format,double widthMm,double heightMm,string mode) {
+            if(mode=="h13part")throw new InvalidDataException("Retired preview-only entry point");
             bool gapTrial=mode=="coordgap" || mode=="engcoordgap";
             if(mode=="coordgap")mode="holes";
             bool repeat=mode=="engrepeat";
             bool installedHoles=mode=="engholes";
-            bool installed=repeat || mode=="engcoordgap" || mode=="engtitlesave" || mode=="engtitleload" || mode=="engbundle" || mode=="engsave" || mode=="engload" || mode=="engtemplate" || mode=="engmenu" || mode=="engholes" || mode=="engxspace" || mode=="engspace" || mode=="engmissingdim" || mode=="engblock" || mode=="engreview" || mode=="engstepped" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
+            bool installed=mode=="engh13part" || repeat || mode=="engcoordgap" || mode=="engtitlesave" || mode=="engtitleload" || mode=="engbundle" || mode=="engsave" || mode=="engload" || mode=="engtemplate" || mode=="engmenu" || mode=="engholes" || mode=="engxspace" || mode=="engspace" || mode=="engmissingdim" || mode=="engblock" || mode=="engreview" || mode=="engstepped" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
             if(installed){
                 product=((string)CadSession.ReadCommandInfo(app,"CommandIds")).Split(',').Select(int.Parse).ToArray();
                 Check(product.Length==3 && product.Distinct().Count()==3 && product.All(n=>n>0 && n<=65535),"installedIds");
@@ -105,22 +106,31 @@ namespace SWOffline {
             IModelDoc2 part=null,doc=null;
             try {
                 Check(app.GetDocumentCount()==0,"empty");
-                if(mode=="h13part"){
+                if(mode=="engh13part"){
+                    Check(product!=null,"h13Installed");
+                    facts["entryPoint"]="SLDPRT";
                     var origin=Directory.GetParent(folder).FullName;
                     var proof=File.ReadAllLines(Path.Combine(origin,"H13.source"));
-                    Check(proof.Length==2 && Guid.TryParseExact(proof[0],"N",out _) &&
-                        proof[1].Length==64,"h13Source");
+                    Check(proof.Length==2 && Guid.TryParseExact(proof[0],"N",out var pinned) &&
+                        pinned.ToString("N")==proof[0] && proof[1].Length==64,"h13Source");
                     string saved=Path.Combine(origin,proof[0],"demo.SLDPRT");
-                    Check(LayeredHash(saved)==proof[1],"h13SourceHash");
+                    Check((File.GetAttributes(Path.GetDirectoryName(saved))&FileAttributes.ReparsePoint)==0 &&
+                        (File.GetAttributes(saved)&FileAttributes.ReparsePoint)==0 && LayeredHash(saved)==proof[1],"h13SourceHash");
                     File.Copy(saved,partPath,false);
                     Check(LayeredHash(partPath)==proof[1],"h13CopyHash");
+                    facts["partHash"]=proof[1];
                     int openErr=0,openWarn=0;
                     part=app.OpenDoc6(partPath,1,1,"Plate",ref openErr,ref openWarn);
                     Check(part!=null && part.GetPathName()==partPath && openErr==0 && openWarn==0 &&
-                        part.ConfigurationManager.ActiveConfiguration.Name=="Plate","h13PartOpen");
-                    facts["partHash"]=proof[1];
-                    DraftTrial(part,null,partPath,folder,true,true,control:mode);
-                    Check(LayeredHash(saved)==proof[1],"h13OriginalHash");
+                        part.ConfigurationManager.ActiveConfiguration.Name=="Plate" && !part.GetSaveFlag() &&
+                        app.GetDocumentCount()==1 && ReferenceEquals(app.IActiveDoc2,part),"h13PartOpen");
+                    try{DraftTrial(part,null,partPath,folder,true,true,control:mode);}
+                    finally{
+                        bool intact=LayeredHash(saved)==proof[1] && LayeredHash(partPath)==proof[1] &&
+                            part.GetPathName()==partPath && !part.GetSaveFlag();
+                        facts["h13Source"]=intact?"unchanged":"changed";
+                        if(!intact)Check(false,"h13OriginalHash");
+                    }
                     facts["stage"]="passed";
                     return facts;
                 }
@@ -453,10 +463,18 @@ namespace SWOffline {
                 app.CloseDoc(doc.GetTitle());doc=null;
                 Advanced(ref doc,part,partPath,drawing,folder,names[1],x,y,format);
                 facts["stage"]="passed";
-            } catch(Exception ex){if((mode=="h13" || mode=="bores" || stepMenu || mode=="views" || dual || mode=="slots" || mode=="slotmix" || window) && ex is InvalidDataException)facts["detail"]=ex.Message.Split(' ')[0];facts["error"]=ex.GetType().Name;facts["hr"]=ex.HResult.ToString();}
+            } catch(Exception ex){if((mode=="h13" || mode=="engh13part" || mode=="bores" || stepMenu || mode=="views" || dual || mode=="slots" || mode=="slotmix" || window) && ex is InvalidDataException)facts["detail"]=ex.Message.Split(' ')[0];facts["error"]=ex.GetType().Name;facts["hr"]=ex.HResult.ToString();}
             finally {
                 if(doc!=null) app.CloseDoc(doc.GetTitle());
-                if(part!=null) app.CloseDoc(part.GetTitle());
+                if(part!=null && mode=="engh13part"){
+                    // The only model we own is the untouched copy in this run's fixture.
+                    if(app.GetDocumentCount()==1 && ReferenceEquals(app.IActiveDoc2,part) &&
+                        part.GetPathName()==partPath && !part.GetSaveFlag() &&
+                        facts.TryGetValue("partHash",out var expectedPart) && LayeredHash(partPath)==expectedPart)
+                        app.CloseDoc(part.GetTitle());
+                    else facts["h13Retained"]="unconfirmed-document-state";
+                    if(app.GetDocumentCount()!=0 && facts["stage"]=="passed")facts["stage"]="h13Close";
+                }else if(part!=null) app.CloseDoc(part.GetTitle());
                 if(titlePath!=null){
                     if(!File.ReadAllBytes(titlePath).SequenceEqual(titleBytes))facts["stage"]="profileModified";
                     else{

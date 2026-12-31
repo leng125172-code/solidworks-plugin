@@ -1,5 +1,4 @@
-"""Compare a native H13 diagnostic export against the pinned R2 page, never release it."""
-import argparse
+"""Read historic H13 evidence only. No drawing, comparison PDF or acceptance."""
 from hashlib import sha256
 import json
 import math
@@ -8,13 +7,10 @@ import re
 import subprocess
 from tempfile import TemporaryDirectory
 
-import cairo
 from h13_proof import AXES, preview
 from print_h13 import _data
 from check_slots import segments
 
-REFERENCE = Path(__file__).resolve().parents[1] / "docs/PrintReference.pdf"
-MASTER = "58cff143526101e58bd1a23d248bffe6bbf15a1b8894ea661d5c428602860a0a"
 PDF = "H13-preview-only.pdf"
 TRACE = "H13-review-only.txt"
 SECTION_LOG = "H13-axes-only.txt"
@@ -238,65 +234,5 @@ def bind(model, run, probe, fetch):
     return proof,trial
 
 
-def compare(model, run, probe, fetch=False, diagnostic=False):
-    if sha256(REFERENCE.read_bytes()).hexdigest()!=MASTER:
-        raise ValueError("recheck R2 master")
-    proof,trial=bind(model,run,probe,fetch)
-    missing=coverage(trial)
-    target=run/"R2-vs-native-preview.pdf"
-    with TemporaryDirectory(dir=run) as tmp:
-        tmp=Path(tmp)
-        subprocess.run(["pdfseparate","-f","5","-l","5",REFERENCE,tmp/"R2-%d.pdf"],check=True)
-        sources=[tmp/"R2-5.pdf",run/PDF]
-        cover=tmp/"review.pdf"
-        surface=cairo.PDFSurface(str(cover),1240,620)
-        c=cairo.Context(surface)
-        c.set_source_rgb(.94,.95,.96)
-        c.paint()
-        c.select_font_face("Noto Sans CJK SC")
-        def label(x,y,title,size=14):
-            c.set_source_rgb(.08,.17,.25)
-            c.set_font_size(size)
-            c.move_to(x,y)
-            c.show_text(title)
-        label(28,34,"十二孔板    /    版式对照",23)
-        label(703,33,"SOLIDWORKS 2021 SP5.1    ·    探针 "+proof["probe"][:8]+"    ·    运行 "+proof["run"][:8])
-        for i,path in enumerate(sources):
-            x=28+602*i
-            label(x,68,["01    试印参考    /    REF-05-R2","02    原生预览    /    测试副本已放弃，禁止投产"][i],16)
-            subprocess.run(["pdftocairo","-singlefile","-png","-r","150",path,tmp/str(i)],check=True)
-            img=cairo.ImageSurface.create_from_png(str(tmp/f"{i}.png"))
-            c.save()
-            c.translate(x,83)
-            scale=582/img.get_width()
-            c.scale(scale,scale)
-            c.set_source_surface(img)
-            c.paint()
-            c.restore()
-        gate="复核窗口已拦截另存" if trial["h13ReviewButton"]=="blocked" else "复核窗口提供另存选项，未执行交付"
-        label(28,530,"本次状态    /    "+gate+"。第 2、3 页为原尺寸 A3，可逐页放大核对。",16)
-        label(28,562,"主视孔口关联覆盖 "+str(12-len(missing))+"/12    ·    "+
-              ("缺少原生孔注  "+"、".join(missing) if missing else "十二处孔口均有原生孔注")+
-              ("    ·    H05 反面沉孔与通孔分用两条引线" if "15,45,7" in trial["h13CalloutRims"].split("/") else ""))
-        findings=(run/TRACE).read_text(encoding="utf-8-sig").splitlines()[1:]
-        label(28,594,f"复核记录    /    共 {len(findings)} 项问题，其中 {sum(s.startswith('P03 ') for s in findings)} 项尺寸显示需核实，"+
-              f"{sum(s.startswith('文字压线或净距不足') for s in findings)} 项文字压线或净距不足。仍须核对加工面、引线归属、虚线和剖面。")
-        surface.finish()
-        subprocess.run(["pdfunite",cover,*sources,tmp/"out.pdf"],check=True)
-        (tmp/"out.pdf").replace(target)
-        svg=tmp/"native.svg"
-        subprocess.run(["pdftocairo","-svg",run/PDF,svg],check=True)
-        issues=blockers(trial)+leader_issues(trial,list(segments(svg)))
-    if issues and not diagnostic:
-        raise SystemExit(f"{target}\nH13 R2 未通过。"+"。".join(issues))
-    return target
-
-
 if __name__=="__main__":
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("model",type=Path)
-    parser.add_argument("run",type=Path)
-    parser.add_argument("probe")
-    parser.add_argument("--fetch",action="store_true",help="fetch only the verified synthetic preview from win10")
-    parser.add_argument("--diagnostic",action="store_true",help="generate comparison only, do not use as acceptance")
-    print(compare(**vars(parser.parse_args())))
+    raise SystemExit("Retired H13 preview. Use tests/run_installed.sh STAGE engh13part.")

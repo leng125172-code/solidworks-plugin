@@ -53,8 +53,10 @@ class InstalledPanelChecks(unittest.TestCase):
                 checker.audit(mode,out,out,fetch=True)
                 checker.audit(mode,out,out)
                 self.assertEqual(scp.run.call_count,2)
+                self.assertEqual(sorted(p.name for p in out.glob('*.pdf')),['window-R4.pdf','window-R5.pdf'])
                 for r in [4,5]:
-                    self.assertTrue((out/f'window-R{r}-review.pdf').is_file())
+                    name=f'window-R{r}.pdf'
+                    self.assertEqual((out/name).read_bytes(),(evidence/'partpanel'/fixture/name).read_bytes())
                 (out/'controller.log').write_text('Trial evidence: '+run+'\nmodified\n')
                 with self.assertRaisesRegex(ValueError,'changed panel archive'):
                     checker.audit(mode,out,out)

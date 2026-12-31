@@ -10,7 +10,6 @@ from pathlib import Path
 from check_drawing import require
 from check_engineer import verify_product
 from check_window import verify, check_variant
-from hole_preview import preview
 from offline_host import host_alias
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -44,8 +43,6 @@ def audit(mode,stage,out,fetch=False):
                 source=f'win10:AppData/Local/SWOffline/fixtures/{fixture}/{name}'
                 subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(pdf)],check=True)
             check_variant(pdf,mode.removeprefix('eng'),radius,Path(tmp)/'check.svg')
-            if fetch:
-                preview(pdf)
     names=['result.json','controller.log','window-R4.pdf','window-R5.pdf']
     hashes={name:hashlib.sha256((out/name).read_bytes()).hexdigest() for name in names}
     manifest=''.join(hashes[name]+'  '+name+'\n' for name in names)

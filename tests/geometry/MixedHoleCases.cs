@@ -143,8 +143,13 @@ internal static class MixedHoleCases {
         assert(paper==seed && manual.Scale==2 && !offer && reason=="","saved A3 respected");
         var big=SheetPlan.Plate(factory,true,320,200,32,null,out paper,out reason,out offer);
         assert(paper==seed && big.Scale==.5 && reason.Contains("A4") && !offer,"larger plate A3 explanation");
+        assert(SheetPlan.ThreeViewPlate(bores) && SheetPlan.ThreeViewPlate(bores.Reverse().ToArray()) &&
+            !SheetPlan.ThreeViewPlate(null) &&
+            !SheetPlan.ThreeViewPlate(bores.Where(b=>b.Size.Face!=Side.Rear).ToArray()) &&
+            !SheetPlan.ThreeViewPlate(bores.Where(b=>!b.Size.SectionOnly).ToArray()),
+            "mixed plate routing depends on actual bore geometry, not IDs or ordering");
         var mixed=SheetPlan.Plate(factory,true,120,90,20,bores,out paper,out reason,out offer);
-        assert(paper==seed && mixed.Scale>=.5 && !offer && reason.Contains("剖面"),"H13 A4 cuts fail then A3");
+        assert(paper==seed && mixed.Scale>=.5 && !offer && reason.Contains("孔注") && !reason.Contains("剖面"),"H13 selects paper for three views and callouts");
         assert(factory.Default=="GB-A3" && factory.profiles.Count==2,"automatic selection does not write defaults");
         factory.Default="GB-A4";
         Reject("P02",()=>SheetPlan.Plate(factory,false,120,90,20,bores,out _,out _,out _));
@@ -257,10 +262,11 @@ internal static class MixedHoleCases {
             assert(cuts.All(c=>DrillLayout.Printable(c,20,1) && !DrillLayout.Printable(c,20,.1) &&
                 !DrillLayout.Printable(c,20,double.NaN)),"H13 reopened section readability");
             var sheet=DrillLayout.Plan(cuts,20,Array.Empty<Footprint>(),420,297,null,.75);
-            double k=plan.Scale;
-            var occupied=new[]{new Footprint(new Point(plan.X-5,plan.Y-7),120*k+104,90*k+80,0),
-                new Footprint(new Point(plan.SideX,plan.Y+12),Math.Max(30,20*k+10),90*k+32,0),
-                new Footprint(new Point(plan.IsoX,plan.IsoY),140/Math.Sqrt(2)*plan.IsoScale,320/Math.Sqrt(6)*plan.IsoScale,0)};
+            // Fixed occupied areas for regression of partially dimensioned
+            // existing sections. Never feed these into new-sheet placement.
+            var occupied=new[]{new Footprint(new Point(94.1,171),164,125,0),
+                new Footprint(new Point(385,190),30,77,0),
+                new Footprint(new Point(385,98),140/Math.Sqrt(2)*.4,320/Math.Sqrt(6)*.4,0)};
             var fit=DrillLayout.Plan(cuts,20,occupied,420,297,zones,.75);
             if(fit!=null){
                 assert(fit.Select((layout,i)=>DrillLayout.Printable(cuts[i],20,layout.Scale)).All(ok=>ok),"H13 readable packed sections");
@@ -305,6 +311,6 @@ internal static class MixedHoleCases {
             }
             assert(sheet!=null && sheet.All(p=>p.Scale>=1),"H13 readable on blank A3");
         }
-        assert(packed,"H13 simultaneous packing");
+        assert(packed,"existing section packing independent of the new sheet");
     }
 }

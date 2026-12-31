@@ -9,7 +9,6 @@ import tempfile
 
 from check_drawing import require
 from offline_host import host_alias
-from hole_preview import preview
 from repeat_steps import ROOT, case_path, capture_failure, run_one
 
 # Each mode belongs to one primary group, including cases with auxiliary holes.
@@ -104,19 +103,7 @@ def run(names,root=ROOT,execute=run_one):
                         require(previous.get(pdf)!=(source/pdf).stat().st_ino,'stale PDF')
                     require((source/pdf).read_bytes().startswith(b'%PDF-'),'invalid PDF')
                     shutil.copyfile(source/pdf,folder/pdf)
-                    if mode in ('holes','a4auto','a4part','frompart','largepart','precision','closeslot','tripleslot','parallelslot','offsetslot','partslots','partwindow','partpanel') and shutil.which('gs') and shutil.which('pdfunite'):
-                        review=preview(folder/pdf)
-                        if mode == 'holes':
-                            try:
-                                from hole_screen import screen, FONT
-                            except ModuleNotFoundError as exc:
-                                print(f'跳过并排复核页，缺少 {exc.name}')
-                            else:
-                                if FONT.is_file():
-                                    comparison = screen(folder/pdf, review)
-                                    links.insert(0, f'[主视、侧视、轴测并排放大]({group}/{mode}/{comparison.name})')
-                        caption='主侧视、轴测、孔注和坐标放大' if mode=='holes' else '分视图放大复核'
-                        links.append(f'[{caption}]({group}/{mode}/{review.name})')
+                    require((folder/pdf).read_bytes()==(source/pdf).read_bytes(),'altered PDF')
                     links.append(f'[{pdf}]({group}/{mode}/{pdf})')
                 update('通过 '+' '.join(links))
             except BaseException:

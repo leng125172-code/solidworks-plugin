@@ -15,7 +15,7 @@ elif (( $# == 1 )) && [[ $1 == restart ]]; then
     set -- engsave engload
 else
     for mode in "$@"; do
-        case "$mode" in engmenu|engcoordgap|engrepeat|engbundle|engholes|engtemplate|engclose|engslots|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel) ;; *) exit 2;; esac
+        case "$mode" in engmenu|engcoordgap|engrepeat|engbundle|engholes|engh13part|engtemplate|engclose|engslots|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel) ;; *) exit 2;; esac
     done
 fi
 out=$(mktemp -d "$stage/acceptance-XXXXXXXX")
@@ -37,6 +37,9 @@ for mode in "$@"; do
         engpanel|engpartpanel)
             python3 tests/check_installed_panel.py "$mode" "$stage" "$out/$mode" --fetch
             continue ;;
+        engh13part)
+            python3 tests/check_installed_h13.py "$stage" "$out/$mode"
+            continue ;;
         engholes) python3 tests/check_holes.py "$mode"; files=(engholes.pdf) ;;
         engslots|engclose) python3 tests/check_slots.py "$mode"; files=("$mode.pdf" "$mode-12.pdf") ;;
         engbundle)
@@ -50,7 +53,6 @@ for mode in "$@"; do
     esac
     for file in "${files[@]}"; do
         cp "reports/$file" "$out/$mode/$file"
-        PYTHONPATH=tests python3 -c 'from pathlib import Path; from hole_preview import preview; import sys; print(preview(Path(sys.argv[1])))' "$out/$mode/$file"
     done
     if [[ $mode == engstepped ]]; then
         python3 tests/check_installed_step.py "$stage" "$out/$mode" --live
