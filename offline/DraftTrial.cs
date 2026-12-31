@@ -219,17 +219,40 @@ namespace SWOffline {
                     var pilot=pilots.Single();
                     var initialLeader=pilot.LeaderVisibility;
                     var initialText=BoreNotes.Label(pilot);
+                    var ann13=(IAnnotation)pilot.GetAnnotation();
+                    var initialCount=ann13.GetLeaderCount();
+                    var initialValue=pilot.GetDimension2(0).SystemValue;
+                    var variant=Path.Combine(folder,"H13-pilot-only.pdf");
+                    Check(!File.Exists(variant),"h13PilotFresh");
+                    string Lines13()=>String.Join("/",DisplayReader.Read(pilot).Lines.Select(l=>
+                        String.Join(",",l.Skip(4).Select(n=>(n*1000).ToString("0.###",System.Globalization.CultureInfo.InvariantCulture)))));
+                    var baseline13=Lines13();
                     try{
                         pilot.LeaderVisibility=(int)SolidWorks.Interop.swconst.swLeaderLineVisibility_e.swLeaderLineNone;
+                        preview.ForceRebuild3(false);
                         preview.GraphicsRedraw2();
                         var read=DisplayReader.Read(pilot);
                         facts["h13PilotVisibility"]=$"{initialLeader}->{pilot.LeaderVisibility} lines={read.Lines.Count} text={read.Text.Count} issues={read.Issues.Count}";
+                        facts["h13PilotLines"]=baseline13+" -> "+Lines13();
+                        facts["h13PilotCounts"]=$"{initialCount}->{ann13.GetLeaderCount()}";
+                        facts["h13PilotIssues"]=String.Join(",",read.Issues);
+                        int err13=0,warn13=0;
+                        Check(!pilot.GetOverride() && !ann13.IsDangling() &&
+                            pilot.GetDimension2(0).SystemValue==initialValue &&
+                            preview.Extension.SaveAs(variant,0,1,null,ref err13,ref warn13) &&
+                            err13==0 && warn13==0 && new FileInfo(variant).Length>0 &&
+                            preview.GetPathName()==Directory.GetFiles(folder,"SWDraft-*.SLDDRW").Single() &&
+                            viewPositions.SequenceEqual(new PlateViews(drawing13).Positions()),"h13PilotPdf");
+                        facts["h13PilotSha256"]=LayeredHash(variant);
                     }finally{
                         pilot.LeaderVisibility=initialLeader;
+                        preview.ForceRebuild3(false);
                         preview.GraphicsRedraw2();
                     }
-                    Check(pilot.LeaderVisibility==initialLeader && BoreNotes.Label(pilot)==initialText &&
+                    Check(pilot.LeaderVisibility==initialLeader && ann13.GetLeaderCount()==initialCount &&
+                        Lines13()==baseline13 && BoreNotes.Label(pilot)==initialText &&
                         LayeredHash(previewPdf)==facts["h13PreviewSha256"],"h13PilotRestore");
+                    BoreNotes.Verify(views13.Main,true,scheduled:mounted);
                 }
                 Run("放弃并删除副本");Click("确认放弃");WaitDone();
                 Check(app.GetDocumentCount()==initial && ReadDrawing().SequenceEqual(before) &&
