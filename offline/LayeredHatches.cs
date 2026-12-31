@@ -23,8 +23,10 @@ namespace SWOffline.Layout {
                 var edges=loop.GetEdges() as object[];
                 Need(edges!=null && edges.Length>=3);
                 var links=edges.Cast<IEdge>().Select(e=>{
-                    Need(((ICurve)e.GetCurve()).IsLine() && e.GetStartVertex()!=null && e.GetEndVertex()!=null);
-                    var a=Vertex(e.GetStartVertex());var b=Vertex(e.GetEndVertex());
+                    Need(((ICurve)e.GetCurve()).IsLine());
+                    var start=e.GetStartVertex();var end=e.GetEndVertex();
+                    Need(start!=null && end!=null);
+                    var a=Vertex(start);var b=Vertex(end);
                     rims.Add(new Rim(e,a,b));
                     return new {A=a,B=b};
                 }).ToList();

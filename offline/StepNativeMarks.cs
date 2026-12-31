@@ -189,7 +189,11 @@ namespace SWOffline.Layout {
                     .Select(d=>new Mark(d,DisplayReader.Read(d))).ToArray();
                 doc.ClearSelection2(true);
                 try{
-                    if(!v.SelectEntity(Reference(first,-1),false) || !v.SelectEntity(Reference(second,1),true))
+                    // Resolve both endpoints before changing the selection.
+                    // Section edges belong to transient hatch geometry.
+                    var firstRef=Reference(first,-1);
+                    var secondRef=Reference(second,1);
+                    if(!v.SelectEntity(firstRef,false) || !v.SelectEntity(secondRef,true))
                         SelectOnSheet();
                     var mark=(IDisplayDimension)(item.Angular?doc.AddDimension2(pos.X*.001,pos.Y*.001,0):
                         horizontal?doc.AddHorizontalDimension2(pos.X*.001,pos.Y*.001,0):

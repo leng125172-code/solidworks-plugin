@@ -544,7 +544,18 @@ namespace SWOffline {
                         else if(application.GetOpenDocumentByName(pending.Work)==null){File.Delete(pending.Work);pending=null;}
                     }catch{msg+=" 请手动检查临时副本。";}
                 }
-                TestState("issue "+ex.HResult+" "+ex.GetType().Name+" "+ex.TargetSite?.Name+" "+msg);
+                string caller="";
+#if !ENGINEER_BUILD
+                if(ex is System.Runtime.InteropServices.COMException &&
+                    Guid.TryParseExact(Environment.GetEnvironmentVariable("SWPLATE_H13_TRACE"),"N",out _)){
+                    // Method names only. Do not record arguments, file paths or document text.
+                    var frames=new System.Diagnostics.StackTrace(ex,false).GetFrames();
+                    if(frames!=null)caller=String.Join("/",frames.Select(f=>f.GetMethod())
+                        .Where(m=>m?.DeclaringType?.Assembly==typeof(Probe).Assembly)
+                        .Take(6).Select(m=>m.DeclaringType.Name+"."+m.Name))+" ";
+                }
+#endif
+                TestState("issue "+ex.HResult+" "+ex.GetType().Name+" "+ex.TargetSite?.Name+" "+caller+msg);
                 Ask(msg,null);
             }finally{reviewing=false;TestState("done");}
         }
