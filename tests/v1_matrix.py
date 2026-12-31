@@ -32,13 +32,20 @@ PACKAGES={
 # The "passed" result of h13part means preview/discard completed. These
 # immutable IDs and output hashes also catch bare IDs and renamed artifacts
 # on a clean checkout without access to the local reports directory.
-PREVIEW_RUNS={
+NON_RELEASE_RUNS={
     '5f44744c38af46a793168e6ed4e5f39d', 'dc08e8a1c13f4655936bf26c426079a7',
     '702ef858178d4f32804fe6920f0b33e8', '97a1cc9fd23f40548b4e1adfca2daf88',
     '3fa1430ba71b40b3ae6e6497c4b03fc4', '2c35713404a146a9b216cc832a377f0e',
     'e658167aaa2b4fcc82016d2511810c18',
+    # Installed drawing round 51 stopped before the repeat command.
+    'a303ad8de7634dbc8ae8072a7a2665d5',
 }
 NON_RELEASE_HASHES={
+    # Failed round 51 log and both original outputs. The shared input
+    # model and product build are valid inputs for independent reruns.
+    '20b58d53d9fc185d7c35945a55191ca6209a515035540570274c11cc45f950ef',
+    '452f0b8e864222c2b67a365b281c0429a4bdb64b056e6537099282835dd4c2b5',
+    'cee3022d89fd766a4e3b370bdf07495a70e522d394020057e7ac188be6163abe',
     # PrintReference.pdf including superseded layouts, and CornerProof.pdf
     '7825080aee20d27c5583eb573bd260c5f9f4925e4740081a2c77171d1f7b015d',
     'd0be0e3472a9492e5d8fd93fd104bad3ed6b3a04d8c0586c7de6dfc378bb10d1',
@@ -98,7 +105,7 @@ def check_origin(record,where):
         if not isinstance(value,str):
             continue
         ids=re.findall(r'(?<![a-f0-9])(?:[a-f0-9]{64}|[a-f0-9]{32})(?![a-f0-9])',value.lower())
-        require(not NON_RELEASE_SOURCE.search(value) and PREVIEW_RUNS.isdisjoint(ids)
+        require(not NON_RELEASE_SOURCE.search(value) and NON_RELEASE_RUNS.isdisjoint(ids)
                 and NON_RELEASE_HASHES.isdisjoint(ids),(where,field,'diagnostic or reference evidence'))
 
 

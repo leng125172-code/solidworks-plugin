@@ -69,6 +69,8 @@ class MatrixTests(unittest.TestCase):
                 ({},dict(scope='SLDPRT-preview-discard-only')),
                 ({},dict(运行编号='reports/runs/h13part-'+'a'*32)),
                 ({},dict(运行编号='E658167AAA2B4FCC82016D2511810C18')),
+                ({},dict(运行编号='engh13drawing-a303ad8de7634dbc8ae8072a7a2665d5')),
+                ({},dict(PDF_SHA256='452f0b8e864222c2b67a365b281c0429a4bdb64b056e6537099282835dd4c2b5')),
                 ({},dict(证据文件='H13-pilot-only.pdf')),
                 ({},dict(证据SHA256=reference)),
                 ({},dict(证据SHA256='8b084fd90a9b285641a4b8d8e5a0b69411296972e351fc250a28a4a24757fadb')),
