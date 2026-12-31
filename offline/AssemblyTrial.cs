@@ -68,6 +68,7 @@ namespace SWOffline {
                 return dialog;
             }
             void Click(IntPtr dialog,string action){
+                Thread.Sleep(1250); // Allow the real dialog to paint before checking and dispatching.
                 var button=FindButton(dialog,action);
                 Check(dialog==FindReview(pid,title) && button!=IntPtr.Zero &&
                     PostMessage(button,0xf5,IntPtr.Zero,IntPtr.Zero),"assemblyClick"+action);
