@@ -69,6 +69,45 @@ class CompoundExit(unittest.TestCase):
         report = dict(self.report, trial=dict(self.report['trial'], **fields))
         return self.validate(report, dict(self.row, result=result, **fields))
 
+    def match_failure(self):
+        self.row['result'] = 'failed-compound-match'
+        for obj in (self.row, self.report['trial']):
+            obj['bm02Blockers'] = 'B14'
+            del obj['bm02RejectedSite'], obj['bm02Rejection']
+        self.hashes['receipt'] = digest(wire(self.report))
+
+    def test_b14_requires_missing_properties_in_both_records(self):
+        self.match_failure()
+        pin = self.validate(self.report)
+        self.assertEqual(pin['bm02Blockers'], 'B14')
+        for field in ('bm02RejectedSite', 'bm02Rejection'):
+            self.assertNotIn(field, pin)
+            for value in (None, '', 'absent', 'T01', 'pair-check-38'):
+                with self.subTest(field=field, value=value):
+                    with self.assertRaisesRegex(ValueError, 'schema mismatch'):
+                        self.validate(self.report, dict(self.row, **{field: value}))
+                    trial = dict(self.report['trial'], **{field: value})
+                    with self.assertRaisesRegex(ValueError, 'schema mismatch'):
+                        self.validate(dict(self.report, trial=trial))
+        for result in ('failed-compound-layout', 'failed-compound-attachment', 'passed'):
+            with self.subTest(result=result), self.assertRaisesRegex(ValueError, 'unexpected result'):
+                self.validate(self.report, dict(self.row, result=result))
+        for code in ('B18', 'H53', 'B14/B18'):
+            with self.subTest(code=code), self.assertRaises(ValueError):
+                self.validate(self.report, dict(self.row, bm02Blockers=code))
+        for field, value in [('bm02Delivery', 'saved'), ('bm02Source', 'changed')]:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                self.validate(dict(self.report, trial=dict(self.report['trial'], **{field: value})))
+
+    def test_b14_cli_requires_both_absences_acknowledged(self):
+        self.match_failure()
+        self.stage()
+        self.assertTrue(audit.audit().endswith(":B14:absent:absent'"))
+        for args in ([], ['absent'], ['T01', 'absent'], ['absent', 'pair-check-1'], ['Absent', 'absent']):
+            with self.subTest(args=args), patch.object(sys, 'argv', self.argv[:-2]+args), self.assertRaisesRegex(
+                    ValueError, 'independently reviewed'):
+                audit.audit()
+
     def test_h53_boundaries_and_result(self):
         for i in range(1, 39):
             result = 'failed-compound-selection' if i == 24 else 'failed-compound-attachment'
@@ -189,7 +228,8 @@ class CompoundExit(unittest.TestCase):
         self.doc = dict(solidworks='2021 SP5.1', revision='29.5.1', bench='BM-02', records=[self.row])
         self.evidence = put('docs/Bm02Evidence.json', wire(self.doc))
         self.argv = ['audit_compound_exit.py', '124', self.row['runId'], self.hashes['receipt'],
-                     self.row['bm02Blockers'], self.row['bm02RejectedSite'], self.row['bm02Rejection']]
+                     self.row['bm02Blockers'], self.row.get('bm02RejectedSite', 'absent'),
+                     self.row.get('bm02Rejection', 'absent')]
         self.enterContext(patch.object(sys, 'argv', self.argv))
 
     def test_audit_requires_independent_arguments_and_prints_only_bound_facts(self):

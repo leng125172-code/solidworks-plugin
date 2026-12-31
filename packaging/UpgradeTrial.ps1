@@ -211,7 +211,8 @@ function Resolve-BM02CompoundFailurePin {
     if($fields.Count -ne 6 -or $fields[0] -cnotmatch '^[a-f0-9]{32}\z' -or
        $fields[0] -ceq $StepRun -or $fields[1] -cnotmatch '^[A-Fa-f0-9]{64}\z' -or
        $fields[2] -cnotmatch '^[A-Fa-f0-9]{64}\z' -or $fields[1] -eq $fields[2] -or
-       $fields[3] -cnotin 'B18','H53' -or $fields[4] -cnotin 'T01','T02'){
+       $fields[3] -cnotin 'B14','B18','H53' -or
+       ($fields[3] -cne 'B14' -and $fields[4] -cnotin 'T01','T02')){
         throw 'Invalid TC-TAP-04 fixture, module or failure identity'
     }
     foreach($old in $pins.Values){
@@ -219,7 +220,11 @@ function Resolve-BM02CompoundFailurePin {
             throw 'Historical TC-TAP-04 receipt or fixture reused'
         }
     }
-    if($fields[3] -ceq 'H53'){
+    if($fields[3] -ceq 'B14'){
+        if($fields[4] -cne 'absent' -or $fields[5] -cne 'absent'){
+            throw 'B14 requires explicit absence of site and diagnostic'
+        }
+    }elseif($fields[3] -ceq 'H53'){
         # CapturePlateIssue has 38 known pair checks. Never accept 0 (unknown).
         if($fields[5] -cnotmatch '^pair-check-(?:[1-9]|[12][0-9]|3[0-8])\z'){
             throw 'Unknown H53 diagnostic'
@@ -241,10 +246,14 @@ function Resolve-BM02CompoundFailurePin {
             $last=$index
         }
     }
-    return @{guestReceipt=$PinnedCompoundReceipt.ToUpperInvariant()
-             probeHash=$fields[1].ToUpperInvariant();engineerHash=$fields[2].ToUpperInvariant()
-             fixtureId=$fields[0];partHash=$PinnedBM02Hash.ToLowerInvariant()
-             bm02Blockers=$fields[3];bm02RejectedSite=$fields[4];bm02Rejection=$fields[5]}
+    $pin=@{guestReceipt=$PinnedCompoundReceipt.ToUpperInvariant()
+           probeHash=$fields[1].ToUpperInvariant();engineerHash=$fields[2].ToUpperInvariant()
+           fixtureId=$fields[0];partHash=$PinnedBM02Hash.ToLowerInvariant();bm02Blockers=$fields[3]}
+    if($fields[3] -cne 'B14'){
+        $pin.bm02RejectedSite=$fields[4]
+        $pin.bm02Rejection=$fields[5]
+    }
+    return $pin
 }
 function Assert-BM02Session($Report,[bool]$Delivered) {
     $expected=@{runId=$StepRun;phase='done';eventCheck='clear';mode='engbm02part'
@@ -256,7 +265,7 @@ function Assert-BM02Session($Report,[bool]$Delivered) {
     $hashes='engineerHash','templateHash','probeHash'
     $other='session','process','monitorSamples','monitorCorePercent','commandIds','trial',
            'observationSeconds','monitorDuringClose','remainingPids','monitorPids'
-    # B18 and H53 are eligible only for individually pinned clean exits.
+    # B14, B18 and H53 are eligible only for individually pinned clean exits.
     $round84=$StepRun -ceq '9bb97e2a34b8487abc65fca49afd3f06'
     $compoundFailure=Resolve-BM02CompoundFailurePin
     if($Delivered){
@@ -346,7 +355,7 @@ function Assert-BM02Session($Report,[bool]$Delivered) {
        $Report.probeHash -eq $Report.engineerHash){throw 'Installed BM02 candidate changed'}
 }
 function Assert-BM02Failure($Report) {
-    # H10 on plain parts, or explicitly pinned B18/H53 sessions.
+    # H10 on plain parts, or explicitly pinned B14/B18/H53 sessions.
     # This permits a package upgrade only. No output or trial pass is expected.
     Assert-BM02Session $Report $false
     $t=$Report.trial
@@ -363,8 +372,12 @@ function Assert-BM02Failure($Report) {
         if(!$pin){throw 'Unknown TC-TAP-04 failure run'}
         $facts.bm02Bound='tap-compound-2'
         $facts.bm02Blockers=$pin.bm02Blockers
-        $facts.bm02RejectedSite=$pin.bm02RejectedSite
-        $facts.bm02Rejection=$pin.bm02Rejection
+        # For B14 the trial key allowlist below excludes both properties,
+        # including null values and the CLI acknowledgement "absent".
+        if($pin.bm02Blockers -cne 'B14'){
+            $facts.bm02RejectedSite=$pin.bm02RejectedSite
+            $facts.bm02Rejection=$pin.bm02Rejection
+        }
         $facts.fixtureId=$pin.fixtureId
         $facts.partHash=$pin.partHash
     }

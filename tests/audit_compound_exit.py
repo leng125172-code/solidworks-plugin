@@ -82,17 +82,25 @@ def validate(row, raw):
             'unexpected digests or delivery hashes')
     require(digest(raw) == hashes['receipt'] and hashes['template'] == TEMPLATE and
             hashes['probe'] != hashes['plugin'], 'receipt or candidate hash mismatch')
-    site, detail = row['bm02RejectedSite'], row['bm02Rejection']
-    require(site in ('T01','T02'), 'unknown site')
     require(row['round'] >= 124, 'historical run must use its embedded pin')
-    if row['bm02Blockers'] == 'H53':
-        require(re.fullmatch(r'pair-check-(?:[1-9]|[12][0-9]|3[0-8])', detail), 'unknown H53 pair check')
-        result, blocker = row['result'], 'H53'
-        require(result in ('failed-compound-selection', 'failed-compound-attachment'), 'unexpected H53 result')
+    blocker = row['bm02Blockers']
+    require(blocker in ('B14','B18','H53'), 'unknown compound blocker')
+    facts = dict(FACTS, bm02Blockers=blocker, fixtureId=row['fixtureId'])
+    if blocker == 'B14':
+        # A match failure identifies no site. Both exact schemas below must
+        # reject even null, empty or literal "absent" diagnostic properties.
+        result = 'failed-compound-match'
     else:
-        check_layout(detail)
-        result, blocker = 'failed-compound-layout', 'B18'
-    facts = dict(FACTS, bm02Blockers=blocker, bm02RejectedSite=site, bm02Rejection=detail, fixtureId=row['fixtureId'])
+        site, detail = row.get('bm02RejectedSite'), row.get('bm02Rejection')
+        require(site in ('T01','T02') and type(detail) is str, 'unknown site or missing detail')
+        facts.update(bm02RejectedSite=site, bm02Rejection=detail)
+        if blocker == 'H53':
+            require(re.fullmatch(r'pair-check-(?:[1-9]|[12][0-9]|3[0-8])', detail), 'unknown H53 pair check')
+            result = row['result']
+            require(result in ('failed-compound-selection', 'failed-compound-attachment'), 'unexpected H53 result')
+        else:
+            check_layout(detail)
+            result = 'failed-compound-layout'
     exact(row, dict(facts, result=result, mode=MODE),
           ['runId','sha256','round','productCommit','controllerCommit'])
     r = parse(raw)
@@ -117,9 +125,11 @@ def validate(row, raw):
     suffix = b',"probeCleanup":true}'
     require(wire.endswith(suffix) and digest(wire[:-len(suffix)]+b'}').upper() == guest,
             'guest digests disagree')
-    return dict(guestReceipt=guest, probeHash=r['probeHash'], engineerHash=r['engineerHash'],
-                fixtureId=row['fixtureId'], partHash=hashes['demo.SLDPRT'],
-                bm02Blockers=blocker, bm02RejectedSite=site, bm02Rejection=detail)
+    pin = dict(guestReceipt=guest, probeHash=r['probeHash'], engineerHash=r['engineerHash'],
+               fixtureId=row['fixtureId'], partHash=hashes['demo.SLDPRT'], bm02Blockers=blocker)
+    if blocker != 'B14':
+        pin.update(bm02RejectedSite=site, bm02Rejection=detail)
+    return pin
 
 def audit():
     doc = parse((ROOT/'docs/Bm02Evidence.json').read_bytes())
@@ -131,7 +141,7 @@ def audit():
     require(len(ids) == len(set(ids)) and all(re.fullmatch('[a-f0-9]{32}', s) for s in ids), 'invalid or reused ID')
     row = rows[-1]
     n, run = row['round'], row['runId']
-    require(row['result'] in ('failed-compound-layout','failed-compound-selection','failed-compound-attachment') and row['mode'] == MODE,
+    require(row['result'] in ('failed-compound-match','failed-compound-layout','failed-compound-selection','failed-compound-attachment') and row['mode'] == MODE,
             'latest row is not a recognized compound failure')
     relative = f'reports/runs/{MODE}-{run}'
     log = ROOT/relative/'output.log'
@@ -163,9 +173,11 @@ def audit():
         for name, key in [('SWPlateAssistant.dll','plugin'),('templates.json','template')]:
             require(z.namelist().count(name) == 1 and digest(z.read(name)) == h[key] ==
                     digest((bundle/name).read_bytes()), 'candidate file mismatch')
-    require(sys.argv[1:] == [str(n), run, h['receipt'], pin['bm02Blockers'], pin['bm02RejectedSite'], pin['bm02Rejection']],
+    # "absent" is an explicit caller acknowledgement, never a receipt value.
+    location = ['absent','absent'] if pin['bm02Blockers'] == 'B14' else [pin['bm02RejectedSite'], pin['bm02Rejection']]
+    require(sys.argv[1:] == [str(n), run, h['receipt'], pin['bm02Blockers'], *location],
             'pass the independently reviewed round, run ID, output.log SHA256, blocker, site and detail')
-    facts = ':'.join(pin[k] for k in ('fixtureId','probeHash','engineerHash','bm02Blockers','bm02RejectedSite','bm02Rejection'))
+    facts = ':'.join([pin['fixtureId'], pin['probeHash'], pin['engineerHash'], pin['bm02Blockers'], *location])
     return (f"-StepRun '{run}' -PinnedBM02Hash '{pin['partHash']}' "
             f"-PinnedCompoundReceipt '{pin['guestReceipt']}' -PinnedCompoundFacts '{facts}'")
 

@@ -1413,6 +1413,29 @@
       "entryPoint": "SLDPRT",
       "bm02RejectedSite": "T01",
       "bm02Rejection": "Rim-3/Outline-36/neighbor-0/below-3/aim-1/tip-4/3/3/39/-163,63,-4673,1747/-163,63/-60/refresh-1/-6255,85/-170,2431"
+    },
+    {
+      "round": 128,
+      "mode": "engbm02compoundpart",
+      "result": "failed-compound-match",
+      "productCommit": "9e3be7b54ff570384459450a7dede6f0b0e68ac8",
+      "controllerCommit": "9e3be7b54ff570384459450a7dede6f0b0e68ac8",
+      "runId": "79362e4fa166475e81a77a1044340d76",
+      "fixtureId": "b0b32687c7c74544a2aa05ab2d5a57ec",
+      "sha256": {
+        "receipt": "ea5ceb6a32763c6c0517dca959dd0063dd01289a19a427ad0c65a97c4bb1e32f",
+        "package": "b8defd668c6482752b4c60dc479043d9fa4288ee45bf766083a5d36d61050a9d",
+        "plugin": "c6d79124847ebef90faa03f31288ecfb802aeb2ed83d148d888230501cd5a3a8",
+        "probe": "9fe3e2e5dfe3f81993f1559321562bce9c4c8e1a0763d198459ac8ba06c82409",
+        "template": "d9a98e78c5c3eb0a2b9e158db307437973f5270391da3b5808b99a1332234572",
+        "demo.SLDPRT": "140a3c123b8168d5bfa004abaa76f384d2218791096a277b40abb03d3b5bfd98"
+      },
+      "stage": "bm02CommandError",
+      "bm02Bound": "tap-compound-2",
+      "bm02Blockers": "B14",
+      "bm02DatumPrompt": "verified",
+      "bm02Source": "unchanged",
+      "entryPoint": "SLDPRT"
     }
   ]
 }

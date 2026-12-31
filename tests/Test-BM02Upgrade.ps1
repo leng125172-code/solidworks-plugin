@@ -88,9 +88,18 @@ if($original.status -ceq 'failed'){
         Reject probeCleanup $true
         Reject bm02Bound 'plain-through-2' -Trial
         Reject bm02Blockers 'H10' -Trial
-        $otherSite=if($original.trial.bm02RejectedSite -ceq 'T01'){'T02'}else{'T01'}
+        $matchFailure=$original.trial.bm02Blockers -ceq 'B14'
+        $otherSite=if(!$matchFailure -and $original.trial.bm02RejectedSite -ceq 'T01'){'T02'}else{'T01'}
         Reject bm02RejectedSite $otherSite -Trial
-        Reject bm02Rejection ($original.trial.bm02Rejection+'-changed') -Trial
+        if($matchFailure){
+            foreach($key in 'bm02RejectedSite','bm02Rejection'){
+                Reject $key $null -Trial
+                Reject $key '' -Trial
+                Reject $key 'absent' -Trial
+            }
+        }else{
+            Reject bm02Rejection ($original.trial.bm02Rejection+'-changed') -Trial
+        }
         Reject bm02Delivery 'saved' -Trial
         Reject bm02PdfSha256 ('0'*64) -Trial
         if($PinnedCompoundReceipt){
@@ -118,6 +127,8 @@ if($original.status -ceq 'failed'){
             }
             $prefix=($PinnedCompoundFacts.Split(':')[0..2] -join ':')+':'
             foreach($badDetail in 'H53:T01:pair-check-0','H53:T01:pair-check-39','H53:T03:pair-check-24',
+                'B14:T01:absent','B14:absent:pair-check-24','B14::','B14:absent','B14:Absent:absent',
+                'B18:absent:absent','H53:absent:absent',
                 'H53:T01:Rim-1/neighbor-0/below-0/aim-0','B18:T02:pair-check-24',
                 'B18:T01:Rim-2/Rim-3/neighbor-1/below-0/aim-0','B18:T01:View-1/Rim-2/neighbor-0/below-1/aim-0'){
                 Reject-CompoundShape $StepRun ($prefix+$badDetail)
@@ -133,13 +144,15 @@ if($original.status -ceq 'failed'){
                 if($other[$key] -cne $original.$key){Reject $key $other[$key]}
             }
             foreach($key in 'fixtureId','partHash','bm02Blockers','bm02RejectedSite','bm02Rejection'){
-                if($other[$key] -cne $original.trial.$key){Reject $key $other[$key] -Trial}
+                if($original.trial.PSObject.Properties.Name -cnotcontains $key -or
+                   $other[$key] -cne $original.trial.$key){Reject $key $other[$key] -Trial}
             }
             if($other.bm02Blockers -cne $original.trial.bm02Blockers){
                 $mixed=$json | ConvertFrom-Json
                 $mixed.trial.bm02Blockers=$other.bm02Blockers
-                $mixed.trial.bm02RejectedSite=$other.bm02RejectedSite
-                $mixed.trial.bm02Rejection=$other.bm02Rejection
+                foreach($key in 'bm02RejectedSite','bm02Rejection'){
+                    $mixed.trial | Add-Member -NotePropertyName $key -NotePropertyValue $other[$key] -Force
+                }
                 $rejected=$false
                 try{Verify $mixed}catch{$rejected=$true}
                 if(!$rejected){throw 'BM02 upgrade accepted a different failure type'}
