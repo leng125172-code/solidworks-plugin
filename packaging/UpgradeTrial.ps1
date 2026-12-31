@@ -168,6 +168,16 @@ function Get-BM02CompoundFailurePins {
             bm02RejectedSite='T01'
             bm02Rejection='Rim-39/neighbor-0/below-39/aim-0/tip-4/8/4/39/-95,-147,-4673,543/-95,-147/-147'
         }
+        '2b5b9d5befca42e39d0ae453811edb21'=@{ # 122
+            guestReceipt='DF2C0DC85F5421FED1D64D1C20331731F999F95EB3392098BB218F943F81F19B'
+            probeHash='4DACA8E6EEE967D3F761E925D9CF1EE0E602233ACF90AE1D93D7D5FB52922CAE'
+            engineerHash='D79C45FF88870E5980F47AC839078090F200BFAC3428DC63F8000A3ACE25DE78'
+            fixtureId='7598ba3b1a0c4f52a0d2c9ceed630a83'
+            partHash='e67b6944fd5425b9cb8f427a2557a443570f45f1a8d18d19e79057fa060250db'
+            bm02Blockers='B18'
+            bm02RejectedSite='T01'
+            bm02Rejection='Rim-39/neighbor-0/below-39/aim-0/tip-4/8/4/39/-95,-147,-4673,543/-95,-147/-147/refresh-2/-174,20/-95,-147'
+        }
     }
 }
 function Assert-BM02Session($Report,[bool]$Delivered) {

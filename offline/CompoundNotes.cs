@@ -174,11 +174,19 @@ namespace SWOffline.Layout {
                         "引线所选视图不符");
                     trace.Pick=PlateRims.PickMatches(request,selection.GetSelectionPoint2(1,-1) as double[])?4:3;
                 }else Require(view.SelectEntity(mouth,false),"无法选择引线圆边");
-                pair.Note=doc.InsertNote(expr) as INote;
+                if(lift){
+                    // Establish the note position before SW computes its initial
+                    // edge attachment. Use the current drawing's hole style.
+                    var font=doc.Extension.GetUserPreferenceTextFormat(
+                        (int)swUserPreferenceTextFormat_e.swDetailingDimensionTextFormat,
+                        (int)swUserPreferenceOption_e.swDetailingHoleDimension);
+                    Require(font!=null && font.CharHeight>0,"无法核实合注字高");
+                    pair.Note=((IDrawingDoc)doc).CreateText2(expr,x,y,0,font.CharHeight,0) as INote;
+                }else pair.Note=doc.InsertNote(expr) as INote;
             }finally{doc.ClearSelection2(true);}
             Require(pair.Note!=null,"无法合并原生引用");
             pair.Note.IncludeDimPrefixSuffixTolerance=true;
-            ((IAnnotation)pair.Note.GetAnnotation()).SetPosition2(x,y,0);
+            if(!lift)((IAnnotation)pair.Note.GetAnnotation()).SetPosition2(x,y,0);
             Ann(pair.Pilot).Visible=Hidden;
             Ann(pair.Mouth).Visible=Hidden;
             doc.ForceRebuild3(false);

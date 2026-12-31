@@ -11,7 +11,7 @@ namespace SWOffline.Layout {
         // Numeric diagnostics for a rejected placement only. The controller
         // never stores user text. Offsets are in paper hundredths of a mm.
         internal sealed class Trace {
-            internal int Pick,Passes,Reattach;
+            internal int Pick,Passes;
             internal string Immediate="0",Rebuilt="0";
             int first,last;
             internal int Stage {
@@ -21,7 +21,7 @@ namespace SWOffline.Layout {
             internal string Before="0",After="0",Lowest="0";
             internal static int Unit(double value)=>(int)Math.Round(Math.Max(-999999,Math.Min(999999,value*100)));
             internal static string Offset(Point p,Point axis)=>Unit(p.X-axis.X)+","+Unit(p.Y-axis.Y);
-            internal string Summary()=>$" 定位({Pick}/{first}/{Stage}/{Passes}/{Before}/{After}/{Lowest}) 回读({Reattach}/{Immediate}/{Rebuilt})";
+            internal string Summary()=>$" 定位({Pick}/{first}/{Stage}/{Passes}/{Before}/{After}/{Lowest}) 回读(0/{Immediate}/{Rebuilt})";
         }
         // Observe the current leader before changing it. A valid native
         // attachment is retained rather than reattached on each move.
@@ -56,17 +56,6 @@ namespace SWOffline.Layout {
             CompoundNotes.Check(pair,bore);
             if(!ReadTip(out var fresh)){trace.Stage=7;return false;}
             if(trace.Passes==1)trace.Rebuilt=Trace.Offset(fresh,axis);
-            // A solver may keep the default lower attachment even after the
-            // move returned true. Reattach once, with the text already placed,
-            // to this note's verified drawing edge. Never attach a free point.
-            if(fresh.Y<axis.Y && trace.Reattach==0){
-                var refs=a.GetAttachedEntities3() as object[];
-                if(refs?.Length!=1 || !(refs[0] is IEdge)){trace.Stage=6;return false;}
-                trace.Reattach=a.SetAttachedEntities(refs)?1:2;
-                doc.ForceRebuild3(false);
-                CompoundNotes.Check(pair,bore);
-                if(!ReadTip(out fresh)){trace.Stage=7;return false;}
-            }
             trace.After=Trace.Offset(fresh,axis);
             trace.Stage=fresh.Y<axis.Y?8:9;
             return trace.Stage==9;
