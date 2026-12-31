@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from check_engineer import verify_product
 import check_installed_h07 as single
+import single_features
 import test_installed_h07 as h07
 
 
@@ -38,6 +39,22 @@ def receipts():
 
 
 class InstalledSingle(unittest.TestCase):
+    def test_measured_feature_list(self):
+        for site,row,_ in receipts():
+            trial=row['trial']
+            axis,value=(('axis105_45','Taper 10>8@20') if site=='h08' else
+                        ('axis105_15','ConicalShoulder 14>14@4/14>8@7/8>8@14'))
+            trial[axis]=value
+            item=single_features.feature(row)
+            self.assertEqual(item['view'],'main')
+            self.assertEqual(item['through'],site=='h08')
+            self.assertEqual(len(item['walls']),1 if site=='h08' else 4)
+            self.assertEqual(item['walls'][-1]['endMm'],20 if site=='h08' else 16.403442)
+            for bad in ({axis:value+'0'},{'axis0_0':value},{site+'SavedRemaining':'7'},
+                        {site+'SavedSegments':'2'}):
+                with self.assertRaises(ValueError):
+                    single_features.feature(dict(row,trial={**trial,**bad}))
+
     def test_receipts_and_identity(self):
         for site,row,files in receipts():
             mode=row['mode']
