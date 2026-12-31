@@ -572,6 +572,72 @@
         "features": "d7e7031eb59c71597905e8b2d5df96065af5fbc0e86eaedabd05c152f3e29c82",
         "pageGray300dpi": "deeb60f3ef8abc32fe7b15ed80c628d7053cd8632a3bca089e4a7ec0d55ae63c"
       }
+    },
+    {
+      "round": 100,
+      "mode": "engbm02thinpart",
+      "result": "failed-thin-design-binding",
+      "productCommit": "1a5a639ea71f861720ffa3fc8e2c834460434df4",
+      "controllerCommit": "1a5a639ea71f861720ffa3fc8e2c834460434df4",
+      "runId": "33e1691a3a8749f292c4ce847101ce9b",
+      "fixtureId": "0db027c982a34557ad3981b1c0924f28",
+      "sha256": {
+        "receipt": "ba324d92b4b98ef3aa0d21ed160de346cb9c3778823394203ae1931868353c29",
+        "package": "1a8020c7e8fda38bc0e50d7d6d283bd925e3b7f73122f127bc395d83b7a838dc",
+        "plugin": "b1b9620b95420446c2cd5e5db2914d7a9ff32dc270745faec9c046fe19cc94b0",
+        "probe": "6fc889b6fff443db49f9c7a0e52aa042c9a1e93a1e6c7a31cde99cad368d8222",
+        "template": "d9a98e78c5c3eb0a2b9e158db307437973f5270391da3b5808b99a1332234572",
+        "demo.SLDPRT": "b344bb557a23575ab8dd914691400dea790a9a6cc73333d7c930ee5a5e0d1770"
+      },
+      "stage": "bm02BuiltThinProfile",
+      "detail": "H43",
+      "bm02ThinInput": "M8:blind:15/15",
+      "bm02ThinWizard": "M8:blind:10/15"
+    },
+    {
+      "round": 101,
+      "mode": "engbm02thinpart",
+      "result": "failed-thin-design-binding",
+      "productCommit": "1a5a639ea71f861720ffa3fc8e2c834460434df4",
+      "controllerCommit": "d5c79cd533635b6f2a91c4ce1a5990bd6111a1fb",
+      "runId": "246437e9181e4b0aaa7e1a82780caa76",
+      "fixtureId": "56ea34debe6446a3a64c3e4ca790267a",
+      "sha256": {
+        "receipt": "2f6a59405aff29149b4ca1e0920ba67eb0c37754ea8f202887a368b0d35bb143",
+        "package": "1a8020c7e8fda38bc0e50d7d6d283bd925e3b7f73122f127bc395d83b7a838dc",
+        "plugin": "b1b9620b95420446c2cd5e5db2914d7a9ff32dc270745faec9c046fe19cc94b0",
+        "probe": "031870389ba0b8ec7d836c1ba7ffef30c6525fefbb1dd0dc995b7d53dc4492fb",
+        "template": "d9a98e78c5c3eb0a2b9e158db307437973f5270391da3b5808b99a1332234572",
+        "demo.SLDPRT": "744bc421373bfc7aba948ab042f9f0b349ee80d96e0a3bbe4fe27ba8415db606"
+      },
+      "stage": "bm02BuiltSchedule",
+      "detail": "H43",
+      "bm02ThinInput": "M8:blind:15/15",
+      "bm02ThinWizard": "M8:blind:10/15",
+      "bm02ThinThreadMm": "10.000000000000002",
+      "bm02RejectedSite": "T02",
+      "bm02Rejection": "through"
+    },
+    {
+      "round": 102,
+      "mode": "engbm02depthpart",
+      "result": "passed-tap-depth-control",
+      "productCommit": "1a5a639ea71f861720ffa3fc8e2c834460434df4",
+      "controllerCommit": "d5c79cd533635b6f2a91c4ce1a5990bd6111a1fb",
+      "runId": "117ddfbb1ede4e7a9b6b4b0443829202",
+      "fixtureId": "36340dcdf5fd4531b077c42efa01a728",
+      "sha256": {
+        "receipt": "55cbf33e4787237f7856f2c23ef59d1fceba46a630608154b9c601b4d3782a9d",
+        "package": "1a8020c7e8fda38bc0e50d7d6d283bd925e3b7f73122f127bc395d83b7a838dc",
+        "plugin": "b1b9620b95420446c2cd5e5db2914d7a9ff32dc270745faec9c046fe19cc94b0",
+        "template": "d9a98e78c5c3eb0a2b9e158db307437973f5270391da3b5808b99a1332234572",
+        "probe": "031870389ba0b8ec7d836c1ba7ffef30c6525fefbb1dd0dc995b7d53dc4492fb",
+        "pageGray300dpi": "aacdda4d6f7b7dbac8065b637b3f71e0baf9264852af0f46bc7cd3ae0b9c9854",
+        "features": "68d2c94464d3bc3cac60199fec905279809e5b3cb454cb6237443dfd8ec165bb",
+        "demo-复核/demo-复核.SLDDRW": "615de9c11297cddd74d325a35e65fd9c04cff8ac9f1f2c8401a60b2c6856c79f",
+        "demo-复核/demo-复核.pdf": "f611a184f9f33458caa317fec045aebf2ac9d6a244835291d451d654b682a09f",
+        "demo.SLDPRT": "99448cb7fa0a03d3144727ac51b836278c8f0fa0f39e450acca86d5d2e099938"
+      }
     }
   ]
 }

@@ -89,7 +89,9 @@ namespace SWOffline.Layout {
             var profile=record.Site.Profile;
             // 2021 SP5.1 can limit the returned cosmetic thread to the
             // exit face. Exact equality needs independent blind pilot data.
-            bool atExit=kind=="swTapBlindCosmeticThread" && depthMm==profile.Thickness &&
+            // The API returned 10.000000000000002 mm at a 10 mm exit.
+            // Limit this tolerance to arithmetic noise in the converted value.
+            bool atExit=kind=="swTapBlindCosmeticThread" && Math.Abs(depthMm-profile.Thickness)<1e-9 &&
                 verifiedBlindDrill.HasValue && Point.Finite(verifiedBlindDrill.Value) &&
                 verifiedBlindDrill.Value>profile.Thickness+1e-6;
             bool crossesStock=!through && profile.Through && profile.Type==HoleProfile.Shape.Straight &&

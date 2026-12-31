@@ -74,7 +74,9 @@ internal static class PlateBenchmarkCases {
         const string thinThread="<hw-threaddesc>-6H<HOLE-DEPTH><hw-threaddepth>";
         const string thinText="M8-6H<HOLE-DEPTH>15.00";
         foreach(var (pilot,depth,valid) in new[]{
-                (15d,10d,true),(10d,10d,false),(9d,10d,false),(15d,9.999999,false),
+                (15d,10d,true),(15d,10.000000000000002d,true),(15d,9.999999999999998d,true),
+                (15d,9.99999999d,false),(10d,10.000000000000002d,false),
+                (double.NaN,10.000000000000002d,false),(10d,10d,false),(9d,10d,false),(15d,9.999999,false),
                 (double.NaN,10d,false),(double.PositiveInfinity,10d,false)}){
             bool accepted=true;
             try{WizardTap.Check("swTapBlindCosmeticThread","M8","6H",8,depth,throughTap,"Thin",null,pilot);}
