@@ -1,6 +1,6 @@
 # BM-02 同径光孔与螺纹孔对照记录
 
-2026-12-31 · 板类 P0 · TC-ERR-01 · SOLIDWORKS 2021 SP5.1
+2026-12-31 · 板类 P0 · TC-ERR-01 至 TC-ERR-03 · SOLIDWORKS 2021 SP5.1
 
 ## 要回答的问题
 
@@ -74,7 +74,22 @@
 
 第 78 轮沿用第 74 轮安装包，控制器为 `cd509c994d3b9247ea40fb88cfa101980a01db55`。仅测零件入口。按 X=35、Y=30 mm 建一个 Ø20 贯穿孔，T01 的配置设计记录 D01 声明 M12×1.75-6H、底孔 Ø10.2。先分别确认实体和属性确实存在，再从安装版菜单执行“标尺寸和孔注”。
 
-正式界面的 H20 提示明确指向孔中心 X=35、Y=30 mm。返回后仅原件打开，哈希不变。正常退出后再次检查样件目录，只有原始 SLDPRT，未交付错误图纸。关闭前零文档，退出后无残留，事件检查正常。此次通过要求明确定位并拦截，不能用笼统错误、崩溃或无输出代替。已有工程图的冲突场景和压缩特征仍待验证。
+正式界面的 H20 提示明确指向孔中心 X=35、Y=30 mm。返回后仅原件打开，哈希不变。正常退出后再次检查样件目录，只有原始 SLDPRT，未交付错误图纸。关闭前零文档，退出后无残留，事件检查正常。此次通过要求明确定位并拦截，不能用笼统错误、崩溃或无输出代替。
+
+第 79 轮从已有 SLDDRW 进入补标，控制器更新为 `91cce12`，插件 DLL、安装包、模板与第 78 轮相同。H20 在确认基准前指出同一孔位，未产生工作图或交付文件。保留原图总宽 250 mm 与 X 坐标 0、35 的位置和几何关联。原零件和原工程图的 SHA-256 均未变化。关闭前零文档，退出后无残留，事件检查正常。
+
+## TC-ERR-03 压缩孔
+
+在两光孔对照板上单独切出第三个通孔 Ø12，孔心 (170, 90) mm。先核对实际存在三个孔，再压缩新增切除并重建。保存重开后同时验证特征树仍含此特征、当前配置为压缩状态、实体只剩两个通孔。测试清单把压缩项与有效孔分开保存。核对原生孔注、坐标和关联后，将另存 PDF 与同入口光孔对照图整页比较。
+
+|轮次|安装版菜单入口|同入口对照|实际结果|
+|---|---|---|---|
+|80|从零件新建|75|工作图和另存图均只有 Ø5、Ø6.80 贯穿，压缩孔未出现|
+|81|已有图补标|77|原图总宽 250 和 X 坐标 0、35、90 的位置与关联保留。再次补标无变化，另存重开仍只有两个有效孔|
+
+四份 PDF 的整页灰度 PGM（300 dpi）SHA-256 均为 `f9d4fba6ede531c9ed66f97ecebd31b546815de7e9c2965ed90221a69ed7095f`。第 80、81 轮沿用第 79 轮控制器、安装包及模板。两次均核实源文件未改动，关闭前零文档，事件检查正常，退出后零残留。
+
+**本项部分通过。** 两入口已验证真实压缩切除。尚未验证特征有轻微警告但几何有效的模型，以及压缩后仍残留逐孔设计信息的模型。图面一致仅表示压缩孔没有改变该对照组的输出。默认 GB-A3 上的图名、图号仍有占位文字，材质未指定。工程师视觉复核、实际打印与研发云仍待验。
 
 ## 重验
 
@@ -91,15 +106,24 @@ python3 -B tests/compare_bm02.py "$stage" "$out/engbm02part" "$out/engbm02tappar
 设计冲突样件单独运行。下方 `out` 使用冲突轮次的 Installed results 目录。
 
 ```bash
-bash tests/run_installed.sh "$stage" engbm02conflict
+bash tests/run_installed.sh "$stage" engbm02conflict engbm02conflictdrawing
 python3 -B tests/check_bm02_conflict.py "$stage" "$out/engbm02conflict"
+python3 -B tests/check_bm02_conflict.py "$stage" "$out/engbm02conflictdrawing"
+```
+
+压缩孔对照使用同一安装包。`plain` 指向光孔轮次、`suppressed` 指向本轮的 Installed results 目录。不同入口分别运行时按实际路径传参。
+
+```bash
+bash tests/run_installed.sh "$stage" engbm02suppressedpart engbm02suppresseddrawing
+python3 -B tests/compare_bm02_suppressed.py "$stage" "$plain/engbm02part" "$suppressed/engbm02suppressedpart"
+python3 -B tests/compare_bm02_suppressed.py "$stage" "$plain/engbm02drawing" "$suppressed/engbm02suppresseddrawing"
 ```
 
 ## 证据与检查脚本
 
 [按轮次记录的 SHA-256](Bm02Evidence.json) 含安装包、工程师 DLL、控制器 DLL、模板、回执、原件、另存图、PDF 与通过后生成的清单。控制器与安装包分别标识，禁止用控制器更新冒充生产插件已升级。第 73 轮仍记失败。
 
-加入冲突和整页比对后，独立副本补齐本机留存的历史日志与 PDF，Python 全量 261 项通过。缺少历史图时早期报告复查会报错。几何检查通过 18,822 项。README 当前列出的专项共 27 项通过。
+控制器 `91cce12` 使用本机留存的历史日志与 PDF，Python 全量 265 项通过。缺少历史图时早期报告复查会报错。几何检查通过 18,822 项。README 当前列出的专项共 31 项通过。
 
 ### 早期回归记录
 
