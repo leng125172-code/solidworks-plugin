@@ -8,6 +8,27 @@ using Section=SWOffline.Layout.HoleProfile.Section;
 // P0 contracts below the COM boundary. These never grant native drawing credit.
 internal static class PlateBenchmarkCases {
     internal static void Run(Action<bool,string> assert){
+        // TC-TAP-03. Require an independently verified through pilot and
+        // full thread intent even if the wizard extends beyond the plate.
+        var thin=new HoleDesign.Site("Thin",20,20,new HoleProfile(10,new[]{new Section(0,10,6.8,6.8)}));
+        var throughTap=new HoleDesign.Record(thin,"Plate","R1",HoleDesign.Use.Thread,"T","6H",8,1.25,10);
+        var partialTap=new HoleDesign.Record(thin,"Plate","R1",HoleDesign.Use.Thread,"T","6H",8,1.25,8);
+        HoleDesign.Group(new[]{thin},new[]{throughTap},"Plate","R1");
+        foreach(string kind in new[]{"swTapBlind","swTapBlindCosmeticThread"}){
+            foreach(var (record,depth,size,grade,valid) in new[]{
+                (throughTap,15d,"M8","6H",true),(throughTap,15d,"M8x1.25","6H",true),
+                (partialTap,15d,"M8","6H",false),(throughTap,10d,"M8","6H",false),
+                (throughTap,9d,"M8","6H",false),(throughTap,double.PositiveInfinity,"M8","6H",false),
+                (throughTap,15d,"M8x1","6H",false),(throughTap,15d,"M8","5H",false)}){
+                bool accepted=true;
+                try{WizardTap.Check(kind,size,grade,8,depth,record,"Thin",null);}
+                catch(InvalidDataException e) when(e.Message.StartsWith("H43 Thin ")){accepted=false;}
+                assert(accepted==valid,"TC-TAP-03 "+kind+" "+size+" "+depth);
+            }
+        }
+        var tap=new Spec(Classify(0,10,new[]{new Wall(20,20,6.8,0,10)}).Single().Size,throughTap);
+        assert(tap.Type==Kind.Through && tap.ThreadDepth==10 && !Expected(tap,1).Contains("<HOLE-DEPTH>"),
+            "TC-TAP-03 no blind depth on through tap");
         // BM-02 / TC-ERR-01: no Wizard, specified tolerance or design record.
         // The same pilot diameter must not determine the use of a hole.
         var plain=Classify(0,15,new[]{new Wall(35,30,5,0,15),new Wall(90,30,6.8,15,0)});

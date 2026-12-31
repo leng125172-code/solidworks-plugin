@@ -82,7 +82,15 @@ namespace SWOffline.Layout {
             bool through=full || kind=="swTapThru" || kind=="swTapThruCosmeticThread";
             Need(through || kind=="swTapBlind" || kind=="swTapBlindCosmeticThread",
                 "此复合攻丝类型尚未核实。");
-            Need(record.Site.Profile.Through==through,"底孔贯穿状态与向导不符。");
+            // TC-TAP-03. The profile has already been matched against the
+            // current body and the named rim. A blind Wizard can outgrow the
+            // stock. Only the *thread* depth and a full-thickness design
+            // corroborate a through tap. Pilot penetration alone never does.
+            var profile=record.Site.Profile;
+            bool crossesStock=!through && profile.Through && profile.Type==HoleProfile.Shape.Straight &&
+                cosmeticThrough==null && Point.Finite(depthMm) && depthMm>profile.Thickness+1e-6 &&
+                record.ThreadDepth==profile.Thickness;
+            Need(profile.Through==through || crossesStock,"底孔贯穿状态与向导不符。");
             Need(Point.Finite(nominalMm) && nominalMm>0 && Math.Abs(nominalMm-record.Nominal)<1e-6 &&
                 !String.IsNullOrWhiteSpace(grade) && grade==record.Tolerance,"公称直径或内螺纹等级与向导不符。");
             // A size without pitch can corroborate the diameter only. Never
@@ -101,7 +109,7 @@ namespace SWOffline.Layout {
             }
             if(full)Need(Math.Abs(record.ThreadDepth-record.Site.Profile.Thickness)<1e-6,
                 "贯穿螺纹与清单有效深度不符。");
-            Need(Point.Finite(depthMm) && (full && depthMm==0 || depthMm>0 &&
+            Need(Point.Finite(depthMm) && (crossesStock || full && depthMm==0 || depthMm>0 &&
                 Math.Abs(depthMm-record.ThreadDepth)<1e-6),"有效螺纹深度与向导不符。");
         }
     }
