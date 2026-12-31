@@ -52,31 +52,64 @@ namespace SWOffline.Layout {
                     Check(((IDrawingDoc)doc).ActivateView(v.Name),"[activate] 无法激活剖视图。");
                     doc.ClearSelection2(true);
                     var mgr=(ISelectionMgr)doc.SelectionManager;
-                    var pair=new[]{first,second};
-                    var picks=new Point[2];
-                    var vertices=new bool[2];
-                    for(int k=0;k<2;k++){
-                        Point local=picks[k]=item.PickPoint(pair[k].Ends,k==1,taper,thickness,out vertices[k]);
-                        var target=axis.Paper(local.X*layout.Scale,local.Y);
-                        string type=vertices[k]?"VERTEX":"EDGE";
-                        string tag=$"[pick-{type}-{k+1}-{item.Index}] ";
-                        Check(doc.Extension.SelectByID2("",type,target.X*.001,target.Y*.001,0,k!=0,0,null,0),
-                            tag+"无法在图纸上选择剖面实体。");
-                        bool Matches(int index){
-                            var selected=mgr.GetSelectedObject6(index,-1);
-                            int j=index-1;
-                            if(!vertices[j])return selected is IEdge edge && Edge(edge,pair[j].Ends);
-                            if(!(selected is IVertex pick))return false;
-                            var delta=Local(pick)-picks[j];
-                            return delta.Dot(delta)<1e-12;
+                    string XY(Point p)=>FormattableString.Invariant($"{p.X:0.###},{p.Y:0.###}");
+                    string Attempt(bool reverse,double fraction){
+                        doc.ClearSelection2(true);
+                        var pair=reverse?new[]{second,first}:new[]{first,second};
+                        var picks=new Point[2];
+                        var vertices=new bool[2];
+                        for(int k=0;k<2;k++){
+                            var ends=pair[k].Ends;
+                            var local=item.PickPoint(ends,k==1,taper,thickness,out vertices[k]);
+                            if(!vertices[k] && fraction!=.5)local=StepWitness.Interior(ends,fraction);
+                            picks[k]=local;
+                            var target=axis.Paper(local.X*layout.Scale,local.Y);
+                            string type=vertices[k]?"VERTEX":"EDGE";
+                            string tag=$"[pick-{type}-{k+1}-{item.Index}]";
+                            if(!doc.Extension.SelectByID2("",type,target.X*.001,target.Y*.001,0,k!=0,0,null,0))
+                                return tag+"[miss "+XY(local)+"]";
+                            string detail="";
+                            bool Matches(int index){
+                                var selected=mgr.GetSelectedObject6(index,-1);
+                                int j=index-1;
+                                detail=" want="+XY(picks[j]);
+                                if(vertices[j]){
+                                    if(!(selected is IVertex pick))return false;
+                                    var point=Local(pick);
+                                    var delta=point-picks[j];
+                                    detail+=" got="+XY(point);
+                                    return delta.Dot(delta)<1e-12;
+                                }
+                                if(!(selected is IEdge edge))return false;
+                                if(Edge(edge,pair[j].Ends))return true;
+                                if(edge.GetStartVertex() is IVertex a && edge.GetEndVertex() is IVertex b)
+                                    detail+=" got="+XY(Local(a))+"/"+XY(Local(b));
+                                return false;
+                            }
+                            string issue;
+                            try{
+                                issue=StepWitness.SelectionIssue(v.Name,k+1,
+                                    ()=>mgr.GetSelectedObjectCount2(-1),
+                                    i=>(mgr.GetSelectedObject6(i,-1) as IView)?.Name,
+                                    i=>mgr.DeSelect2(i,-1),
+                                    i=>(mgr.GetSelectedObjectsDrawingView2(i,-1) as IView)?.Name,
+                                    Matches);
+                            }catch(InvalidDataException e) when(e.Message.StartsWith("G64 ")){
+                                // A projected model edge can lie outside the verified cut.
+                                issue="off-cut";
+                            }
+                            if(issue!=null)return tag+"[verify "+issue+detail+"]";
                         }
-                        Check(StepWitness.CheckSelection(v.Name,k+1,
-                            ()=>mgr.GetSelectedObjectCount2(-1),
-                            i=>(mgr.GetSelectedObject6(i,-1) as IView)?.Name,
-                            i=>mgr.DeSelect2(i,-1),
-                            i=>(mgr.GetSelectedObjectsDrawingView2(i,-1) as IView)?.Name,
-                            Matches),tag+"[verify] 选择数量、所属视图或实体引用不匹配。");
+                        return null;
                     }
+                    string initial=null,last=null;
+                    foreach(var attempt in StepWitness.EdgePicks(!shoulder && !taper)){
+                        last=Attempt(attempt.Reverse,attempt.Fraction);
+                        if(last==null)return;
+                        if(initial==null)initial=last;
+                    }
+                    Check(false,$"[{(item.Diameter?"dia":"depth")}={item.Value}] "+initial+
+                        (initial==last?"":" last="+last)+" 剖面选取或关联校验失败。");
                 }
                 bool Attached(IDisplayDimension d){
                     var refs=((IAnnotation)d.GetAnnotation()).GetAttachedEntities3() as object[];

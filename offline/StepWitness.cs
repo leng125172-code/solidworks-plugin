@@ -27,28 +27,47 @@ namespace SWOffline.Layout {
                 throw new InvalidDataException((taper?"H39":"H40")+" 剖面端点缺失或不唯一。");
             return Match(ends[0])?ends[0]:ends[1];
         }
+        // A short shoulder can share a pick aperture with another projected line.
+        // Stay on the same two verified segments, and put the short edge first
+        // on the second pass. No changes of endpoint or angle references.
+        internal static IEnumerable<(bool Reverse,double Fraction)> EdgePicks(bool stepped){
+            yield return (false,.5);
+            if(!stepped)yield break;
+            yield return (true,.5);
+            foreach(double fraction in new[]{.25,.75}){
+                yield return (false,fraction);
+                yield return (true,fraction);
+            }
+        }
+        internal static Point Interior(Point[] ends,double fraction)=>
+            ends[0]+(ends[1]-ends[0])*fraction;
         // SelectionManager uses one-based indices. The only permissible extra
         // selection is one copy of the drawing view that owns the section.
         internal static bool CheckSelection(string view,int expected,Func<int> count,
+            Func<int,string> parent,Action<int> deselect,Func<int,string> owner,Func<int,bool> matches)=>
+            SelectionIssue(view,expected,count,parent,deselect,owner,matches)==null;
+        internal static string SelectionIssue(string view,int expected,Func<int> count,
             Func<int,string> parent,Action<int> deselect,Func<int,string> owner,Func<int,bool> matches){
-            if(string.IsNullOrEmpty(view) || expected<1 || expected>2)return false;
+            if(string.IsNullOrEmpty(view) || expected<1 || expected>2)return "input";
             int n=count();
             if(n==expected+1){
                 int extra=0;
                 for(int i=1;i<=n;i++){
                     string name=parent(i);
                     if(name==null)continue;
-                    if(extra!=0 || name!=view)return false;
+                    if(extra!=0 || name!=view)return "parent-"+i;
                     extra=i;
                 }
-                if(extra==0)return false;
+                if(extra==0)return "extra-"+n;
                 deselect(extra);
                 n=count();
             }
-            if(n!=expected)return false;
-            for(int i=1;i<=n;i++)
-                if(owner(i)!=view || !matches(i))return false;
-            return true;
+            if(n!=expected)return "count-"+n;
+            for(int i=1;i<=n;i++){
+                if(owner(i)!=view)return "view-"+i;
+                if(!matches(i))return "entity-"+i;
+            }
+            return null;
         }
         StepWitness(int first,int second,int index,bool diameter,bool through,bool rear,double value,double center){
             First=first;Second=second;Index=index;Diameter=diameter;Through=through;Rear=rear;Value=value;Center=center;

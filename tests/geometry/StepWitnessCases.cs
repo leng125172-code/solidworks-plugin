@@ -13,6 +13,21 @@ internal static class StepWitnessCases {
             try{action();assert(false,"expected "+code);}
             catch(InvalidDataException e){assert(e.Message.StartsWith(code),code+" actual "+e.Message);}
         }
+        string Verify(string selected,bool reverse=false){
+            var order=selected.ToList();
+            return StepWitness.SelectionIssue("B",2,()=>order.Count,
+                i=>order[i-1]=='B'?"B":null,i=>order.RemoveAt(i-1),
+                i=>order[i-1]=='W'?"A":"B",i=>order[i-1]==(reverse?"21":"12")[i-1]);
+        }
+        assert(Verify("1B2")==null && Verify("B21",true)==null,"H38 ordered witnesses after parent removal");
+        assert(Verify("21")=="entity-1" && Verify("11")=="entity-2" && Verify("12",true)=="entity-1",
+            "H38 wrong or duplicate witness");
+        assert(Verify("1W")=="view-2" && Verify("1")=="count-1" && Verify("123")=="extra-3",
+            "H38 distinct view and count diagnostics");
+        assert(StepWitness.EdgePicks(false).Single()==(false,.5),"H39/H40 keep original reference order");
+        var attempts=StepWitness.EdgePicks(true).ToArray();
+        assert(attempts.Length==6 && attempts.First()==(false,.5) && attempts[1]==(true,.5) &&
+            attempts.Distinct().Count()==6,"H38 bounded sheet retries");
         foreach(bool back in new[]{false,true})foreach(bool right in new[]{false,true}){
             double x=right?75:45;
             Ring At(double depth,double d)=>new Ring(x,45,back?depth:20-depth,d);
@@ -45,6 +60,13 @@ internal static class StepWitnessCases {
                 var ends=edges[second?mark.Second:mark.First];
                 var pick=mark.PickPoint(ends,second,false,20,out bool vertex);
                 assert(!vertex && !ends.Contains(pick) && pick.Equals((ends[0]+ends[1])*.5),"H07 line selection");
+                foreach(var attempt in attempts){
+                    var point=StepWitness.Interior(ends,attempt.Fraction);
+                    var segment=ends[1]-ends[0];
+                    var offset=point-ends[0];
+                    assert(segment.X*offset.Y==segment.Y*offset.X && offset.Dot(segment)>0 &&
+                        offset.Dot(segment)<segment.Dot(segment),"H07 retries remain inside exact edge");
+                }
             }
             assert(marks.Where(m=>m.Diameter).Select(m=>m.Value).SequenceEqual(new[]{15d,10,6}) &&
                 marks.Single(m=>m.Through).Value==6,"through only on smallest diameter");
