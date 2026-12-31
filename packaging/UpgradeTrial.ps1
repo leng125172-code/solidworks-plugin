@@ -129,7 +129,7 @@ function Assert-BM02Session($Report,[bool]$Delivered) {
         if($round84){throw 'Round 84 did not deliver'}
         $expected.status='passed'
         if($Report.mode -isnot [string] -or $Report.mode -cnotin 'engbm02part','engbm02tappart',
-           'engbm02suppresseddrawing','engbm02lhpart','engbm02lhdrawing','engbm02finepart','engbm02finedrawing'){
+           'engbm02suppresseddrawing','engbm02lhpart','engbm02lhdrawing','engbm02finepart','engbm02finedrawing','engbm02depthpart','engbm02depthdrawing'){
             throw 'Unexpected BM02 delivery mode'
         }
         $expected.mode=$Report.mode
@@ -235,7 +235,7 @@ function Assert-BM02Delivery($Report) {
             Thickness='15';Widths='250';X='0,35,90';XOverrides='0';XRefs='E/E+S/E+S'
             Y='0,30,150';YOverrides='0';YRefs='E/E+S/E+E';Marks='D5:THRU,D6.8:THRU'
             Printed0="<MOD-DIAM>5$through";Printed1="<MOD-DIAM>6.80$through";References='verified'}
-    $drawing=$Report.mode -cin 'engbm02suppresseddrawing','engbm02lhdrawing','engbm02finedrawing'
+    $drawing=$Report.mode -cin 'engbm02suppresseddrawing','engbm02lhdrawing','engbm02finedrawing','engbm02depthdrawing'
     if($drawing){
         $facts.entryPoint='SLDDRW'
         $facts.bm02Input='unchanged'
@@ -266,6 +266,21 @@ function Assert-BM02Delivery($Report) {
         $view.Marks='M10X1.25,M12X1.5'
         $view.Printed0='M10X1.25'
         $view.Printed1='M12X1.5'
+    }elseif($Report.mode -cin 'engbm02depthpart','engbm02depthdrawing'){
+        $facts.bm02Bound='tap-depth-2'
+        $facts.bm02TapDesign='M8x1.25-6H:25/M8x1.25-6H:16'
+        $facts.bm02Rim='35,30,6.8/90,30,6.8'
+        $facts.bm02Reopened='4'
+        $view.Views='4'
+        $view.Sections='1'
+        $view.Face='both/front'
+        $view.Remaining='0/2.957074'
+        $view.Segments='1/2'
+        $view.Thickness='25'
+        $view.Threads='2'
+        $view.Marks='M8,M8:Z16/D6.8:Z20/TIP118'
+        $view.Printed0='M8'
+        $view.Printed1='M8:Z16/D6.8:Z20/TIP118'
     }elseif($Report.mode -ceq 'engbm02tappart'){
         $facts.bm02Bound='tap-through-2'
         $facts.bm02TapDesign='M6x1-6H:15/M8x1.25-6H:15'

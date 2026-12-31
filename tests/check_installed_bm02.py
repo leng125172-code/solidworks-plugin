@@ -25,9 +25,10 @@ TAP_DRAWING='engbm02tapdrawing'
 SUPPRESSED=('engbm02suppressedpart','engbm02suppresseddrawing')
 LH=('engbm02lhpart','engbm02lhdrawing')
 FINE=('engbm02finepart','engbm02finedrawing')
-DRAWINGS=(DRAWING,TAP_DRAWING,SUPPRESSED[1],LH[1],FINE[1])
-TAPPED=(TAP_MODE,TAP_DRAWING,*LH,*FINE)
-MODES=(MODE,TAP_MODE,LH[0],FINE[0],SUPPRESSED[0],*DRAWINGS)
+DEPTH=('engbm02depthpart','engbm02depthdrawing')
+DRAWINGS=(DRAWING,TAP_DRAWING,SUPPRESSED[1],LH[1],FINE[1],DEPTH[1])
+TAPPED=(TAP_MODE,TAP_DRAWING,*LH,*FINE,*DEPTH)
+MODES=(MODE,TAP_MODE,LH[0],FINE[0],DEPTH[0],SUPPRESSED[0],*DRAWINGS)
 FILES={'demo.SLDPRT':'partHash',STEM+'.SLDDRW':'bm02DrawingSha256',STEM+'.pdf':'bm02PdfSha256'}
 BY_MODE={mode:({**FILES,'demo.SLDDRW':'bm02InputSha256'} if mode in DRAWINGS else FILES) for mode in MODES}
 SITES=((35,30,5),(90,30,6.8))
@@ -35,18 +36,24 @@ TAPS=('M6','M8')
 
 
 def case_id(mode):
+    if mode in DEPTH:
+        return 'TC-TAP-02'
     if mode in LH or mode in FINE:
         return 'TC-TAP-05'
     return 'TC-ERR-03' if mode in SUPPRESSED else 'TC-ERR-01'
 
 
 def designations(mode):
+    if mode in DEPTH:
+        return ('M8','M8:Z16/D6.8:Z20/TIP118')
     if mode in FINE:
         return ('M10X1.25','M12X1.5')
     return ('M10-LH','M8') if mode in LH else TAPS
 
 
 def sites(mode):
+    if mode in DEPTH:
+        return ((35,30,6.8),(90,30,6.8))
     if mode in FINE:
         return ((35,30,8.8),(90,30,10.5))
     return ((35,30,8.5),SITES[1]) if mode in LH else SITES
@@ -84,7 +91,12 @@ def verify_delivery(data,mode=MODE):
     else:
         require(not any(re.match(r'bm02(Input|Initial|KeptX|Repeat|OpenLock)',key,re.I)
                         for key in trial),'BM-02 drawing evidence on part command')
-    if mode in FINE:
+    depth=mode in DEPTH
+    if depth:
+        bound='tap-depth-2'
+        require(trial.get('bm02SheetMm')=='420x297' and
+                trial.get('bm02TapDesign')=='M8x1.25-6H:25/M8x1.25-6H:16','TC-TAP-02 stock or thread depth')
+    elif mode in FINE:
         bound='tap-fine-through-2'
         require(trial.get('bm02TapDesign')=='M10x1.25-6H:15/M12x1.5-6H:15','TC-TAP-05 bound fine pitch')
     elif mode in LH:
@@ -99,7 +111,7 @@ def verify_delivery(data,mode=MODE):
     rim='/'.join(','.join(map(str,site)) for site in sites(mode))
     for key,value in dict(entryPoint='SLDDRW' if drawing else 'SLDPRT',draftPair='saved',
                           bm02Bound=bound,
-                          bm02Source='unchanged',bm02Reopened='3',bm02ReviewButton='available',
+                          bm02Source='unchanged',bm02Reopened='4' if depth else '3',bm02ReviewButton='available',
                           bm02DatumPrompt='verified',bm02SavePrompt='verified',bm02Formats='default',
                           bm02Delivery='SLDDRW+PDF',bm02Rim=rim).items():
         require(trial.get(key)==value,key)
@@ -107,10 +119,12 @@ def verify_delivery(data,mode=MODE):
     for prefix in ('bm02Work','bm02Saved'):
         require({k for k in trial if k.lower().startswith((prefix+'Printed').lower())}==
                 {prefix+'Printed0',prefix+'Printed1'},prefix+'Printed count')
-        for key,value in dict(X='0,35,90',Y='0,30,150',Widths='250',Thickness='15',
-                              XOverrides='0',YOverrides='0',Views='3',Sections='0',Face='both',
+        for key,value in dict(X='0,35,90',Y='0,30,150',Widths='250',Thickness='25' if depth else '15',
+                              XOverrides='0',YOverrides='0',Views='4' if depth else '3',
+                              Sections='1' if depth else '0',Face='both/front' if depth else 'both',
                               Marks=','.join(designations(mode)) if tapped else 'D5:THRU,D6.8:THRU',
-                              References='verified',Remaining='0/0',Segments='1/1',Threads='2' if tapped else '0').items():
+                              References='verified',Remaining='0/2.957074' if depth else '0/0',
+                              Segments='1/2' if depth else '1/1',Threads='2' if tapped else '0').items():
             require(trial.get(prefix+key)==value,prefix+key)
         for index,diameter in enumerate((r'5(?:\.0+)?',r'6\.80*')):
             key=prefix+'Printed'+str(index)
@@ -273,6 +287,9 @@ def check_callouts(lines,words,mode=MODE):
 
 
 def check_pdf(raw,mode=MODE):
+    if mode in DEPTH:
+        from bm02_depth_pdf import check_depth_pdf
+        return check_depth_pdf(raw)
     svg=subprocess.run(['pdftocairo','-svg','-','-'],input=raw,stdout=subprocess.PIPE,
                        check=True,timeout=30).stdout
     check_callouts(list(segments(BytesIO(svg))),pdf_words(raw),mode)
@@ -313,8 +330,15 @@ def _features(data):
                 thread.update(designation=size+'X'+pitch)
             if data['mode'] in LH:
                 thread.update(hand=hand[0],designation=size+('-LH' if hand[0]=='LH' else ''))
-        rows.append(dict(type='through-hole',geometry=dict(x=x,y=y,diameter=d,depth=thickness,
-                         through=True,remaining=float(remaining)),semantic='thread' if thread else 'plain',
+        blind=data['mode'] in DEPTH and x==90
+        geometry=dict(x=x,y=y,diameter=d,depth=thickness,through=not blind,remaining=float(remaining))
+        if blind:
+            # Keep the bottom of the cylindrical wall distinct from the drill apex.
+            dims=t['bm02SavedPrinted1'].split('/')
+            geometry.update(depth=float(dims[1].split(':Z')[1]),tipAngle=float(dims[2][3:]),
+                            fullDepth=round(thickness-float(remaining),6))
+        rows.append(dict(type='blind-hole' if blind else 'through-hole',geometry=geometry,
+                         semantic='thread' if thread else 'plain',
                          view='front',thread=thread))
     inventory=dict(case=case_id(data['mode']),part='BM-02',units='mm',stock=[width,height,thickness],
                 runId=data['runId'],fixtureId=t['fixtureId'],revision=data['revision'],

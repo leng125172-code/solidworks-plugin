@@ -95,8 +95,8 @@ class BM02PDF(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bm.check_callouts(lines,words,bm.TAP_MODE)
 
-    def test_every_bm02_delivery_requires_each_witness(self):
-        for mode in bm.MODES:
+    def test_through_pairs_require_each_witness(self):
+        for mode in (m for m in bm.MODES if m not in bm.DEPTH):
             lines,words=sheet(tapped=mode in bm.TAPPED,lh=mode in bm.LH,fine=mode in bm.FINE)
             bm.check_callouts(lines,words,mode)
             for i in (-3,-2,-1):
@@ -108,7 +108,7 @@ class BM02PDF(unittest.TestCase):
     def test_leader_must_not_cross_neighbour_ordinate(self):
         # Reflect the X90 leader below its centre and move the entire
         # shelf with it. Its label and attachment are still correct.
-        for mode in bm.MODES:
+        for mode in (m for m in bm.MODES if m not in bm.DEPTH):
             tapped=mode in bm.TAPPED
             lines,words=sheet(tapped=tapped,lh=mode in bm.LH,fine=mode in bm.FINE)
             i=6 if tapped else 6+len(dia(0,0))
@@ -233,6 +233,14 @@ class BM02Receipt(unittest.TestCase):
         self.row.update(mode='engbm02part',bm02FilesVerified=True,trial=self.trial)
         if mode in bm.TAPPED:
             self.tapped()
+        if mode in bm.DEPTH:
+            self.row['mode']=mode
+            self.trial.update(bm02Bound='tap-depth-2',bm02TapDesign='M8x1.25-6H:25/M8x1.25-6H:16',
+                              bm02Rim='35,30,6.8/90,30,6.8',bm02Reopened='4',bm02SheetMm='420x297')
+            for prefix in ('bm02Work','bm02Saved'):
+                self.trial.update({prefix+k:v for k,v in dict(Views='4',Sections='1',Face='both/front',
+                    Remaining='0/2.957074',Segments='1/2',Thickness='25',Printed0='M8',
+                    Printed1='M8:Z16/D6.8:Z20/TIP118',Marks='M8,M8:Z16/D6.8:Z20/TIP118').items()})
         if mode in bm.FINE:
             self.row['mode']=mode
             self.trial.update(bm02Bound='tap-fine-through-2',bm02TapDesign='M10x1.25-6H:15/M12x1.5-6H:15',
@@ -386,6 +394,19 @@ class BM02Receipt(unittest.TestCase):
                 with self.subTest(key=k,mode=mode),self.assertRaises(ValueError):
                     verify_product(dict(self.row,trial={**self.trial,k:v}),mode,self.row['engineerHash'])
 
+    def test_depth_requires_both_depths_and_a_section_on_each_read(self):
+        for mode in bm.DEPTH:
+            self.configure(mode)
+            def check(**edits):
+                verify_product(dict(self.row,trial=dict(self.trial,**edits)),mode,self.row['engineerHash'])
+            check()
+            for key,wrong in dict(bm02WorkPrinted0='M8:Z25',bm02SavedPrinted1='M8:Z20/D6.8:Z16/TIP118',
+                    bm02SavedRemaining='0/5',bm02WorkFace='both',bm02SavedViews='3',bm02Reopened='3',
+                    bm02WorkSections='0',bm02SavedSections='0',bm02TapDesign='M8x1.25-6H:25/M8x1.25-6H:20',
+                    bm02WorkSegments='1/1',bm02SavedThickness='15').items():
+                with self.subTest(mode=mode,key=key),self.assertRaises(ValueError):
+                    check(**{key:wrong})
+
     def test_mode_cannot_be_reassigned(self):
         for mode in bm.MODES:
             self.configure(mode)
@@ -404,7 +425,7 @@ class BM02Receipt(unittest.TestCase):
     def check_archive(self,mode):
         with TemporaryDirectory() as tmp,patch.object(bm,'ROOT',Path(tmp)),\
                 patch.dict(os.environ,SW_TEST_HOST='win10'),patch.object(bm.subprocess,'run') as scp,\
-                patch.object(bm.subprocess,'check_output',return_value=h07.A4.encode()),\
+                patch.object(bm.subprocess,'check_output',return_value=(h07.A3 if mode in bm.DEPTH else h07.A4).encode()),\
                 patch.object(bm,'check_pdf',side_effect=ValueError('bad PDF')) as printed:
             stage=Path(tmp)/'stage'
             out=stage/'acceptance'/mode
@@ -442,23 +463,32 @@ class BM02Receipt(unittest.TestCase):
             printed.side_effect=None
             self.assertEqual(audit(),dest)
             inventory=json.loads(manifest.read_bytes())
-            self.assertEqual(inventory['stock'],[250,150,15])
+            thickness=25 if mode in bm.DEPTH else 15
+            self.assertEqual(inventory['stock'],[250,150,thickness])
             if mode in bm.SUPPRESSED:
                 self.assertEqual(inventory['case'],'TC-ERR-03')
                 self.assertEqual(inventory['suppressed'],[dict(x=170,y=90,diameter=12)])
             else:
-                self.assertEqual(inventory['case'],'TC-TAP-05' if mode in bm.LH+bm.FINE else 'TC-ERR-01')
+                self.assertEqual(inventory['case'],'TC-TAP-02' if mode in bm.DEPTH else 'TC-TAP-05' if mode in bm.LH+bm.FINE else 'TC-ERR-01')
                 self.assertNotIn('suppressed',inventory)
             self.assertEqual(inventory['files'],{name:sha256(buf).hexdigest() for name,buf in self.files.items()})
             self.assertEqual(len(inventory['features']),2)
             first=(8.5,'M10-LH',1.5) if mode in bm.LH else (5,'M6',1)
             expected=((8.8,'M10X1.25',1.25),(10.5,'M12X1.5',1.5)) if mode in bm.FINE else (first,(6.8,'M8',1.25))
+            if mode in bm.DEPTH:
+                expected=((6.8,"M8",1.25),)*2
             for row,x,(d,t,p) in zip(inventory['features'],(35,90),expected):
-                thread=dict(designation=t,pitch=p,tolerance='6H',depth=15) if mode in bm.TAPPED else None
+                thread=dict(designation=t,pitch=p,tolerance='6H',depth=thickness) if mode in bm.TAPPED else None
                 if mode in bm.LH:
                     thread.update(hand='LH' if x==35 else 'RH')
+                if mode in bm.DEPTH and x==90:
+                    thread['depth']=16
+                    self.assertEqual(row,dict(type='blind-hole',view='front',semantic='thread',thread=thread,
+                        geometry=dict(x=90,y=30,diameter=6.8,depth=20,through=False,tipAngle=118,
+                                      fullDepth=22.042926,remaining=2.957074)))
+                    continue
                 self.assertEqual(row,dict(type='through-hole',view='front',semantic='thread' if thread else 'plain',thread=thread,
-                    geometry=dict(x=x,y=30,diameter=d,depth=15,through=True,remaining=0)))
+                    geometry=dict(x=x,y=30,diameter=d,depth=thickness,through=True,remaining=0)))
             self.assertEqual(audit(),dest)
             with self.assertRaises(ValueError):
                 audit(True)

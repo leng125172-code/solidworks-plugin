@@ -96,4 +96,14 @@ if($original.mode -cin 'engbm02finepart','engbm02finedrawing'){
 if($original.mode -cin 'engbm02lhpart','engbm02lhdrawing'){
     Reject bm02TapDesign 'M10x1.5-6H-RH:15/M8x1.25-6H-RH:15' -Trial
 }
+if($original.mode -cin 'engbm02depthpart','engbm02depthdrawing'){
+    Reject bm02Bound 'tap-through-2' -Trial
+    Reject bm02TapDesign 'M8x1.25-6H:25/M8x1.25-6H:20' -Trial
+    Reject bm02WorkPrinted0 'M8:Z25' -Trial
+    Reject bm02SavedPrinted1 'M8:Z20/D6.8:Z16/TIP118' -Trial
+    Reject bm02Reopened '3' -Trial
+    Reject bm02SavedSections '0' -Trial
+    Reject bm02WorkRemaining '0/5' -Trial
+    Reject bm02SavedFace 'both/back' -Trial
+}
 "PASS BM02 read-only upgrade preflight and mutation checks $($original.mode)"

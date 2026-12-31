@@ -261,6 +261,24 @@ print(json.dumps(r))
             self.assertNotEqual(run(trial=dict(fine,bm02TapDesign='M10x1.5-6H:15/M12x1.5-6H:15')),0)
             with patch.dict(os.environ,SW_TEST_HOST='other'):
                 self.assertEqual(run(),2)
+            mode='engbm02depthpart'
+            depth=dict(tap,bm02Bound='tap-depth-2',bm02TapDesign='M8x1.25-6H:25/M8x1.25-6H:16',
+                       bm02Rim='35,30,6.8/90,30,6.8',bm02Reopened='4')
+            for prefix in ('bm02Work','bm02Saved'):
+                depth.update({prefix+k:v for k,v in dict(Views='4',Sections='1',Face='both/front',
+                    Remaining='0/2.957074',Segments='1/2',Thickness='25',Marks='M8,M8:Z16/D6.8:Z20/TIP118',
+                    Printed0='M8',Printed1='M8:Z16/D6.8:Z20/TIP118').items()})
+            report.update(mode=mode,trial=depth)
+            self.assertEqual(run(),0)
+            self.assertNotEqual(run(trial=fine),0)
+            for key,value in dict(bm02WorkPrinted0='M8:Z25',bm02SavedPrinted1='M8:Z20/D6.8:Z16/TIP118',
+                                  bm02WorkViews='3',bm02SavedSections='0',bm02WorkRemaining='0/5',
+                                  bm02SavedSegments='1/1',bm02SavedFace='both/back',bm02WorkThickness='15',
+                                  bm02Reopened='3',bm02SheetMm='210x297',bm02Bound='tap-through-2',
+                                  bm02TapDesign='M8x1.25-6H:25/M8x1.25-6H:20').items():
+                self.assertNotEqual(run(trial={**depth,key:value}),0,key)
+            with patch.dict(os.environ,SW_TEST_HOST='other'):
+                self.assertEqual(run(),2)
             hidden=dict(t,bm02Suppressed='170/90/12')
             mode='engbm02suppressedpart'
             report.update(mode=mode,trial=hidden)
@@ -269,7 +287,7 @@ print(json.dumps(r))
             self.assertNotEqual(run(trial=dict(hidden,bm02SavedX='0,35,90,170')),0)
             for mode,base,other in (('engbm02drawing',t,tap),('engbm02tapdrawing',tap,t),
                                     ('engbm02suppresseddrawing',hidden,t),('engbm02lhdrawing',lh,tap),
-                                    ('engbm02finedrawing',fine,lh)):
+                                    ('engbm02finedrawing',fine,lh),('engbm02depthdrawing',depth,fine)):
                 existing=dict(entryPoint='SLDDRW',bm02Initial='4/0/0',bm02KeptX='0,35,90',
                               bm02Input='unchanged',bm02Repeat='unchanged',bm02InputSha256='d'*64)
                 draw=dict(base,**existing)

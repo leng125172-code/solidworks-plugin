@@ -16,7 +16,7 @@ namespace SWOffline {
 
         // Create ONLY the starting SLDDRW. The installed command owns every
         // subsequent edit and export. No changes to the source after SaveAs.
-        void PreparePlateInput(ref IModelDoc2 input,IModelDoc2 part,string path,string template,string format,string id,bool conflict=false){
+        void PreparePlateInput(ref IModelDoc2 input,IModelDoc2 part,string path,string template,string format,string id,bool conflict=false,bool depth=false){
             bool bm02=id=="bm02",seedWidth=id!="h13";
             double width=bm02?250:120,height=bm02?150:90;
             var seed=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFiles),
@@ -61,7 +61,7 @@ namespace SWOffline {
                 // Straight BM-02 holes keep the same factory layout as PartDraft,
                 // even when their metadata specifies two through taps.
                 if(bm02)Check(store.UsingSeed && bores.Length==(conflict?1:2) && !SheetPlan.NeedsCutPlan(bores),id+"InputBores");
-                plan=SheetPlan.Plate(set,bm02,width,height,bm02?15:20,bm02?null:bores,out var selected,out _,out _);
+                plan=SheetPlan.Plate(set,bm02,width,height,bm02?(depth?25:15):20,bm02?null:bores,out var selected,out _,out _);
                 Check(selected.name==profile.name && !plan.WidthOnAxis,id+"InputPlan");
                 main=Add(1,plan.X*.001,plan.Y*.001,plan.Scale);
                 PlateViews.ShowSideEdges(Add(4,plan.SideX*.001,plan.Y*.001,plan.Scale));
@@ -115,7 +115,7 @@ namespace SWOffline {
 
         string[] PlateAnchors(IModelDoc2 doc,string id,out string measuredX,bool conflict=false){
             bool bm02=id=="bm02",seedWidth=id!="h13";
-            var layout=new PlateViews((IDrawingDoc)doc,allowSections:seedWidth && !bm02);
+            var layout=new PlateViews((IDrawingDoc)doc,allowSections:seedWidth && (!bm02 || (facts.TryGetValue("bm02Bound",out var bound) && bound=="tap-depth-2")));
             var x=PlateCoordinates.Axis(layout.Main,0);
             var expectedX=conflict?new[]{0d,35}:bm02?new[]{0d,35,90}:seedWidth?new[]{0d,id=="h07"?75d:105d}:new[]{0d,15,45,75,105,120};
             var values=x.Select(d=>BoreGeometry.Mm(d.GetDimension2(0).SystemValue)).ToArray();
