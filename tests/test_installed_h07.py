@@ -1,0 +1,109 @@
+"""Installed H07 receipt checks. No VM or real transfers."""
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import check_installed_h07 as h07
+from check_engineer import verify_product
+
+
+A4='Pages: 1\nPage size: 595.28 x 841.89 pts (A4)\nPage rot: 0\n'
+A3='Pages: 1\nPage size: 1190.55 x 841.89 pts (A3)\nPage rot: 0\n'
+
+
+class InstalledH07(unittest.TestCase):
+    def setUp(self):
+        self.files={'demo.SLDPRT':b'part','demo-复核/demo-复核.SLDDRW':b'drawing',
+                    'demo-复核/demo-复核.pdf':b'pdf'}
+        self.digest=sha256(b'dll').hexdigest().upper()
+        self.trial=dict(stage='passed',commandIds='51,52,53',fixtureId='c'*32,entryPoint='SLDPRT',
+                        h07Bound='H07',h07Reopened='4',h07Source='unchanged',draftPair='saved',
+                        h07CutMm='4,6,10,10,15',h07Rim='75,45,15',h07SheetMm='210x297',
+                        partHash=sha256(b'part').hexdigest(),h07DrawingSha256=sha256(b'drawing').hexdigest(),
+                        h07PdfSha256=sha256(b'pdf').hexdigest())
+        self.row=dict(mode='engh07part',runId='a'*32,status='passed',phase='done',revision='29.5.1',
+                      engineerHash=self.digest,probeHash='B'*64,installModule=True,preloaded=False,
+                      loaded=True,unloaded=True,exitRequested=True,closed=True,exitOk=True,probeCleanup=True,
+                      beforeUnload=0,beforeClose=0,remaining=0,exitCode=0,loadCode=0,unloadCode=0,
+                      errorReport=False,eventCheck='clear',monitorCorePercent=2,monitorsBefore=0,
+                      remainingPids=[],monitorPids=[],observationSeconds=10,commandIds='51,52,53',
+                      detachedAt='2026-12-31T00:00:00+08:00',
+                      closeMethod='WM_CLOSE',inputPolicy='dedicated-win10',moduleBeforeLoad=False,
+                      templateHash=sha256(b'templates').hexdigest().upper(),h07FilesVerified=True,
+                      trial=self.trial)
+
+    def test_installed_session(self):
+        verify_product(self.row,h07.MODE,self.digest)
+        for key,value in dict(mode='h07part',runId='../bad',probeHash=self.digest,engineerHash='F'*64,
+                              closeMethod='forced',inputPolicy='other',moduleBeforeLoad=True,
+                              commandIds='41,42,43',inputChanged=False,h07FilesVerified=1,templateHash='',
+                              detachedAt='',h13FilesVerified=True,remainingPids=[1],beforeRegister=0,failedAt='close',unloaded=False).items():
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                verify_product({**self.row,key:value},h07.MODE,self.digest)
+
+    def test_native_receipt(self):
+        for key,value in dict(fixtureId='../bad',entryPoint='SLDDRW',h07Bound='H08',h07Reopened='3',
+                              h07Source='changed',draftPair='discarded',h07SheetMm='297x210',
+                              h07Rim='75,45,10',h07CutMm='4,6,10,15',h07Preview='ok',deliveryBlocked='yes',
+                              h07Pilot='ok',h13Bound='12',h07DrawingSha256='A'*64,h07PdfSha256='a'*63,partHash=self.trial['h07PdfSha256']).items():
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                verify_product(dict(self.row,trial={**self.trial,key:value}),h07.MODE,self.digest)
+
+    def test_page_orientation_and_count(self):
+        h07.check_page(A4,'210x297')
+        h07.check_page(A3,'420x297')
+        for info in (A3,A4.replace('Pages: 1','Pages: 2'),A4.replace('rot: 0','rot: 90'),
+                     A4.replace('841.89','830.00'),''):
+            with self.assertRaises(ValueError):
+                h07.check_page(info,'210x297')
+
+    def test_collect_and_reaudit(self):
+        with TemporaryDirectory() as tmp,patch.object(h07,'ROOT',Path(tmp)),\
+                patch.dict(os.environ,SW_TEST_HOST='win10'),patch.object(h07.subprocess,'run') as scp,\
+                patch.object(h07.subprocess,'check_output',return_value=A3) as pdfinfo:
+            stage=Path(tmp)/'stage'
+            out=stage/'acceptance-id'/'engh07part'
+            out.mkdir(parents=True)
+            (stage/'SWPlateAssistant.dll').write_bytes(b'dll')
+            (stage/'templates.json').write_bytes(b'templates')
+            self.trial['h07SheetMm']='420x297'
+            raw=json.dumps(self.row).encode()
+            (out/'result.json').write_bytes(raw)
+            folder='reports/runs/engh07part-'+self.row['runId']
+            (out/'controller.log').write_text('Trial evidence: '+folder+'\n')
+            run=Path(tmp)/folder
+            run.mkdir(parents=True)
+            (run/'output.log').write_bytes(raw)
+            fixture=self.trial['fixtureId']
+            def transfer(cmd,**kwargs):
+                self.assertEqual(cmd[0],'scp')
+                name=cmd[-1].relative_to(next(p for p in cmd[-1].parents if p.name==fixture)).as_posix()
+                self.assertEqual(cmd[-2],f'win10:AppData/Local/SWOffline/fixtures/{fixture}/{name}')
+                cmd[-1].write_bytes(self.files[name])
+            scp.side_effect=transfer
+            with patch.dict(os.environ,SW_TEST_HOST='win11'),self.assertRaises(ValueError):
+                h07.audit(stage,out,fetch=True)
+            scp.assert_not_called()
+            dest=h07.audit(stage,out,fetch=True)
+            self.assertEqual(dest,out/fixture)
+            self.assertEqual(pdfinfo.call_args.args[0],['pdfinfo',dest/'demo-复核/demo-复核.pdf'])
+            self.assertEqual(h07.audit(stage,out),dest)
+            with self.assertRaises(ValueError):
+                h07.audit(stage,out,fetch=True)
+            self.assertEqual(scp.call_count,3)
+            for name,content in self.files.items():
+                (dest/name).write_bytes(b'wrong')
+                with self.assertRaises(ValueError):
+                    h07.audit(stage,out)
+                (dest/name).write_bytes(content)
+            (stage/'templates.json').write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError,'template'):
+                h07.audit(stage,out)
+            (stage/'templates.json').write_bytes(b'templates')
+            (run/'output.log').write_bytes(b'unrelated')
+            with self.assertRaisesRegex(ValueError,'run evidence'):
+                h07.audit(stage,out)

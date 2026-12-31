@@ -10,7 +10,9 @@ namespace SWOffline {
     public sealed partial class DrawingTrial {
         void DraftTrial(IModelDoc2 original,IView view,string source,string folder,bool withNotes,bool multiple,bool stepped=false,bool slot=false,bool previewOnly=false,string control=null){
             bool h13Drawing=control=="engh13drawing";
-            bool h13Menu=h13Drawing || control=="engh13part";
+            bool h07=control=="engh07part";
+            string plateId=h07?"h07":"h13";
+            bool installedPlate=h07 || h13Drawing || control=="engh13part";
             const string title="安装板助手 · 坐标补标与交付";
             var root=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline");
             var pid=app.GetProcessID();
@@ -30,11 +32,11 @@ namespace SWOffline {
                 IntPtr dialog=IntPtr.Zero,button=IntPtr.Zero;
                 // The production command runs on the CAD UI thread before
                 // the corresponding button is available.
-                int dialogPolls=h13Menu?1200:150;
+                int dialogPolls=installedPlate?1200:150;
                 for(int i=0;i<dialogPolls;i++){
                     Thread.Sleep(100);
                     dialog=FindReview(pid,expectedTitle);
-                    if(confirmed!=IntPtr.Zero)Check(confirmed==dialog,"h13ReviewChanged");
+                    if(confirmed!=IntPtr.Zero)Check(confirmed==dialog,plateId+"ReviewChanged");
                     if(dialog!=IntPtr.Zero && (button=FindButton(dialog,caption))!=IntPtr.Zero)break;
                 }
                 try {
@@ -83,11 +85,11 @@ namespace SWOffline {
                     Check(button!=IntPtr.Zero && PostMessage(button,0xf5,IntPtr.Zero,IntPtr.Zero),"draftButton"+caption);
                     // The mixed-plate command runs synchronously on the frame
                     // thread. Do not cancel an accepted prompt after only 10s.
-                    int dismissPolls=h13Menu?dialogPolls:100;
+                    int dismissPolls=installedPlate?dialogPolls:100;
                     for(int i=0;i<dismissPolls && FindReview(pid,expectedTitle)==dialog;i++)Thread.Sleep(100);
                     Check(FindReview(pid,expectedTitle)!=dialog,"draftDismiss");
                 }finally{
-                    if(!h13Menu && dialog!=IntPtr.Zero && FindReview(pid,expectedTitle)==dialog)PostMessage(dialog,0x10,IntPtr.Zero,IntPtr.Zero);
+                    if(!installedPlate && dialog!=IntPtr.Zero && FindReview(pid,expectedTitle)==dialog)PostMessage(dialog,0x10,IntPtr.Zero,IntPtr.Zero);
                 }
                 Thread.Sleep(500);
             }
@@ -100,7 +102,7 @@ namespace SWOffline {
             }
             void WaitDone(){
                 string state="";
-                for(int i=0;i<(LayeredMode(control) || h13Menu?1200:400);i++){
+                for(int i=0;i<(LayeredMode(control) || installedPlate?1200:400);i++){
                     if(product!=null){
                         if(FindReview(pid,title)!=IntPtr.Zero)break;
                         try{
@@ -119,10 +121,10 @@ namespace SWOffline {
                 }
                 var h=FindReview(pid,title);
                 if(h!=IntPtr.Zero){
-                    if(h13Menu){
-                        CaptureH13Issue(h);
+                    if(installedPlate){
+                        CapturePlateIssue(h,plateId);
                         if(FindButton(h,"返回")!=IntPtr.Zero)ClickKnown("返回",h);
-                        Check(false,"h13CommandError");
+                        Check(false,plateId+"CommandError");
                     }
                     EnumChildWindows(h,(child,s)=>{
                         var b=new System.Text.StringBuilder(200);
@@ -143,15 +145,17 @@ namespace SWOffline {
             }
             facts["fixtureId"]=Path.GetFileName(folder);
             var before=ReadDrawing();
-            if(h13Menu){
+            if(installedPlate){
                 int sourceCount=h13Drawing?2:1;
                 var model13=h13Drawing?(IModelDoc2)view.ReferencedDocument:original;
+                string[] InspectPlate(IModelDoc2 document,bool delivered)=>h07?
+                    InspectH07(document,model13,delivered):InspectH13(document,model13,delivered);
                 var anchors13=h13Drawing?H13Anchors(original):null;
                 void CheckAnchors(IModelDoc2 drawing){
                     if(!h13Drawing)return;
-                    Check(anchors13.SequenceEqual(H13Anchors(drawing)),"h13XMoved");
+                    Check(anchors13.SequenceEqual(H13Anchors(drawing)),plateId+"XMoved");
                 }
-                Check(product!=null && app.GetDocumentCount()==sourceCount && ReferenceEquals(app.IActiveDoc2,original),"h13InstalledSource");
+                Check(product!=null && app.GetDocumentCount()==sourceCount && ReferenceEquals(app.IActiveDoc2,original),plateId+"InstalledSource");
                 Run("确认基准并补孔注");WaitDone();
                 var work13=app.IActiveDoc2;
                 var temporary=Directory.GetFiles(folder,"SWDraft-*.SLDDRW").Single();
@@ -160,16 +164,16 @@ namespace SWOffline {
                     work13 is IDrawingDoc && work13.GetPathName()==temporary &&
                     original.GetPathName()==source && !original.GetSaveFlag() && ReadDrawing().SequenceEqual(before) &&
                     !Directory.Exists(output13) && !File.Exists(output13);
-                Check(Owned(),"h13WorkingCopy");
+                Check(Owned(),plateId+"WorkingCopy");
                 string[] positions13=null;
-                try{CheckAnchors(work13);positions13=InspectH13(work13,model13,false);}
+                try{CheckAnchors(work13);positions13=InspectPlate(work13,false);}
                 catch(Exception ex) when(ex is InvalidDataException || ex is InvalidOperationException){
-                    facts["h13Check"]=ex is InvalidDataException?ex.Message.Split(' ')[0]:facts["stage"];
+                    facts[plateId+"Check"]=ex is InvalidDataException?ex.Message.Split(' ')[0]:facts["stage"];
                 }
                 // Ask the installed product to review exactly this working copy.
                 // No direct export, auxiliary drawing, annotation edit or fallback.
                 Check(Owned() && FindReview(pid,title)==IntPtr.Zero &&
-                    PostMessage(frame,0x111,new IntPtr(command),IntPtr.Zero),"h13ReviewPost");
+                    PostMessage(frame,0x111,new IntPtr(command),IntPtr.Zero),plateId+"ReviewPost");
                 IntPtr review13=IntPtr.Zero;
                 for(int i=0;i<1200;i++){
                     Thread.Sleep(100);
@@ -177,22 +181,22 @@ namespace SWOffline {
                     if(review13!=IntPtr.Zero && FindButton(review13,"放弃并删除副本")!=IntPtr.Zero)break;
                 }
                 Check(review13!=IntPtr.Zero && FindButton(review13,"放弃并删除副本")!=IntPtr.Zero &&
-                    FindButton(review13,"继续调整")!=IntPtr.Zero,"h13ReviewDialog");
+                    FindButton(review13,"继续调整")!=IntPtr.Zero,plateId+"ReviewDialog");
                 bool available=FindButton(review13,"已复核，另存两份")!=IntPtr.Zero;
-                facts["h13ReviewButton"]=available?"available":"blocked";
+                facts[plateId+"ReviewButton"]=available?"available":"blocked";
                 if(!available || positions13==null){
-                    if(!available)CaptureH13Issue(review13);
+                    if(!available)CapturePlateIssue(review13,plateId);
                     ClickKnown("放弃并删除副本",review13);Click("确认放弃");WaitDone();
                     Check(app.GetDocumentCount()==sourceCount && ReferenceEquals(app.IActiveDoc2,original) &&
                         !Directory.EnumerateFileSystemEntries(folder,"SWDraft-*").Any() &&
-                        !Directory.EnumerateDirectories(folder).Any() && !File.Exists(output13),"h13Discard");
-                    facts["h13Discard"]="clean";
-                    Check(false,available?"h13WorkingCopyInvalid":"h13DeliveryBlocked");
+                        !Directory.EnumerateDirectories(folder).Any() && !File.Exists(output13),plateId+"Discard");
+                    facts[plateId+"Discard"]="clean";
+                    Check(false,available?plateId+"WorkingCopyInvalid":plateId+"DeliveryBlocked");
                 }
                 ClickKnown("已复核，另存两份",review13);WaitDone();
                 Check(app.GetDocumentCount()==sourceCount && ReferenceEquals(app.IActiveDoc2,original) &&
                     !Directory.EnumerateFileSystemEntries(folder,"SWDraft-*").Any() &&
-                    !original.GetSaveFlag() && ReadDrawing().SequenceEqual(before),"h13OriginalActive");
+                    !original.GetSaveFlag() && ReadDrawing().SequenceEqual(before),plateId+"OriginalActive");
                 var stem13=Path.Combine(output13,"demo-复核");
                 var drawing13=stem13+".SLDDRW";
                 var pdf13=stem13+".pdf";
@@ -209,27 +213,27 @@ namespace SWOffline {
                     DeliveryFiles(opened) &&
                     new[]{drawing13,pdf13}.All(path=>File.Exists(path) &&
                         (File.GetAttributes(path)&FileAttributes.ReparsePoint)==0 && new FileInfo(path).Length>0);
-                Check(RealPair() && app.GetOpenDocumentByName(drawing13)==null,"h13Pair");
+                Check(RealPair() && app.GetOpenDocumentByName(drawing13)==null,plateId+"Pair");
                 var drawingHash=LayeredHash(drawing13);
                 var pdfHash=LayeredHash(pdf13);
                 int openError13=0,openWarning13=0;
                 var saved13=app.OpenDoc6(drawing13,3,1,"",ref openError13,ref openWarning13);
                 bool OwnDelivery()=>saved13 is IDrawingDoc && ReferenceEquals(app.IActiveDoc2,saved13) &&
                     app.GetDocumentCount()==sourceCount+1 && saved13.GetPathName()==drawing13;
-                Check(OwnDelivery(),"h13PairOpen");
+                Check(OwnDelivery(),plateId+"PairOpen");
                 try{
-                    Check(openError13==0 && openWarning13==0,"h13PairOpenStatus");
+                    Check(openError13==0 && openWarning13==0,plateId+"PairOpenStatus");
                     CheckAnchors(saved13);
-                    Check(positions13.SequenceEqual(InspectH13(saved13,model13,true)),"h13PairChanged");
+                    Check(positions13.SequenceEqual(InspectPlate(saved13,true)),plateId+"PairChanged");
                     if(h13Drawing){
-                        Check(OwnDelivery() && !saved13.GetSaveFlag(),"h13RepeatOwner");
-                        facts["h13OpenLock"]=File.Exists(lock13)?"present":"absent";
-                        Check(RealPair(true),"h13RepeatFiles");
+                        Check(OwnDelivery() && !saved13.GetSaveFlag(),plateId+"RepeatOwner");
+                        facts[plateId+"OpenLock"]=File.Exists(lock13)?"present":"absent";
+                        Check(RealPair(true),plateId+"RepeatFiles");
                         Run("确认基准并补孔注");WaitDone();
                         var again13=app.IActiveDoc2;
                         var repeatPath13=Directory.GetFiles(output13,"SWDraft-*.SLDDRW").Single();
                         Check(again13 is IDrawingDoc && again13.GetPathName()==repeatPath13 &&
-                            app.GetDocumentCount()==sourceCount+2,"h13RepeatCopy");
+                            app.GetDocumentCount()==sourceCount+2,plateId+"RepeatCopy");
                         bool same=false;
                         try{
                             CheckAnchors(again13);
@@ -240,26 +244,26 @@ namespace SWOffline {
                                 Run("放弃并删除副本");Click("确认放弃");WaitDone();
                             }
                         }
-                        Check(same,"h13RepeatChanged");
-                        Check(OwnDelivery() && !saved13.GetSaveFlag() && RealPair(true),"h13RepeatCleanup");
-                        Check(drawingHash==LayeredHash(drawing13) && pdfHash==LayeredHash(pdf13),"h13RepeatHashes");
-                        facts["h13Repeat"]="unchanged";
+                        Check(same,plateId+"RepeatChanged");
+                        Check(OwnDelivery() && !saved13.GetSaveFlag() && RealPair(true),plateId+"RepeatCleanup");
+                        Check(drawingHash==LayeredHash(drawing13) && pdfHash==LayeredHash(pdf13),plateId+"RepeatHashes");
+                        facts[plateId+"Repeat"]="unchanged";
                     }
                 }finally{
                     if(OwnDelivery() && !saved13.GetSaveFlag())app.CloseDoc(saved13.GetTitle());
                 }
                 Check(app.GetDocumentCount()==sourceCount && ReferenceEquals(app.IActiveDoc2,original) &&
                     app.GetOpenDocumentByName(drawing13)==null && RealPair() &&
-                    drawingHash==LayeredHash(drawing13) && pdfHash==LayeredHash(pdf13),"h13PairClose");
+                    drawingHash==LayeredHash(drawing13) && pdfHash==LayeredHash(pdf13),plateId+"PairClose");
                 if(h13Drawing){
                     CheckAnchors(original);
-                    facts["h13KeptX"]="0,15,45,75,105,120";
+                    facts[plateId+"KeptX"]="0,15,45,75,105,120";
                 }
                 facts["draftPair"]="saved";
-                facts["h13Delivery"]="SLDDRW+PDF";
-                facts["h13Reopened"]="3";
-                facts["h13PdfSha256"]=pdfHash;
-                facts["h13DrawingSha256"]=drawingHash;
+                facts[plateId+"Delivery"]="SLDDRW+PDF";
+                facts[plateId+"Reopened"]=h07?"4":"3";
+                facts[plateId+"PdfSha256"]=pdfHash;
+                facts[plateId+"DrawingSha256"]=drawingHash;
                 return;
             }
             if(ChannelMode(control) || GrooveMode(control) || LayeredMode(control)){
@@ -792,7 +796,7 @@ namespace SWOffline {
                 facts["draftSource"]="unchanged";
             }
         }
-        void CaptureH13Issue(IntPtr dialog){
+        void CapturePlateIssue(IntPtr dialog,string plateId){
             // Read only the product's reason codes. Never persist the dialog
             // contents, file paths or model metadata in the controller log.
             EnumChildWindows(dialog,(child,state)=>{
@@ -805,15 +809,15 @@ namespace SWOffline {
                     @"(?m)^([A-Z][0-9]{2,3}) ").Cast<System.Text.RegularExpressions.Match>()
                     .Select(m=>m.Groups[1].Value).Distinct().ToArray();
                 if(codes.Length==0)return true;
-                facts["h13Blockers"]=string.Join("/",codes);
-                if(codes.Contains("B18")){
+                facts[plateId+"Blockers"]=string.Join("/",codes);
+                if(plateId=="h13" && codes.Contains("B18")){
                     // Persist only a known synthetic site ID, never dialog text.
                     var site=System.Text.RegularExpressions.Regex.Match(msg,
                         @"B18 [^\r\n]* X=(15|45|75|105) Y=(15|45|75) mm");
                     if(site.Success){
                         int column=(int.Parse(site.Groups[1].Value)-15)/30;
                         int row=(75-int.Parse(site.Groups[2].Value))/30;
-                        facts["h13BlockedSite"]="H"+(1+4*row+column).ToString("00");
+                        facts[plateId+"BlockedSite"]="H"+(1+4*row+column).ToString("00");
                     }
                 }
                 return false;

@@ -18,7 +18,7 @@ elif (( $# == 1 )) && [[ $1 == restart ]]; then
     set -- engsave engload
 else
     for mode in "$@"; do
-        case "$mode" in engmenu|engcoordgap|engrepeat|engbundle|engholes|engh13part|engh13drawing|engtemplate|engclose|engslots|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel) ;; *) exit 2;; esac
+        case "$mode" in engmenu|engcoordgap|engrepeat|engbundle|engholes|engh07part|engh13part|engh13drawing|engtemplate|engclose|engslots|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel) ;; *) exit 2;; esac
     done
 fi
 out=$(mktemp -d "$stage/acceptance-XXXXXXXX")
@@ -39,6 +39,9 @@ for mode in "$@"; do
             files=(engstepped.pdf engstepped-12mm.pdf) ;;
         engpanel|engpartpanel)
             python3 tests/check_installed_panel.py "$mode" "$stage" "$out/$mode" --fetch
+            continue ;;
+        engh07part)
+            python3 -B tests/check_installed_h07.py "$stage" "$out/$mode" --fetch
             continue ;;
         engh13change)
             fixture=$(python3 -c 'import sys,json; print(json.load(open(sys.argv[1]))["trial"]["fixtureId"])' "$out/$mode/result.json")
