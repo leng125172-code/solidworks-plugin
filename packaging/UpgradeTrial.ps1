@@ -39,10 +39,17 @@ if($r.runId -ne $StepRun -or $r.phase -ne 'done' -or $r.exitCode -ne 0 -or
 if($PinnedH13Hash){
     # Only the clean exit of the last session matters for upgrade safety.
     # A retired menu run is never evidence of a successful H13 delivery.
+    # task.ps1 attaches probeCleanup to stdout after result.json is finalized.
+    # Verify the actual probe registrations again at the time of upgrade.
+    $probeId='{AE316C42-861B-409F-9284-C16D6321A673}'
+    foreach($key in @("HKLM:\SOFTWARE\SolidWorks\Addins\$probeId","HKLM:\Software\Classes\CLSID\$probeId",
+                      "HKCU:\Software\SolidWorks\AddInsStartup\$probeId",'Registry::HKEY_CLASSES_ROOT\SWOffline.Probe')){
+        if(Test-Path -LiteralPath $key){throw 'Unexpected probe registration'}
+    }
     if($r.mode -eq 'engh13change' -and (
        $r.status -ne 'passed' -or $r.trial.stage -ne 'passed' -or $r.h13FilesVerified -ne $true -or
        $r.trial.h13Source -ne 'unchanged' -or $r.trial.h13Stale -ne 'review-H20' -or
-       $r.beforeUnload -ne 0 -or $r.unloadCode -ne 0 -or $r.probeCleanup -ne $true)){
+       $r.beforeUnload -ne 0 -or $r.unloadCode -ne 0)){
         throw 'Unverified H13 model-change trial'
     }
     if($r.mode -notin 'h13part','engh13part','engh13drawing','engh13change' -or $r.revision -ne '29.5.1' -or
