@@ -37,6 +37,10 @@ internal static class TaperWitnessCases {
                 assert(m.First==1 && m.Second==0 && !m.Through && m.Diameter && m.Value==(m.Index==0?10:8),"H08 endpoint diameters");
                 foreach(int side in new[]{-1,1}){
                     var p=P(side,m.Index==1);
+                    var pair=edges[side==1?m.Second:m.First];
+                    var target=m.PickPoint(pair,side==1,true,20,out bool vertex);
+                    assert(vertex && target.Equals(p),"H08 paper selection uses the specified opening");
+                    Block(()=>m.PickPoint(pair,side!=1,true,20,out _),"H39");
                     assert(m.EndVertex(p,side,20) && !m.EndVertex(new Point(p.X,20-p.Y),side,20) &&
                         !m.EndVertex(p,-side,20) && !m.EndVertex(P(side,m.Index!=1),side,20),"H08 same rim only");
                 }

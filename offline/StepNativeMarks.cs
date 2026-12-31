@@ -45,6 +45,39 @@ namespace SWOffline.Layout {
                     Check(vertex!=null && At(Local(vertex),sign),"锥孔端点失效。");
                     return vertex;
                 }
+                void SelectOnSheet(){
+                    // A failed append may leave an arbitrary partial selection.
+                    // Start again in this section and recheck BOTH picks after each append.
+                    doc.ClearSelection2(true);
+                    Check(((IDrawingDoc)doc).ActivateView(v.Name),"[activate] 无法激活剖视图。");
+                    doc.ClearSelection2(true);
+                    var mgr=(ISelectionMgr)doc.SelectionManager;
+                    var pair=new[]{first,second};
+                    var picks=new Point[2];
+                    var vertices=new bool[2];
+                    for(int k=0;k<2;k++){
+                        Point local=picks[k]=item.PickPoint(pair[k].Ends,k==1,taper,thickness,out vertices[k]);
+                        var target=axis.Paper(local.X*layout.Scale,local.Y);
+                        string type=vertices[k]?"VERTEX":"EDGE";
+                        string tag=$"[pick-{type}-{k+1}-{item.Index}] ";
+                        Check(doc.Extension.SelectByID2("",type,target.X*.001,target.Y*.001,0,k!=0,0,null,0),
+                            tag+"无法在图纸上选择剖面实体。");
+                        bool Matches(int index){
+                            var selected=mgr.GetSelectedObject6(index,-1);
+                            int j=index-1;
+                            if(!vertices[j])return selected is IEdge edge && Edge(edge,pair[j].Ends);
+                            if(!(selected is IVertex pick))return false;
+                            var delta=Local(pick)-picks[j];
+                            return delta.Dot(delta)<1e-12;
+                        }
+                        Check(StepWitness.CheckSelection(v.Name,k+1,
+                            ()=>mgr.GetSelectedObjectCount2(-1),
+                            i=>(mgr.GetSelectedObject6(i,-1) as IView)?.Name,
+                            i=>mgr.DeSelect2(i,-1),
+                            i=>(mgr.GetSelectedObjectsDrawingView2(i,-1) as IView)?.Name,
+                            Matches),tag+"[verify] 选择数量、所属视图或实体引用不匹配。");
+                    }
+                }
                 bool Attached(IDisplayDimension d){
                     var refs=((IAnnotation)d.GetAnnotation()).GetAttachedEntities3() as object[];
                     if(item.DepthVertex.HasValue){
@@ -106,7 +139,8 @@ namespace SWOffline.Layout {
                     .Select(d=>new Mark(d,DisplayReader.Read(d))).ToArray();
                 doc.ClearSelection2(true);
                 try{
-                    Check(v.SelectEntity(Reference(first,-1),false) && v.SelectEntity(Reference(second,1),true),"无法选择剖面实体边。");
+                    if(!v.SelectEntity(Reference(first,-1),false) || !v.SelectEntity(Reference(second,1),true))
+                        SelectOnSheet();
                     var mark=(IDisplayDimension)(item.Angular?doc.AddDimension2(pos.X*.001,pos.Y*.001,0):
                         horizontal?doc.AddHorizontalDimension2(pos.X*.001,pos.Y*.001,0):
                         doc.AddVerticalDimension2(pos.X*.001,pos.Y*.001,0));

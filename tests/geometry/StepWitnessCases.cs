@@ -41,6 +41,11 @@ internal static class StepWitnessCases {
             LayeredHatchCheck.Check(cut,20,faces);
             var edges=loops.SelectMany(l=>l.Select((p,i)=>new[]{l[(i+1)%l.Length],p})).Reverse().ToArray();
             var marks=StepWitness.Read(cut,0,20,edges);
+            foreach(var mark in marks)foreach(bool second in new[]{false,true}){
+                var ends=edges[second?mark.Second:mark.First];
+                var pick=mark.PickPoint(ends,second,false,20,out bool vertex);
+                assert(!vertex && !ends.Contains(pick) && pick.Equals((ends[0]+ends[1])*.5),"H07 line selection");
+            }
             assert(marks.Where(m=>m.Diameter).Select(m=>m.Value).SequenceEqual(new[]{15d,10,6}) &&
                 marks.Single(m=>m.Through).Value==6,"through only on smallest diameter");
             var depths=marks.Where(m=>!m.Diameter).ToArray();

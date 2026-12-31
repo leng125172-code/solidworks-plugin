@@ -15,6 +15,41 @@ namespace SWOffline.Layout {
         internal bool BottomEnd=>Rear!=(Index==1);
         internal bool EndVertex(Point p,double sign,double thickness)=>
             Math.Abs(p.X-Center-sign*Value/2)<1e-6 && Math.Abs(p.Y-(BottomEnd?0:thickness))<1e-6;
+        // For section entities that the view cannot select directly, pick a
+        // wall interior or the exact design endpoint. Never snap to a corner
+        // when the intended reference is a line (notably for included angles).
+        internal Point PickPoint(Point[] ends,bool second,bool taper,double thickness,out bool vertex){
+            vertex=taper || second && DepthVertex.HasValue;
+            if(!vertex)return (ends[0]+ends[1])*.5;
+            bool Match(Point p)=>taper?EndVertex(p,second?1:-1,thickness):
+                (p-DepthVertex.Value).Dot(p-DepthVertex.Value)<1e-12;
+            if(Match(ends[0])==Match(ends[1]))
+                throw new InvalidDataException((taper?"H39":"H40")+" 剖面端点缺失或不唯一。");
+            return Match(ends[0])?ends[0]:ends[1];
+        }
+        // SelectionManager uses one-based indices. The only permissible extra
+        // selection is one copy of the drawing view that owns the section.
+        internal static bool CheckSelection(string view,int expected,Func<int> count,
+            Func<int,string> parent,Action<int> deselect,Func<int,string> owner,Func<int,bool> matches){
+            if(string.IsNullOrEmpty(view) || expected<1 || expected>2)return false;
+            int n=count();
+            if(n==expected+1){
+                int extra=0;
+                for(int i=1;i<=n;i++){
+                    string name=parent(i);
+                    if(name==null)continue;
+                    if(extra!=0 || name!=view)return false;
+                    extra=i;
+                }
+                if(extra==0)return false;
+                deselect(extra);
+                n=count();
+            }
+            if(n!=expected)return false;
+            for(int i=1;i<=n;i++)
+                if(owner(i)!=view || !matches(i))return false;
+            return true;
+        }
         StepWitness(int first,int second,int index,bool diameter,bool through,bool rear,double value,double center){
             First=first;Second=second;Index=index;Diameter=diameter;Through=through;Rear=rear;Value=value;Center=center;
         }
