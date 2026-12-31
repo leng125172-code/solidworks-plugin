@@ -157,6 +157,14 @@ try {
             Invoke-Button '锁定图纸格式版本'
             Assert-Editor ((Get-Field format).ReadOnly -and !(Get-Field formatBrowse).Enabled) 'format locked'
             $map.Parent.Parent.SelectedTab=$map.Parent
+            $map.CurrentCell=$map.Rows[1].Cells[1]
+            (Get-Field propertyName).SelectedItem='图号/规格'
+            Invoke-Button '填入当前行'
+            Assert-Editor ($map.Rows[0].Cells[1].Value -ceq '图号' -and
+                $map.Rows[1].Cells[1].Value -ceq '图号/规格') 'selected row only'
+            Invoke-Button '两处图号用“图号/规格”'
+            Assert-Corners '图号/规格'
+            Assert-Editor (!(Test-Path $file)) 'paired mapping requires explicit save'
             Edit-MappingCell 1 1 'DrawingCode'
             Invoke-Button '保存配置'
             Assert-Editor ($form.DialogResult -eq 'None' -and !(Test-Path $file) -and

@@ -9,7 +9,7 @@ using SWOffline.Layout;
 namespace SWOffline {
     // Controller-only access to the production read-only geometry checks.
     public sealed partial class Probe {
-        internal static void AuditH07(ISldWorks sw,IModelDoc2 doc,PlateViews views,IEdge widthEdge){
+        internal static void AuditH07(ISldWorks sw,IModelDoc2 doc,PlateViews views,IEdge widthEdge,string assemblyProfile){
             var pattern=new Pattern(views.Main);
             Require(pattern.Scheduled?.Length==1 && sw.IsSame(pattern.Far[1],widthEdge)==1,
                 "H07 上侧总宽边引用不符。");
@@ -22,12 +22,19 @@ namespace SWOffline {
             var profiles=store.Load(seed);
             var profile=profiles.profiles.Single(p=>p.name==profiles.Default);
             var zones=MatchZones((IDrawingDoc)doc,profile);
-            Require(store.UsingSeed && zones!=null,"H34 出厂配置不符。");
+            if(assemblyProfile==null){
+                Require(store.UsingSeed && zones!=null,"H34 出厂配置不符。");
+            }else{
+                Require(!store.UsingSeed && zones!=null && profile.name=="GB-A3" &&
+                    Profiles.DrawingProfile.FormatDigest(ProfilePath()).ToLowerInvariant()==assemblyProfile &&
+                    profile.fields.Count==1 && profile.fields[0].target=="图样代号" &&
+                    profile.fields[0].property=="图号/规格","H34 装配体样件模板或图号映射不符。");
+            }
         }
     }
     public sealed partial class DrawingTrial {
         // Read the product's actual drawing twice, before delivery and after reopening.
-        string[] InspectH07(IModelDoc2 doc,IModelDoc2 part,bool delivered){
+        string[] InspectH07(IModelDoc2 doc,IModelDoc2 part,bool delivered,string assemblyProfile=null){
             var drawing=(IDrawingDoc)doc;
             var phase=delivered?"h07Saved":"h07Work";
             var actual=Views(drawing).ToArray();
@@ -91,7 +98,7 @@ namespace SWOffline {
             Check(!widthAnn.IsDangling() && attached?.Length==1 && attached[0] is IEdge,phase+"WidthRef");
             var widthEdge=(IEdge)attached[0];
             facts["stage"]=phase+"References";
-            Probe.AuditH07(app,doc,views,widthEdge);
+            Probe.AuditH07(app,doc,views,widthEdge,assemblyProfile);
             facts[phase+"References"]="verified";
             var callout=main.Single(d=>d.IsHoleCallout());
             var ann=(IAnnotation)callout.GetAnnotation();

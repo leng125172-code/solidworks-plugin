@@ -32,6 +32,18 @@ class InstalledCommandChecks(unittest.TestCase):
             with self.subTest(key=key),self.assertRaises(ValueError):
                 check(dict(data,trial={**trial,key:value}))
 
+    def test_assembly_title_requires_one_real_value_in_each_cell(self):
+        from check_assembly import verify_assembly_title
+        number=('DEMO-001',(378,271,398,275))
+        name=('自建样板',(379,256,392,261))
+        verify_assembly_title([name,number])
+        for words in ([name], [number], [name,number,number],
+                      [name,number,('“图样代号”',number[1])],
+                      [name,('DEMO-001',name[1])], [name,('DEMO-001',(352,271,383,275))],
+                      [number,('自建样板',number[1])], [name,('DEMO-002',number[1])]):
+            with self.subTest(words=words),self.assertRaises(ValueError):
+                verify_assembly_title(words)
+
     def h13_session(self,mode='engh13part'):
         trial=dict(self.session['trial'],fixtureId='b'*32,entryPoint='SLDPRT',h13Views='3',h13Bound='12',
                    h13SheetMm='420x297',h13HiddenViews='visible/visible/visible',h13Dimensions='23/1/0',

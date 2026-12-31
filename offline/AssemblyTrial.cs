@@ -192,7 +192,7 @@ namespace SWOffline {
                 Check(copy is IDrawingDoc && copy.GetPathName()==temporary && app.GetDocumentCount()==3 &&
                     Sources() && !Directory.Exists(output),"assemblyWork");
                 string inspectionFailure=null;
-                try{InspectH07(copy,part,false);}
+                try{InspectH07(copy,part,false,facts["assemblyProfileSha256"]);}
                 catch(Exception ex) when(ex is InvalidDataException || ex is InvalidOperationException){
                     inspectionFailure=ex is InvalidDataException?ex.Message.Split(' ')[0]:facts["stage"];
                     facts["assemblyCheck"]=inspectionFailure;
@@ -239,8 +239,8 @@ namespace SWOffline {
                 facts["assemblyExport"]="PDF";
             }finally{
                 if(profileOwned){
-                    Check((File.GetAttributes(settings)&FileAttributes.ReparsePoint)==0 &&
-                        LayeredHash(settings)==facts["assemblyProfileSha256"],"assemblyProfileChanged");
+                    if((File.GetAttributes(settings)&FileAttributes.ReparsePoint)!=0 ||
+                        LayeredHash(settings)!=facts["assemblyProfileSha256"])Check(false,"assemblyProfileChanged");
                     File.Move(settings,Path.Combine(folder,"used-profile.json"));
                     facts["assemblyProfile"]="archived";
                 }
