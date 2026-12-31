@@ -215,6 +215,10 @@ if($original.mode -cin 'engbm02compoundpart','engbm02compounddrawing'){
     Reject bm02Rim '35,30,5/90,30,5' -Trial
     Reject bm02TapDesign 'M6x1-6H:15/M6x1-6H:15' -Trial
     Reject bm02WorkSegments '1/1' -Trial
+    Reject bm02WorkXRefs 'E/E+S/E+S' -Trial
+    Reject bm02SavedXRefs 'E/E+S/E+S' -Trial
+    Reject bm02WorkYRefs 'E/E+S/E+E' -Trial
+    Reject bm02SavedYRefs 'E/E+S/E+E' -Trial
     Reject bm02SavedPrinted0 'M6' -Trial
     Reject bm02SavedPrinted1 'M6:CB10Z4' -Trial
     Reject bm02SavedFace 'both' -Trial

@@ -461,6 +461,9 @@ function Assert-BM02Delivery($Report) {
         $facts.bm02Bound='tap-compound-2'
         $facts.bm02TapDesign='M6x1-6H:14/M6x1-6H:10'
         $facts.bm02Rim='35,30,7/90,30,10'
+        # The compound fixture references model edges on both ordinate axes.
+        $view.XRefs='E/E+E/E+E'
+        $view.YRefs='E/E+E/E+E'
         $view.Face='front/front'
         $view.Segments='2/2'
         $view.Threads='2'

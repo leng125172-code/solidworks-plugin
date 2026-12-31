@@ -123,6 +123,7 @@ namespace SWOffline.Layout {
             var m=pair.Mouth;var d=pair.Pilot;
             Require(a.Visible==(int)swAnnotationVisibilityState_e.swAnnotationVisible,"合注不可见");
             Require(a.GetLeaderCount()==1,"合注引线数量不符");
+            Require(a.GetLeaderStyle()==(int)swLeaderStyle_e.swUNDERLINED,"合注引线样式未设置");
             Require(Same(Edge(a),Edge(Ann(m))),"引线未指向外圆");
             Require(pair.Note.IncludeDimPrefixSuffixTolerance,"合注尺寸格式不符");
             Require(new[]{d,m}.All(t=>t.IsHoleCallout() && !t.ShowParenthesis && !t.GetOverride() &&
@@ -197,6 +198,10 @@ namespace SWOffline.Layout {
             Require(pair.Note!=null,"无法合并原生引用");
             pair.Note.IncludeDimPrefixSuffixTolerance=true;
             var annotation=(IAnnotation)pair.Note.GetAnnotation();
+            // The shelf must belong to the linked note so that moving it
+            // cannot strand a separate line on the drawing.
+            Require(annotation.SetLeader3((int)swLeaderStyle_e.swUNDERLINED,(int)swLeaderSide_e.swLS_SMART,
+                true,false,false,false)==0,"合注引线样式未设置");
             Require(annotation.SetPosition2(x,y,0),"合注无法定位");
             Ann(pair.Pilot).Visible=Hidden;
             Ann(pair.Mouth).Visible=Hidden;
