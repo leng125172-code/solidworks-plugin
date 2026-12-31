@@ -22,10 +22,18 @@ namespace SWOffline.Layout {
         internal static bool NeedsCutPlan(BoreGeometry[] bores)=>
             bores.Any(b=>b.Size.SectionOnly) || bores.Count(b=>b.Size.NeedsSection)>1;
 
-        // Select the same route when planning a new sheet and annotating
-        // an existing three-view plate. A lone rear profile still needs its section.
-        internal static bool ThreeViewPlate(BoreGeometry[] bores)=>
-            bores!=null && bores.Length>1 && DrillLayout.NeedsRear(bores) && bores.Any(b=>b.Size.SectionOnly);
+        // Profile depth and direction must be provable from the bound design
+        // and native leader. Neither hole count nor a rear feature proves this.
+        // Recheck the actual label and the solid on the working and saved sheets.
+        internal static bool ThreeViewPlate(BoreGeometry[] bores){
+            if(bores==null || !bores.Any(b=>b.Size.SectionOnly))return false;
+            foreach(var bore in bores){
+                if(bore.Size.SectionOnly)BoreGeometry.ProfileSuffix(bore.Size);
+                if(String.IsNullOrWhiteSpace(bore.Size.Basis))
+                    throw new InvalidDataException("H20 孔位缺少逐孔设计依据。");
+            }
+            return true;
+        }
 
         // Four columns by three rows as in the approved plate. Positions
         // are paper offsets from the plate centre, never model dimensions.
@@ -183,7 +191,7 @@ namespace SWOffline.Layout {
                             if(frontX>=sideX || frontY<=isoY || !Available(main,2) || !Available(side,5) ||
                                main.Conflicts(side,5) || main.Conflicts(axon,5) || side.Conflicts(axon,threeViews?Math.Max(5,gap):5))continue;
                             if(threeViews)
-                                return new SheetPlan(frontX,frontY,sideX,sideX,isoY,k,ratio,widthOnAxis:true);
+                                return new SheetPlan(frontX,frontY,sideX,sideX,isoY,k,ratio,widthOnAxis:bores.Length>1);
                             var occupied=new[]{main,side,axon};
                             foreach(var cuts in planes){
                                 if(--budget<0)return null;

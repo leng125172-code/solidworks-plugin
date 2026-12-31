@@ -70,7 +70,7 @@ namespace SWOffline {
                 if(SheetPlan.NeedsCutPlan(measured)){
                     // Validate the individual profile in model coordinates before
                     // fitting a sheet. Pattern rechecks the actual view on creation.
-                    if(measured.Length==1)ModelHoleSchedule.Bind(part,config,measured,null,out _);
+                    ModelHoleSchedule.Bind(part,config,measured,null,out _);
                     var lower=LayeredReader.Bounds(body,-1);
                     cuts=measured.Select(b=>new BoreGeometry{Size=b.Size,
                         X=Math.Round(b.X-BoreGeometry.Mm(lower[0]),6),

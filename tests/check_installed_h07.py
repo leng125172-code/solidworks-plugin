@@ -1,6 +1,8 @@
 """Check original H07 files from the installed menu. No visual or print acceptance."""
 from hashlib import sha256
+from io import BytesIO
 import json
+from math import dist
 import os
 from pathlib import Path
 import re
@@ -8,6 +10,9 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from check_drawing import require
+from check_slots import segments
+from h13_callouts import check_rows
+from h13_threads import pdf_words
 from offline_host import host_alias
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -31,8 +36,8 @@ def verify_delivery(data,mode=MODE):
         require(isinstance(data.get(key),str) and re.fullmatch('[0-9A-F]{64}',data[key]),key)
     for record,key in ((data,'runId'),(trial,'fixtureId')):
         require(isinstance(record.get(key),str) and re.fullmatch('[0-9a-f]{32}',record[key]),key)
-    expected=dict(entryPoint='SLDPRT',h07Bound='H07',h07Reopened='4',h07Source='unchanged',
-                  draftPair='saved',h07CutMm='4,6,10,10,15',h07Rim='75,45,15')
+    expected=dict(entryPoint='SLDPRT',h07Bound='H07',h07Reopened='3',h07Source='unchanged',
+                  draftPair='saved',h07ReviewButton='available',h07Delivery='SLDDRW+PDF',h07Rim='75,45,15')
     if mode==DRAWING:
         expected.update(entryPoint='SLDDRW',h07Input='unchanged',h07Initial='3/0/0',
                         h07KeptX='0,75',h07Repeat='unchanged')
@@ -43,15 +48,18 @@ def verify_delivery(data,mode=MODE):
         require(trial.get(key)==value,key)
     require(trial.get('h07SheetMm') in SHEETS,'H07 sheet')
     for prefix in ('h07Work','h07Saved'):
+        # Read each diameter paired with its depth, not a sorted list of lengths.
         for suffix,value in dict(X='0,75',Y='0,45,90',Widths='120',XOverrides='0',YOverrides='0',
-                                 Marks='D10,D15,D6,Z10,Z4',References='verified').items():
+                                 Views='3',Sections='0',Face='front',
+                                 Marks='D6:THRU,D10:Z10,D15:Z4',References='verified').items():
             require(trial.get(prefix+suffix)==value,prefix+suffix)
         for axis,count in (('X',2),('Y',3)):
             refs=trial.get(prefix+axis+'Refs')
             require(isinstance(refs,str) and len(refs.split('/'))==count and
-                    all(re.fullmatch(r'[0-9]+(?:\+[0-9]+)*',ref) for ref in refs.split('/')),
+                    all(re.fullmatch(r'[ES](?:\+[ES])*',ref) and 'E' in ref for ref in refs.split('/')),
                     prefix+axis+'Refs')
-    forbidden=('h13','h07Preview','h07Auxiliary','h07Discard','h07Pilot','h07Blockers','draftDiscard','deliveryBlocked')
+    forbidden=('h13','h07Preview','h07Auxiliary','h07Discard','h07Pilot','h07Blockers',
+               'h07Check','h07Cut','h07Section','draftDiscard','deliveryBlocked')
     require(not any(k.startswith(forbidden) for k in trial),'diagnostic or blocked')
     hashes=[trial.get(key) for key in BY_MODE[mode].values()]
     require(all(isinstance(h,str) and re.fullmatch('[0-9a-f]{64}',h) for h in hashes)
@@ -64,6 +72,29 @@ def check_page(info,sheet):
             and re.search(r'^Page rot:\s+0\s*$',info,re.M) and size
             and all(abs(float(n)*25.4/72-mm)<.2 for n,mm in zip(size.groups(),SHEETS[sheet])),
             'one H07 sheet matching the reopened drawing')
+
+
+def check_printed_hole(lines,words):
+    # A4 and A3 share the four-millimetre printed text style. Find the shelf
+    # from the top row, without fixing it to any particular paper position.
+    text=''.join(word for word,_ in words)
+    require(not re.search(r'([A-Z])\s*[-–—−]\s*\1',text),'H07 unexpected section caption')
+    require(text.count('穿')==1,'H07 expected one through-hole annotation')
+    (x0,y0,x1,y1),=(box for word,box in words if '穿' in word)
+    x,y=(x0+x1)/2,(y0+y1)/2
+    shelves=[(a,b) for a,b in lines if abs(a[1]-b[1])<.05 and abs(a[0]-b[0])>10
+             and min(a[0],b[0])<=x<=max(a[0],b[0]) and abs(a[1]-y-2.5)<1]
+    require(len(shelves)==1,'H07 missing or repeated shelf')
+    elbows=[p for p in shelves[0] for a,b in lines if min(dist(p,a),dist(p,b))<.1
+            and abs(a[0]-b[0])>1 and abs(a[1]-b[1])>1 and dist(a,b)>5]
+    require(len(elbows)==1,'H07 missing or ambiguous leader')
+    check_rows('H07',elbows[0],lines,words)
+
+
+def check_pdf(raw):
+    svg=subprocess.run(['pdftocairo','-svg','-','-'],input=raw,stdout=subprocess.PIPE,
+                       check=True,timeout=30).stdout
+    check_printed_hole(list(segments(BytesIO(svg))),pdf_words(raw))
 
 
 def check_files(root,trial,mode=MODE):
@@ -105,9 +136,12 @@ def audit(stage,out,fetch=False):
             root.rename(dest)
     else:
         check_files(dest,trial,mode)
-    # Retain the exact files for investigation even if the PDF size fails.
+    # Retain the exact files for investigation even if the printed output fails.
     check_page(subprocess.check_output(['pdfinfo',dest/(STEM+'.pdf')],env=dict(os.environ,LC_ALL='C'),
                                        text=True,errors='replace',timeout=15),trial['h07SheetMm'])
+    pdf=(dest/(STEM+'.pdf')).read_bytes()
+    require(sha256(pdf).hexdigest()==trial['h07PdfSha256'],'H07 PDF changed')
+    check_pdf(pdf)
     return dest
 
 
@@ -119,5 +153,5 @@ if __name__=='__main__':
     parser.add_argument('--fetch',action='store_true')
     args=parser.parse_args()
     dest=audit(args.stage,args.out,args.fetch)
-    print('Installed H07 files and sheet checked:',dest)
+    print('Installed H07 files, sheet and printed callout checked:',dest)
     print('Visual review and physical print acceptance pending.')

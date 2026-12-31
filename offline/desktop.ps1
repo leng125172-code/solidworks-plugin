@@ -327,11 +327,10 @@ try {
                     h13Delivery='SLDDRW+PDF';h13Reopened='3';h13Source='unchanged';commandIds=$r.commandIds}
         $digests=@('h13PdfSha256','h13DrawingSha256','partHash')
         if($installedH07){
-            $required=@{stage='passed';entryPoint='SLDPRT';h07Bound='H07';h07Reopened='4'
-                        h07Source='unchanged';draftPair='saved';commandIds=$r.commandIds}
+            $required=@{stage='passed';entryPoint='SLDPRT';h07Bound='H07';h07Reopened='3'
+                        h07Source='unchanged';draftPair='saved';commandIds=$r.commandIds
+                        h07ReviewButton='available';h07Delivery='SLDDRW+PDF';h07Rim='75,45,15'}
             $digests=@('h07PdfSha256','h07DrawingSha256','partHash')
-            $required.h07CutMm='4,6,10,10,15'
-            $required.h07Rim='75,45,15'
             if($r.trial['h07SheetMm'] -isnot [string] -or $r.trial['h07SheetMm'] -notin '210x297','420x297'){throw 'H07 sheet size mismatch'}
             foreach($prefix in 'h07Work','h07Saved'){
                 $required[$prefix+'X']='0,75'
@@ -339,13 +338,16 @@ try {
                 $required[$prefix+'Widths']='120'
                 $required[$prefix+'XOverrides']='0'
                 $required[$prefix+'YOverrides']='0'
-                $required[$prefix+'Marks']='D10,D15,D6,Z10,Z4'
+                $required[$prefix+'Views']='3'
+                $required[$prefix+'Sections']='0'
+                $required[$prefix+'Face']='front'
+                $required[$prefix+'Marks']='D6:THRU,D10:Z10,D15:Z4'
                 $required[$prefix+'References']='verified'
                 foreach($axis in 'X','Y'){
                     $count=if($axis -eq 'X'){2}else{3}
                     $refs=$r.trial[$prefix+$axis+'Refs']
                     if($refs -isnot [string] -or $refs.Split('/').Length -ne $count -or
-                        @($refs.Split('/') -cnotmatch '^[0-9]+(?:\+[0-9]+)*\z').Count -ne 0){
+                        @($refs.Split('/') -cnotmatch '^(?=.*E)[ES](?:\+[ES])*\z').Count -ne 0){
                         throw 'Invalid H07 ordinate references'
                     }
                 }
@@ -357,10 +359,10 @@ try {
                 $required.h07KeptX='0,75'
                 $required.h07Repeat='unchanged'
                 $digests+='h07InputSha256'
-            }elseif($r.trial.Keys -match '^h07(Input|Initial|KeptX|Repeat)'){
+            }elseif($r.trial.Keys -match '^h07(Input|Initial|KeptX|Repeat|OpenLock)'){
                 throw 'Unexpected H07 existing drawing evidence'
             }
-            if($r.moduleBeforeLoad -ne $false -or $r.trial.Keys -match '^(h13|h07(Preview|Auxiliary|Discard|Pilot|Blockers|Check)|draftDiscard)'){
+            if($r.moduleBeforeLoad -ne $false -or $r.trial.Keys -match '^(h13|h07(Preview|Auxiliary|Discard|Pilot|Blockers|Check|Cut|Section)|draftDiscard)'){
                 throw 'Unexpected H07 evidence'
             }
         }elseif($Mode -eq 'engh13change'){

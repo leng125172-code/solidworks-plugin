@@ -261,7 +261,7 @@ namespace SWOffline {
                 }
                 facts["draftPair"]="saved";
                 facts[plateId+"Delivery"]="SLDDRW+PDF";
-                facts[plateId+"Reopened"]=h07?"4":"3";
+                facts[plateId+"Reopened"]=h07?facts["h07SavedViews"]:"3";
                 facts[plateId+"PdfSha256"]=pdfHash;
                 facts[plateId+"DrawingSha256"]=drawingHash;
                 return;

@@ -181,7 +181,7 @@ internal static class MixedHoleCases {
         assert(!SheetPlan.NeedsCutPlan(bores.Take(2).ToArray()) &&
             !SheetPlan.NeedsCutPlan(bores.Skip(3).Take(2).ToArray()) && SheetPlan.NeedsCutPlan(bores),
             "ordinary, flat blind and counterbore plates keep their route, H13 still preplans");
-        // Standalone profiles need an axial section even when cut from the rear.
+        // A bound native profile can use its leader on either processing face.
         // Reflect the actual wall rings rather than changing a face flag.
         foreach(var (number,marks) in new[]{(7,5),(8,2),(12,7)})
         foreach(bool rear in new[]{false,true}){
@@ -192,8 +192,8 @@ internal static class MixedHoleCases {
             var single=new[]{ForCallout(profile,true)};
             string name=$"H{number:00} standalone {(rear?"rear":"front")}";
             assert(single[0].Size.Type==one.Size.Type && single[0].Size.Face==(rear?Side.Rear:Side.Front) &&
-                SheetPlan.NeedsCutPlan(single) && !SheetPlan.ThreeViewPlate(single),
-                name+" must reserve the axial section");
+                SheetPlan.NeedsCutPlan(single),name+" needs profile planning");
+            Reject("H46",()=>SheetPlan.ThreeViewPlate(single));
             Reject("H46",()=>ProfileSuffix(single[0].Size));
             assert(!HiddenRearOnly(single),name+" cannot assume a hidden mouth before binding");
             var item=properties["SWP_Hole_"+number];
@@ -202,6 +202,7 @@ internal static class MixedHoleCases {
             var measured=new HoleDesign.Site(record.Site.Id,profile.X,profile.Y,profile.Profile);
             HoleDesign.Group(new[]{measured},new[]{record},"Plate","R1");
             single[0].Size=new Spec(single[0].Size,record);
+            assert(SheetPlan.ThreeViewPlate(single),name+" does not add an extra section for a complete leader");
             assert(HiddenRearOnly(single)==(number==12 && rear),name+" hidden-line preflight");
             assert(!HiddenRearOnly(single.Append(bores[0]).ToArray()),name+" do not skip missing front rim");
             var section=LayeredSections.DrawingCuts(120,90,20,single,false).Single();
@@ -214,7 +215,7 @@ internal static class MixedHoleCases {
             !HiddenRearOnly(new[]{bores[4]}),"no schedule, empty and rear through counterbore must have visible rims");
         assert(SheetPlan.ThreeViewPlate(bores) && SheetPlan.ThreeViewPlate(bores.Reverse().ToArray()) &&
             !SheetPlan.ThreeViewPlate(null) &&
-            !SheetPlan.ThreeViewPlate(bores.Where(b=>b.Size.Face!=Side.Rear).ToArray()) &&
+            SheetPlan.ThreeViewPlate(bores.Where(b=>b.Size.Face!=Side.Rear).ToArray()) &&
             !SheetPlan.ThreeViewPlate(bores.Where(b=>!b.Size.SectionOnly).ToArray()),
             "mixed plate routing depends on actual bore geometry, not IDs or ordering");
         var mixed=SheetPlan.Plate(factory,true,120,90,20,bores,out paper,out reason,out offer);

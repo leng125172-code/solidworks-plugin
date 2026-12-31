@@ -125,13 +125,15 @@ print(json.dumps(r))
         from unittest.mock import patch
         mode='engh07part'
         trial=dict(stage='passed',entryPoint='SLDPRT',h07Bound='H07',draftPair='saved',
-                   h07Reopened='4',h07Source='unchanged',partHash='c'*64,h07CutMm='4,6,10,10,15',
+                   h07Reopened='3',h07Source='unchanged',partHash='c'*64,
+                   h07ReviewButton='available',h07Delivery='SLDDRW+PDF',
                    h07Rim='75,45,15',h07SheetMm='420x297',h07PdfSha256='a'*64,
                    h07DrawingSha256='b'*64,commandIds='1,2,3',fixtureId='a'*32)
         for prefix in ('h07Work','h07Saved'):
             trial.update({prefix+k:v for k,v in dict(X='0,75',Y='0,45,90',Widths='120',
-                XOverrides='0',YOverrides='0',XRefs='1/1+1',YRefs='1/1+1/1+1',
-                Marks='D10,D15,D6,Z10,Z4',References='verified').items()})
+                XOverrides='0',YOverrides='0',XRefs='E/E+E',YRefs='E/E+S/E+E',
+                Views='3',Sections='0',Face='front',
+                Marks='D6:THRU,D10:Z10,D15:Z4',References='verified').items()})
         report=dict(mode=mode,trial=trial,revision='29.5.1',closeMethod='WM_CLOSE',commandIds='1,2,3',
                     preloaded=False,loaded=True,unloaded=True,installModule=True,engineerHash='A'*64,
                     templateHash='B'*64,probeHash='C'*64,h07FilesVerified=True,loadCode=0,unloadCode=0,
@@ -155,9 +157,13 @@ print(json.dumps(r))
             for diff in (dict(h13Template={}),dict(h07FilesVerified=False),dict(remaining=1),
                          dict(moduleBeforeLoad=True),dict(inputChanged=False),dict(beforeClose=1)):
                 self.assertNotEqual(run(**diff),0,diff)
-            for diff in (dict(h07Reopened='3'),dict(h13Views='3'),dict(h07Discard='clean'),
+            for diff in (dict(h07Reopened='4'),dict(h13Views='3'),dict(h07Discard='clean'),
+                         dict(h07WorkViews='4'),dict(h07SavedSections='1'),dict(h07CutMm='4,6,10,10,15'),
+                         dict(h07WorkFace='rear'),dict(h07SavedMarks='D6:THRU,D10:Z4,D15:Z10'),
+                         dict(h07SavedXRefs='E/S'),dict(h07ReviewButton='blocked'),
                          dict(h07PdfSha256=trial['h07DrawingSha256'])):
                 self.assertNotEqual(run(trial=dict(trial,**diff)),0,diff)
+                self.assertNotEqual(supplement({**trial,**drawing,**diff}),0,diff)
         with patch.dict(os.environ,SW_TEST_HOST='other'):
             self.assertEqual(self.sample('interrupt',mode).returncode,2)
         with patch.dict(os.environ,SW_TEST_HOST='win10',SW_H13_PROFILE_SHA256='A'*64):

@@ -11,7 +11,8 @@ namespace SWOffline.Layout {
         // This route is only for fully scheduled plates with no section views.
         internal static BoreSectionAudit.Row[] CheckThreeViews(PlateViews views,BoreGeometry[] holes,string stamp){
             if(!SheetPlan.ThreeViewPlate(holes) || views.All.Count!=3 || views.Side==null || views.Iso==null ||
-                views.Back!=null || views.All.Any(v=>v.GetDisplayMode2()!=(int)swDisplayMode_e.swHIDDEN_GREYED))
+                views.Back!=null || views.All.Any(v=>v.GetDisplayMode2()!=(int)swDisplayMode_e.swHIDDEN_GREYED &&
+                    !(v==views.Main && !DrillLayout.NeedsRear(holes) && v.GetDisplayMode2()==(int)swDisplayMode_e.swHIDDEN)))
                 throw new InvalidDataException("H31 请核对三视图、加工方向及隐藏线。");
             var front=new ViewEnvelope(views.Main);
             var side=new ViewEnvelope(views.Side);

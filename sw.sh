@@ -54,29 +54,29 @@ def installed_delivery(data):
     digests=['h13PdfSha256','h13DrawingSha256','partHash']
     h07=sys.argv[2] in ('engh07part','engh07drawing')
     if h07:
-        expected=dict(stage='passed',entryPoint='SLDPRT',h07Bound='H07',h07Reopened='4',
-                      h07Source='unchanged',draftPair='saved',h07CutMm='4,6,10,10,15',h07Rim='75,45,15')
+        expected=dict(stage='passed',entryPoint='SLDPRT',h07Bound='H07',h07Reopened='3',
+                      h07Source='unchanged',draftPair='saved',h07ReviewButton='available',h07Delivery='SLDDRW+PDF',h07Rim='75,45,15')
         digests=['h07PdfSha256','h07DrawingSha256','partHash']
         if trial.get('h07SheetMm') not in ('210x297','420x297'):
             return False
         for prefix in ('h07Work','h07Saved'):
             for suffix,value in dict(X='0,75',Y='0,45,90',Widths='120',XOverrides='0',YOverrides='0',
-                                     Marks='D10,D15,D6,Z10,Z4',References='verified').items():
+                                     Views='3',Sections='0',Face='front',Marks='D6:THRU,D10:Z10,D15:Z4',References='verified').items():
                 expected[prefix+suffix]=value
             for axis,count in (('X',2),('Y',3)):
                 refs=trial.get(prefix+axis+'Refs')
                 if (not isinstance(refs,str) or len(refs.split('/'))!=count or
-                        not all(re.fullmatch(r'[0-9]+(?:\+[0-9]+)*',ref) for ref in refs.split('/'))):
+                        not all(re.fullmatch(r'[ES](?:\+[ES])*',ref) and 'E' in ref for ref in refs.split('/'))):
                     return False
         if sys.argv[2]=='engh07drawing':
             expected.update(entryPoint='SLDDRW',h07Input='unchanged',h07Initial='3/0/0',
                             h07KeptX='0,75',h07Repeat='unchanged')
             digests.append('h07InputSha256')
-        elif any(k.startswith(('h07Input','h07Initial','h07KeptX','h07Repeat')) for k in trial):
+        elif any(k.startswith(('h07Input','h07Initial','h07KeptX','h07Repeat','h07OpenLock')) for k in trial):
             return False
         if (data.get('inputPolicy')!='dedicated-win10' or 'inputChanged' in data
                 or data.get('moduleBeforeLoad') is not False or any(k.startswith('h13') for k in data)
-                or any(k.startswith(('h13','h07Preview','h07Auxiliary','h07Discard','h07Pilot','h07Blockers','h07Check','draftDiscard')) for k in trial)):
+                or any(k.startswith(('h13','h07Cut','h07Section','h07Preview','h07Auxiliary','h07Discard','h07Pilot','h07Blockers','h07Check','draftDiscard','deliveryBlocked')) for k in trial)):
             return False
     elif sys.argv[2]=='engh13change':
         expected=dict(stage='passed',entryPoint='SLDDRW',h13Before='5/5',h13After='6/5',h13Callouts='6/5',

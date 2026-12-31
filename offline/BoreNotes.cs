@@ -259,7 +259,7 @@ namespace SWOffline.Layout {
             var outline=new Footprint(new Point(x*1000,y*1000),rx*2000,ry*2000,0);
             // Fan the top row out in X order. Sending the two right-hand
             // features to the same corner can reverse their leaders.
-            var fan=SheetPlan.ThreeViewPlate(scheduled);
+            var fan=scheduled?.Length>1 && SheetPlan.ThreeViewPlate(scheduled);
             var topY=fan?scheduled.Max(q=>q.Y):0;
             var rims=ProjectRims(view,groups);
             int added=0;

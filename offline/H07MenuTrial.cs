@@ -22,19 +22,20 @@ namespace SWOffline {
             var profile=profiles.profiles.Single(p=>p.name==profiles.Default);
             var zones=MatchZones((IDrawingDoc)doc,profile);
             Require(store.UsingSeed && zones!=null,"H34 出厂配置不符。");
-            var draft=new Draft{Document=doc,Profile=profile,Drills=ExistingDrills(views,pattern.Scheduled)};
-            CheckDrillCuts(draft,views,pattern.Scheduled,zones,false);
-            DrillReferences(draft,views);
         }
     }
     public sealed partial class DrawingTrial {
         // Read the product's actual drawing twice, before delivery and after reopening.
         string[] InspectH07(IModelDoc2 doc,IModelDoc2 part,bool delivered){
             var drawing=(IDrawingDoc)doc;
-            var views=new PlateViews(drawing,allowSections:true);
-            var section=views.All.SingleOrDefault(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView);
-            Check(views.All.Count==4 && views.Side!=null && views.Iso!=null && section!=null &&
-                section.GetSection() is IDrSection && ReferenceEquals(section.GetBaseView(),views.Main) &&
+            var phase=delivered?"h07Saved":"h07Work";
+            var actual=Views(drawing).ToArray();
+            int sections=actual.Count(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView);
+            facts[phase+"Views"]=actual.Length.ToString();
+            facts[phase+"Sections"]=sections.ToString();
+            Check(actual.Length==3 && sections==0,phase+"ViewCount");
+            var views=new PlateViews(drawing);
+            Check(views.All.Count==3 && views.Side!=null && views.Iso!=null &&
                 views.Main.ReferencedConfiguration=="Plate" && ReferenceEquals(views.Main.ReferencedDocument,part),"h07Views");
             double w=0,h=0;
             ((ISheet)drawing.GetCurrentSheet()).GetSize(ref w,ref h);
@@ -45,18 +46,18 @@ namespace SWOffline {
             var stamp=ModelHoleSchedule.Bind(views.Main,bores);
             Check(bores.Length==1 && stamp!=null && bores[0].Size.Type==BoreGeometry.Kind.Stepped,"h07Rebind");
             if(delivered)ModelHoleSchedule.SealCopy(doc,stamp,false);
+            // Bind both shoulder depths to the same front face using a fresh
+            // solid read. A list of five sorted values loses the role of each 10.
+            var row=ModelHoleSchedule.CheckThreeViews(views,bores,stamp).Single();
+            facts[phase+"Face"]=row.Face.ToString().ToLowerInvariant();
+            Check(row.Id=="H07" && row.X==75 && row.Y==45 && row.Face==BoreGeometry.Side.Front &&
+                bores[0].Size.Basis=="D07" && bores[0].Size.Purpose==HoleDesign.Use.Plain &&
+                row.Through && row.Remaining==0 && row.Segments.Select(wall=>(wall.Start,wall.End,wall.A,wall.B))
+                    .SequenceEqual(new[]{(0d,4d,15d,15d),(4d,10d,10d,10d),(10d,20d,6d,6d)}),phase+"FrontProfile");
             var main=PlateCoordinates.All(views.Main);
-            var cut=PlateCoordinates.All(section);
             var side=PlateCoordinates.All(views.Side);
-            var values=cut.Select(d=>BoreGeometry.Mm(d.GetDimension2(0).SystemValue)).OrderBy(n=>n).ToArray();
-            facts["h07CutMm"]=String.Join(",",values);
-            Check(values.SequenceEqual(new[]{4d,6,10,10,15}) && cut.All(d=>!d.GetOverride() &&
-                !((IAnnotation)d.GetAnnotation()).IsDangling() &&
-                ((IAnnotation)d.GetAnnotation()).GetAttachedEntities3() is object[] refs &&
-                refs.Length>=2 && refs.All(r=>r!=null)),"h07AxialMarks");
             Check(side.Count==1 && !views.Thickness(doc,false) && PlateCoordinates.All(views.Iso).Count==0,"h07Thickness");
             Check(main.Count==7 && main.Count(d=>d.IsHoleCallout())==1,"h07Main");
-            var phase=delivered?"h07Saved":"h07Work";
             // The part command creates a separate width on the upper edge of
             // this sheet. Do not require a duplicate terminal X ordinate.
             string ReadAxis(int axis){
@@ -67,11 +68,11 @@ namespace SWOffline {
                 // SW 2021 may return an empty type list on an ordinate. Inspect
                 // the actual entities that MatchesAxis subsequently verifies.
                 facts[key+"Refs"]=string.Join("/",dims.Select(d=>{
-                    var refs=((IAnnotation)d.GetAnnotation()).GetAttachedEntities3() as object[];
-                    Check(refs!=null && refs.Length>0 && refs.All(e=>e is IEdge || e is ISketchSegment),
-                        key+"RefType");
-                    return string.Join("+",refs.Select(e=>e is IEdge?(int)swSelectType_e.swSelEDGES:
-                        (int)swSelectType_e.swSelSKETCHSEGS));
+                    var anchor=(IAnnotation)d.GetAnnotation();
+                    var refs=anchor.GetAttachedEntities3() as object[];
+                    Check(!anchor.IsDangling() && refs!=null && refs.Any(e=>e is IEdge) &&
+                        refs.All(e=>e is IEdge || e is ISketchSegment),key+"RefType");
+                    return string.Join("+",refs.Select(e=>e is IEdge?"E":"S"));
                 }));
                 facts[key+"Overrides"]=dims.Count(d=>d.GetOverride()).ToString();
                 return facts[key];
@@ -88,26 +89,31 @@ namespace SWOffline {
             var attached=widthAnn.GetAttachedEntities3() as object[];
             Check(!widthAnn.IsDangling() && attached?.Length==1 && attached[0] is IEdge,phase+"WidthRef");
             var widthEdge=(IEdge)attached[0];
-            var marks=cut.Select(d=>{
-                var metres=d.GetDimension2(0).SystemValue;
-                var mm=BoreGeometry.Mm(metres);
-                var parts=DisplayReader.Read(d).Text.Select(t=>t.Text).ToArray();
-                if(StepWitness.DiameterText(parts,metres,mm==6))return "D"+mm;
-                if(parts.Length==1 && NominalText.Matches(parts[0],metres))return "Z"+mm;
-                return "invalid";
-            }).OrderBy(v=>v,StringComparer.Ordinal);
-            facts[phase+"Marks"]=string.Join(",",marks);
-            Check(facts[phase+"Marks"]=="D10,D15,D6,Z10,Z4",phase+"MarkRoles");
             facts["stage"]=phase+"References";
             Probe.AuditH07(app,doc,views,widthEdge);
             facts[phase+"References"]="verified";
-            var ann=(IAnnotation)main.Single(d=>d.IsHoleCallout()).GetAnnotation();
+            var callout=main.Single(d=>d.IsHoleCallout());
+            var ann=(IAnnotation)callout.GetAnnotation();
             var edge=(IEdge)((object[])ann.GetAttachedEntities3()).Single();
             var circle=(double[])((ICurve)edge.GetCurve()).CircleParams;
             var rim=FormattableString.Invariant($"{circle[0]*1000:0.###},{circle[1]*1000:0.###},{circle[6]*2000:0.###}");
             facts["h07Rim"]=rim;
-            Check(!ann.IsDangling() && rim=="75,45,15","h07FrontRim");
+            Check(!ann.IsDangling() && !callout.GetOverride() && !callout.ShowParenthesis &&
+                rim=="75,45,15" && BoreNotes.IsOpening(edge,bores[0],20),"h07FrontRim");
+            // Verify the driven cut, its definition, and the displayed three
+            // rows independently. Flattening alone accepts misplaced line breaks.
             BoreNotes.Verify(views.Main,true,scheduled:bores);
+            var shot=DisplayReader.Read(callout);
+            Check(shot.Issues.Count==0 && shot.Text.All(t=>Math.Abs(t.RawAngle)<1e-6),phase+"Display");
+            var lines=shot.Text.GroupBy(t=>Math.Round(t.RawPosition[1]*1000,2))
+                .OrderByDescending(g=>g.Key).Select(g=>String.Concat(g.OrderBy(t=>t.RawPosition[0])
+                    .Select(t=>t.Text)).Replace(" ","").Replace("\r\n","\n").Replace('\r','\n')
+                    .Replace("<MOD-DIAM>","D").Replace("<HOLE-DEPTH>",":Z").Replace("贯穿",":THRU"))
+                .SelectMany(line=>line.Split('\n')).ToArray();
+            Check(lines.Length==3 && lines[2].StartsWith("<HOLE-SPOT>",StringComparison.Ordinal),phase+"Rows");
+            lines[2]=lines[2].Substring("<HOLE-SPOT>".Length);
+            facts[phase+"Marks"]=String.Join(",",lines);
+            Check(facts[phase+"Marks"]=="D6:THRU,D10:Z10,D15:Z4",phase+"MarkRoles");
             return views.Positions().Concat(new[]{stamp,rim,sheet})
                 .Concat(views.All.Select(v=>Signature(v).Replace("@"+Path.GetFileName(doc.GetPathName())+" ","@drawing ")))
                 .ToArray();

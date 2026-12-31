@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import check_installed_h07 as h07
 from check_engineer import verify_product
+from test_h13_callouts import depth, dia, shoulder, word
 
 
 A4='Pages: 1\nPage size: 595.28 x 841.89 pts (A4)\nPage rot: 0\n'
@@ -21,14 +22,15 @@ class InstalledH07(unittest.TestCase):
                     'demo-复核/demo-复核.pdf':b'pdf'}
         self.digest=sha256(b'dll').hexdigest().upper()
         self.trial=dict(stage='passed',commandIds='51,52,53',fixtureId='c'*32,entryPoint='SLDPRT',
-                        h07Bound='H07',h07Reopened='4',h07Source='unchanged',draftPair='saved',
-                        h07CutMm='4,6,10,10,15',h07Rim='75,45,15',h07SheetMm='210x297',
+                        h07Bound='H07',h07Reopened='3',h07Source='unchanged',draftPair='saved',
+                        h07ReviewButton='available',h07Delivery='SLDDRW+PDF',h07Rim='75,45,15',h07SheetMm='210x297',
                         partHash=sha256(b'part').hexdigest(),h07DrawingSha256=sha256(b'drawing').hexdigest(),
                         h07PdfSha256=sha256(b'pdf').hexdigest())
         for prefix in ('h07Work','h07Saved'):
             self.trial.update({prefix+k:v for k,v in dict(X='0,75',Y='0,45,90',Widths='120',
-                XOverrides='0',YOverrides='0',XRefs='1/1+1',YRefs='1/1+1/1+1',
-                Marks='D10,D15,D6,Z10,Z4',References='verified').items()})
+                XOverrides='0',YOverrides='0',XRefs='E/E+E',YRefs='E/E+S/E+E',
+                Views='3',Sections='0',Face='front',
+                Marks='D6:THRU,D10:Z10,D15:Z4',References='verified').items()})
         self.row=dict(mode='engh07part',runId='a'*32,status='passed',phase='done',revision='29.5.1',
                       engineerHash=self.digest,probeHash='B'*64,installModule=True,preloaded=False,
                       loaded=True,unloaded=True,exitRequested=True,closed=True,exitOk=True,probeCleanup=True,
@@ -50,15 +52,33 @@ class InstalledH07(unittest.TestCase):
                 verify_product({**self.row,key:value},h07.MODE,self.digest)
 
     def test_native_receipt(self):
-        for key,value in dict(fixtureId='../bad',entryPoint='SLDDRW',h07Bound='H08',h07Reopened='3',
+        for key,value in dict(fixtureId='../bad',entryPoint='SLDDRW',h07Bound='H08',h07Reopened='4',
                               h07Source='changed',draftPair='discarded',h07SheetMm='297x210',
                               h07WorkX='0,75,120',h07SavedWidths='',h07SavedY='0,45',
-                              h07WorkXRefs='1/',h07SavedYRefs='1/1+1',h07SavedXOverrides='1',
+                              h07WorkXRefs='E/',h07SavedYRefs='E/E+E',h07SavedXOverrides='1',
                               h07WorkReferences='',h07SavedMarks='D10,D10,D15,D6,Z4',
                               h07Rim='75,45,10',h07CutMm='4,6,10,15',h07Preview='ok',deliveryBlocked='yes',
                               h07Pilot='ok',h13Bound='12',h07DrawingSha256='A'*64,h07PdfSha256='a'*63,partHash=self.trial['h07PdfSha256']).items():
             with self.subTest(key=key),self.assertRaises(ValueError):
                 verify_product(dict(self.row,trial={**self.trial,key:value}),h07.MODE,self.digest)
+
+    def test_both_entries_require_three_views_and_paired_depths_on_each_read(self):
+        for mode in (h07.MODE,h07.DRAWING):
+            if mode==h07.DRAWING:
+                self.drawing_input()
+            invalid=dict(h07CutMm='4,6,10,10,15',h07Section='A-A',h07Reopened='4',
+                         h07Delivery='SLDDRW',h07ReviewButton='blocked')
+            for prefix in ('h07Work','h07Saved'):
+                invalid.update({prefix+k:v for k,v in dict(
+                    Views='4',Sections='1',Face='rear',Marks='D6:THRU,D10:Z4,D15:Z10',
+                    XRefs='E/S',YRefs='E/E+S/E+P',References='').items()})
+            for key,value in invalid.items():
+                with self.subTest(mode=mode,key=key),self.assertRaises(ValueError):
+                    verify_product(dict(self.row,trial={**self.trial,key:value}),mode,self.digest)
+                if key in self.trial:
+                    with self.subTest(mode=mode,missing=key),self.assertRaises(ValueError):
+                        verify_product(dict(self.row,trial={k:v for k,v in self.trial.items() if k!=key}),
+                                       mode,self.digest)
 
     def drawing_input(self):
         self.files['demo.SLDDRW']=b'original'
@@ -96,6 +116,24 @@ class InstalledH07(unittest.TestCase):
             with self.assertRaises(ValueError):
                 h07.check_page(info,'210x297')
 
+    def test_single_connected_three_row_callout_without_section_caption(self):
+        shelf=((0,0),(32,0))
+        lines=[shelf]+dia(4,-2.5)+dia(4,2.5)+depth(13,2.5)
+        lines+=shoulder(1,7.5)+dia(11,7.5)+depth(20,7.5)
+        words=[word(6,-2.5,'6贯穿'),word(6,2.5,'10'),word(16,2.5,'10'),
+               word(14,7.5,'15'),word(23,7.5,'4')]
+        left=((-18,12),shelf[0])
+        right=(shelf[1],(47,21))
+        for leader in (left,right):
+            h07.check_printed_hole(lines+[leader],words)
+        for bad in (lines,lines+[left,right],lines+[left,shelf],lines[:-1]+[right]):
+            with self.assertRaises(ValueError):
+                h07.check_printed_hole(bad,words)
+        for bad in (words+[word(8,50,'A-A')],words+[word(8,50,'B – B')],
+                    words+[word(8,50,'贯穿')],words[:-1]+[word(23,7.5,'10')]):
+            with self.assertRaises(ValueError):
+                h07.check_printed_hole(lines+[left],bad)
+
     def test_collect_and_reaudit(self):
         self.collect_and_reaudit()
 
@@ -105,7 +143,7 @@ class InstalledH07(unittest.TestCase):
 
     def collect_and_reaudit(self):
         mode=self.row['mode']
-        with TemporaryDirectory() as tmp,patch.object(h07,'ROOT',Path(tmp)),\
+        with TemporaryDirectory() as tmp,patch.object(h07,'ROOT',Path(tmp)),patch.object(h07,'check_pdf') as printed,\
                 patch.dict(os.environ,SW_TEST_HOST='win10'),patch.object(h07.subprocess,'run') as scp,\
                 patch.object(h07.subprocess,'check_output',return_value=A3) as pdfinfo:
             stage=Path(tmp)/'stage'
@@ -132,6 +170,7 @@ class InstalledH07(unittest.TestCase):
                 h07.audit(stage,out,fetch=True)
             scp.assert_not_called()
             dest=h07.audit(stage,out,fetch=True)
+            printed.assert_called_once_with(b'pdf')
             self.assertEqual(dest,out/fixture)
             self.assertEqual(pdfinfo.call_args.args[0],['pdfinfo',dest/'demo-复核/demo-复核.pdf'])
             self.assertEqual(h07.audit(stage,out),dest)

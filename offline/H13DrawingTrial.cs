@@ -39,7 +39,7 @@ namespace SWOffline {
             SheetPlan plan=null;
             if(single){
                 // Seed the existing drawing with the production plate layout and a
-                // single overall width. The installed command must supply the cut.
+                // single overall width. The installed command must retain the three views.
                 var body=(IBody2)((object[])((IPartDoc)part).GetBodies2(0,false)).Single();
                 var bores=BoreReader.ReadProfiles(body).Select(a=>BoreGeometry.ForCallout(a,true)).ToArray();
                 ModelHoleSchedule.Bind(part,"Plate",bores,null,out _);

@@ -54,16 +54,25 @@ function Assert-H07Delivery($Report) {
         if($Report.$key -ne 0){throw "Unclean H07 session: $key"}
     }
     if($t.stage -ne 'passed' -or $t.h07Source -ne 'unchanged' -or $t.partHash -ne $PinnedH07Hash -or
-       $t.fixtureId -cnotmatch '^[a-f0-9]{32}\z' -or $t.h07Bound -ne 'H07' -or $t.h07Reopened -ne '4' -or
+       $t.fixtureId -cnotmatch '^[a-f0-9]{32}\z' -or $t.h07Bound -ne 'H07' -or $t.h07Reopened -ne '3' -or
        $t.draftPair -ne 'saved' -or $t.h07Delivery -ne 'SLDDRW+PDF' -or $t.h07ReviewButton -ne 'available' -or
-       $t.h07CutMm -ne '4,6,10,10,15' -or $t.h07Rim -ne '75,45,15' -or
+       $t.h07Rim -ne '75,45,15' -or
        $t.h07SheetMm -notin '210x297','420x297' -or
-       $t.PSObject.Properties.Name -match '^(h13|h07(Preview|Auxiliary|Discard|Pilot|Blockers|Check)|draftDiscard|deliveryBlocked)'){
+       $t.PSObject.Properties.Name -match '^(h13|h07(Cut|Section|Preview|Auxiliary|Discard|Pilot|Blockers|Check)|draftDiscard|deliveryBlocked)'){
         throw 'Unverified installed H07 delivery'
     }
     foreach($prefix in 'h07Work','h07Saved'){
         $expected=@{X='0,75';Y='0,45,90';Widths='120';XOverrides='0';YOverrides='0'
-                    Marks='D10,D15,D6,Z10,Z4';References='verified'}
+                    Views='3';Sections='0';Face='front';Marks='D6:THRU,D10:Z10,D15:Z4';References='verified'}
+        foreach($axis in 'X','Y'){
+            $count=if($axis -eq 'X'){2}else{3}
+            $name=$prefix+$axis+'Refs'
+            $refs=$t.$name
+            if($refs -isnot [string] -or $refs.Split('/').Length -ne $count -or
+               @($refs.Split('/') -cnotmatch '^(?=.*E)[ES](?:\+[ES])*\z').Count -ne 0){
+                throw "Unverified H07 coordinate references: $name"
+            }
+        }
         foreach($suffix in $expected.Keys){
             $name=$prefix+$suffix
             if($t.$name -cne $expected[$suffix]){throw "Unexpected H07 result: $name"}
