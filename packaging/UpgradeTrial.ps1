@@ -220,8 +220,8 @@ function Resolve-BM02CompoundFailurePin {
         }
     }
     if($fields[3] -ceq 'H53'){
-        # CapturePlateIssue has 37 known pair checks. Never accept 0 (unknown).
-        if($fields[5] -cnotmatch '^pair-check-(?:[1-9]|[12][0-9]|3[0-7])\z'){
+        # CapturePlateIssue has 38 known pair checks. Never accept 0 (unknown).
+        if($fields[5] -cnotmatch '^pair-check-(?:[1-9]|[12][0-9]|3[0-8])\z'){
             throw 'Unknown H53 diagnostic'
         }
     }else{

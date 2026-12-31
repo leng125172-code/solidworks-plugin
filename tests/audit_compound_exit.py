@@ -86,7 +86,7 @@ def validate(row, raw):
     require(site in ('T01','T02'), 'unknown site')
     require(row['round'] >= 124, 'historical run must use its embedded pin')
     if row['bm02Blockers'] == 'H53':
-        require(re.fullmatch(r'pair-check-(?:[1-9]|[12][0-9]|3[0-7])', detail), 'unknown H53 pair check')
+        require(re.fullmatch(r'pair-check-(?:[1-9]|[12][0-9]|3[0-8])', detail), 'unknown H53 pair check')
         result, blocker = row['result'], 'H53'
         require(result in ('failed-compound-selection', 'failed-compound-attachment'), 'unexpected H53 result')
     else:

@@ -32,13 +32,12 @@ namespace SWOffline.Layout {
             if(!Point.Finite(distance) || distance<=radius || direction.Y<=0)return null;
             return center+direction*(radius/distance);
         }
-        // The pick on the model edge is in model metres. The note and
-        // its leader use sheet metres. Preserve the actual opening plane.
-        internal double[] UpperPick(BoreGeometry bore,Point landing,double z){
+        // Select4 with a drawing view uses the paper point to locate the
+        // leader on the selected circle. Entity validation stays in model XYZ.
+        internal double[] UpperPick(BoreGeometry bore,Point landing){
             var target=UpperTip(bore,landing);
-            if(!target.HasValue || !Point.Finite(z))return null;
-            var model=(target.Value-origin)*(1/Scale);
-            return new[]{model.X*.001,model.Y*.001,z*.001};
+            if(!target.HasValue)return null;
+            return new[]{target.Value.X*.001,target.Value.Y*.001,0d};
         }
         internal static bool PickMatches(double[] request,double[] readback)=>
             request?.Length==3 && readback?.Length>=3 && Enumerable.Range(0,3).All(i=>

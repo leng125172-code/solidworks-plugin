@@ -117,7 +117,7 @@ if($original.status -ceq 'failed'){
                 Reject-CompoundShape $id $PinnedCompoundFacts
             }
             $prefix=($PinnedCompoundFacts.Split(':')[0..2] -join ':')+':'
-            foreach($badDetail in 'H53:T01:pair-check-0','H53:T01:pair-check-38','H53:T03:pair-check-24',
+            foreach($badDetail in 'H53:T01:pair-check-0','H53:T01:pair-check-39','H53:T03:pair-check-24',
                 'H53:T01:Rim-1/neighbor-0/below-0/aim-0','B18:T02:pair-check-24',
                 'B18:T01:Rim-2/Rim-3/neighbor-1/below-0/aim-0','B18:T01:View-1/Rim-2/neighbor-0/below-1/aim-0'){
                 Reject-CompoundShape $StepRun ($prefix+$badDetail)

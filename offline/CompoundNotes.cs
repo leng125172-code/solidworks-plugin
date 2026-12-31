@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
-using System.Runtime.InteropServices;
 using SolidWorks.Interop.sldworks;
 using SolidWorks.Interop.swconst;
 using static SWOffline.Layout.BoreGeometry;
@@ -103,30 +102,6 @@ namespace SWOffline.Layout {
             return expr;
         }
         internal static bool At(Pair pair,BoreGeometry bore,double z)=>BoreNotes.IsOpening(Edge(Ann(pair.Mouth)),bore,z);
-        // Drawing selections can include a view in addition to the note
-        // and the edge. Resolve a unique selected edge in this view rather
-        // than assuming that it occupies the part document's second slot.
-        static void Attach(IModelDoc2 doc,IView view,IAnnotation note,IEdge mouth,BoreGeometry bore,double z){
-            doc.ClearSelection2(true);
-            try{
-                Require(note.Select3(false,null),"合注无法选中");
-                Require(view.SelectEntity(mouth,true),"合注无法增选外圆");
-                var selection=(ISelectionMgr)doc.SelectionManager;
-                IEdge target=null;
-                int count=selection.GetSelectedObjectCount2(-1);
-                for(int i=1;i<=count;i++){
-                    if(!(selection.GetSelectedObject6(i,-1) is IEdge edge))continue;
-                    Require(target==null && (selection.GetSelectedObjectsDrawingView2(i,-1) as IView)?.Name==view.Name,
-                        "引线所选视图不符");
-                    Require(BoreNotes.IsOpening(edge,bore,z) && Same(edge,mouth),"引线所选圆边与入口不符");
-                    target=edge;
-                }
-                Require(target!=null,"合注没有选中外圆");
-                // SetAttachedEntities requires SAFEARRAY(IDispatch), not a
-                // SAFEARRAY(VARIANT). Re-read the actual link after rebuild.
-                Require(note.SetAttachedEntities(new[]{new DispatchWrapper(target)}),"合注未能绑定外圆");
-            }finally{doc.ClearSelection2(true);}
-        }
         internal static void Check(Pair pair,BoreGeometry bore){
             var a=(IAnnotation)pair.Note.GetAnnotation();
             var m=pair.Mouth;var d=pair.Pilot;
@@ -184,9 +159,9 @@ namespace SWOffline.Layout {
             try{
                 var mouth=Edge(Ann(pair.Mouth));
                 if(lift){
-                    // Bind the exact edge, drawing view and model-space pick
+                    // Bind the exact edge, drawing view and sheet-space pick
                     // together. A screen hit can return a concentric pilot.
-                    var request=rims.UpperPick(bore,new Point(x*1000,y*1000),z);
+                    var request=rims.UpperPick(bore,new Point(x*1000,y*1000));
                     Require(request!=null,"引线缺少外圆目标");
                     var selection=(ISelectionMgr)doc.SelectionManager;
                     var data=(SelectData)selection.CreateSelectData();
@@ -201,29 +176,12 @@ namespace SWOffline.Layout {
                         "引线所选视图不符");
                     trace.Pick=PlateRims.PickMatches(request,selection.GetSelectionPoint2(1,-1) as double[])?4:3;
                 }else Require(view.SelectEntity(mouth,false),"无法选择引线圆边");
-                if(lift){
-                    // Establish the note position before SW computes its initial
-                    // edge attachment. Use the current drawing's hole style.
-                    var font=doc.Extension.GetUserPreferenceTextFormat(
-                        (int)swUserPreferenceTextFormat_e.swDetailingDimensionTextFormat,
-                        (int)swUserPreferenceOption_e.swDetailingHoleDimension);
-                    Require(font!=null && font.CharHeight>0,"无法核实合注字高");
-                    pair.Note=((IDrawingDoc)doc).CreateText2(expr,x,y,0,font.CharHeight,0) as INote;
-                }else pair.Note=doc.InsertNote(expr) as INote;
+                pair.Note=doc.InsertNote(expr) as INote;
             }finally{doc.ClearSelection2(true);}
             Require(pair.Note!=null,"无法合并原生引用");
             pair.Note.IncludeDimPrefixSuffixTolerance=true;
             var annotation=(IAnnotation)pair.Note.GetAnnotation();
-            if(!lift)annotation.SetPosition2(x,y,0);
-            else if(annotation.GetLeaderCount()==0){
-                // CreateText2 can produce a leaderless note even with a selected
-                // edge. Only attach a new note to its own verified source edge.
-                var target=Edge(Ann(pair.Mouth));
-                Require(BoreNotes.IsOpening(target,bore,z),"引线所选圆边与入口不符");
-                Require(annotation.SetLeader3((int)swLeaderStyle_e.swBENT,(int)swLeaderSide_e.swLS_SMART,
-                    true,false,false,false)>=0,"合注引线样式未设置");
-                Attach(doc,view,annotation,target,bore,z);
-            }
+            Require(annotation.SetPosition2(x,y,0),"合注无法定位");
             Ann(pair.Pilot).Visible=Hidden;
             Ann(pair.Mouth).Visible=Hidden;
             doc.ForceRebuild3(false);

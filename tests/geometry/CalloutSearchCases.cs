@@ -108,15 +108,23 @@ internal static class CalloutSearchCases {
             !shifted.UpperTip(chamferTap,axis+new Point(.5,.5)).HasValue &&
             !shifted.UpperTip(Entry(false,rear:true),axis+new Point(-40,60)).HasValue,
             "TC-TAP-04 reject inside, lower or rear arrow target");
-        var pick=shifted.UpperPick(chamferTap,axis+new Point(-40,12),15);
-        var reprojected=new Point(87+pick[0]*500,106+pick[1]*500);
-        assert(shifted.OnRim(chamferTap,reprojected) && pick[0]<.035 && pick[1]>.03 &&
-            pick[2]==.015 && PlateRims.PickMatches(pick,pick) && !PlateRims.PickMatches(pick,new[]{pick[0],pick[1],.014}),
-            "TC-TAP-04 select upper outer edge in model metres with exact entry plane");
-        assert(shifted.UpperPick(chamferTap,axis+new Point(-40,-12),15)==null &&
-            shifted.UpperPick(chamferTap,axis+new Point(-40,12),double.NaN)==null &&
+        var pick=shifted.UpperPick(chamferTap,axis+new Point(-40,12));
+        var paper=new Point(pick[0]*1000,pick[1]*1000);
+        assert(shifted.OnRim(chamferTap,paper) && paper.X<axis.X && paper.Y>axis.Y &&
+            pick[2]==0 && PlateRims.PickMatches(pick,pick) && !PlateRims.PickMatches(pick,new[]{pick[0],pick[1],.014}),
+            "TC-TAP-04 select upper outer edge in sheet metres");
+        assert(shifted.UpperPick(chamferTap,axis+new Point(-40,-12))==null &&
+            shifted.UpperPick(chamferTap,axis)==null &&
             !PlateRims.PickMatches(pick,null) && !PlateRims.PickMatches(pick,new[]{0d,.015}) &&
             !PlateRims.PickMatches(pick,new[]{double.NaN,.03,.015}),"invalid or mismatched pick never confirms attachment");
+        var a3=new PlateRims(new[]{chamferTap},new[]{1d,0,0,0,1,0,0,0,1,.1035,.1545,0,.5});
+        var chosen=a3.UpperPick(chamferTap,new Point(58.5,181.5));
+        assert(Math.Abs(chosen[0]*1000-119.281391)<1e-6 && Math.Abs(chosen[1]*1000-169.829973)<1e-6,
+            "R122 translated A3 drawing pick respects sheet origin and scale");
+        var wrongRay=new Point(31.56278145,30.65994596)-a3.Center(chamferTap);
+        var wrong=wrongRay*(1.75/Math.Sqrt(wrongRay.Dot(wrongRay)));
+        assert(Math.Abs(wrong.X+.95)<.005 && Math.Abs(wrong.Y+1.47)<.005,
+            "R122 model coordinates used as a sheet pick reproduce lower attachment");
         var leader=new[]{.05777,.12643,0,.10355,.11953,.015};
         assert(shifted.Leader(chamferTap,leader,out var head,out var bend,out var plane) &&
             head.Y<axis.Y && bend.Y>axis.Y && plane==.015 && shifted.UpperTip(chamferTap,bend).HasValue,
