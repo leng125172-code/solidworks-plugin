@@ -108,6 +108,15 @@ internal static class CalloutSearchCases {
             !shifted.UpperTip(chamferTap,axis+new Point(.5,.5)).HasValue &&
             !shifted.UpperTip(Entry(false,rear:true),axis+new Point(-40,60)).HasValue,
             "TC-TAP-04 reject inside, lower or rear arrow target");
+        var pick=shifted.UpperPick(chamferTap,axis+new Point(-40,12),15);
+        var reprojected=new Point(87+pick[0]*500,106+pick[1]*500);
+        assert(shifted.OnRim(chamferTap,reprojected) && pick[0]<.035 && pick[1]>.03 &&
+            pick[2]==.015 && PlateRims.PickMatches(pick,pick) && !PlateRims.PickMatches(pick,new[]{pick[0],pick[1],.014}),
+            "TC-TAP-04 select upper outer edge in model metres with exact entry plane");
+        assert(shifted.UpperPick(chamferTap,axis+new Point(-40,-12),15)==null &&
+            shifted.UpperPick(chamferTap,axis+new Point(-40,12),double.NaN)==null &&
+            !PlateRims.PickMatches(pick,null) && !PlateRims.PickMatches(pick,new[]{0d,.015}) &&
+            !PlateRims.PickMatches(pick,new[]{double.NaN,.03,.015}),"invalid or mismatched pick never confirms attachment");
         var empty=Array.Empty<Footprint>();
         var notes=new[]{Box(105,150,30,4),Box(107,144,38,4)};
         var rail=Footprint.Segment(new Point(102,0),new Point(102,297));

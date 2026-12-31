@@ -371,24 +371,31 @@ namespace SWOffline.Layout {
                 }
                 var axis=b.Size.Compound?rims.Center(b):new Point(px*1000,py*1000);
                 int neighborHits=0,lowerHits=0;
+                var trace=b.Size.Compound?new CompoundPlacement.Trace():null;
                 bool HitsRim(IList<Footprint> lines){
                     if(rims?.Hit(b.X,b.Y,lines)!=null){neighborHits++;return true;}
-                    if(lifted && CalloutSearch.FallsBelowRow(lines,axis,b.Size,scale)){lowerHits++;return true;}
+                    if(lifted && CalloutSearch.FallsBelowRow(lines,axis,b.Size,scale)){
+                        if(trace!=null && lowerHits==0)
+                            trace.Lowest=CompoundPlacement.Trace.Unit(lines.Where(l=>CalloutSearch.BelowRow(l,axis,b.Size.Outer*scale/2))
+                                .Min(l=>l.Low(false))-axis.Y).ToString();
+                        lowerHits++;return true;
+                    }
                     return false;
                 }
                 if(b.Size.Compound){
                     if(group.Count()!=1)throw new InvalidDataException("H53 同规格组合孔数量关联未核实。");
                     bool aimed=false;
                     try{
-                        var pair=CompoundNotes.Create(doc,view,b,cx,cy);
-                        if(lifted)aimed=CompoundPlacement.Aim(doc,pair,rims,b);
-                        CompoundPlacement.Place(doc,pair,fixedItems,otherNotes,outline,w*1000,h*1000,gap,zones,neighbors,HitsRim);
+                        var pair=CompoundNotes.Create(doc,view,b,cx,cy,rims,lifted,trace);
+                        void Aim(){if(lifted)aimed=CompoundPlacement.Aim(doc,pair,rims,b,trace);}
+                        Aim();
+                        CompoundPlacement.Place(doc,pair,fixedItems,otherNotes,outline,w*1000,h*1000,gap,zones,neighbors,HitsRim,Aim);
                         CompoundNotes.Check(pair,b);
                         otherNotes.Add(pair);
                     }catch(InvalidDataException ex) when(ex.Message.StartsWith("H53 ",StringComparison.Ordinal) ||
                         ex.Message.StartsWith("B18 ",StringComparison.Ordinal)){
                         string why=ex.Message.StartsWith("B18 ",StringComparison.Ordinal) && (neighborHits+lowerHits)>0?
-                            $" 邻孔({neighborHits}) 下跨({lowerHits}) 调整箭头({(aimed?1:0)})":"";
+                            $" 邻孔({neighborHits}) 下跨({lowerHits}) 调整箭头({(aimed?1:0)})"+trace.Summary():"";
                         throw new InvalidDataException(ex.Message.Substring(0,4)+$"X={b.X} Y={b.Y} "+ex.Message.Substring(4)+why,ex);
                     }
                     added++;

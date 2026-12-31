@@ -52,7 +52,7 @@ namespace SWOffline.Layout {
         internal static Result Search(IModelDoc2 doc,IDisplayDimension item,INote note,
             IList<IDisplayDimension> others,Footprint view,double w,double h,double gap,out int attempts,
             SheetZones zones,ViewEnvelope[] neighbors,Func<IList<Footprint>,bool> hitsRim,
-            bool separateRows,IList<CompoundNotes.Pair> compounds,Action<Obstacle> reject=null){
+            bool separateRows,IList<CompoundNotes.Pair> compounds,Action<Obstacle> reject=null,Action afterMove=null){
             attempts=0;
             var ann=note==null?(IAnnotation)item.GetAnnotation():(IAnnotation)note.GetAnnotation();
             string linked=note?.PropertyLinkedText;
@@ -84,6 +84,7 @@ namespace SWOffline.Layout {
                 bool moved=ann.SetPosition2(origin[0]+delta.X*.001,origin[1]+delta.Y*.001,origin[2]);
                 doc.ForceRebuild3(false);
                 if(!moved){reject?.Invoke(Obstacle.Move);continue;}
+                afterMove?.Invoke();
                 if(!(Math.Abs(item.GetDimension2(0).SystemValue*1000-mm)<.001) || !Attached()){
                     reject?.Invoke(Obstacle.Reference);continue;
                 }

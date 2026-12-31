@@ -123,10 +123,12 @@ function Assert-BM02Session($Report,[bool]$Delivered) {
     $hashes='engineerHash','templateHash','probeHash'
     $other='session','process','monitorSamples','monitorCorePercent','commandIds','trial',
            'observationSeconds','monitorDuringClose','remainingPids','monitorPids'
-    # Only the recorded round 84 failure, never a general B18 exception.
+    # B18 is eligible only for the individual recorded clean exits below.
     $round84=$StepRun -ceq '9bb97e2a34b8487abc65fca49afd3f06'
+    $compoundFailure=$StepRun -ceq 'e8511f187d454ba89d0dcc04851acac9'
     if($Delivered){
         if($round84){throw 'Round 84 did not deliver'}
+        if($compoundFailure){throw 'Pinned TC-TAP-04 run did not deliver'}
         $expected.status='passed'
         if($Report.mode -isnot [string] -or $Report.mode -cnotin 'engbm02part','engbm02tappart','engbm02tapdrawing',
            'engbm02suppresseddrawing','engbm02lhpart','engbm02lhdrawing','engbm02finepart','engbm02finedrawing','engbm02depthpart','engbm02depthdrawing','engbm02thinpart','engbm02thindrawing','engbm02compoundpart','engbm02compounddrawing'){
@@ -147,6 +149,21 @@ function Assert-BM02Session($Report,[bool]$Delivered) {
             if($Report.line -ne 327 -or $Report.session -ne 1 -or $Report.process -ne 1116 -or
                $Report.monitorSamples.Count -ne 7 -or $Report.monitorCorePercent -ne 1.126 -or
                $Report.observationSeconds -ne 10){throw 'Unexpected B18 session'}
+        }elseif($compoundFailure){
+            $expected.mode='engbm02compoundpart'
+            $expected.commandIds='41771,41770,41772'
+            $expected.probeHash='4AFD5E4C59C7579356142ED9641C9BD8976C278FFE10B63CD3F4934C9862F6AD'
+            $expected.engineerHash='881C7213CF3A80DA5AF0EBA45B9F9EEE6DDC6D3421D7E214589A1742167C3A06'
+            $expected.templateHash='D9A98E78C5C3EB0A2B9E158DB307437973F5270391DA3B5808B99A1332234572'
+            # Round 117 output.log, excluding host-only probeCleanup. Pin the
+            # entire ordered guest receipt including timestamps and CPU samples.
+            $bytes=[Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $Report -Depth 6 -Compress))
+            $sha=[Security.Cryptography.SHA256]::Create()
+            try{$receipt=[BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-','')}
+            finally{$sha.Dispose()}
+            if($receipt -cne 'A8AF7A3260E069367DB5C7C69D15E5D898FBA4E0E2F56F3B6DEDF9F2AA2793D1'){
+                throw 'TC-TAP-04 failure receipt changed'
+            }
         }
         $expected.failedAt=$expected.mode
         $other+=@('line','hresult')
@@ -192,7 +209,7 @@ function Assert-BM02Session($Report,[bool]$Delivered) {
        $Report.probeHash -eq $Report.engineerHash){throw 'Installed BM02 candidate changed'}
 }
 function Assert-BM02Failure($Report) {
-    # H10 on plain parts, or the single pinned left-hand B18 session.
+    # H10 on plain parts, or explicitly pinned B18 sessions.
     # This permits a package upgrade only. No output or trial pass is expected.
     Assert-BM02Session $Report $false
     $t=$Report.trial
@@ -204,6 +221,13 @@ function Assert-BM02Failure($Report) {
         $facts.bm02Blockers='B18'
         $facts.fixtureId='9c1475a6bf54482ba2d50262e53f7486'
         $facts.partHash='4a2c58098b756b06315bf6bcde164c2d4b1cdedc0f0057262eb6a45f63d1deb5'
+    }elseif($Report.mode -ceq 'engbm02compoundpart'){
+        $facts.bm02Bound='tap-compound-2'
+        $facts.bm02Blockers='B18'
+        $facts.bm02RejectedSite='T01'
+        $facts.bm02Rejection='Rim-39/neighbor-0/below-39/aim-0'
+        $facts.fixtureId='53938d5689d9477eacb177b08af06e62'
+        $facts.partHash='b85762999aed710ff289fb87c6ab304f66930686cf461b52c5e1dc6e6e3cb622'
     }
     foreach($key in $facts.Keys){
         if($t.$key -isnot [string] -or $t.$key -cne $facts[$key]){throw "Unexpected BM02 failure: $key"}

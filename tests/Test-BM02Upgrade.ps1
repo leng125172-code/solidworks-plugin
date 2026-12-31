@@ -67,6 +67,30 @@ if($original.status -ceq 'failed'){
         Reject process 1117
         Reject bm02Bound 'plain-through-2' -Trial
         Reject bm02Blockers 'H10' -Trial
+    }elseif($original.mode -ceq 'engbm02compoundpart'){
+        Reject mode 'engbm02part'
+        Reject line 328
+        Reject engineerHash ('0'*64)
+        Reject templateHash ('0'*64)
+        Reject probeHash ('0'*64)
+        Reject process 3229
+        Reject monitorCorePercent 1.177
+        Reject commandIds '41771,41770,41773'
+        Reject probeCleanup $true
+        Reject bm02Bound 'plain-through-2' -Trial
+        Reject bm02Blockers 'H10' -Trial
+        Reject bm02RejectedSite 'T02' -Trial
+        Reject bm02Rejection 'Rim-39/neighbor-0/below-39/aim-1' -Trial
+        # Even matching the caller's run ID cannot authorize a new B18.
+        & {
+            $StepRun='0'*32
+            Reject runId $StepRun
+        }
+        & {
+            $PinnedBM02Hash='0'*64
+            try{Verify $original}catch{return}
+            throw 'BM02 upgrade ignored the caller fixture pin'
+        }
     }
     "PASS BM02 read-only upgrade preflight and mutation checks $($original.mode) prior failure $($original.trial.bm02Blockers)"
     return

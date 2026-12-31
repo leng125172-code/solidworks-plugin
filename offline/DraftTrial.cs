@@ -934,6 +934,9 @@ namespace SWOffline {
                         var split=System.Text.RegularExpressions.Regex.Match(msg,@"邻孔\(([0-9]{1,2})\) 下跨\(([0-9]{1,2})\) 调整箭头\(([01])\)");
                         if(split.Success)facts["bm02Rejection"]+="/neighbor-"+split.Groups[1].Value+
                             "/below-"+split.Groups[2].Value+"/aim-"+split.Groups[3].Value;
+                        var placement=System.Text.RegularExpressions.Regex.Match(msg,
+                            @"定位\(([0-4]/[0-9]/[0-9]{1,2}/-?[0-9]{1,6}(?:,-?[0-9]{1,6}){0,3}/-?[0-9]{1,6}(?:,-?[0-9]{1,6})?/-?[0-9]{1,6})\)");
+                        if(placement.Success)facts["bm02Rejection"]+="/tip-"+placement.Groups[1].Value;
                     }
                 }
                 if(plateId=="bm02" && codes.Contains("H53")){

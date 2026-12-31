@@ -8,34 +8,53 @@ namespace SWOffline.Layout {
     internal static class CompoundPlacement {
         internal static readonly string[] Reasons=new[]{"原生引用","显示数据","已有标注","孔口净距","邻近视图","图框禁区","纸边",
                     "主视轮廓","标注行距","文字间距","尺寸线","引线间距","文字压线","位置锁定","注释边界","线段数据"};
-        // In a lifted row the automatic arrow can stay pinned to the
-        // underside even after moving the text. Use the current arrow plane.
-        internal static bool Aim(IModelDoc2 doc,CompoundNotes.Pair pair,PlateRims rims,BoreGeometry bore){
+        // Numeric diagnostics for a rejected placement only. The controller
+        // never stores user text. Offsets are in paper hundredths of a mm.
+        internal sealed class Trace {
+            internal int Pick,Stage,Passes;
+            internal string Before="0",After="0",Lowest="0";
+            internal static int Unit(double value)=>(int)Math.Round(Math.Max(-999999,Math.Min(999999,value*100)));
+            internal static string Offset(Point p,Point axis)=>Unit(p.X-axis.X)+","+Unit(p.Y-axis.Y);
+            internal string Summary()=>$" 定位({Pick}/{Stage}/{Passes}/{Before}/{After}/{Lowest})";
+        }
+        // Observe the current leader before changing it. A valid native
+        // attachment is retained rather than reattached on each move.
+        internal static bool Aim(IModelDoc2 doc,CompoundNotes.Pair pair,PlateRims rims,BoreGeometry bore,Trace trace){
+            trace.Passes++;
             var a=(IAnnotation)pair.Note.GetAnnotation();
-            if(a.IsDangling() || a.GetLeaderCount()!=1)return false;
+            if(a.IsDangling() || a.GetLeaderCount()!=1){trace.Stage=1;return false;}
             var points=a.GetLeaderPointsAtIndex(0) as double[];
-            if(points==null || points.Length<6 || !points.All(Point.Finite))return false;
+            if(points==null || points.Length<6 || !points.All(Point.Finite)){trace.Stage=2;return false;}
+            var axis=rims.Center(bore);
+            var tip=new Point(points[0]*1000,points[1]*1000);
             var elbow=new Point(points[3]*1000,points[4]*1000);
+            if(trace.Passes==1)trace.Before=Trace.Offset(tip,axis)+","+Trace.Offset(elbow,axis);
+            trace.After=Trace.Offset(tip,axis);
+            if(rims.OnRim(bore,tip) && tip.Y>=axis.Y){trace.Stage=3;return true;}
             var target=rims.UpperTip(bore,elbow);
-            if(!target.HasValue)return false;
+            if(!target.HasValue){trace.Stage=4;return false;}
             var xy=target.Value;
-            if(!a.SetLeaderAttachmentPointAtIndex(0,xy.X*.001,xy.Y*.001,points[2]))return false;
+            if(!a.SetLeaderAttachmentPointAtIndex(0,xy.X*.001,xy.Y*.001,points[2])){
+                trace.Stage=5;return false;
+            }
             doc.ForceRebuild3(false);
             CompoundNotes.Check(pair,bore);
             var fresh=a.GetLeaderPointsAtIndex(0) as double[];
-            if(fresh==null || fresh.Length<6 || !fresh.All(Point.Finite))return false;
-            var tip=new Point(fresh[0]*1000,fresh[1]*1000);
-            return rims.OnRim(bore,tip) && tip.Y>=rims.Center(bore).Y;
+            if(fresh==null || fresh.Length<6 || !fresh.All(Point.Finite)){trace.Stage=6;return false;}
+            tip=new Point(fresh[0]*1000,fresh[1]*1000);
+            trace.After=Trace.Offset(tip,axis);
+            trace.Stage=!rims.OnRim(bore,tip)?7:tip.Y<axis.Y?8:9;
+            return trace.Stage==9;
         }
         // Use the visible note's display data and leader. Its hidden source
         // dimension supplies the hole type and measured diameter only.
         internal static void Place(IModelDoc2 doc,CompoundNotes.Pair pair,
             List<IDisplayDimension> fixedItems,List<CompoundNotes.Pair> otherNotes,
             Footprint outline,double w,double h,double gap,SheetZones zones,
-            ViewEnvelope[] neighbors,Func<IList<Footprint>,bool> hitsRim){
+            ViewEnvelope[] neighbors,Func<IList<Footprint>,bool> hitsRim,Action afterMove){
             var rejected=new List<CalloutPlacement.Obstacle>();
             var result=CalloutPlacement.Search(doc,pair.Mouth,pair.Note,fixedItems,
-                outline,w,h,gap,out _,zones,neighbors,hitsRim,true,otherNotes,rejected.Add);
+                outline,w,h,gap,out _,zones,neighbors,hitsRim,true,otherNotes,rejected.Add,afterMove);
             if(result==CalloutPlacement.Result.NeedsReview){
                 string reasons=String.Join("、",rejected.GroupBy(x=>x).OrderByDescending(g=>g.Count())
                     .Select(g=>Reasons[(int)g.Key]+"("+g.Count()+")"));

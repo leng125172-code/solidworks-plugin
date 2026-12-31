@@ -119,7 +119,8 @@ namespace SWOffline.Layout {
             Require(data!=null && CompoundLinked(bore.Size,expr,pair.Note.PropertyLinkedText,
                 Enumerable.Range(0,data.GetTextCount()).Select(i=>data.GetTextAtIndex(i)).ToArray()),"显示值与模型引用不符");
         }
-        internal static Pair Create(IModelDoc2 doc,IView view,BoreGeometry bore,double x,double y){
+        internal static Pair Create(IModelDoc2 doc,IView view,BoreGeometry bore,double x,double y,
+                                    PlateRims rims,bool lift,CompoundPlacement.Trace trace){
             var spec=bore.Size;
             Require(CalloutSearch.FrontCompound(spec) && !spec.LeftHand,"加工面或旋向未核实");
             IBody2 Body()=>((object[])((IPartDoc)view.ReferencedDocument).GetBodies2(0,false)).Cast<IBody2>().Single();
@@ -155,6 +156,14 @@ namespace SWOffline.Layout {
             doc.ClearSelection2(true);
             try{
                 Require(view.SelectEntity(Edge(Ann(pair.Mouth)),false),"无法选择引线圆边");
+                if(lift){
+                    var request=rims.UpperPick(bore,new Point(x*1000,y*1000),z);
+                    var selection=(ISelectionMgr)doc.SelectionManager;
+                    Require(selection.GetSelectedObjectCount2(-1)==1,"无法选择引线圆边");
+                    trace.Pick=request==null?1:
+                        !selection.SetSelectionPoint2(1,-1,request[0],request[1],request[2])?2:
+                        !PlateRims.PickMatches(request,selection.GetSelectionPoint2(1,-1) as double[])?3:4;
+                }
                 pair.Note=doc.InsertNote(expr) as INote;
             }finally{doc.ClearSelection2(true);}
             Require(pair.Note!=null,"无法合并原生引用");

@@ -32,6 +32,17 @@ namespace SWOffline.Layout {
             if(!Point.Finite(distance) || distance<=radius || direction.Y<=0)return null;
             return center+direction*(radius/distance);
         }
+        // SetSelectionPoint2 operates on the model edge. The note and
+        // its leader use sheet metres. Preserve the actual opening plane.
+        internal double[] UpperPick(BoreGeometry bore,Point landing,double z){
+            var target=UpperTip(bore,landing);
+            if(!target.HasValue || !Point.Finite(z))return null;
+            var model=(target.Value-origin)*(1/Scale);
+            return new[]{model.X*.001,model.Y*.001,z*.001};
+        }
+        internal static bool PickMatches(double[] request,double[] readback)=>
+            request?.Length==3 && readback?.Length>=3 && Enumerable.Range(0,3).All(i=>
+                Math.Abs(request[i]-readback[i])<1e-8);
         internal bool OnRim(BoreGeometry b,Point tip){
             var delta=tip-Center(b);
             return CalloutSearch.FrontCompound(b.Size) &&
@@ -102,7 +113,9 @@ namespace SWOffline.Layout {
         internal static bool FallsBelowRow(IList<Footprint> lines,Point axis,BoreGeometry.Spec s,double scale)=>
             FallsBelowRow(lines,axis,(FrontCompound(s)?s.Outer:s.Pilot)*scale/2);
         internal static bool FallsBelowRow(IList<Footprint> lines,Point axis,double rimRadius)=>
-            lines.Any(l=>l.Low(false)<axis.Y-.01 && !l.SegmentInside(axis,rimRadius+.01));
+            lines.Any(l=>BelowRow(l,axis,rimRadius));
+        internal static bool BelowRow(Footprint l,Point axis,double rimRadius)=>
+            l.Low(false)<axis.Y-.01 && !l.SegmentInside(axis,rimRadius+.01);
 
         // Text extents on paper can exceed the nominal CAD height. Keep
         // a half-height gutter between adjacent single-row through notes.
