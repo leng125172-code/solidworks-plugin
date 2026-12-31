@@ -223,18 +223,17 @@ def check_callouts(lines,words,mode=MODE):
         else:
             _plain_row(lines,words,hits[0][1],d)
         leaders.append(hits[0])
-    if mode in LH:
-        # Use the original vertical witness spans, including the datum at
-        # X=0. A leader can miss the other leader yet cut two ordinates.
-        for x in (0,35,90):
-            px=left+x*scale
-            witness=[sorted((a[1],b[1])) for a,b in lines if abs(a[0]-px)<.1 and abs(b[0]-px)<.1
-                     and min(a[1],b[1])<=bottom+.1 and max(a[1],b[1])>bottom+3]
-            require(len(witness)==1,'TC-TAP-05 ambiguous X witness at '+str(x))
-            top,end=witness[0]
-            for u,v in leaders:
-                require(not _touches(u,v,px-.1,px+.1,top,end),
-                        'TC-TAP-05 leader crosses X witness at '+str(x))
+    # Use the original vertical witness spans, including the datum at
+    # X=0. A leader can miss the other leader yet cut two ordinates.
+    for x in (0,35,90):
+        px=left+x*scale
+        witness=[sorted((a[1],b[1])) for a,b in lines if abs(a[0]-px)<.1 and abs(b[0]-px)<.1
+                 and min(a[1],b[1])<=bottom+.1 and max(a[1],b[1])>bottom+3]
+        require(len(witness)==1,'BM-02 ambiguous X witness at '+str(x))
+        top,end=witness[0]
+        for u,v in leaders:
+            require(not _touches(u,v,px-.1,px+.1,top,end),
+                    'BM-02 leader crosses X witness at '+str(x))
     (a,b),(c,d)=leaders
     require(not (side(a,b,c)*side(a,b,d)<0 and side(c,d,a)*side(c,d,b)<0),'BM-02 crossed leaders')
 

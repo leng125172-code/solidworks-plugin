@@ -19,11 +19,11 @@ def sheet(scale=.5,tapped=False,lh=False):
     corners=[(left,top),(right,top),(right,bottom),(left,bottom)]
     lines=list(zip(corners,corners[1:]+corners[:1]))
     words=[]
-    for x,r,direction,text in ((35,4.25 if lh else 2.5,-1,'5'),(90,3.4,1,'6.8')):
-        if lh: direction=-1
+    for x,r,lift,text in ((35,4.25 if lh else 2.5,12,'5'),(90,3.4,36,'6.8')):
         cx,cy=left+x*scale,bottom-30*scale
-        px,py=cx-.8*r*scale,cy+.6*r*scale*direction
-        x,y=cx-36,cy+27*direction
+        x,y=left-18,cy-lift
+        ratio=r*scale/bm.dist((x,y),(cx,cy))
+        px,py=cx+(x-cx)*ratio,cy+(y-cy)*ratio
         lines.append(((px,py),(x,y)))
         if tapped:
             if lh and text=='5':
@@ -36,10 +36,9 @@ def sheet(scale=.5,tapped=False,lh=False):
         lines.append(((x-22,y),(x,y)))
         lines+=dia(x-19,y-2.5)
         words.extend([word(x-15,y-2.5,text),word(x-8,y-2.5,'贯穿')])
-    if lh:
-        for x in (0,35,90):
-            px=left+x*scale
-            lines.append(((px,bottom-(20*scale if x else 0)),(px,bottom+30)))
+    for x in (0,35,90):
+        px=left+x*scale
+        lines.append(((px,bottom-(20*scale if x else 0)),(px,bottom+30)))
     return lines,words
 
 
@@ -56,19 +55,35 @@ class BM02PDF(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bm.check_callouts(lines,words,bm.TAP_MODE)
 
-    def test_tap_leader_must_not_cross_neighbour_ordinate(self):
-        lines,words=sheet(tapped=True,lh=True)
-        with self.assertRaisesRegex(ValueError,'ambiguous X witness'):
-            bm.check_callouts(lines[:-1],words,bm.LH[0])
-        # Recreate the downward leftward approach to X90. Correct text and
-        # a correct rim are insufficient when the line crosses X35.
-        cx,cy=48+90*.5,126-30*.5
-        x,y=cx-36,cy+27
-        lines[6]=((cx-.8*1.7,cy+.6*1.7),(x,y))
-        lines[7]=((x-5,y),(x,y))
-        words[-1]=word(x-4,y-2.5,'M8')
-        with self.assertRaisesRegex(ValueError,'leader crosses X witness'):
-            bm.check_callouts(lines,words,bm.LH[0])
+    def test_every_bm02_delivery_requires_each_witness(self):
+        for mode in bm.MODES:
+            lines,words=sheet(tapped=mode in bm.TAPPED,lh=mode in bm.LH)
+            bm.check_callouts(lines,words,mode)
+            for i in (-3,-2,-1):
+                with self.subTest(mode=mode,missing=i),self.assertRaisesRegex(ValueError,'ambiguous X witness'):
+                    bm.check_callouts(lines[:i]+lines[len(lines)+i+1:],words,mode)
+                with self.subTest(mode=mode,extra=i),self.assertRaisesRegex(ValueError,'ambiguous X witness'):
+                    bm.check_callouts(lines+[lines[i]],words,mode)
+
+    def test_leader_must_not_cross_neighbour_ordinate(self):
+        # Reflect the X90 leader below its centre and move the entire
+        # shelf with it. Its label and attachment are still correct.
+        for mode in bm.MODES:
+            tapped=mode in bm.TAPPED
+            lines,words=sheet(tapped=tapped,lh=mode in bm.LH)
+            i=6 if tapped else 6+len(dia(0,0))
+            (px,py),(x,y)=lines[i]
+            cy=126-30*.5
+            dy=2*(cy-y)
+            lines[i]=((px,2*cy-py),(x,y+dy))
+            for j in range(i+1,len(lines)-3):
+                (a,b),(c,d)=lines[j]
+                lines[j]=((a,b+dy),(c,d+dy))
+            for j in range(len(words)-(1 if tapped else 2),len(words)):
+                text,(a,b,c,d)=words[j]
+                words[j]=text,(a,b+dy,c,d+dy)
+            with self.subTest(mode=mode),self.assertRaisesRegex(ValueError,'leader crosses X witness'):
+                bm.check_callouts(lines,words,mode)
 
     def test_taps_must_use_own_short_shelves(self):
         for scale in (.25,.4,.5,1):
