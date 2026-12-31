@@ -25,13 +25,21 @@ function Save-PreviousTrial {
     [IO.File]::Move((Join-Path $PWD.Path 'result.json'),$dest)
 }
 
+# Keep both the ASCII snapshot and SSH stdout independent of Windows code pages.
+function ConvertTo-TrialWireJson([string]$Json) {
+    [regex]::Replace($Json,'[^\x00-\x7F]',[Text.RegularExpressions.MatchEvaluator]{
+        param($m)
+        '\u{0:x4}' -f [int][char]$m.Value
+    })
+}
+
 # Publish a complete snapshot without deleting the last good report. A status
 # reader may hold a non-delete-sharing handle briefly during registration.
 function Publish-TrialState([string]$Json) {
     $dest=Join-Path $PWD.Path 'result.json'
     $tmp=Join-Path $PWD.Path (([guid]::NewGuid().ToString('N'))+'.tmp')
     try {
-        [IO.File]::WriteAllText($tmp,$Json,[Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText($tmp,(ConvertTo-TrialWireJson $Json),[Text.Encoding]::ASCII)
         if(![IO.File]::Exists($dest)){
             [IO.File]::Move($tmp,$dest)
             return

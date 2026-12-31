@@ -60,6 +60,12 @@ try {
         }
     }
     if((Get-Content result.json -Raw|ConvertFrom-Json).phase -ne 'load'){throw 'Recovery failed'}
+    $leaf='demo-Plate-'+[char]0x590d+[char]0x6838
+    Publish-TrialState (@{leaf=$leaf}|ConvertTo-Json)
+    $saved=Get-Content result.json -Raw
+    $wire=ConvertTo-TrialWireJson ($saved|ConvertFrom-Json|ConvertTo-Json)
+    if($saved -notmatch '\\u590d\\u6838' -or $wire -match '[^\x00-\x7F]' -or
+        ($wire|ConvertFrom-Json).leaf -cne $leaf){throw 'Unicode receipt lost'}
     'PASS run identity, scheduler states, incomplete reports and byte preservation'
 } finally {
     Pop-Location

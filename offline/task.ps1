@@ -164,7 +164,7 @@ try {
     } finally {
         if($r){
             $r | Add-Member -NotePropertyName probeCleanup -NotePropertyValue ([bool]$clean)
-            $r | ConvertTo-Json -Depth 6
+            ConvertTo-TrialWireJson ($r | ConvertTo-Json -Depth 6)
         }
     }
 }
