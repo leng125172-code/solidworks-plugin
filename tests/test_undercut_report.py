@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from fake_desktop import fake_desktop
 
 from check_undercut import check_report
 from test_channel_report import sample as session
@@ -61,21 +62,10 @@ class UndercutReport(unittest.TestCase):
                 shutil.copy2(project/script,root/script)
             for script in ('v1_atlas.py','check_channel.py','check_mixed.py','check_drawing.py','check_overlap_pdf.py'):
                 (root/'tests'/script).symlink_to(project/'tests'/script)
-            fake=root/'ssh'
-            fake.write_text("""#!/usr/bin/env python3
-import json,sys
-args=sys.argv[-1].split()
-if args[-1]=='remove':
-    raise SystemExit(0)
-assert args[-2]=='-RunId'
-data=json.load(open(args[-3]+'.json'))
-data['runId']=args[-1]
-print(json.dumps(data))
-""")
-            fake.chmod(0o700)
+            fake_desktop(root)
             for mode in CASES:
                 (root/(mode+'.json')).write_text(json.dumps(sample(mode)))
-            env=dict(os.environ,PATH=str(root)+os.pathsep+os.environ['PATH'])
+            env=dict(os.environ,SW_TEST_HOST='win10',PATH=str(root)+os.pathsep+os.environ['PATH'])
             result=subprocess.run(['tests/run_plate.sh',*CASES],cwd=root,env=env,capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stderr)
             for mode,(specimen,_) in CASES.items():
