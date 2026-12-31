@@ -4,11 +4,14 @@ param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[a-fA-F0-9]{64}$')][string]$PreviousHash,
     [Parameter(Mandatory=$true)][ValidatePattern('^[a-f0-9]{32}$')][string]$StepRun,
     [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$PinnedH13Hash,
-    [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedH07Hash
+    [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedH07Hash,
+    [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedBM02Hash
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
-if($PinnedH07Hash -and $PinnedH13Hash){throw 'Only one previous fixture can be pinned'}
+if(($PinnedH07Hash -and $PinnedH13Hash) -or ($PinnedBM02Hash -and ($PinnedH07Hash -or $PinnedH13Hash))){
+    throw 'Only one previous fixture can be pinned'
+}
 $base="$env:LOCALAPPDATA\SWOffline"
 $install="$env:ProgramW6432\SWPlateAssistant"
 $settings="$env:LOCALAPPDATA\SWPlateAssistant\profiles.json"
@@ -110,15 +113,83 @@ function Assert-H07Delivery($Report) {
        (Digest "$install\templates.json") -ne $Report.templateHash -or
        $Report.probeHash -eq $Report.engineerHash){throw 'Installed H07 candidate changed'}
 }
+function Assert-BM02H10($Report) {
+    # The only acceptable failure is the installed part command stopping at H10.
+    # This permits a package upgrade only. No output or trial pass is expected.
+    $t=$Report.trial
+    $expected=@{runId=$StepRun;phase='done';eventCheck='clear';mode='engbm02part';failedAt='engbm02part'
+                status='failed';inputPolicy='dedicated-win10';revision='29.5.1';closeMethod='WM_CLOSE'}
+    $yes='frameReady','loaded','unloaded','installModule','closed','exitOk','exitRequested'
+    $no='errorReport','preloaded','moduleBeforeLoad'
+    $zero='monitorsBefore','beforeClose','beforeUnload','loadCode','unloadCode','exitCode','remaining'
+    $times='startedAt','trialEnded','unloadedAt','detachedAt','closeRequestedAt','observedAt','finishedAt'
+    $hashes='engineerHash','templateHash','probeHash'
+    $other='session','process','monitorSamples','monitorCorePercent','commandIds','trial','line','hresult',
+           'observationSeconds','monitorDuringClose','remainingPids','monitorPids'
+    # result.json is written before task.ps1 emits probeCleanup on stdout.
+    # Reject extra error fields, registration attempts and unrelated evidence.
+    $keys=@($expected.Keys)+$yes+$no+$zero+$times+$hashes+$other
+    if(@($Report.PSObject.Properties.Name | Where-Object {$_ -cnotin $keys}).Count -or
+       $StepRun -cnotmatch '^[a-f0-9]{32}\z'){
+        throw 'Unexpected BM02 session data'
+    }
+    foreach($key in $expected.Keys){
+        if($Report.$key -isnot [string] -or $Report.$key -cne $expected[$key]){throw "Unexpected BM02 session: $key"}
+    }
+    foreach($key in ($yes+$no)){
+        if($Report.$key -isnot [bool] -or $Report.$key -ne ($key -in $yes)){throw "Invalid BM02 flag: $key"}
+    }
+    foreach($key in $zero){
+        if(($Report.$key -isnot [int] -and $Report.$key -isnot [long]) -or $Report.$key -ne 0){
+            throw "Unclean BM02 session: $key"
+        }
+    }
+    $last=[datetimeoffset]::MinValue
+    foreach($key in $times){
+        if(!$Report.$key -or [datetimeoffset]$Report.$key -lt $last){throw "Invalid BM02 timestamp: $key"}
+        $last=[datetimeoffset]$Report.$key
+    }
+    foreach($key in $hashes){
+        if($Report.$key -isnot [string] -or $Report.$key -notmatch '^[a-f0-9]{64}\z'){throw "Invalid BM02 hash: $key"}
+    }
+    if($Report.session -lt 1 -or $Report.process -lt 1 -or $Report.line -lt 1 -or $Report.hresult -ne -2146233087 -or
+       $Report.monitorSamples.Count -lt 3 -or $Report.monitorCorePercent -lt 0 -or $Report.monitorCorePercent -ge 50 -or
+       $Report.observationSeconds -lt 10 -or $null -ne $Report.monitorDuringClose -or
+       $Report.monitorPids -isnot [array] -or $Report.monitorPids.Count -or
+       $Report.remainingPids -isnot [array] -or $Report.remainingPids.Count -or
+       $Report.commandIds -isnot [string] -or $Report.commandIds -cnotmatch '^[1-9][0-9]*(,[1-9][0-9]*){2}\z'){
+        throw 'Unverified BM02 desktop exit'
+    }
+    $facts=@{stage='bm02CommandError';commandIds=$Report.commandIds;entryPoint='SLDPRT'
+             bm02Bound='plain-through-2';bm02DatumPrompt='verified';bm02Blockers='H10'
+             bm02Source='unchanged';error='InvalidOperationException';hr='-2146233079'}
+    foreach($key in $facts.Keys){
+        if($t.$key -isnot [string] -or $t.$key -cne $facts[$key]){throw "Unexpected BM02 failure: $key"}
+    }
+    $trialKeys=@($facts.Keys)+@('fixtureId','partHash')
+    if(@($t.PSObject.Properties.Name | Where-Object {$_ -cnotin $trialKeys}).Count -or
+       $t.fixtureId -isnot [string] -or $t.fixtureId -cnotmatch '^[a-f0-9]{32}\z' -or
+       $t.partHash -isnot [string] -or $t.partHash -cnotmatch '^[a-f0-9]{64}\z' -or $t.partHash -ne $PinnedBM02Hash){
+        throw 'Unverified BM02 fixture identity'
+    }
+    $fixture=Join-Path "$base\fixtures" $t.fixtureId
+    foreach($dir in @("$base\fixtures",$fixture,$install)){Assert-Plain $dir}
+    $files=@(Get-ChildItem -LiteralPath $fixture -Force)
+    if($files.Count -ne 1 -or $files[0].PSIsContainer -or $files[0].Name -cne 'demo.SLDPRT' -or
+       (Digest "$fixture\demo.SLDPRT") -ne $PinnedBM02Hash){throw 'BM02 source or fixture content changed'}
+    if((Digest "$install\SWPlateAssistant.dll") -ne $Report.engineerHash -or
+       (Digest "$install\templates.json") -ne $Report.templateHash -or
+       $Report.probeHash -eq $Report.engineerHash){throw 'Installed BM02 candidate changed'}
+}
 Assert-Quiet
-if($PinnedH07Hash){
+if($PinnedH07Hash -or $PinnedBM02Hash){
     Assert-Plain $base
     Assert-Plain "$base\result.json"
 }
 $r=Get-Content "$base\result.json" -Raw | ConvertFrom-Json
 if($r.runId -ne $StepRun -or $r.phase -ne 'done' -or $r.exitCode -ne 0 -or
    $r.eventCheck -ne 'clear'){throw 'Previous desktop session not complete'}
-if($PinnedH13Hash -or $PinnedH07Hash){
+if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash){
     # Only the clean exit of the last session matters for upgrade safety.
     # A retired menu run is never evidence of a successful H13 delivery.
     # task.ps1 attaches probeCleanup to stdout after result.json is finalized.
@@ -129,7 +200,9 @@ if($PinnedH13Hash -or $PinnedH07Hash){
         if(Test-Path -LiteralPath $key){throw 'Unexpected probe registration'}
     }
 }
-if($PinnedH07Hash){
+if($PinnedBM02Hash){
+    Assert-BM02H10 $r
+}elseif($PinnedH07Hash){
     Assert-H07Delivery $r
 }elseif($PinnedH13Hash){
     if($r.mode -eq 'engh13change' -and (
@@ -191,6 +264,10 @@ foreach($version in 'current','previous'){
 }
 if($PinnedH07Hash -and (Digest "$PSScriptRoot\previous\SWPlateAssistant.dll") -ne $r.engineerHash){
     throw 'Previous package does not match the H07 installed build'
+}
+if($PinnedBM02Hash -and ((Digest "$PSScriptRoot\previous\SWPlateAssistant.dll") -ne $r.engineerHash -or
+                        (Digest "$PSScriptRoot\previous\templates.json") -ne $r.templateHash)){
+    throw 'Previous package does not match the BM02 installed build'
 }
 Invoke-Package previous Verify
 if((Read-Startup) -ne $saved){throw 'Startup changed before uninstall'}
