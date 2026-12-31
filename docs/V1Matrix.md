@@ -68,10 +68,10 @@ D 为历史安装包，C 为先行包。参考和探针仅供定位。基线 com
 |H07|多级阶梯孔|Ø6 贯穿，Ø10 深 10，Ø15 深 4，同一表面为深度零点，两级台肩后余 10 和 16|待验 / 待验|—|REF-H|未开发|[F8](Features.md#L8) [E13](../examples/README.md#L13) [S57](StructureTests.md#L57)|
 |H08|锥孔|锥度 1∶10，小端 Ø8，连续锥面，大端 Ø10|待验 / 待验|—|REF-H|未开发|[F8](Features.md#L8) [E14](../examples/README.md#L14) [S57](StructureTests.md#L57)|
 |H09|销孔配合|Ø8 H7 贯穿销孔，H7 为样件指定配合，与 01 分组隔离|待验 / 待验|拦截|探针/5E8C2284/定义反例|部分通过|[F8](Features.md#L8) [E15](../examples/README.md#L15) [S57](StructureTests.md#L57)|
-|H10|贯穿螺纹孔|M10 × 1.5 - 6H 贯穿，模型仅含 Ø8.5 底孔，底孔不能代替螺纹|待验 / 部分|几何、尺寸、加工面、贯穿、深度、数量、语义、原生关联、SLDPRT关联、主视、拦截、PDF|安装版/engh13part/第50轮|部分通过|[F8](Features.md#L8) [E16](../examples/README.md#L16) [S57](StructureTests.md#L57)|
-|H11|盲螺纹孔|M10 × 1.5 - 6H 有效深 12，底孔 Ø8.5 深 16，另有 118° 钻尖，尖端止于 18.5537|待验 / 部分|几何、尺寸、加工面、贯穿、深度、余厚、数量、语义、原生关联、SLDPRT关联、主视、拦截、PDF|安装版/engh13part/第50轮|部分通过|[F8](Features.md#L8) [E17](../examples/README.md#L17) [S57](StructureTests.md#L57)|
+|H10|贯穿螺纹孔|M10 × 1.5 - 6H 贯穿，模型仅含 Ø8.5 底孔，底孔不能代替螺纹|部分 / 部分|几何、尺寸、加工面、贯穿、深度、数量、语义、原生关联、SLDDRW关联、SLDPRT关联、主视、重复执行、拦截、PDF|安装版/engh13drawing/第52轮|部分通过|[F8](Features.md#L8) [E16](../examples/README.md#L16) [S57](StructureTests.md#L57)|
+|H11|盲螺纹孔|M10 × 1.5 - 6H 有效深 12，底孔 Ø8.5 深 16，另有 118° 钻尖，尖端止于 18.5537|部分 / 部分|几何、尺寸、加工面、贯穿、深度、余厚、数量、语义、原生关联、SLDDRW关联、SLDPRT关联、主视、重复执行、拦截、PDF|安装版/engh13drawing/第52轮|部分通过|[F8](Features.md#L8) [E17](../examples/README.md#L17) [S57](StructureTests.md#L57)|
 |H12|锥底台肩|Ø14 直段深 4，锥底 90°，Ø8 深 14，钻尖 118°，单独识别台阶过渡和末端钻尖，锥肩止于 7，钻尖止于 16.4034|待验 / 待验|—|REF-H|未开发|[F8](Features.md#L8) [E18](../examples/README.md#L18) [S57](StructureTests.md#L57)|
-|H13|十二孔整板|120×90×20，4 列 3 行，01 与 09 等径异义，检查串组和遮挡|待验 / 部分|几何、尺寸、加工面、贯穿、深度、余厚、数量、语义、原生关联、SLDPRT关联、主视、侧视、轴测、PDF、视觉失败|安装版/engh13part/第50轮|失败|[E3](../examples/README.md#L3) [F8](Features.md#L8) [S57](StructureTests.md#L57)|
+|H13|十二孔整板|120×90×20，4 列 3 行，01 与 09 等径异义，检查串组和遮挡|部分 / 部分|几何、尺寸、加工面、贯穿、深度、余厚、数量、语义、原生关联、SLDDRW关联、SLDPRT关联、主视、侧视、轴测、重复执行、PDF、视觉失败|安装版/engh13drawing/第52轮|失败|[E3](../examples/README.md#L3) [F8](Features.md#L8) [S57](StructureTests.md#L57)|
 |P05|深孔|Ø4，沿长度方向贯穿 66|待验 / 待验|—|REF-P|未开发|[F11](Features.md#L11) [S57](StructureTests.md#L57)|
 |P06|交叉孔|Ø4 与 Ø6 在板厚中面相交|待验 / 待验|—|REF-P|未开发|[F11](Features.md#L11) [S57](StructureTests.md#L57)|
 
