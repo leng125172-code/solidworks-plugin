@@ -263,6 +263,13 @@ namespace SWOffline {
                             DraftTrial(doc,new Layout.PlateViews((IDrawingDoc)doc).Main,drawingPath,folder,true,true,control:mode);
                         }else DraftTrial(part,null,partPath,folder,true,true,control:mode);
                     }
+                    catch(InvalidOperationException) when(mode=="engbm02compoundpart" &&
+                        facts["stage"]=="bm02CommandError" && facts.TryGetValue("bm02Rejection",out var rejection) &&
+                        rejection=="mouth-no-thread-row"){
+                        try{InspectCompoundLinks(part,partPath,drawing);}
+                        catch(Exception inspectFailure){facts["bm02LinkReadError"]=inspectFailure.GetType().Name;}
+                        throw;
+                    }
                     finally{
                         // Never call back into a CAD session with an unrecognized modal.
                         bool retained=bm02Conflict && facts.ContainsKey("bm02Retained");
