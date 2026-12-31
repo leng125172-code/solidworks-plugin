@@ -53,6 +53,7 @@ def verify_delivery(data,mode=MODE):
         require(isinstance(data.get(key),str) and re.fullmatch('[0-9A-F]{64}',data[key]),key)
     for record,key in ((data,'runId'),(trial,'fixtureId')):
         require(isinstance(record.get(key),str) and re.fullmatch('[0-9a-f]{32}',record[key]),key)
+    require(data['runId']!=trial['fixtureId'],'run and fixture identity')
     expected=dict(Bound=site.upper(),Reopened='3',Source='unchanged',ReviewButton='available',
                   Formats='default',Delivery='SLDDRW+PDF',Rim=rim)
     drawing=mode.endswith('drawing')
@@ -89,7 +90,9 @@ def verify_delivery(data,mode=MODE):
     forbidden=tuple(site+s for s in ('Preview','Auxiliary','Discard','Pilot','Blockers',
                                      'Check','Cut','Section'))+('draftDiscard','deliveryBlocked')
     require(not any(k.startswith(forbidden) for k in trial),'diagnostic or blocked')
-    hashes=[trial.get(key) for key in BY_MODE[mode].values()]
+    keys=set(BY_MODE[mode].values())
+    require({k for k in trial if k.lower().endswith(('sha256','hash'))}==keys,'unexpected file receipt')
+    hashes=[trial[key] for key in keys]
     require(all(isinstance(h,str) and re.fullmatch('[0-9a-f]{64}',h) for h in hashes)
             and len(set(hashes))==len(hashes),'distinct single bore source and delivery hashes')
 
@@ -129,6 +132,9 @@ def check_files(root,trial,mode=MODE):
     require(not root.is_symlink() and not (root/'demo-复核').is_symlink(),'single bore fixture directory')
     if mode.endswith('part'):
         require(not os.path.lexists(root/'demo.SLDDRW'),'unexpected '+mode[3:6].upper()+' input drawing')
+    output=root/'demo-复核'
+    require(output.is_dir() and {path.name for path in output.iterdir()}==
+            {Path(name).name for name in BY_MODE[mode] if '/' in name},'unexpected delivery files')
     for name,key in BY_MODE[mode].items():
         path=root/name
         require(not path.is_symlink() and path.is_file() and path.stat().st_size>0 and

@@ -477,6 +477,7 @@ CounterScheduleCases.Run(Assert);
 MixedHoleCases.Run(Assert);
 BoreSectionAuditCases.Run(Assert);
 TapDefinitionCases.Run(Assert);
+PlateBenchmarkCases.Run(Assert);
 WizardTapCases.Run(Assert);
 ThreadArcCases.Run(Assert);
 ChannelCases.Run(Assert);

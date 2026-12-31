@@ -31,7 +31,7 @@ def verify_product(data,mode,digest):
     require(data['errorReport'] is False and data['eventCheck']=='clear' and not data.get('faults')
             and data['remainingPids']==data['monitorPids']==[] and data['observationSeconds']>=10,'exit evidence')
     trial=data['trial']
-    require(trial['stage']=='passed' and trial['commandIds']==data['commandIds'],'menu identity')
+    require(trial.get('stage')=='passed' and trial.get('commandIds')==data['commandIds'],'menu identity')
     ids=data['commandIds'].split(',')
     require(len(ids)==3 and all(re.fullmatch('[1-9][0-9]{0,4}',i) and int(i)<=65535 for i in ids) and len(set(ids))==3,'menu commands')
     if direct:
