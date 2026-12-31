@@ -25,7 +25,10 @@ namespace SWOffline {
                 bool layeredStart=LayeredMode(control) && caption=="确认基准并预览";
                 string expectedTitle=layeredStart?"安装板助手 · 槽层复核":title;
                 IntPtr dialog=IntPtr.Zero,button=IntPtr.Zero;
-                for(int i=0;i<150;i++){
+                // Mixed section preplanning and final review run on the CAD
+                // UI thread before the corresponding button is available.
+                int dialogPolls=control=="h13part"?1200:150;
+                for(int i=0;i<dialogPolls;i++){
                     Thread.Sleep(100);
                     dialog=FindReview(pid,expectedTitle);
                     if(dialog!=IntPtr.Zero && (button=FindButton(dialog,caption))!=IntPtr.Zero)break;
@@ -167,6 +170,24 @@ namespace SWOffline {
                 facts["h13SheetMm"]="420x297";
                 facts["h13HiddenViews"]=string.Join("/",new[]{views13.Main,views13.Side,views13.Iso}
                     .Select(item13=>item13.GetDisplayMode2()==(int)SolidWorks.Interop.swconst.swDisplayMode_e.swHIDDEN_GREYED?"visible":"removed"));
+                string Axis13(int axis13,double[] expected13){
+                    var axisRows=PlateCoordinates.Axis(views13.Main,axis13);
+                    var numbers=axisRows.Select(d13=>BoreGeometry.Mm(d13.GetDimension2(0).SystemValue)).ToArray();
+                    Check(numbers.SequenceEqual(expected13) && axisRows.All(d13=>{
+                        var p13=DisplayReader.Read(d13).Text.Single().RawPosition;
+                        return !d13.GetOverride() && (axis13==0?p13[1]*1000<front13.Bottom:p13[0]*1000>front13.Right);
+                    }),"h13Axis"+axis13);
+                    return String.Join(",",numbers);
+                }
+                facts["h13X"]=Axis13(0,new[]{0d,15,45,75,105,120});
+                facts["h13Y"]=Axis13(1,new[]{0d,15,45,75,90});
+                facts["h13CalloutRims"]=string.Join("/",PlateCoordinates.All(views13.Main)
+                    .Where(d13=>d13.IsHoleCallout()).Select(d13=>{
+                        var edges13=(object[])((IAnnotation)d13.GetAnnotation()).GetAttachedEntities3();
+                        var edge13=(IEdge)edges13.Single();
+                        var circle13=(double[])((ICurve)edge13.GetCurve()).CircleParams;
+                        return FormattableString.Invariant($"{circle13[0]*1000:0.###},{circle13[1]*1000:0.###},{circle13[6]*2000:0.###}");
+                    }).OrderBy(rim13=>rim13,StringComparer.Ordinal));
                 facts["h13Dimensions"]=string.Join("/",views13.All.Select(v13=>PlateCoordinates.All(v13).Count()));
                 int pdfError13=0,pdfWarning13=0;
                 preview.ClearSelection2(true);
@@ -180,6 +201,7 @@ namespace SWOffline {
                     !original.GetSaveFlag() && Directory.GetFiles(folder,"SWDraft-*").Length==0 &&
                     !Directory.Exists(Path.Combine(folder,"demo-复核")),"h13Discard");
                 facts["entryPoint"]="SLDPRT";
+                facts["h13ReviewSha256"]=LayeredHash(Path.Combine(folder,"H13-review-only.txt"));
                 facts["h13Discard"]="clean";
                 return;
             }

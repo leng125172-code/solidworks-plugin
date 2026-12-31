@@ -153,12 +153,16 @@ namespace SWOffline {
                     return;
                 }
                 var pattern=new Pattern(main);
-                var bounds=new ViewEnvelope(main);
                 doc.ClearSelection2(true);
-                Require(main.SelectEntity(pattern.Far[1],false) &&
-                    doc.AddHorizontalDimension2((bounds.Left+bounds.Right)*.0005,(bounds.Top+23)*.001,0)!=null,
-                    "无法关联板宽。");
-                doc.ClearSelection2(true);
+                // On the mixed plate layout Fill associates the terminal
+                // X ordinate to the far edge instead of duplicating the width.
+                if(!plan.WidthOnAxis){
+                    var bounds=new ViewEnvelope(main);
+                    Require(main.SelectEntity(pattern.Far[1],false) &&
+                        doc.AddHorizontalDimension2((bounds.Left+bounds.Right)*.0005,(bounds.Top+23)*.001,0)!=null,
+                        "无法关联板宽。");
+                    doc.ClearSelection2(true);
+                }
                 int err=0,warn=0;
                 Require(ReferenceEquals(application.IActiveDoc2,doc) && !File.Exists(work) &&
                     doc.Extension.SaveAs(work,0,1,null,ref err,ref warn) && err==0 && warn==0 && doc.GetPathName()==work,

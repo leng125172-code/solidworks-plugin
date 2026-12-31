@@ -8,7 +8,9 @@ namespace SWOffline.Layout {
     // outboard hole labels, width above the part and space for thickness.
     internal sealed class SheetPlan {
         internal readonly double X,Y,SideX,IsoX,IsoY,Scale,IsoScale;
-        SheetPlan(double x,double y,double side,double isoX,double isoY,double scale,double iso){
+        internal readonly bool WidthOnAxis;
+        SheetPlan(double x,double y,double side,double isoX,double isoY,double scale,double iso,bool widthOnAxis=false){
+            WidthOnAxis=widthOnAxis;
             X=x;Y=y;SideX=side;IsoX=isoX;IsoY=isoY;Scale=scale;IsoScale=iso;
         }
         internal static string Ratio(double scale){
@@ -113,7 +115,7 @@ namespace SWOffline.Layout {
                                 if(DrillLayout.Plan(cuts,thickness,occupied,w,h,zones,gap,
                                     fitsRear:proposal=>DrillLayout.Rear(width,height,
                                         occupied.Concat(proposal.Select(c=>c.Box)).ToArray(),w,h,zones,gap)!=null)!=null)
-                                    return new SheetPlan(frontX,frontY,sideX,sideX,isoY,k,ratio);
+                                    return new SheetPlan(frontX,frontY,sideX,sideX,isoY,k,ratio,widthOnAxis:true);
                             }
                         }
                     }

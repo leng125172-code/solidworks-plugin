@@ -106,6 +106,8 @@ internal static class MixedHoleCases {
                 "H13 side on right with axon below in lower right quadrant");
             assert(layout.IsoScale==.4,"H13 reference axon scale 2:5");
         }
+        assert(mixed.WidthOnAxis && standard.WidthOnAxis && plan.WidthOnAxis &&
+            !normal.WidthOnAxis && !manual.WidthOnAxis,"only mixed layouts move width to the X rail");
         assert(standard.Scale==1,"H13 factory A3 keeps full-size front and side");
         assert(plan.Scale>=.5 && plan.IsoScale*320/Math.Sqrt(6)>=30,"H13 minimum view extent");
         assert(SheetPlan.WithCuts(120,90,20,420,297,zones,false,2,bores,.75)==null,"H13 fixed ratio not silently reduced");
