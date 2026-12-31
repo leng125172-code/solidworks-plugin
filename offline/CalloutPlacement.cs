@@ -47,10 +47,12 @@ namespace SWOffline.Layout {
                 ? new[]{new Point(0,distance),new Point(0,-distance),
                         new Point(-distance,0),new Point(distance,0)}
                 : new[]{new Point(0,distance),new Point(0,-distance)});
-            if(neighbors!=null && neighbors.Length>0)
-                moves=moves.Concat(CalloutSearch.Alternatives(initial.Text,
-                    new[]{view}.Concat(neighbors.Select(n=>n.Box)).ToArray(),
-                    anchors.SelectMany(a=>a.Text.Concat(a.Lines)).ToArray(),zones,w,h,gap));
+            if(neighbors!=null && neighbors.Length>0){
+                var views=new[]{view}.Concat(neighbors.Select(n=>n.Box)).ToArray();
+                var obstacles=anchors.SelectMany(a=>a.Text.Concat(a.Lines)).ToArray();
+                moves=CalloutSearch.TightRows(initial.Text,obstacles,gap).Concat(moves)
+                    .Concat(CalloutSearch.Alternatives(initial.Text,views,obstacles,zones,w,h,gap));
+            }
             foreach(var delta in moves){
                 attempts++;
                 bool moved=ann.SetPosition2(origin[0]+delta.X*.001,origin[1]+delta.Y*.001,origin[2]);

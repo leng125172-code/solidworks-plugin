@@ -15,6 +15,15 @@ internal static class CalloutSearchCases {
             new ReservedArea{name="右上",x=115,y=247,width=85,height=40},
             new ReservedArea{name="图号",x=10,y=273,width=85,height=14},
             new ReservedArea{name="技术要求",x=10,y=66,width=155,height=36}},true);
+        var twoRows=new[]{Box(287,182,41,4),Box(287,177,25,4)};
+        var narrow=new[]{Box(285,175,80,0),Box(285,189,30,4)};
+        var near=CalloutSearch.TightRows(twoRows,narrow,.75).ToArray();
+        assert(near.Length>0 && near.Length<=6 && near.All(d=>d.X==0 && d.Y>.75 && d.Y<2.25),
+            "a narrow free interval between ordinate and lower step text");
+        assert(near.SequenceEqual(CalloutSearch.TightRows(twoRows,narrow.Reverse().ToArray(),.75)),
+            "tight row search independent of enumeration order");
+        assert(!CalloutSearch.TightRows(twoRows,new[]{Box(287,180,50,30)},.75).Any(),
+            "no relaxation of clearance when no tight row fits");
         var shifts=CalloutSearch.Alternatives(notes,views,fixedMarks,zones,210,297,.75).ToArray();
         assert(shifts.Length>0 && shifts.Length<=12,"bounded diagonal callout search");
         assert(shifts.SequenceEqual(CalloutSearch.Alternatives(notes,views,fixedMarks,zones,210,297,.75)),

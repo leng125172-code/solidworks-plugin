@@ -760,6 +760,16 @@ namespace SWOffline {
                     .Select(m=>m.Groups[1].Value).Distinct().ToArray();
                 if(codes.Length==0)return true;
                 facts["h13Blockers"]=string.Join("/",codes);
+                if(codes.Contains("B18")){
+                    // Persist only a known synthetic site ID, never dialog text.
+                    var site=System.Text.RegularExpressions.Regex.Match(msg,
+                        @"B18 [^\r\n]* X=(15|45|75|105) Y=(15|45|75) mm");
+                    if(site.Success){
+                        int column=(int.Parse(site.Groups[1].Value)-15)/30;
+                        int row=(75-int.Parse(site.Groups[2].Value))/30;
+                        facts["h13BlockedSite"]="H"+(1+4*row+column).ToString("00");
+                    }
+                }
                 return false;
             },IntPtr.Zero);
         }

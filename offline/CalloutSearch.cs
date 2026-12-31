@@ -34,6 +34,35 @@ namespace SWOffline.Layout {
     // Only predict the translation of the text. SOLIDWORKS can change the
     // leader and flip the text, so every shortlisted move still needs a rebuild.
     internal static class CalloutSearch {
+        // Find a free vertical interval before moving by a full 6 mm row.
+        // Use whole text boxes and only obstacles that span their X range.
+        // The CAD solver still has to validate the actual rerouted leader.
+        internal static IEnumerable<Point> TightRows(IList<Footprint> text,Footprint[] marks,double gap){
+            if(text.Count==0 || gap<0 || !Point.Finite(gap))yield break;
+            const double limit=5.95;
+            double padding=gap+.1;
+            var edges=new SortedSet<double>{-limit,limit};
+            foreach(var t in text)
+                foreach(var m in marks){
+                    if(m.Low(true)>t.High(true)+padding || m.High(true)<t.Low(true)-padding)continue;
+                    double up=m.High(false)+padding-t.Low(false);
+                    double down=m.Low(false)-padding-t.High(false);
+                    if(Math.Abs(up)<limit)edges.Add(up);
+                    if(Math.Abs(down)<limit)edges.Add(down);
+                }
+            var middle=edges.Zip(edges.Skip(1),(a,b)=>(a+b)*.5);
+            var candidates=edges.Concat(middle).Concat(new[]{1d,-1,2,-2,3,-3,4,-4,5,-5})
+                .Where(y=>Math.Abs(y)>.05).Distinct().OrderBy(Math.Abs).ThenByDescending(y=>y);
+            var chosen=new List<double>();
+            foreach(double y in candidates){
+                if(chosen.Any(v=>Math.Abs(v-y)<.45))continue;
+                var delta=new Point(0,y);
+                if(text.Any(t=>marks.Any(m=>m.Conflicts(t.Translate(delta),gap))))continue;
+                chosen.Add(y);
+                yield return delta;
+                if(chosen.Count==6)yield break;
+            }
+        }
         internal static IEnumerable<Point> Alternatives(IList<Footprint> text,Footprint[] views,
             Footprint[] marks,SheetZones zones,double w,double h,double gap){
             if(text.Count==0 || !Point.Finite(w) || !Point.Finite(h) || !Point.Finite(gap) ||

@@ -33,7 +33,9 @@ namespace SWOffline.Layout {
             if(row==0)return new Point(side*(outer?halfW+35:halfW*.65),halfH+(outer?25:35));
             // Leave room for the two rows below a stepped hole's shelf.
             // Keep the outer hole below the inner leader on the same row.
-            double level=row==1?(outer?8:26):(outer?-halfH+9:-9);
+            double level=row==1?(outer?9:25):(outer?-halfH+9:-9);
+            if(row==1 && side>0 && bores.Any(p=>p.Y==b.Y && p.X==xs[2] && p.Size.Type==BoreGeometry.Kind.Stepped))
+                level=outer?10.5:28;
             return new Point(side*(halfW+(side<0?50:57)),level);
         }
         // Paper millimetres. Keep the layout and native ordinate placement in sync.

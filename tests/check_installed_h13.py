@@ -8,6 +8,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from check_drawing import require
+from check_h13_leaders import verify_pdf
 from h13_proof import AXES, right_column
 
 
@@ -84,10 +85,14 @@ def collect(stage,out):
         check_page(subprocess.check_output(['pdfinfo',root/(stem+'.pdf')],env=dict(os.environ,LC_ALL='C'),
                                            text=True,errors='replace',timeout=15))
         root.rename(dest)
-    if pin:
-        print('Pinned four-corner format matched. Visual and print checks pending.',dest)
-    else:
-        print('Factory template. H13 four-corner acceptance FAILED. Original files:',dest)
+    # Keep the original files available for investigation even when the
+    # delivered drawing violates a visual requirement.
+    print('Installed H13 original files:',dest,flush=True)
+    count=verify_pdf(dest/(stem+'.pdf'),trial)
+    print(count,'exterior PDF leader shafts checked',flush=True)
+    if not pin:
+        raise SystemExit('Factory template. H13 four-corner acceptance FAILED.')
+    print('Pinned four-corner format matched. Visual and print checks pending.')
 
 
 if __name__=='__main__':
