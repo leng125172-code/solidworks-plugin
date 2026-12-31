@@ -54,6 +54,8 @@ namespace SWOffline {
                             FindButton(dialog,"确认基准并补孔注")==IntPtr.Zero &&
                             FindButton(dialog,"已复核，另存两份")==IntPtr.Zero,"missingSideMessage");
                     }
+                    if(control=="h13part" && caption=="放弃并删除副本" && dialog!=IntPtr.Zero)
+                        facts["h13ReviewButton"]=FindButton(dialog,"已复核，另存两份")==IntPtr.Zero?"blocked":"available";
                     if(expectDelivery.HasValue){
                         Check(dialog!=IntPtr.Zero && FindButton(dialog,"放弃并删除副本")!=IntPtr.Zero &&
                             (FindButton(dialog,"已复核，另存两份")!=IntPtr.Zero)==expectDelivery.Value,"deliveryAvailability");
@@ -154,6 +156,25 @@ namespace SWOffline {
                 ModelHoleSchedule.CheckThreadViews(views13,mounted);
                 facts["h13Bound"]="12";
                 facts["h13Views"]="7";
+                // Probe only. Export the unreviewed, synthetic preview before
+                // discarding it. Never use the production delivery directory.
+                var previewPdf=Path.Combine(folder,"H13-preview-only.pdf");
+                var viewPositions=views13.Positions();
+                double paperW=0,paperH=0;
+                ((ISheet)drawing13.GetCurrentSheet()).GetSize(ref paperW,ref paperH);
+                Check(drawing13.GetSheetCount()==1 && Math.Abs(paperW-.420)<1e-6 &&
+                    Math.Abs(paperH-.297)<1e-6 && !File.Exists(previewPdf),"h13Sheet");
+                facts["h13SheetMm"]="420x297";
+                facts["h13HiddenViews"]=string.Join("/",new[]{views13.Main,views13.Side,views13.Iso}
+                    .Select(item13=>item13.GetDisplayMode2()==(int)SolidWorks.Interop.swconst.swDisplayMode_e.swHIDDEN_GREYED?"visible":"removed"));
+                facts["h13Dimensions"]=string.Join("/",views13.All.Select(v13=>PlateCoordinates.All(v13).Count()));
+                int pdfError13=0,pdfWarning13=0;
+                preview.ClearSelection2(true);
+                bool exported13=preview.Extension.SaveAs(previewPdf,0,1,null,ref pdfError13,ref pdfWarning13);
+                Check(exported13 && pdfError13==0 && pdfWarning13==0 && new FileInfo(previewPdf).Length>0 &&
+                    preview.GetPathName()==Directory.GetFiles(folder,"SWDraft-*.SLDDRW").Single() &&
+                    viewPositions.SequenceEqual(new PlateViews(drawing13,true,true).Positions()),"h13Pdf");
+                facts["h13PreviewSha256"]=LayeredHash(previewPdf);
                 Run("放弃并删除副本");Click("确认放弃");WaitDone();
                 Check(app.GetDocumentCount()==initial && ReadDrawing().SequenceEqual(before) &&
                     !original.GetSaveFlag() && Directory.GetFiles(folder,"SWDraft-*").Length==0 &&

@@ -411,6 +411,17 @@ namespace SWOffline {
                 catch(Exception){review.Add("无法读取当前标注或模型引用，请核对副本。");}
             }
             bool ok=approved!=null;
+#if !ENGINEER_BUILD
+            // Registered only by the isolated H13 synthetic desktop test.
+            if(Guid.TryParseExact(System.Environment.GetEnvironmentVariable("SWPLATE_H13_TRACE"),"N",out _) &&
+                d.PartSource!=null && Path.GetFileName(d.PartSource)=="demo.SLDPRT" && d.Drills!=null){
+                var trace=Path.Combine(Path.GetDirectoryName(d.Work),"H13-review-only.txt");
+                using(var writer=new StreamWriter(new FileStream(trace,FileMode.CreateNew,FileAccess.Write))){
+                    writer.WriteLine($"approved={ok} count={review.Count} issues={review.Findings.Count} marks={d.Drills.Marks} warnings={d.Drills.Warnings}");
+                    foreach(var finding in review.Findings)writer.WriteLine(finding);
+                }
+            }
+#endif
             var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length-d.AddedNotes-d.AddedThickness-d.AddedSlot-(d.Drills?.Marks??0)+(d.Drills?.Retained??0)} 项，孔注 {d.AddedNotes} 项，{(d.HasWindow?"开窗圆角":"槽宽")} {d.AddedSlot} 项，板厚 {d.AddedThickness} 项。请人工确认孔位、遗漏、加工要求和遮挡。{(zones==null?"未匹配禁放区，请人工核对图框和标题栏。":"已检查所配禁放区，请核对实际图框及标题栏内容。")}\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
                 "无法交付。请使用“复核当前图纸”查看详情或放弃副本。\r\n"+String.Join("\r\n",review.Findings.Take(3));
             if(viewIssue!=null)message=viewIssue+"\r\n"+message;
