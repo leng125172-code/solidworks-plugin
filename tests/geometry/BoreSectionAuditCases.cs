@@ -64,6 +64,25 @@ internal static class BoreSectionAuditCases {
             catch(InvalidDataException e){blocked=e.Message.StartsWith("H31 ");}
             assert(blocked,"H31 reject "+name);
         }
+        // Only the hand has changed. A previously bound callout must no
+        // longer pass, even if its nominal, pitch and pilot still agree.
+        string v8=String.Join("\n",stamp.Split('\n').Select(line=>line.StartsWith("SWP_Holes=")?
+            line.Replace("=7|","=8|"):line+(line.Contains("|thread|")?"|RH":"|-")));
+        assert(BoreSectionAudit.Check(measured,scheduled,v8,"Plate",20).Length==12,"H31 explicit RH matches");
+        foreach(var id in new[]{"H10","H11"}){
+            string switched=String.Join("\n",v8.Split('\n').Select(line=>line.Contains("="+id+"|")?
+                line.Replace("|RH","|LH"):line));
+            Reject("changed hand "+id,design:switched);
+            var updated=HoleSchedule.Read(k=>switched.Split('\n').Single(line=>
+                line.StartsWith(k+"=",StringComparison.Ordinal)).Split('=')[1],"Plate",12);
+            var handBores=measured.Select(a=>{
+                var b=ForCallout(a,true);
+                b.Size=new Spec(b.Size,updated.Single(r=>r.Site.X==b.X && r.Site.Y==b.Y));
+                return b;
+            }).ToArray();
+            assert(BoreSectionAudit.Check(measured,handBores,switched,"Plate",20).Length==12,"H31 LH handBores "+id);
+            Reject("stale LH "+id,bound:handBores,design:v8);
+        }
         // Keep the same mouth, pilot and outside stock. A stale middle
         // shoulder must be detected even without a drawing section.
         var singleWalls=walls.Where(a=>a[0]==75 && a[1]==45).ToArray();

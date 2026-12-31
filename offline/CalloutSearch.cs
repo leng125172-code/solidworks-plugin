@@ -38,6 +38,21 @@ namespace SWOffline.Layout {
         // larger sets the placement search picks a clear row after rebuild.
         internal static double RowOffsetMm(int index)=>12*Math.Min(index,2);
 
+        // A row in the lower left has the X ordinate witnesses directly
+        // beneath it. Route toward the open margin above the row, increasing
+        // lift with X so the more distant leaders pass over the nearer rims.
+        // Model coordinates and paper clearances are both expressed in mm.
+        internal static bool LiftLeftRow(IGrouping<BoreGeometry.Spec,BoreGeometry>[] groups,
+            double midX,double midY,double top,double scale){
+            if(groups.Length<2 || !(scale>0))return false;
+            var first=groups[0].First();
+            if(first.Y>=midY || (top-first.Y)*scale<LeftLiftMm(groups.Length-1)+6)return false;
+            return groups.All(g=>g.Count()==1 && g.Key.Type==BoreGeometry.Kind.Through &&
+                g.Key.Face==BoreGeometry.Side.Both && (g.Key.Purpose==HoleDesign.Use.Plain ||
+                BoreGeometry.BoundTap(g.Key)) && g.First().Y==first.Y && g.First().X<midX);
+        }
+        internal static double LeftLiftMm(int rank)=>12*(rank+1);
+
         // Text extents on paper can exceed the nominal CAD height. Keep
         // a half-height gutter between adjacent single-row through notes.
         internal static bool CrowdedRows(IList<Footprint> a,IList<Footprint> b,double gap){

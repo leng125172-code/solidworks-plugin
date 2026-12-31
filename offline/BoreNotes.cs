@@ -284,7 +284,10 @@ namespace SWOffline.Layout {
             var fan=scheduled?.Length>1 && SheetPlan.ThreeViewPlate(scheduled);
             var rows=new int[2,2];
             var topY=fan?scheduled.Max(q=>q.Y):0;
-            var rims=ProjectRims(view,groups);
+            var lifted=opening==null && !fan && CalloutSearch.LiftLeftRow(groups,midX*1000,midY*1000,
+                corners.Max(p=>p[1])*1000,scale);
+            var rims=lifted?new PlateRims(groups.SelectMany(g=>g),(double[])view.ModelToViewTransform.ArrayData):
+                ProjectRims(view,groups);
             int added=0;
             foreach(var group in groups.OrderBy(g=>g.Key.Face).ThenBy(g=>g.Min(b=>b.X))){
                 if(matched.Contains(group.Key))continue;
@@ -327,7 +330,12 @@ namespace SWOffline.Layout {
                 // leaders, then check their actual extents after the rebuild.
                 bool singleRow=b.Size.Type==Kind.Through &&
                     (b.Size.Purpose==HoleDesign.Use.Plain || BoundTap(b.Size));
-                if(singleRow && !fan && opening==null && b.Size.Face==Side.Both){
+                if(lifted){
+                    // Count preserved notes too. A partial drawing keeps its
+                    // existing associations and does not collapse the free rows.
+                    int rank=groups.Count(g=>g.First().X<b.X);
+                    cy=py+CalloutSearch.LeftLiftMm(rank)*.001;
+                }else if(singleRow && !fan && opening==null && b.Size.Face==Side.Both){
                     int row=rows[left?0:1,above?0:1]++;
                     cy+=(above?1:-1)*CalloutSearch.RowOffsetMm(row)*.001;
                 }
@@ -335,7 +343,8 @@ namespace SWOffline.Layout {
                 if(group.Count()==1 && b.Size.Type==Kind.Counterbore && b.Size.Face==Side.Rear &&
                     !String.IsNullOrWhiteSpace(b.Size.Basis))
                     CompleteRearCut(doc,view,b,note);
-                bool HitsRim(IList<Footprint> lines)=>rims?.Hit(b.X,b.Y,lines)!=null;
+                bool HitsRim(IList<Footprint> lines)=>rims?.Hit(b.X,b.Y,lines)!=null ||
+                    (lifted && lines.Any(line=>line.Low(false)<py*1000-.01));
                 if(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,w*1000,h*1000,gap,out var tries,zones,neighbors,HitsRim,separateRows:singleRow)==CalloutPlacement.Result.NeedsReview)
                     throw new InvalidDataException("B18 孔注空间不足，请核对孔中心 X="+Num(b.X)+" Y="+Num(b.Y)+" mm。");
                 fixedItems.Add(note);

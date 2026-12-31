@@ -20,6 +20,19 @@ internal static class CalloutSearchCases {
         assert(CalloutSearch.RowOffsetMm(0)==0 && !TapSpacing(CalloutSearch.RowOffsetMm(1)) &&
             !TapSpacing(-CalloutSearch.RowOffsetMm(1)) && CalloutSearch.RowOffsetMm(8)==24,
             "separate top and bottom rows within the bounded seed area");
+        // A pair of taps on a common Y. Do not change the other quadrants,
+        // mixed rows, grouped patterns, or a scale with too little headroom.
+        BoreGeometry Axis(double x,double y,double d)=>new BoreGeometry{X=x,Y=y,
+            Size=new BoreGeometry.Spec(BoreGeometry.Kind.Through,BoreGeometry.Side.Both,d,0,0)};
+        bool Lift(BoreGeometry a,BoreGeometry b,double scale=.5)=>CalloutSearch.LiftLeftRow(
+            BoreGeometry.NoteGroups(new[]{a,b}),125,75,150,scale);
+        var left=Axis(35,30,8.5);
+        var right=Axis(90,30,6.8);
+        assert(Lift(left,right) && Lift(right,left) && !Lift(left,right,.2),"scale-aware left margin");
+        assert(!Lift(left,Axis(90,30,8.5)) && !Lift(left,Axis(90,50,6.8)) &&
+            !Lift(left,Axis(135,30,6.8)) && !Lift(Axis(35,90,8.5),Axis(90,90,6.8)),"preserve other rows");
+        assert(CalloutSearch.LeftLiftMm(0)==12 && CalloutSearch.LeftLiftMm(1)==24 &&
+            CalloutSearch.LeftLiftMm(3)==48,"clear lower witnesses and preserve projected order");
         var empty=Array.Empty<Footprint>();
         var notes=new[]{Box(105,150,30,4),Box(107,144,38,4)};
         var rail=Footprint.Segment(new Point(102,0),new Point(102,297));

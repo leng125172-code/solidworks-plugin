@@ -79,3 +79,25 @@ class MatchedPair(unittest.TestCase):
                 check(Path('stage'),Path('engbm02part'),Path('engbm02suppressedpart'))
         with self.assertRaisesRegex(ValueError,'entry'):
             check(Path('stage'),Path('engbm02part'),Path('engbm02suppresseddrawing'))
+
+
+class HandedPair(unittest.TestCase):
+    def test_left_and_right_must_survive_both_entries(self):
+        from compare_bm02_hand import compare as compare_hand
+        first=dict(case='TC-TAP-05',part='BM-02',units='mm',stock=[250,150,15],revision='29.5.1',
+                   engineerHash='A'*64,templateHash='B'*64,probeHash='C'*64,runId='a'*32,fixtureId='b'*32,
+                   files={'demo.SLDPRT':'1'*64},features=[
+                       dict(thread=dict(designation='M10-LH',pitch=1.5,tolerance='6H',depth=15,hand='LH')),
+                       dict(thread=dict(designation='M8',pitch=1.25,tolerance='6H',depth=15,hand='RH'))])
+        second=dict(first,runId='c'*32,fixtureId='d'*32,files={'demo.SLDPRT':'2'*64,'demo.SLDDRW':'3'*64})
+        compare_hand(first,second,'gray','gray')
+        for key,value in dict(runId=first['runId'],probeHash='D'*64,files=first['files'],
+                              features=first['features'][::-1]).items():
+            with self.assertRaises(ValueError):
+                compare_hand(first,{**second,key:value},'gray','gray')
+        with self.assertRaises(ValueError):
+            compare_hand(first,second,'gray','changed')
+        # Even a matching pair must not certify two wrong-handed drawings.
+        first['features'][0]['thread']['hand']='RH'
+        with self.assertRaises(ValueError):
+            compare_hand(first,second,'gray','gray')

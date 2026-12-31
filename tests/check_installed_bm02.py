@@ -33,6 +33,12 @@ SITES=((35,30,5),(90,30,6.8))
 TAPS=('M6','M8')
 
 
+def case_id(mode):
+    if mode in LH:
+        return 'TC-TAP-05'
+    return 'TC-ERR-03' if mode in SUPPRESSED else 'TC-ERR-01'
+
+
 def designations(mode):
     return ('M10-LH','M8') if mode in LH else TAPS
 
@@ -217,6 +223,18 @@ def check_callouts(lines,words,mode=MODE):
         else:
             _plain_row(lines,words,hits[0][1],d)
         leaders.append(hits[0])
+    if mode in LH:
+        # Use the original vertical witness spans, including the datum at
+        # X=0. A leader can miss the other leader yet cut two ordinates.
+        for x in (0,35,90):
+            px=left+x*scale
+            witness=[sorted((a[1],b[1])) for a,b in lines if abs(a[0]-px)<.1 and abs(b[0]-px)<.1
+                     and min(a[1],b[1])<=bottom+.1 and max(a[1],b[1])>bottom+3]
+            require(len(witness)==1,'TC-TAP-05 ambiguous X witness at '+str(x))
+            top,end=witness[0]
+            for u,v in leaders:
+                require(not _touches(u,v,px-.1,px+.1,top,end),
+                        'TC-TAP-05 leader crosses X witness at '+str(x))
     (a,b),(c,d)=leaders
     require(not (side(a,b,c)*side(a,b,d)<0 and side(c,d,a)*side(c,d,b)<0),'BM-02 crossed leaders')
 
@@ -263,15 +281,13 @@ def _features(data):
         rows.append(dict(type='through-hole',geometry=dict(x=x,y=y,diameter=d,depth=thickness,
                          through=True,remaining=float(remaining)),semantic='thread' if thread else 'plain',
                          view='front',thread=thread))
-    inventory=dict(case='TC-ERR-01',part='BM-02',units='mm',stock=[width,height,thickness],
+    inventory=dict(case=case_id(data['mode']),part='BM-02',units='mm',stock=[width,height,thickness],
                 runId=data['runId'],fixtureId=t['fixtureId'],revision=data['revision'],
                 engineerHash=data['engineerHash'],probeHash=data['probeHash'],templateHash=data['templateHash'],
                 files={name:t[key] for name,key in BY_MODE[data['mode']].items()},features=rows)
-    if data['mode'] in LH:
-        inventory['case']='TC-TAP-05'
     if data['mode'] in SUPPRESSED:
         x,y,d=map(float,t['bm02Suppressed'].split('/'))
-        inventory.update(case='TC-ERR-03',suppressed=[dict(x=x,y=y,diameter=d)])
+        inventory.update(suppressed=[dict(x=x,y=y,diameter=d)])
     return inventory
 
 
@@ -327,7 +343,7 @@ if __name__=='__main__':
     parser.add_argument('--fetch',action='store_true')
     parser.add_argument('--mode',choices=MODES,default=MODE)
     args=parser.parse_args()
-    case='TC-ERR-03' if args.mode in SUPPRESSED else 'TC-ERR-01'
+    case=case_id(args.mode)
     print('BM-02',case,'original files and printed callouts checked:',audit(args.stage,args.out,args.fetch,args.mode))
     print('Host inventory:',args.out/'features.json')
     print('Visual review and physical print acceptance pending.')

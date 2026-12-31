@@ -20,6 +20,7 @@ def sheet(scale=.5,tapped=False,lh=False):
     lines=list(zip(corners,corners[1:]+corners[:1]))
     words=[]
     for x,r,direction,text in ((35,4.25 if lh else 2.5,-1,'5'),(90,3.4,1,'6.8')):
+        if lh: direction=-1
         cx,cy=left+x*scale,bottom-30*scale
         px,py=cx-.8*r*scale,cy+.6*r*scale*direction
         x,y=cx-36,cy+27*direction
@@ -35,6 +36,10 @@ def sheet(scale=.5,tapped=False,lh=False):
         lines.append(((x-22,y),(x,y)))
         lines+=dia(x-19,y-2.5)
         words.extend([word(x-15,y-2.5,text),word(x-8,y-2.5,'贯穿')])
+    if lh:
+        for x in (0,35,90):
+            px=left+x*scale
+            lines.append(((px,bottom-(20*scale if x else 0)),(px,bottom+30)))
     return lines,words
 
 
@@ -50,6 +55,20 @@ class BM02PDF(unittest.TestCase):
                 bm.check_callouts(sheet(tapped=True)[0],words,mode)
             with self.assertRaises(ValueError):
                 bm.check_callouts(lines,words,bm.TAP_MODE)
+
+    def test_tap_leader_must_not_cross_neighbour_ordinate(self):
+        lines,words=sheet(tapped=True,lh=True)
+        with self.assertRaisesRegex(ValueError,'ambiguous X witness'):
+            bm.check_callouts(lines[:-1],words,bm.LH[0])
+        # Recreate the downward leftward approach to X90. Correct text and
+        # a correct rim are insufficient when the line crosses X35.
+        cx,cy=48+90*.5,126-30*.5
+        x,y=cx-36,cy+27
+        lines[6]=((cx-.8*1.7,cy+.6*1.7),(x,y))
+        lines[7]=((x-5,y),(x,y))
+        words[-1]=word(x-4,y-2.5,'M8')
+        with self.assertRaisesRegex(ValueError,'leader crosses X witness'):
+            bm.check_callouts(lines,words,bm.LH[0])
 
     def test_taps_must_use_own_short_shelves(self):
         for scale in (.25,.4,.5,1):
