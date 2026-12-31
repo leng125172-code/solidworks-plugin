@@ -16,7 +16,8 @@ namespace SWOffline.Layout {
         // Only newly created dimensions may move. Re-read the actual display
         // after each trial and restore the initial position on unresolved conflict.
         internal static bool Arrange(IModelDoc2 doc,IDisplayDimension d,Mark[] fixedMarks,ViewEnvelope[] others,
-                            SheetZones zones,double gap,Point axis,double[] alternatives=null,ViewEnvelope owner=null,Func<Mark,bool> inside=null){
+                            SheetZones zones,double gap,Point axis,double[] alternatives=null,ViewEnvelope owner=null,Func<Mark,bool> inside=null,
+                            Point[] endLabels=null){
             var ann=(IAnnotation)d.GetAnnotation();
             var initial=(double[])ann.GetPosition();
             bool Clear(){
@@ -29,8 +30,10 @@ namespace SWOffline.Layout {
             }
             if(fixedMarks.Any(m=>m.Review.Count!=0))return false;
             if(Clear())return true;
-            foreach(double offset in alternatives??new[]{5.5,-5.5,11,-11,16.5,-16.5}){
-                if(!ann.SetPosition2(initial[0]+axis.X*offset*.001,initial[1]+axis.Y*offset*.001,initial[2]))continue;
+            var origin=new Point(initial[0]*1000,initial[1]*1000);
+            var shifts=(alternatives??new[]{5.5,-5.5,11,-11,16.5,-16.5}).Select(offset=>origin+axis*offset);
+            foreach(var target in (endLabels??Array.Empty<Point>()).Concat(shifts)){
+                if(!ann.SetPosition2(target.X*.001,target.Y*.001,initial[2]))continue;
                 doc.ForceRebuild3(false);
                 if(Clear())return true;
             }

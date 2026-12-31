@@ -27,6 +27,15 @@ namespace SWOffline.Layout {
             double offset=RailPitch*(1+prior+slot);
             return right?cut.Length*scale+offset:-offset;
         }
+        // A neighbouring extension line can cross an entire bank of rails.
+        // Move the label past the stock face without changing its rail. Both
+        // distances and spacing are physical millimetres on the paper.
+        internal static Point[] EndLabels(LayeredSections cut,int id,LayeredDepthAxis axis,
+            double rail,double thickness,double scale,bool bottom){
+            if(LaneCount(cut,Axis(cut,id)>cut.Length/2)<2)return Array.Empty<Point>();
+            return new[]{6d,10,14}.Select(distance=>
+                axis.Paper(rail,bottom?-distance/scale:thickness+distance/scale)).ToArray();
+        }
         static IEnumerable<double> Centers(double extent,double size,bool x,SheetZones zones,double clearance){
             double low=clearance+size/2,high=extent-low;
             if(high<low)yield break;

@@ -139,7 +139,8 @@ namespace SWOffline.Layout {
                     Need(Targets(mark),where+"[rebuild-refs] 重建后剖面引用不符。");
                     Need(Correct(mark),where+"[rebuild-value] 剖面参考深度或参考标识不符。");
                     var offsets=mixed?lanes.Skip(1).Select(t=>t-lane).ToArray():new[]{2d,-2d,4d}.Select(t=>t*Math.Sign(lane)).ToArray();
-                    if(!LayeredMarks.Arrange(doc,mark,fixedMarks,others,zones,gap,axis.Along,offsets,owner))warnings++;
+                    var endsOutside=mixed?null:DrillLayout.EndLabels(cut,id,axis,lane,thickness,layout.Scale,stock==0);
+                    if(!LayeredMarks.Arrange(doc,mark,fixedMarks,others,zones,gap,axis.Along,offsets,owner,endLabels:endsOutside))warnings++;
                     Need(Targets(mark) && Correct(mark),where+"[move] 移位后剖面参考深度或引用不符。");
                 }finally{doc.ClearSelection2(true);}
                 rims=LayeredHatches.Verify(v,cut,thickness,origin);

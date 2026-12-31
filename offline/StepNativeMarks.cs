@@ -202,8 +202,10 @@ namespace SWOffline.Layout {
                     }
                     doc.ForceRebuild3(false);
                     Check(Attached(mark) && Correct(mark),"剖面尺寸、直径符号或贯穿状态不符，请检查模板精度。");
+                    var endsOutside=item.Diameter || item.Angular || mixedDepth?null:
+                        DrillLayout.EndLabels(cut,id,axis,DrillLayout.Rail(cut,id,item.Index+(shoulder?1:0),scale),thickness,scale,item.Rear);
                     if(!LayeredMarks.Arrange(doc,mark,fixedMarks,others,zones,gap,Position(1)-pos,
-                        mixedDepth?lanes.Skip(1).Select(t=>t-lanes[0]).ToArray():new[]{2d,4,-2},owner))warnings++;
+                        mixedDepth?lanes.Skip(1).Select(t=>t-lanes[0]).ToArray():new[]{2d,4,-2},owner,endLabels:endsOutside))warnings++;
                     Check(Attached(mark) && Correct(mark),"移动后尺寸或实体引用已变化。");
                 }finally{
                     doc.ClearSelection2(true);

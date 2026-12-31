@@ -171,6 +171,30 @@ internal static class MixedHoleCases {
                 var other=LayeredSections.DrillCuts(120,90,20,bores.Reverse().ToArray(),false)[0];
                 assert(DrillLayout.Rail(cuts[0],11,0,1)==126 && DrillLayout.Rail(cuts[0],10,0,1)==144 &&
                     DrillLayout.Rail(other,0,0,1)==126 && DrillLayout.Rail(other,1,0,1)==144,"H13 rail order by actual position");
+                foreach(double scale in new[]{.5,1d})
+                foreach(bool horizontal in new[]{false,true})
+                foreach(double sign in new[]{-1d,1d}){
+                    var a=cuts[0];
+                    var u=(a.End-a.Start)*(1/a.Length);
+                    double[] matrix=horizontal?
+                        new[]{sign*u.X,0,-u.Y,sign*u.Y,0,u.X,0,-sign,0,.15,.16,0,scale}:
+                        new[]{0,sign*u.X,-u.Y,0,sign*u.Y,u.X,sign,0,0,.15,.16,0,scale};
+                    var axis=new LayeredDepthAxis(a,matrix,new double[3],scale,horizontal);
+                    foreach(bool bottom in new[]{true,false}){
+                        double rail=DrillLayout.Rail(a,11,2,scale);
+                        var face=axis.Paper(rail,bottom?0:20);
+                        var outside=DrillLayout.EndLabels(a,11,axis,rail,20,scale,bottom);
+                        var outward=(axis.Paper(0,20)-axis.Paper(0,0))*((bottom?-1d:1)/(20*scale));
+                        assert(outside.Length==3 && outside.Select((p,i)=>
+                            Math.Abs((p-face).Dot(axis.Along))<1e-7 &&
+                            Math.Abs((p-face).Dot(outward)-(6+4*i))<1e-7).All(x=>x),
+                            "H13 constant clearance outside either face, no rail change");
+                    }
+                }
+                var rd6=new Footprint(new Point(126.65,54.505),5.1,3.51,0);
+                var rd3=Footprint.Segment(new Point(107.03,53.04),new Point(125.05,53.04));
+                assert(rd6.Conflicts(rd3,.75) && !rd6.Translate(new Point(0,-10)).Conflicts(rd3,.75),
+                    "H13 run 36 A-A extension line needs transverse escape");
             }
             assert(cuts.All(c=>DrillLayout.Printable(c,20,1) && !DrillLayout.Printable(c,20,.1) &&
                 !DrillLayout.Printable(c,20,double.NaN)),"H13 reopened section readability");
