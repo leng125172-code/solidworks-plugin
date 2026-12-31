@@ -112,14 +112,14 @@ namespace SWOffline.Layout {
                     // At fit-to-page a short shoulder can be within the pick
                     // aperture of both walls. Only change the preview camera,
                     // and require the same verified cut edges at this zoom.
-                    if(!shoulder && !taper){
+                    if(cut.MixedAxialBores.Contains(id) || (!shoulder && !taper)){
                         doc.ClearSelection2(true);
-                        Point Mid(LayeredHatches.Rim rim){
-                            var p=StepWitness.Interior(rim.Ends,.5);
+                        Point Target(LayeredHatches.Rim rim,bool secondPick){
+                            var p=item.PickPoint(rim.Ends,secondPick,taper,thickness,out _);
                             return axis.Paper(p.X*layout.Scale,p.Y);
                         }
-                        var a=Mid(first);
-                        var b=Mid(second);
+                        var a=Target(first,false);
+                        var b=Target(second,true);
                         doc.ViewZoomTo2((Math.Min(a.X,b.X)-3)*.001,(Math.Min(a.Y,b.Y)-3)*.001,0,
                             (Math.Max(a.X,b.X)+3)*.001,(Math.Max(a.Y,b.Y)+3)*.001,0);
                         zoomed=true;
