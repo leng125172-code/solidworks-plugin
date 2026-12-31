@@ -42,7 +42,7 @@ namespace SWOffline {
         string[] InspectBm02(IModelDoc2 doc,IModelDoc2 part,bool delivered,Bm02Kind kind){
             var taps=Bm02Taps(kind);
             bool left=kind==Bm02Kind.LeftHand,fine=kind==Bm02Kind.Fine;
-            bool tapped=taps!=null,depth=kind==Bm02Kind.Depth;
+            bool tapped=taps!=null,depth=kind==Bm02Kind.Depth,compound=kind==Bm02Kind.Compound;
             double stock=Bm02Stock(kind);
             if(kind==Bm02Kind.Suppressed)CheckBm02Suppressed(part);
             string phase=delivered?"bm02Saved":"bm02Work";
@@ -73,28 +73,32 @@ namespace SWOffline {
             var axes=BoreReader.ReadProfiles(body).OrderBy(a=>a.X).ToArray();
             Check(LayeredReader.Bounds(body,-1).Select(BoreGeometry.Mm).SequenceEqual(new[]{0d,0d,0d}) &&
                 LayeredReader.Bounds(body,1).Select(BoreGeometry.Mm).SequenceEqual(new[]{250d,150d,stock}) &&
-                axes.Length==2 && axes.All(a=>a.Profile.Type==HoleProfile.Shape.Straight &&
-                    a.Profile.Thickness==stock && a.Profile.Walls.Length==1) &&
+                axes.Length==2 && axes.All(a=>a.Profile.Thickness==stock && (compound?
+                    a.Profile.Walls.Length==2 && !a.Profile.Rear && a.Profile.Walls[1].A==5:
+                    a.Profile.Type==HoleProfile.Shape.Straight && a.Profile.Walls.Length==1)) &&
                 axes[0].Profile.Through && axes[0].Profile.Remaining==0 &&
                 (depth?!axes[1].Profile.Through && !axes[1].Profile.Rear && axes[1].Profile.Depth==20 &&
                     Math.Abs(axes[1].Profile.TipAngle-118)<.001 && Math.Abs(axes[1].Profile.Remaining-2.957074)<.0000005:
                     axes[1].Profile.Through && axes[1].Profile.Remaining==0),phase+"Solid");
-            var bores=axes.Select(a=>BoreGeometry.ForCallout(a,depth)).ToArray();
+            var bores=axes.Select(a=>BoreGeometry.ForCallout(a,depth || compound)).ToArray();
             if(depth)CheckBm02Depth(part,phase);
             if(kind==Bm02Kind.Thin)CheckBm02Thin(part,phase);
             if(fine)CheckBm02Fine(part,phase);
             Check(bores[0].X==35 && bores[0].Size.Pilot==(taps?[0].pilot??5) &&
                 bores[1].X==90 && bores[1].Size.Pilot==(taps?[1].pilot??6.8) &&
+                (compound?bores.All(b=>b.Size.Face==BoreGeometry.Side.Front) &&
+                    bores[0].Size.Type==BoreGeometry.Kind.Countersink && bores[0].Size.Outer==7 && bores[0].Size.Depth==1 &&
+                    bores[1].Size.Type==BoreGeometry.Kind.Counterbore && bores[1].Size.Outer==10 && bores[1].Size.Depth==5:
                 bores[0].Size.Face==BoreGeometry.Side.Both && bores[0].Size.Type==BoreGeometry.Kind.Through &&
                 bores[1].Size.Face==(depth?BoreGeometry.Side.Front:BoreGeometry.Side.Both) &&
-                bores[1].Size.Type==(depth?BoreGeometry.Kind.Blind:BoreGeometry.Kind.Through) &&
+                bores[1].Size.Type==(depth?BoreGeometry.Kind.Blind:BoreGeometry.Kind.Through)) &&
                 bores.All(b=>b.Y==30 &&
                     b.Size.Purpose==HoleDesign.Use.Plain && String.IsNullOrEmpty(b.Size.Basis)),phase+"Geometry");
             // Bind verifies named front rims against the measured body and reads
             // the actual Wizard owning each cylinder. Plain cuts have neither.
             var stamp=ModelHoleSchedule.Bind(part,"Plate",bores,null,out var records);
             if(tapped){
-                Check(stamp!=null && stamp.Split('\n').Contains(left?"SWP_Holes=8|Plate|R1|2":"SWP_Holes=7|Plate|R1|2") &&
+                Check(stamp!=null && stamp.Split('\n').Contains(compound?"SWP_Holes=9|Plate|R1|2":left?"SWP_Holes=8|Plate|R1|2":"SWP_Holes=7|Plate|R1|2") &&
                     records?.Length==2,phase+"Schedule");
                 // Audit the entire depth including the drill point before checking either drawing.
                 var rows=BoreSectionAudit.Check(axes,bores,stamp,"Plate",stock).OrderBy(r=>r.X).ToArray();
@@ -106,7 +110,7 @@ namespace SWOffline {
                         spec.Basis==(i==0?"D01":"D02") && spec.Purpose==HoleDesign.Use.Thread &&
                         records[i].LeftHand==(left && i==0) && spec.LeftHand==records[i].LeftHand &&
                         spec.Nominal==taps[i].nominal && spec.Pitch==taps[i].pitch && spec.Tolerance=="6H" &&
-                        spec.ThreadDepth==(depth && i==1?16:stock) && spec.Stock==stock,phase+"Tap"+i);
+                        spec.ThreadDepth==(compound?(i==0?14:10):depth && i==1?16:stock) && spec.Stock==stock,phase+"Tap"+i);
                 }
                 facts["bm02TapDesign"]=String.Join("/",bores.Select(b=>{
                     string hand=left?(b.Size.LeftHand?"-LH":"-RH"):"";
@@ -114,7 +118,7 @@ namespace SWOffline {
                 }));
             }else Check(stamp==null && records==null,phase+"Plain");
             if(delivered || !tapped)ModelHoleSchedule.SealCopy(doc,stamp,false);
-            facts[phase+"Face"]=depth?String.Join("/",bores.Select(b=>b.Size.Face.ToString().ToLowerInvariant())):
+            facts[phase+"Face"]=depth || compound?String.Join("/",bores.Select(b=>b.Size.Face.ToString().ToLowerInvariant())):
                 bores[0].Size.Face.ToString().ToLowerInvariant();
             facts[phase+"Remaining"]=String.Join("/",axes.Select(a=>FormattableString.Invariant($"{a.Profile.Remaining:0.######}")));
             facts[phase+"Segments"]=String.Join("/",axes.Select(a=>a.Profile.Walls.Length+(a.Profile.TipAngle>0?1:0)));
@@ -175,22 +179,26 @@ namespace SWOffline {
                 var raw=String.Concat(shot.Text.Select(t=>t.Text));
                 raw=fine?Bm02PitchMark(raw):raw.Replace(" ","");
                 var exact=i==0?@"\A<MOD-DIAM>5(?:\.0+)?(?:完全)?贯穿\z":@"\A<MOD-DIAM>6\.80*(?:完全)?贯穿\z";
-                if(depth && i==1){
+                if(compound){
+                    var compact=BoreGeometry.NormalizeTap(raw.Replace("×","X").Replace("x","X"));
+                    Check(compact==(i==0?"M61X45°":"M6<HOLE-SPOT><MOD-DIAM>10<HOLE-DEPTH>5"),phase+"EntryText"+i);
+                    raw=i==0?"M6:C1X45":"M6:CB10Z5";
+                }else if(depth && i==1){
                     // Verify the linked native text before encoding it for the ASCII receipt.
                     Check(BoreGeometry.NormalizeTap(raw)=="M8<HOLE-DEPTH>16底孔<MOD-DIAM>6.8<HOLE-DEPTH>20钻尖118°",
                         phase+"BlindText");
                     raw="M8:Z16/D6.8:Z20/TIP118";
                 }
                 Check(shot.Issues.Count==0 && shot.Text.All(t=>Math.Abs(t.RawAngle)<1e-6) &&
-                    (tapped?raw==(depth && i==1?"M8:Z16/D6.8:Z20/TIP118":left && i==0?"M10-LH":taps[i].size):System.Text.RegularExpressions.Regex.IsMatch(raw,exact)),phase+"Callout"+i);
+                    (tapped?raw==(compound?(i==0?"M6:C1X45":"M6:CB10Z5"):depth && i==1?"M8:Z16/D6.8:Z20/TIP118":left && i==0?"M10-LH":taps[i].size):System.Text.RegularExpressions.Regex.IsMatch(raw,exact)),phase+"Callout"+i);
                 facts[phase+"Printed"+i]=raw;
                 marks[i]=tapped?raw:"D"+Value(note)+":THRU";
             }
             string rim=String.Join("/",rims);
             facts["bm02Rim"]=rim;
             facts[phase+"Marks"]=String.Join(",",marks);
-            Check(rim==(depth?"35,30,6.8/90,30,6.8":fine?"35,30,8.8/90,30,10.5":left?"35,30,8.5/90,30,6.8":"35,30,5/90,30,6.8") &&
-                facts[phase+"Marks"]==(depth?"M8,M8:Z16/D6.8:Z20/TIP118":fine?"M10X1.25,M12X1.5":left?"M10-LH,M8":tapped?"M6,M8":"D5:THRU,D6.8:THRU"),phase+"MarkRoles");
+            Check(rim==(compound?"35,30,7/90,30,10":depth?"35,30,6.8/90,30,6.8":fine?"35,30,8.8/90,30,10.5":left?"35,30,8.5/90,30,6.8":"35,30,5/90,30,6.8") &&
+                facts[phase+"Marks"]==(compound?"M6:C1X45,M6:CB10Z5":depth?"M8,M8:Z16/D6.8:Z20/TIP118":fine?"M10X1.25,M12X1.5":left?"M10-LH,M8":tapped?"M6,M8":"D5:THRU,D6.8:THRU"),phase+"MarkRoles");
             facts[phase+"References"]="verified";
             return views.Positions().Concat(new[]{rim,sheet,facts[phase+"Marks"],stamp??""})
                 .Concat(views.All.Select(v=>Signature(v).Replace("@"+Path.GetFileName(doc.GetPathName())+" ","@drawing ")))

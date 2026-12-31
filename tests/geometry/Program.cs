@@ -474,6 +474,8 @@ ShoulderScheduleCases.Run(Assert);
 ShoulderWitnessCases.Run(Assert);
 CounterPlaneCases.Run(Assert);
 CounterScheduleCases.Run(Assert);
+CompoundScheduleCases.Run(Assert);
+CompoundWizardCases.Run(Assert);
 MixedHoleCases.Run(Assert);
 BoreSectionAuditCases.Run(Assert);
 TapDefinitionCases.Run(Assert);

@@ -7,7 +7,7 @@ using SWOffline.Layout;
 
 namespace SWOffline {
     public sealed partial class DrawingTrial {
-        enum Bm02Kind { None, Plain, Tapped, LeftHand, Fine, Depth, Thin, Conflict, Suppressed }
+        enum Bm02Kind { None, Plain, Tapped, LeftHand, Fine, Depth, Thin, Compound, Conflict, Suppressed }
         static double Bm02Stock(Bm02Kind kind)=>kind==Bm02Kind.Depth?25:kind==Bm02Kind.Thin?10:15;
         const string Bm02CutName="BM02_Cut_170_90";
         const int Bm02Config=(int)swInConfigurationOpts_e.swThisConfiguration;
@@ -15,6 +15,7 @@ namespace SWOffline {
         // Explicit fixture expectations in X order, independent of the schedule readback.
         static (string size,double pilot,double nominal,double pitch)[] Bm02Taps(Bm02Kind kind){
             switch(kind){
+                case Bm02Kind.Compound:return new[]{("M6",5d,6d,1d),("M6",5d,6d,1d)};
                 case Bm02Kind.Thin:
                 case Bm02Kind.Tapped:return new[]{("M6",5d,6d,1d),("M8",6.8,8d,1.25)};
                 case Bm02Kind.LeftHand:return new[]{("M10",8.5,10d,1.5),("M8",6.8,8d,1.25)};
@@ -148,7 +149,7 @@ namespace SWOffline {
             var taps=Bm02Taps(kind);
             bool left=kind==Bm02Kind.LeftHand,fine=kind==Bm02Kind.Fine;
             bool tapped=taps!=null,conflict=kind==Bm02Kind.Conflict,depth=kind==Bm02Kind.Depth;
-            bool thin=kind==Bm02Kind.Thin;
+            bool thin=kind==Bm02Kind.Thin,compound=kind==Bm02Kind.Compound;
             double stock=Bm02Stock(kind),z=stock*.001;
             const string conflictHeader="7|Plate|R1|1";
             const string conflictRecord="T01|35|30|15|front|through|10.2|15|thread|12|1.75|15|6H|D01|0|0|0|-|-|-|-";
@@ -240,11 +241,28 @@ namespace SWOffline {
                 facts["stage"]=key+"Rebuild";
                 part.ForceRebuild3(false);
             }
-            BoreGeometry[] Read()=>BoreReader.ReadProfiles(Body()).Select(a=>BoreGeometry.ForCallout(a,depth))
+            BoreGeometry[] Read()=>BoreReader.ReadProfiles(Body()).Select(a=>BoreGeometry.ForCallout(a,depth || compound))
                 .OrderBy(b=>b.X).ToArray();
             if(tapped){
                 Tap(taps[0].size,.035,taps[0].pilot*.001);
                 Tap(taps[1].size,.090,taps[1].pilot*.001,depth || thin);
+                if(compound){
+                    try{BuildCompoundEntries(part);}
+                    catch(Exception ex) when(ex is InvalidDataException || ex is InvalidOperationException){
+                        // Preserve only our own failed, unedited test fixture. The normal
+                        // finalizer still checks path, ownership, clean state and hash.
+                        if(IsWindowEnabled(new IntPtr(((IFrame)app.Frame()).GetHWndx64())) &&
+                           BlankPath() && app.GetDocumentCount()==1 && sm.ActiveSketch==null &&
+                           part.ConfigurationManager.ActiveConfiguration.Name=="Plate"){
+                            var failedStage=facts["stage"];
+                            Save(part,partPath);
+                            facts["fixtureId"]=fixture;
+                            facts["partHash"]=LayeredHash(partPath);
+                            facts["stage"]=failedStage;
+                        }
+                        throw;
+                    }
+                }
             }else{
                 Cut();
                 if(conflict)part.ForceRebuild3(false);
@@ -278,6 +296,10 @@ namespace SWOffline {
                     Add("SWP_Holes","7|Plate|R1|2");
                     Add("SWP_Hole_1","T01|35|30|25|front|through|6.8|25|thread|8|1.25|25|6H|D01|0|0|0|-|-|-|-");
                     Add("SWP_Hole_2","T02|90|30|25|front|blind|6.8|20|thread|8|1.25|16|6H|D02|118|0|0|-|-|-|-");
+                }else if(compound){
+                    Add("SWP_Holes","9|Plate|R1|2");
+                    Add("SWP_Hole_1","T01|35|30|15|front|through|5|15|thread|6|1|14|6H|D01|0|7|90|-|-|-|-|RH|chamfer");
+                    Add("SWP_Hole_2","T02|90|30|15|front|through|5|15|thread|6|1|10|6H|D02|0|0|0|-|-|-|10@5|RH|protective");
                 }else if(thin){
                     Add("SWP_Holes","7|Plate|R1|2");
                     Add("SWP_Hole_1","T01|35|30|10|front|through|5|10|thread|6|1|10|6H|D01|0|0|0|-|-|-|-");
@@ -349,6 +371,17 @@ namespace SWOffline {
                     record.Site.Profile.Through && record.Site.Profile.Walls.Single().A==10.2 &&
                     record.Basis=="D01" && record.Purpose==HoleDesign.Use.Thread && record.Nominal==12 &&
                     record.Pitch==1.75 && record.ThreadDepth==15 && record.Tolerance=="6H","bm02ConflictDesign");
+            }else if(compound){
+                facts["stage"]="bm02CompoundBind";
+                var stamp=ModelHoleSchedule.Bind(part,"Plate",bores,null,out var records);
+                var axes=BoreReader.ReadProfiles(body);
+                var rows=BoreSectionAudit.Check(axes,bores,stamp,"Plate",15);
+                Check(records.Length==2 && rows.All(row=>row.Through && row.Segments.Length==2 &&
+                    row.Remaining==0 && row.Face==BoreGeometry.Side.Front) &&
+                    bores.All(b=>BoreGeometry.BoundCompound(b.Size)) &&
+                    bores[0].Size.EntryKind==HoleDesign.Entry.Chamfer && bores[0].Size.ThreadDepth==14 &&
+                    bores[1].Size.EntryKind==HoleDesign.Entry.Protective && bores[1].Size.ThreadDepth==10,
+                    "bm02CompoundBound");
             }else if(depth){
                 CheckBm02Depth(part,"bm02Built");
             }else{
@@ -386,6 +419,7 @@ namespace SWOffline {
                 part.ConfigurationManager.ActiveConfiguration.Name=="Plate" &&
                 LayeredHash(partPath)==facts["partHash"],"bm02Audited");
             if(conflict)facts["bm02ConflictInput"]="35/30/20/M12";
+            else if(compound)facts["bm02Bound"]="tap-compound-2";
             else if(depth)facts["bm02Bound"]="tap-depth-2";
             else facts["bm02Bound"]=fine?"tap-fine-through-2":left?"tap-lh-through-2":tapped?"tap-through-2":"plain-through-2";
             if(kind==Bm02Kind.Suppressed)facts["bm02Suppressed"]="170/90/12";

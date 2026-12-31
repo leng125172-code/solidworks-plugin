@@ -9,6 +9,7 @@ namespace SWOffline.Layout {
     // must resolve the actual design source before creating a Record.
     internal static class HoleDesign {
         internal enum Use { Plain, Pin, Thread }
+        internal enum Entry { None, Chamfer, Protective }
 
         internal sealed class Site {
             internal readonly string Id;
@@ -25,11 +26,13 @@ namespace SWOffline.Layout {
             internal readonly Use Purpose;
             internal readonly double Nominal,Pitch,ThreadDepth;
             internal readonly bool LeftHand;
+            internal readonly Entry EntryKind;
             internal Record(Site site,string config,string revision,Use use,string basis,
-                            string tolerance="",double nominal=0,double pitch=0,double threadDepth=0,bool leftHand=false){
+                            string tolerance="",double nominal=0,double pitch=0,double threadDepth=0,bool leftHand=false,
+                            Entry entryKind=Entry.None){
                 Site=site;Configuration=config;Revision=revision;Purpose=use;Basis=basis;
                 Tolerance=tolerance;Nominal=nominal;Pitch=pitch;ThreadDepth=threadDepth;
-                LeftHand=leftHand;
+                LeftHand=leftHand;EntryKind=entryKind;
             }
         }
 
@@ -69,14 +72,26 @@ namespace SWOffline.Layout {
             Require(Present(r.Basis) && Point.Finite(r.Nominal) && Point.Finite(r.Pitch) &&
                     Point.Finite(r.ThreadDepth),"孔设计依据或参数缺失。",site);
             Require(!r.LeftHand || r.Purpose==Use.Thread,"仅螺纹孔允许指定左旋。",site);
+            var wall=p.Walls[0];
+            if(r.EntryKind!=Entry.None){
+                bool chamfer=r.EntryKind==Entry.Chamfer && p.Type==HoleProfile.Shape.Countersink;
+                bool protective=r.EntryKind==Entry.Protective && p.Type==HoleProfile.Shape.Counterbore;
+                Require(r.Purpose==Use.Thread && r.Basis!="-" && p.Through && (chamfer || protective) &&
+                    wall.A>r.Nominal,"螺纹孔口用途、设计依据、入口直径或贯穿孔型不符。",site);
+                // Walls start at the machining face, including for rear entries.
+                // A derived cone junction may need rounding to six decimal places.
+                wall=p.Walls[1];
+                Require(r.ThreadDepth<p.Thickness && Math.Abs(r.ThreadDepth-(wall.End-wall.Start))<=(chamfer?5.001e-7:1e-9),
+                    "贯穿螺纹必须覆盖孔口以下的全部直壁。",site);
+            }
             if(r.Purpose==Use.Plain){
                 Require(r.Tolerance=="" && r.Nominal==0 && r.Pitch==0 && r.ThreadDepth==0,
                         "普通孔含有未解析的特殊要求。",site);
                 return;
             }
-            Require(p.Type==HoleProfile.Shape.Straight && Present(r.Tolerance),
+            Require((p.Type==HoleProfile.Shape.Straight || r.EntryKind!=Entry.None) && Present(r.Tolerance),
                     "孔型或设计公差不匹配。",site);
-            double diameter=p.Walls[0].A;
+            double diameter=wall.A;
             if(r.Purpose==Use.Pin){
                 Require(r.Nominal==diameter && r.Pitch==0 && r.ThreadDepth==0 &&
                         Regex.IsMatch(r.Tolerance,@"\A[A-Z]{1,2}[0-9]{1,2}\z"),
@@ -111,7 +126,8 @@ namespace SWOffline.Layout {
                 var r=byId[s.Id];
                 byId.Remove(s.Id);
                 Validate(s,r);
-                int index=keys.FindIndex(k=>k.Basis==r.Basis && k.Purpose==r.Purpose && k.Tolerance==r.Tolerance &&
+                int index=keys.FindIndex(k=>k.Basis==r.Basis && k.Purpose==r.Purpose && k.EntryKind==r.EntryKind &&
+                    k.Tolerance==r.Tolerance &&
                     k.Nominal==r.Nominal && k.Pitch==r.Pitch && k.ThreadDepth==r.ThreadDepth && k.LeftHand==r.LeftHand &&
                     Math.Abs(k.Site.Profile.EntryAngle-r.Site.Profile.EntryAngle)<1e-7 &&
                     Math.Abs(k.Site.Profile.ShoulderAngle-r.Site.Profile.ShoulderAngle)<1e-7 &&

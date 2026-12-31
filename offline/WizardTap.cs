@@ -116,6 +116,17 @@ namespace SWOffline.Layout {
                 Need(kind=="swTapThruCosmeticThread","装饰螺纹结束条件与孔型冲突。");
                 full=true;
             }
+            if(record.EntryKind!=HoleDesign.Entry.None){
+                // The through Wizard measures from the original stock face.
+                // Only the surviving straight cylinder can carry full threads.
+                Need(full && profile.Through && profile.Walls.Length==2 &&
+                    (record.EntryKind==HoleDesign.Entry.Chamfer && profile.Type==HoleProfile.Shape.Countersink ||
+                     record.EntryKind==HoleDesign.Entry.Protective && profile.Type==HoleProfile.Shape.Counterbore) &&
+                    Math.Abs(record.ThreadDepth-(profile.Walls[1].End-profile.Walls[1].Start))<=5.001e-7 &&
+                    Point.Finite(depthMm) && (depthMm==0 || Math.Abs(depthMm-profile.Thickness)<1e-6),
+                    "组合螺纹须核实贯穿向导和孔口以下的有效牙深。");
+                return;
+            }
             if(full)Need(Math.Abs(record.ThreadDepth-record.Site.Profile.Thickness)<1e-6,
                 "贯穿螺纹与清单有效深度不符。");
             Need(Point.Finite(depthMm) && (crossesStock || full && depthMm==0 || depthMm>0 &&

@@ -54,7 +54,7 @@ namespace SWOffline.Layout {
                 actual.Depth==expected.Depth && actual.Stock==expected.Stock &&
                 actual.EntryAngle==expected.EntryAngle && actual.ShoulderAngle==expected.ShoulderAngle &&
                 actual.TipHeight==expected.TipHeight && actual.TipAngle==expected.TipAngle &&
-                actual.Purpose==expected.Purpose && actual.Basis==expected.Basis &&
+                actual.EntryKind==expected.EntryKind && actual.Purpose==expected.Purpose && actual.Basis==expected.Basis &&
                 actual.Tolerance==expected.Tolerance && actual.Nominal==expected.Nominal &&
                 actual.LeftHand==expected.LeftHand && actual.Pitch==expected.Pitch && actual.ThreadDepth==expected.ThreadDepth &&
                 (expected.Steps==null?actual.Steps==null:

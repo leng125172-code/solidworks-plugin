@@ -96,6 +96,15 @@ if($original.mode -cin 'engbm02finepart','engbm02finedrawing'){
 if($original.mode -cin 'engbm02lhpart','engbm02lhdrawing'){
     Reject bm02TapDesign 'M10x1.5-6H-RH:15/M8x1.25-6H-RH:15' -Trial
 }
+if($original.mode -cin 'engbm02compoundpart','engbm02compounddrawing'){
+    Reject mode 'engbm02tappart'
+    Reject bm02Rim '35,30,5/90,30,5' -Trial
+    Reject bm02TapDesign 'M6x1-6H:15/M6x1-6H:15' -Trial
+    Reject bm02WorkSegments '1/1' -Trial
+    Reject bm02SavedPrinted0 'M6' -Trial
+    Reject bm02SavedPrinted1 'M6:CB10Z4' -Trial
+    Reject bm02SavedFace 'both' -Trial
+}
 if($original.mode -cin 'engbm02thinpart','engbm02thindrawing'){
     Reject mode 'engbm02tappart'
     Reject bm02ThinInput 'M8:blind:10/15' -Trial

@@ -1,5 +1,6 @@
 """Offline BM-02 evidence and printed-vector tests. No desktop or network."""
 from hashlib import sha256
+from math import cos, sin, tau
 import json
 import os
 from pathlib import Path
@@ -10,7 +11,7 @@ from unittest.mock import patch
 from check_engineer import verify_product
 import check_installed_bm02 as bm
 import compare_bm02_hand as paired
-from test_h13_callouts import dia, word
+from test_h13_callouts import depth, dia, shoulder, word
 import test_installed_h07 as h07
 
 
@@ -54,7 +55,91 @@ def thin_side(scale):
     return list(zip(corners,corners[1:]+corners[:1])),word(x+5*scale-1,y-16,'10')
 
 
+def compound_sheet(cross=False):
+    # Synthetic vector unit fixture only. Model scale 1:2, native 4 mm text.
+    lines=[]
+    for l,r in ((100,225),(350,357.5)):
+        corners=[(l,65),(r,65),(r,140),(l,140)]
+        lines.extend(zip(corners,corners[1:]+corners[:1]))
+    words=[word(161,40,'250'),word(353,40,'15')]
+    words.extend(word(100+x/2-1,175,str(x)) for x in (0,35,90))
+    words.extend(word(255,140-y/2,str(y)) for y in (0,30,150))
+    for x,d,y in ((35,7,116),(90,10,146 if cross else 104)):
+        cx,cy=100+x/2,125
+        for diameter in (5,6,d):
+            r=diameter/4
+            path=[(cx+r*cos(i*tau/48),cy+r*sin(i*tau/48)) for i in range(48)]
+            path=path[:41] if diameter==6 else path+[path[0]]
+            lines.extend(zip(path,path[1:]))
+        ratio=d/4/bm.dist((60,y),(cx,cy))
+        lines.append(((cx+(60-cx)*ratio,cy+(y-cy)*ratio),(60,y)))
+        lines.append(((36,y),(60,y)))
+        words.append(word(38,y-2.5,'M6'))
+        if x==35:
+            words.append(word(38,y+2.5,'1×45°'))
+        else:
+            lines+=shoulder(37,y+2.5)+dia(46,y+2.5)+depth(53,y+2.5)
+            words.extend([word(48,y+2.5,'10'),word(56,y+2.5,'5')])
+    for x in (100,117.5,145):
+        lines.append(((x,140 if x==100 else 128),(x,175)))
+    return lines,words
+
+
 class BM02PDF(unittest.TestCase):
+    def test_compound_requires_both_pilots_rims_and_thread_arcs(self):
+        lines,words=compound_sheet()
+        for mode in bm.COMPOUND:
+            bm.check_callouts(lines,words,mode)
+            bm.check_callouts([(b,a) for a,b in lines],list(reversed(words)),mode)
+            # Break a middle segment of each ring/partial arc. Shortening
+            # a free thread end alone still leaves a legitimate open arc.
+            arcs=[next(i for i,(a,b) in enumerate(lines) if a==(cx,125+d/4))
+                  for cx,diameters in ((117.5,(5,6,7)),(145,(5,6,10))) for d in diameters]
+            for index in (4,*arcs,*range(len(lines)-3,len(lines))):
+                with self.subTest(mode=mode,index=index),self.assertRaises(ValueError):
+                    bm.check_callouts(lines[:index]+lines[index+1:],words,mode)
+                with self.assertRaises(ValueError):
+                    bm.check_callouts(lines+[lines[index]],words,mode)
+            with self.assertRaisesRegex(ValueError,'leader crosses X witness'):
+                bm.check_callouts(*compound_sheet(cross=True),mode)
+            with self.assertRaises(ValueError):
+                bm.check_callouts(*sheet(tapped=True),mode)
+            pilot=(117.5,125)
+            factor=1.25/bm.dist(pilot,(60,116))
+            leader=((117.5-57.5*factor,125-9*factor),(60,116))
+            with self.assertRaisesRegex(ValueError,'extra leader'):
+                bm.check_callouts(lines+[leader],words,mode)
+            tip=next(i for i,(a,b) in enumerate(lines) if b==(60,116))
+            with self.assertRaisesRegex(ValueError,'missing or repeated leader'):
+                bm.check_callouts(lines[:tip]+[leader]+lines[tip+1:],words,mode)
+
+    def test_compound_requires_chamfer_and_vector_counterbore_on_own_shelves(self):
+        lines,words=compound_sheet()
+        for mode in bm.COMPOUND:
+            for i,t in ((-5,'M8'),(-4,'1×90°'),(-4,'C1'),(-4,'1×45'),(-3,'M6-6H'),
+                        (-2,'UD10'),(-2,'7'),(-1,'Z5'),(-1,'10'),(1,'14')):
+                changed=words.copy()
+                changed[i]=t,words[i][1]
+                with self.subTest(i=i,t=t),self.assertRaises(ValueError):
+                    bm.check_callouts(lines,changed,mode)
+            for extra in ('M6','反面','底孔','A-A','沉头','5','1×45°','10'):
+                with self.subTest(extra=extra),self.assertRaises(ValueError):
+                    bm.check_callouts(lines,words+[word(50,111.5,extra)],mode)
+            for detached in ('1×45°','⌵Ø10','⌴Ø10↧5'):
+                with self.assertRaises(ValueError):
+                    bm.check_callouts(lines,words+[word(400,210,detached)],mode)
+            overlap=words.copy()
+            overlap[-2]=word(50.5,106.5,'10')
+            with self.assertRaisesRegex(ValueError,'overlapping'):
+                bm.check_callouts(lines,overlap,mode)
+            sink=[((37,104.92),(40.16,108.08)),((40.16,108.08),(43.32,104.92))]
+            u=lines.index(shoulder(37,106.5)[0])
+            slash=lines.index(dia(46,106.5)[0])
+            for bad in (lines[:u]+sink+lines[u+3:],lines+sink,lines+dia(48,118.5),
+                        lines+[((50,97),(50,110))],lines[:slash]+lines[slash+1:],lines[:-7]+lines[-3:]):
+                with self.assertRaises(ValueError):
+                    bm.check_callouts(bad,words,mode)
+
     def test_thin_wizard_depth_is_not_a_printed_dimension(self):
         for scale in (.25,.5,1):
             lines,words=sheet(scale,tapped=True)
@@ -120,7 +205,7 @@ class BM02PDF(unittest.TestCase):
                 bm.check_callouts(lines,words,bm.TAP_MODE)
 
     def test_through_pairs_require_each_witness(self):
-        for mode in (m for m in bm.MODES if m not in bm.DEPTH):
+        for mode in (m for m in bm.MODES if m not in bm.DEPTH+bm.COMPOUND):
             lines,words=sheet(tapped=mode in bm.TAPPED,lh=mode in bm.LH,fine=mode in bm.FINE)
             if mode in bm.THIN:
                 edges,label=thin_side(.5)
@@ -136,7 +221,7 @@ class BM02PDF(unittest.TestCase):
     def test_leader_must_not_cross_neighbour_ordinate(self):
         # Reflect the X90 leader below its centre and move the entire
         # shelf with it. Its label and attachment are still correct.
-        for mode in (m for m in bm.MODES if m not in bm.DEPTH):
+        for mode in (m for m in bm.MODES if m not in bm.DEPTH+bm.COMPOUND):
             tapped=mode in bm.TAPPED
             lines,words=sheet(tapped=tapped,lh=mode in bm.LH,fine=mode in bm.FINE)
             i=6 if tapped else 6+len(dia(0,0))
@@ -261,6 +346,13 @@ class BM02Receipt(unittest.TestCase):
         self.row.update(mode='engbm02part',bm02FilesVerified=True,trial=self.trial)
         if mode in bm.TAPPED:
             self.tapped()
+        if mode in bm.COMPOUND:
+            self.row['mode']=mode
+            self.trial.update(bm02Bound='tap-compound-2',bm02TapDesign='M6x1-6H:14/M6x1-6H:10',
+                              bm02Rim='35,30,7/90,30,10')
+            for prefix in ('bm02Work','bm02Saved'):
+                self.trial.update({prefix+k:v for k,v in dict(Face='front/front',Segments='2/2',
+                    Printed0='M6:C1X45',Printed1='M6:CB10Z5',Marks='M6:C1X45,M6:CB10Z5').items()})
         if mode in bm.THIN:
             self.row['mode']=mode
             self.trial.update(bm02ThinThreadMm='10.000000000000002',bm02ThinInput='M8:blind:15/15',bm02ThinWizard='M8:blind:10/15',bm02TapDesign='M6x1-6H:10/M8x1.25-6H:10',
@@ -302,6 +394,32 @@ class BM02Receipt(unittest.TestCase):
         for prefix in ('bm02Work','bm02Saved'):
             self.trial.update({prefix+k:v for k,v in dict(Threads='2',Marks='M6,M8',
                                                          Printed0='M6',Printed1='M8').items()})
+
+    def test_compound_must_keep_geometry_design_and_printed_marks_on_reopen(self):
+        for mode in bm.COMPOUND:
+            self.configure(mode)
+            def check(trial):
+                verify_product(dict(self.row,trial=trial),mode,self.row['engineerHash'])
+            check(self.trial)
+            for key in self.trial:
+                with self.subTest(mode=mode,missing=key),self.assertRaises(ValueError):
+                    check({k:v for k,v in self.trial.items() if k!=key})
+            invalid=dict(bm02Bound='tap-through-2',bm02Rim='35,30,5/90,30,5',bm02Reopened='4',
+                         bm02TapDesign='M6x1-6H:15/M6x1-6H:15',bm02ThinWizard='M8:blind:10/15')
+            for prefix in ('bm02Work','bm02Saved'):
+                invalid.update({prefix+k:v for k,v in dict(Face='both/front',Segments='1/2',Views='4',
+                    Sections='1',Remaining='0/5',Printed0='M6',Printed1='M6:CS10X90',Printed2='M6',
+                    Thickness='10',Threads='1',Marks='M6:CB10Z5,M6:C1X45',References='').items()})
+            for key,bad in invalid.items():
+                with self.subTest(mode=mode,field=key),self.assertRaises(ValueError):
+                    check({**self.trial,key:bad})
+            for marks in ('M6,M6','M6:C1X90,M6:CB10Z5','M6:C1X45,M6:CS10X90'):
+                bad=self.trial.copy()
+                for prefix in ('bm02Work','bm02Saved'):
+                    bad.update({prefix+'Marks':marks,prefix+'Printed0':marks.split(',')[0],
+                                prefix+'Printed1':marks.split(',')[1]})
+                with self.assertRaises(ValueError):
+                    check(bad)
 
     def test_thin_must_read_overshooting_wizard_and_physical_through_tap(self):
         for mode in bm.THIN:
@@ -510,7 +628,9 @@ class BM02Receipt(unittest.TestCase):
             inventory=json.loads(manifest.read_bytes())
             thickness=25 if mode in bm.DEPTH else 10 if mode in bm.THIN else 15
             self.assertEqual(inventory['stock'],[250,150,thickness])
-            if mode in bm.THIN:
+            if mode in bm.COMPOUND:
+                self.assertEqual(inventory['case'],'TC-TAP-04')
+            elif mode in bm.THIN:
                 self.assertEqual(inventory['case'],'TC-TAP-03')
                 self.assertEqual(inventory['wizardAtX90'],'M8:blind:10/15')
             elif mode in bm.SUPPRESSED:
@@ -525,6 +645,8 @@ class BM02Receipt(unittest.TestCase):
             expected=((8.8,'M10X1.25',1.25),(10.5,'M12X1.5',1.5)) if mode in bm.FINE else (first,(6.8,'M8',1.25))
             if mode in bm.DEPTH:
                 expected=((6.8,"M8",1.25),)*2
+            if mode in bm.COMPOUND:
+                expected=((5,"M6",1),)*2
             for row,x,(d,t,p) in zip(inventory['features'],(35,90),expected):
                 thread=dict(designation=t,pitch=p,tolerance='6H',depth=thickness) if mode in bm.TAPPED else None
                 if mode in bm.LH:
@@ -535,8 +657,13 @@ class BM02Receipt(unittest.TestCase):
                         geometry=dict(x=90,y=30,diameter=6.8,depth=20,through=False,tipAngle=118,
                                       fullDepth=22.042926,remaining=2.957074)))
                     continue
-                self.assertEqual(row,dict(type='through-hole',view='front',semantic='thread' if thread else 'plain',thread=thread,
-                    geometry=dict(x=x,y=30,diameter=d,depth=thickness,through=True,remaining=0)))
+                geometry=dict(x=x,y=30,diameter=d,depth=thickness,through=True,remaining=0)
+                if mode in bm.COMPOUND:
+                    thread['depth']=14 if x==35 else 10
+                    geometry['entry']=(dict(type='chamfer',diameter=7,angle=45,depth=1) if x==35 else
+                                       dict(type='protective-counterbore',diameter=10,depth=5))
+                self.assertEqual(row,dict(type='through-hole',view='front',semantic='thread' if thread else 'plain',
+                                          thread=thread,geometry=geometry))
             self.assertEqual(audit(),dest)
             with self.assertRaises(ValueError):
                 audit(True)

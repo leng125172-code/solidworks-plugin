@@ -24,6 +24,18 @@ namespace SWOffline.Layout {
             }
         }
 
+        // A countersink-shaped B-Rep alone cannot establish a chamfer.
+        // Keep this separate from straight taps and their depth variables.
+        internal static bool BoundCompound(Spec s)=>s.Purpose==HoleDesign.Use.Thread &&
+            !String.IsNullOrWhiteSpace(s.Basis) && s.Basis!="-" && s.Tolerance=="6H" &&
+            s.Face!=Side.Both && s.Outer>s.Nominal && s.Nominal>s.Pilot && s.Pilot>0 &&
+            s.Pitch>0 && s.Pitch<s.Nominal && s.Stock>s.Depth && s.Depth>0 && s.ThreadDepth>0 &&
+            Math.Abs(s.ThreadDepth+s.Depth-s.Stock)<1.0001e-6 &&
+            (s.EntryKind==HoleDesign.Entry.Chamfer && s.Type==Kind.Countersink &&
+                s.EntryAngle>0 && s.EntryAngle<180 &&
+                Math.Abs(s.Depth-(s.Outer-s.Pilot)/(2*Math.Tan(s.EntryAngle*Math.PI/360)))<1.0001e-6 ||
+             s.EntryKind==HoleDesign.Entry.Protective && s.Type==Kind.Counterbore && s.EntryAngle==0);
+
         internal static bool BoundTap(Spec s)=>s.Purpose==HoleDesign.Use.Thread &&
             !String.IsNullOrWhiteSpace(s.Basis) && s.Tolerance=="6H" &&
             s.Nominal>s.Pilot && s.Pilot>0 && s.Pitch>0 && s.Pitch<s.Nominal &&
@@ -323,6 +335,15 @@ namespace SWOffline.Layout {
             if(s.Purpose==HoleDesign.Use.Plain)
                 return label==Expected(s,count) && PlainVariablesMatch(s,count,upper,lower);
             if(s.Purpose==HoleDesign.Use.Thread)label=NormalizeTap(label);
+            // Never reuse a straight tap or sink on a cut entry. Only accept
+            // an intact Wizard pair with live diameter and depth variables.
+            if(s.Compound){
+                if(!BoundCompound(s) || s.EntryKind!=HoleDesign.Entry.Protective ||
+                   label!=Expected(s,count))return false;
+                var head=(count>1?count+"X":"")+(s.Face==Side.Rear?"反面":"")+"<hw-threaddesc>";
+                return Compact(upper).Replace("×","X").Replace("x","X")==head+s.HandSuffix &&
+                    Compact(lower)=="<HOLE-SPOT><MOD-DIAM><hw-cbdia><HOLE-DEPTH><hw-cbdepth>";
+            }
             if(PlateTapMatches(s,count,label,upper,lower))return true;
             // Legacy Wizard layouts do not verify hand. Never reuse one as a left-hand callout.
             if(s.LeftHand)return false;

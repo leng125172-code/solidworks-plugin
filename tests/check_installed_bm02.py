@@ -27,9 +27,10 @@ LH=('engbm02lhpart','engbm02lhdrawing')
 FINE=('engbm02finepart','engbm02finedrawing')
 DEPTH=('engbm02depthpart','engbm02depthdrawing')
 THIN=('engbm02thinpart','engbm02thindrawing')
-DRAWINGS=(DRAWING,TAP_DRAWING,SUPPRESSED[1],LH[1],FINE[1],DEPTH[1],THIN[1])
-TAPPED=(TAP_MODE,TAP_DRAWING,*LH,*FINE,*DEPTH,*THIN)
-MODES=(MODE,TAP_MODE,LH[0],FINE[0],DEPTH[0],THIN[0],SUPPRESSED[0],*DRAWINGS)
+COMPOUND=('engbm02compoundpart','engbm02compounddrawing')
+DRAWINGS=(DRAWING,TAP_DRAWING,SUPPRESSED[1],LH[1],FINE[1],DEPTH[1],THIN[1],COMPOUND[1])
+TAPPED=(TAP_MODE,TAP_DRAWING,*LH,*FINE,*DEPTH,*THIN,*COMPOUND)
+MODES=(MODE,TAP_MODE,LH[0],FINE[0],DEPTH[0],THIN[0],COMPOUND[0],SUPPRESSED[0],*DRAWINGS)
 FILES={'demo.SLDPRT':'partHash',STEM+'.SLDDRW':'bm02DrawingSha256',STEM+'.pdf':'bm02PdfSha256'}
 BY_MODE={mode:({**FILES,'demo.SLDDRW':'bm02InputSha256'} if mode in DRAWINGS else FILES) for mode in MODES}
 SITES=((35,30,5),(90,30,6.8))
@@ -37,6 +38,8 @@ TAPS=('M6','M8')
 
 
 def case_id(mode):
+    if mode in COMPOUND:
+        return 'TC-TAP-04'
     if mode in THIN:
         return 'TC-TAP-03'
     if mode in DEPTH:
@@ -47,6 +50,8 @@ def case_id(mode):
 
 
 def designations(mode):
+    if mode in COMPOUND:
+        return ('M6:C1X45','M6:CB10Z5')
     if mode in DEPTH:
         return ('M8','M8:Z16/D6.8:Z20/TIP118')
     if mode in FINE:
@@ -55,6 +60,8 @@ def designations(mode):
 
 
 def sites(mode):
+    if mode in COMPOUND:
+        return ((35,30,7),(90,30,10))
     if mode in DEPTH:
         return ((35,30,6.8),(90,30,6.8))
     if mode in FINE:
@@ -98,7 +105,10 @@ def verify_delivery(data,mode=MODE):
     if mode not in THIN:
         require('bm02ThinWizard' not in trial and 'bm02ThinInput' not in trial and
                 'bm02ThinThreadMm' not in trial,'BM-02 unexpected thin plate evidence')
-    if depth:
+    if mode in COMPOUND:
+        bound='tap-compound-2'
+        require(trial.get('bm02TapDesign')=='M6x1-6H:14/M6x1-6H:10','TC-TAP-04 effective thread lengths')
+    elif depth:
         bound='tap-depth-2'
         require(trial.get('bm02SheetMm')=='420x297' and
                 trial.get('bm02TapDesign')=='M8x1.25-6H:25/M8x1.25-6H:16','TC-TAP-02 stock or thread depth')
@@ -134,10 +144,12 @@ def verify_delivery(data,mode=MODE):
                 {prefix+'Printed0',prefix+'Printed1'},prefix+'Printed count')
         for key,value in dict(X='0,35,90',Y='0,30,150',Widths='250',Thickness='25' if depth else '10' if mode in THIN else '15',
                               XOverrides='0',YOverrides='0',Views='4' if depth else '3',
-                              Sections='1' if depth else '0',Face='both/front' if depth else 'both',
+                              Sections='1' if depth else '0',
+                              Face='both/front' if depth else 'front/front' if mode in COMPOUND else 'both',
                               Marks=','.join(designations(mode)) if tapped else 'D5:THRU,D6.8:THRU',
                               References='verified',Remaining='0/2.957074' if depth else '0/0',
-                              Segments='1/2' if depth else '1/1',Threads='2' if tapped else '0').items():
+                              Segments='1/2' if depth else '2/2' if mode in COMPOUND else '1/1',
+                              Threads='2' if tapped else '0').items():
             require(trial.get(prefix+key)==value,prefix+key)
         for index,diameter in enumerate((r'5(?:\.0+)?',r'6\.80*')):
             key=prefix+'Printed'+str(index)
@@ -259,7 +271,12 @@ def check_callouts(lines,words,mode=MODE):
     # Reading order can put a coordinate immediately after a tap in the
     # extracted text. Verify the actual digits by position at each shelf.
     taps=re.findall(r'[MＭ]\s*\d',text,re.I)
-    if mode in TAPPED:
+    if mode in COMPOUND:
+        require(len(re.findall('[MＭ]',text,re.I))==2 and text.count('°')==1 and
+                len(re.findall('[×xX]',text))==1 and not re.search(
+            r'贯|穿|深|6H|沉头|锪锥|反面|THRU|THROUGH|[LR]H|钻尖|[左右]旋|[⌵⌴Ø⌀↧]',text,re.I),
+            'TC-TAP-04 missing or redundant tap text')
+    elif mode in TAPPED:
         # Each fine pitch must also appear on its own shelf in reading order.
         # Count separators independently to reject stray or repeated pitches.
         require(len(re.findall('[MＭ]',text,re.I))==2 and not re.search(r'贯|穿|深|6H',text,re.I) and
@@ -291,7 +308,10 @@ def check_callouts(lines,words,mode=MODE):
             # only 0.075 mm in projected radius. Check the unique tip again.
             require(abs(dist(hits[0][0],centre)-d*scale/2)<min(.05,.12*scale),
                     'BM-02 wrong fine tap rim at X='+str(x))
-        if mode in TAPPED:
+        if mode in COMPOUND:
+            from compound_pdf import check_site
+            tap_words.update(check_site(lines,words,hits[0],centre,scale,x,d))
+        elif mode in TAPPED:
             tap_words.update(_tap_row(lines,words,hits[0],designations(mode)[index]))
         else:
             _plain_row(lines,words,hits[0][1],d)
@@ -317,6 +337,9 @@ def check_callouts(lines,words,mode=MODE):
     require(not (side(a,b,c)*side(a,b,d)<0 and side(c,d,a)*side(c,d,b)<0),'BM-02 crossed leaders')
     if mode in THIN:
         _thin_side(lines,words,left,bottom,scale)
+    if mode in COMPOUND:
+        from compound_pdf import check_dimensions
+        check_dimensions(lines,words,tap_words,left,bottom,scale)
 
 
 def check_pdf(raw,mode=MODE):
@@ -365,6 +388,14 @@ def _features(data):
                 thread.update(hand=hand[0],designation=size+('-LH' if hand[0]=='LH' else ''))
         blind=data['mode'] in DEPTH and x==90
         geometry=dict(x=x,y=y,diameter=d,depth=thickness,through=not blind,remaining=float(remaining))
+        if data['mode'] in COMPOUND:
+            # The leader edge is the outer rim. The Ø5 pilot is checked
+            # independently on the original PDF before creating this file.
+            entry=dict(type='chamfer' if x==35 else 'protective-counterbore',
+                       diameter=d,depth=thickness-thread['depth'])
+            if x==35:
+                entry['angle']=float(t['bm02SavedPrinted0'].split('X')[1])
+            geometry.update(diameter=5,entry=entry)
         if blind:
             # Keep the bottom of the cylindrical wall distinct from the drill apex.
             dims=t['bm02SavedPrinted1'].split('/')

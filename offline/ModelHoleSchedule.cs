@@ -175,6 +175,13 @@ namespace SWOffline.Layout {
                         throw new InvalidDataException("H43 "+location+" 装饰螺纹结束条件未核实。");
                     cosmeticThrough=end==swWzdHoleThreadEndCondition_e.swEndThreadTypeTHROUGH_ALL;
                 }
+                if(read && record.EntryKind!=HoleDesign.Entry.None){
+                    var s=bores[Array.IndexOf(records,record)].Size;
+                    if(!BoreGeometry.BoundCompound(s) || kind!="swTapThruCosmeticThread" ||
+                        cosmeticThrough!=true || BoreGeometry.Mm(axis[6]*2)!=s.Pilot ||
+                        BoreGeometry.Mm(wizard.ThruTapDrillDiameter)!=s.Pilot || verified.Contains(record.Site.Id))
+                        throw new InvalidDataException("H43 "+location+" 下段孔壁与贯穿螺纹向导不一致。");
+                }
                 double? blindDrill=null;
                 if(read && kind=="swTapBlindCosmeticThread" && record.Site.Profile.Through){
                     var index=Array.IndexOf(records,record);

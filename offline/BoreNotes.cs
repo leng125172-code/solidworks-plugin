@@ -96,6 +96,17 @@ namespace SWOffline.Layout {
                     throw new InvalidDataException("B15 重建后无法核对孔注所关联的孔口。");
                 return ReadCut(note,rim,upper,lower);
             }
+            if(bore.Size.Compound){
+                string Def(swDimensionTextParts_e part)=>note.GetText((int)part)??"";
+                var top=Def(swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition);
+                var center=Def(swDimensionTextParts_e.swDimensionTextPrefixDefinition);
+                var bottom=Def(swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition);
+                if(!(top+center+bottom).Contains("<hw-threaddesc>"))
+                    throw new InvalidDataException($"H49 X={bore.X} Y={bore.Y} 孔口标注未关联下段螺纹，请核对组合孔。");
+                if(center.Length!=0 || !LabelMatches(bore.Size,count,Label(note),top,bottom))
+                    throw new InvalidDataException($"H50 X={bore.X} Y={bore.Y} 无法核实同一孔注的入口尺寸和螺纹关联。");
+                return note;
+            }
             if(bore.Size.SectionOnly){
                 if(count!=1)throw new InvalidDataException("H46 多个复杂孔需要分别关联孔口。");
                 // Keep SOLIDWORKS' own multi-row definition and driven value.

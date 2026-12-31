@@ -32,7 +32,10 @@ namespace SWOffline.Layout {
             internal bool FlatBottom=>Type==Kind.Blind && Purpose==HoleDesign.Use.Plain &&
                 !String.IsNullOrWhiteSpace(Basis) && Face!=Side.Both && TipHeight==0 && TipAngle==0 &&
                 Stock>Depth && Depth>0 && Pilot>0 && Outer==0;
-            internal bool NeedsSection=>SectionOnly || TipHeight>0 || Type==Kind.Countersink;
+            internal readonly HoleDesign.Entry EntryKind;
+            internal bool Compound=>EntryKind!=HoleDesign.Entry.None;
+            internal bool NeedsSection=>SectionOnly || TipHeight>0 ||
+                (Type==Kind.Countersink && EntryKind!=HoleDesign.Entry.Chamfer);
             internal int SectionMarks=>Type==Kind.Shoulder?7:Type==Kind.Taper?2:Type==Kind.Stepped?2*Steps.Length-1:NeedsSection?1:0;
             internal bool HasDiameter(double d)=>d==Pilot || d==Outer || (Steps!=null && Steps.Any(w=>w.A==d));
             internal bool HasMouth=>Type==Kind.Shoulder || Type==Kind.Taper || Type==Kind.Stepped || Type==Kind.Counterbore || Type==Kind.Countersink;
@@ -48,7 +51,7 @@ namespace SWOffline.Layout {
                 ShoulderAngle=Math.Round(r.Site.Profile.ShoulderAngle,6);
                 TipHeight=size.TipHeight;Stock=r.Site.Profile.Thickness;
                 TipAngle=Math.Round(r.Site.Profile.TipAngle,6);
-                LeftHand=r.LeftHand;
+                LeftHand=r.LeftHand;EntryKind=r.EntryKind;
                 Basis=r.Basis;Purpose=r.Purpose;Tolerance=r.Tolerance;Nominal=r.Nominal;Pitch=r.Pitch;ThreadDepth=r.ThreadDepth;
             }
             internal double RemovedVolume(double thickness){
@@ -103,6 +106,10 @@ namespace SWOffline.Layout {
                 return (Size.Face==Side.Rear?"反面":"正面")+" X="+Num(X)+" Y="+Num(Y)+"，"+
                     String.Join("，",Size.Steps.Take(Size.Steps.Length-1).Select(s=>
                         "Ø"+Num(s.A)+" 深 "+Num(s.End)+"（余 "+Num(Size.Stock-s.End)+"）"))+"，Ø"+Num(Size.Pilot)+" 贯穿";
+            if(Size.Compound)
+                return (Size.Face==Side.Rear?"反面":"正面")+" X="+Num(X)+" Y="+Num(Y)+
+                    "，"+Expected(Size,1).Replace("<HOLE-SPOT>","保护沉孔 ").Replace("<MOD-DIAM>","Ø").Replace("<HOLE-DEPTH>"," 深 ")+
+                    "，下段有效牙深 "+Num(Size.ThreadDepth)+" mm";
             if(Size.Type==Kind.Countersink)
                 return (Size.Face==Side.Rear?"反面":"正面")+" X="+Num(X)+" Y="+Num(Y)+
                     "，贯穿 Ø"+Num(Size.Pilot)+"，沉头 Ø"+Num(Size.Outer)+" × "+Num(Size.EntryAngle)+
@@ -204,6 +211,14 @@ namespace SWOffline.Layout {
             if(s.Type==Kind.Stepped)throw new InvalidDataException("H37 多级孔必须逐级关联剖面尺寸。");
             var fit=Supplement(s);
             var side=s.Face==Side.Rear?"反面":"";
+            if(s.Compound){
+                if(count<1 || !BoundCompound(s))throw new InvalidDataException("H49 螺纹孔入口设计与下段孔壁不一致。");
+                var thread="M"+Num(s.Nominal)+(DefaultPitch(s)?"":"X"+Num(s.Pitch))+s.HandSuffix;
+                var entry=s.EntryKind==HoleDesign.Entry.Chamfer?
+                    Num(s.Depth)+"X"+Num(s.EntryAngle/2)+"°":
+                    "<HOLE-SPOT><MOD-DIAM>"+Num(s.Outer)+"<HOLE-DEPTH>"+Num(s.Depth);
+                return (count>1?count+"X":"")+side+thread+entry;
+            }
             if(s.Purpose==HoleDesign.Use.Thread){
                 if(BoundTap(s)){
                     string spec="M"+Num(s.Nominal)+(DefaultPitch(s)?"":"X"+Num(s.Pitch))+s.HandSuffix;

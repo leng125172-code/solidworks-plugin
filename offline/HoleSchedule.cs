@@ -92,14 +92,15 @@ namespace SWOffline.Layout {
             const string header="SWP_Holes";
             Require(get!=null && !String.IsNullOrWhiteSpace(config) && count>0,header,"缺少当前配置或实际孔位。");
             var h=Fields(get,header,4);
-            bool hasHand=h[0]=="8",hasCounter=hasHand || h[0]=="7",hasShoulder=hasCounter || h[0]=="6",
+            bool hasEntry=h[0]=="9",hasHand=hasEntry || h[0]=="8",
+                hasCounter=hasHand || h[0]=="7",hasShoulder=hasCounter || h[0]=="6",
                 hasTaper=hasShoulder || h[0]=="5",hasSteps=hasTaper || h[0]=="4",
                 hasSink=hasSteps || h[0]=="3",hasAngle=hasSink || h[0]=="2";
             Require((h[0]=="1" || hasAngle) && h[1]==config && h[2].Length>0 &&
                     h[3]==count.ToString(CultureInfo.InvariantCulture),header,"版本、配置、修订或实际孔数不符。");
             var records=Enumerable.Range(1,count).Select(i=>{
                 var key="SWP_Hole_"+i.ToString(CultureInfo.InvariantCulture);
-                var f=Fields(get,key,hasHand?22:hasCounter?21:hasShoulder?20:hasTaper?19:hasSteps?18:hasSink?17:hasAngle?15:14);
+                var f=Fields(get,key,hasEntry?23:hasHand?22:hasCounter?21:hasShoulder?20:hasTaper?19:hasSteps?18:hasSink?17:hasAngle?15:14);
                 double N(int j)=>Number(key,f[j]);
                 bool back=f[4]=="back",through=f[5]=="through";
                 double t=N(3),d=N(6),depth=N(7),threadDepth=N(11);
@@ -111,17 +112,26 @@ namespace SWOffline.Layout {
                         d>0 && depth>0 && (through?(!back || shapedThrough) && depth==t:depth<t),key,"加工面、贯穿状态、直径或深度不符。");
                 Require(f[8]=="plain" || f[8]=="pin" || f[8]=="thread",key,"缺少明确的孔用途。");
                 var use=f[8]=="thread"?HoleDesign.Use.Thread:f[8]=="pin"?HoleDesign.Use.Pin:HoleDesign.Use.Plain;
-                // Only the v8 hand field may declare a left-hand thread.
+                // Only the hand field introduced in v8 may declare a left-hand thread.
                 if(hasHand)Require(use==HoleDesign.Use.Thread?f[21]=="RH" || f[21]=="LH":f[21]=="-",
                     key,"螺纹孔旋向必须为 RH 或 LH，其他孔须填 -。");
-                Require(!through || use!=HoleDesign.Use.Thread || threadDepth==t,key,"贯穿螺纹必须覆盖全厚。");
+                var entry=HoleDesign.Entry.None;
+                if(hasEntry && f[22]!="-"){
+                    Require(through && use==HoleDesign.Use.Thread &&
+                        ((f[22]=="chamfer" && sink && !counter) || (f[22]=="protective" && counter && !sink)),
+                        key,"通牙孔口须明确指定与锥面或圆柱沉孔匹配的用途，其他孔须填 -。");
+                    entry=f[22]=="chamfer"?HoleDesign.Entry.Chamfer:HoleDesign.Entry.Protective;
+                }
+                Require(!through || use!=HoleDesign.Use.Thread || entry!=HoleDesign.Entry.None || threadDepth==t,
+                    key,"直孔贯穿螺纹必须覆盖全厚。");
                 var cut=new HoleProfile.Section(back?t-depth:0,back?t:depth,d,d);
                 Require(!back || shapedThrough || (cut.Start>0 && cut.Start<t),key,"反面深度无法表示。");
                 var sections=new[]{cut};
                 double shoulderAngle=0;
                 if(counter){
-                    Require(through && use==HoleDesign.Use.Plain && !sink && !stepped && !taper && !shoulder && angle==0,key,
-                        "圆柱沉孔须为普通贯穿孔，不可混填钻尖、沉头、阶梯孔、锥孔或锥底台肩。");
+                    Require(through && (use==HoleDesign.Use.Plain || entry==HoleDesign.Entry.Protective) &&
+                        !sink && !stepped && !taper && !shoulder && angle==0,key,
+                        "圆柱沉孔须为普通贯穿孔或通牙保护沉孔，不可混填其他孔型。");
                     sections=Steps(key,f[20],t,d,back,true);
                 }else if(shoulder){
                     Require(!through && use==HoleDesign.Use.Plain && !sink && !stepped && !taper,key,
@@ -136,8 +146,8 @@ namespace SWOffline.Layout {
                         "多级阶梯孔须为普通通孔，钻尖及锥形沉头字段须为零。");
                     sections=Steps(key,f[17],t,d,back,false);
                 }else if(sink){
-                    Require(through && use==HoleDesign.Use.Plain && angle==0 &&
-                            outer>d && included>0 && included<180,key,"锥形沉头须为普通通孔，且大径、夹角和钻尖字段一致。");
+                    Require(through && (use==HoleDesign.Use.Plain || entry==HoleDesign.Entry.Chamfer) && angle==0 &&
+                            outer>d && included>0 && included<180,key,"锥形沉头或通牙倒角的大径、夹角、用途或钻尖字段不符。");
                     double height=(outer-d)/(2*Math.Tan(included*Math.PI/360));
                     double transition=back?t-height:height;
                     Require(transition>0 && transition<t,key,"沉头锥段或直壁深度不足。");
@@ -168,7 +178,7 @@ namespace SWOffline.Layout {
                     Math.Abs(profile.EntryAngle-included)<1e-7),key,"沉头夹角无法准确表示。");
                 var site=new HoleDesign.Site(f[0],N(1),N(2),profile);
                 return new HoleDesign.Record(site,config,h[2],use,f[13],f[12],N(9),N(10),threadDepth,
-                    leftHand:hasHand && f[21]=="LH");
+                    leftHand:hasHand && f[21]=="LH",entryKind:entry);
             }).ToArray();
             HoleDesign.Group(records.Select(r=>r.Site).ToArray(),records,config,h[2]);
             return records;

@@ -152,3 +152,36 @@ class ThinPair(unittest.TestCase):
             altered[1][group][key]=value
             with self.assertRaisesRegex(ValueError,'TC-TAP-03'):
                 compare_threads(dict(first,features=altered),dict(second,features=altered),'gray','gray',THIN)
+
+
+class CompoundPair(unittest.TestCase):
+    def test_identical_incorrect_compound_taps_must_fail(self):
+        from check_installed_bm02 import COMPOUND, THIN
+        from compare_bm02_hand import compare as compare_threads
+        first=dict(case='TC-TAP-04',part='BM-02',units='mm',stock=[250,150,15],revision='29.5.1',
+                   engineerHash='A'*64,templateHash='B'*64,probeHash='C'*64,runId='a'*32,fixtureId='b'*32,
+                   files={'demo.SLDPRT':'1'*64},features=[
+                       dict(type='through-hole',semantic='thread',view='front',
+                            geometry=dict(x=x,y=30,diameter=5,depth=15,through=True,remaining=0,entry=entry),
+                            thread=dict(designation='M6',pitch=1,tolerance='6H',depth=length))
+                       for x,length,entry in (
+                           (35,14,dict(type='chamfer',diameter=7,depth=1,angle=45)),
+                           (90,10,dict(type='protective-counterbore',diameter=10,depth=5)))])
+        second=dict(first,runId='c'*32,fixtureId='d'*32,files={'demo.SLDPRT':'2'*64,'demo.SLDDRW':'3'*64})
+        compare_threads(first,second,'gray','gray',COMPOUND)
+        for pair in (COMPOUND[::-1],THIN,(COMPOUND[0],THIN[1])):
+            with self.assertRaises(ValueError):
+                compare_threads(first,second,'gray','gray',pair)
+        for index,group,key,value in ((0,'thread','depth',15),(1,'thread','depth',14),(1,'thread','pitch',1.25),
+                                      (0,'geometry','diameter',7),(1,'geometry','diameter',10),
+                                      (1,'geometry','through',False),(1,'geometry','remaining',5),
+                                      (0,'entry','type','countersink'),(0,'entry','angle',90),
+                                      (1,'entry','depth',10),(1,'entry','diameter',5)):
+            altered=deepcopy(first['features'])
+            row=altered[index]
+            target=row['geometry']['entry'] if group=='entry' else row[group]
+            target[key]=value
+            with self.subTest(index=index,group=group,key=key),self.assertRaisesRegex(ValueError,'TC-TAP-04'):
+                compare_threads(dict(first,features=altered),dict(second,features=altered),'gray','gray',COMPOUND)
+        with self.assertRaisesRegex(ValueError,'printed page'):
+            compare_threads(first,second,'gray','other',COMPOUND)
