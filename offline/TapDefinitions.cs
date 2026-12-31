@@ -40,7 +40,7 @@ namespace SWOffline.Layout {
             // displayed thread length agree with the verified owning feature.
             bool crossed=blindWizardDepth.HasValue;
             if(count<1 || !BoundTap(s) || crossed && (s.Type!=Kind.Through || s.Face!=Side.Both ||
-                !Point.Finite(blindWizardDepth.Value) || blindWizardDepth.Value<=s.Stock+1e-6) ||
+                !Point.Finite(blindWizardDepth.Value) || blindWizardDepth.Value<s.Stock) ||
                 Definition(s,drill,tap+Supplement(s),crossed)!=Rows.PilotFirst)
                 throw new InvalidDataException("H41 缺少螺纹设计依据或关联变量。");
             var text=NormalizeTap(Compact(displayed).Replace("×","X").Replace("x","X"));

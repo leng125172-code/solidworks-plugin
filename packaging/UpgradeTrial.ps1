@@ -283,7 +283,8 @@ function Assert-BM02Delivery($Report) {
         $view.Printed1='M8:Z16/D6.8:Z20/TIP118'
     }elseif($Report.mode -cin 'engbm02thinpart','engbm02thindrawing'){
         $facts.bm02Bound='tap-through-2'
-        $facts.bm02ThinWizard='M8:blind:15/19'
+        $facts.bm02ThinInput='M8:blind:15/15'
+        $facts.bm02ThinWizard='M8:blind:10/15'
         $facts.bm02TapDesign='M6x1-6H:10/M8x1.25-6H:10'
         $view.Thickness='10'
         $view.Threads='2'

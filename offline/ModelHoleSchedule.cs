@@ -140,14 +140,14 @@ namespace SWOffline.Layout {
                 !BoreGeometry.BoundTap(size) || wizard.Type!=(int)swWzdHoleTypes_e.swTapBlindCosmeticThread ||
                 wizard.ThreadEndCondition!=(int)swWzdHoleThreadEndCondition_e.swEndThreadTypeBLIND)return false;
             double length=BoreGeometry.Mm(wizard.ThreadDepth),pilot=BoreGeometry.Mm(wizard.TapDrillDepth);
-            return Point.Finite(length) && Point.Finite(pilot) && length>size.Stock+1e-6 && pilot>=length &&
+            return Point.Finite(length) && Point.Finite(pilot) && length>=size.Stock && pilot>size.Stock+1e-6 && pilot>=length &&
                 BoreGeometry.Mm(wizard.TapDrillDiameter)==size.Pilot &&
                 BoreGeometry.Mm(wizard.ThreadDiameter)==size.Nominal && wizard.ThreadClass==size.Tolerance;
         }
 
         // Check the owning feature of a measured cylindrical wall, not its
         // editable display name. Do not roll back the model or select faces.
-        static void CheckWizardWalls(IBody2 body,HoleDesign.Record[] records){
+        static void CheckWizardWalls(IBody2 body,HoleDesign.Record[] records,BoreGeometry[] bores=null){
             var verified=new HashSet<string>(StringComparer.Ordinal);
             foreach(IFace2 face in (object[])body.GetFaces()){
                 var surface=(ISurface)face.GetSurface();
@@ -175,15 +175,16 @@ namespace SWOffline.Layout {
                         throw new InvalidDataException("H43 "+location+" 装饰螺纹结束条件未核实。");
                     cosmeticThrough=end==swWzdHoleThreadEndCondition_e.swEndThreadTypeTHROUGH_ALL;
                 }
+                double? blindDrill=null;
+                if(read && kind=="swTapBlindCosmeticThread" && record.Site.Profile.Through){
+                    var index=Array.IndexOf(records,record);
+                    if(!BlindOverrun(wizard,bores[index].Size))
+                        throw new InvalidDataException("H43 "+location+" 无法核对超出板厚的盲孔向导底孔及牙深。");
+                    blindDrill=BoreGeometry.Mm(wizard.TapDrillDepth);
+                }
                 WizardTap.Check(kind,read?wizard.FastenerSize:null,read?wizard.ThreadClass:null,
                     read?wizard.ThreadDiameter*1000:0,
-                    read && kind!="swTapThruThreadThru"?wizard.ThreadDepth*1000:0,record,location,cosmeticThrough);
-                if(read && kind=="swTapBlindCosmeticThread" && record.Site.Profile.Through){
-                    var pilot=record.Site.Profile.Walls.Single().A;
-                    var measured=new BoreGeometry.Spec(BoreGeometry.Kind.Through,BoreGeometry.Side.Both,pilot,0,0);
-                    if(!BlindOverrun(wizard,new BoreGeometry.Spec(measured,record)))
-                        throw new InvalidDataException("H43 "+location+" 无法核对超出板厚的盲孔向导底孔及牙深。");
-                }
+                    read && kind!="swTapThruThreadThru"?wizard.ThreadDepth*1000:0,record,location,cosmeticThrough,blindDrill);
                 if(read)verified.Add(record.Site.Id);
             }
             if(records!=null)WizardTap.CheckSites(records,verified);
@@ -222,7 +223,7 @@ namespace SWOffline.Layout {
                 HoleDesign.Group(sites,mapped,config,mapped[0].Revision);
                 for(int i=0;i<bores.Length;i++)bores[i].Size=new BoreGeometry.Spec(bores[i].Size,mapped[i]);
             }
-            CheckWizardWalls(body,mapped);
+            CheckWizardWalls(body,mapped,bores);
             ordered=mapped;
             return Stamp(fields);
         }

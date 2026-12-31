@@ -38,7 +38,8 @@ def compare(part, drawing, part_page, drawing_page, pair=LH):
                        thread=dict(designation=size,pitch=pitch,tolerance='6H',depth=10))
                   for x,d,size,pitch in ((35,5,'M6',1),(90,6.8,'M8',1.25))]
         require(part['stock']==[250,150,10] and part['units']=='mm' and part['features']==expected and
-                part.get('wizardAtX90')==drawing.get('wizardAtX90')=='M8:blind:15/19',
+                part.get('requestedAtX90')==drawing.get('requestedAtX90')=='M8:blind:15/15' and
+                part.get('wizardAtX90')==drawing.get('wizardAtX90')=='M8:blind:10/15',
                 case+' wrong stock, Wizard depth or through tap')
     elif pair==DEPTH:
         require(part['stock']==[250,150,25] and part['units']=='mm' and _depth_geometry(part['features']),

@@ -360,7 +360,7 @@ try {
             $depthPair=$Mode -in 'engbm02depthpart','engbm02depthdrawing'
             $thinPair=$Mode -in 'engbm02thinpart','engbm02thindrawing'
             if($installedBM02){
-                if(!$thinPair -and $r.trial.Keys -contains 'bm02ThinWizard'){throw 'Unexpected thin plate feature'}
+                if(!$thinPair -and ($r.trial.Keys -contains 'bm02ThinWizard' -or $r.trial.Keys -contains 'bm02ThinInput')){throw 'Unexpected thin plate feature'}
                 if($Mode -in 'engbm02suppressedpart','engbm02suppresseddrawing'){
                     $required.bm02Suppressed='170/90/12'
                 }elseif($r.trial.Keys -contains 'bm02Suppressed'){throw 'Unexpected suppressed feature'}
@@ -389,7 +389,8 @@ try {
                 }elseif($thinPair){
                     $required.bm02Bound='tap-through-2'
                     $required.bm02TapDesign='M6x1-6H:10/M8x1.25-6H:10'
-                    $required.bm02ThinWizard='M8:blind:15/19'
+                    $required.bm02ThinInput='M8:blind:15/15'
+                    $required.bm02ThinWizard='M8:blind:10/15'
                     $spec[3]='M6,M8'
                 }elseif($Mode -in 'engbm02tappart','engbm02tapdrawing'){
                     $required.bm02Bound='tap-through-2'

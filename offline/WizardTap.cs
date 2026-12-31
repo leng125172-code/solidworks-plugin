@@ -64,7 +64,7 @@ namespace SWOffline.Layout {
         internal static bool Tap(string kind)=>kind!=null && kind.StartsWith("swTap",StringComparison.Ordinal);
 
         internal static void Check(string kind,string size,string grade,double nominalMm,double depthMm,
-                                   HoleDesign.Record record,string location,bool? cosmeticThrough=null){
+                                   HoleDesign.Record record,string location,bool? cosmeticThrough=null,double? verifiedBlindDrill=null){
             void Need(bool ok,string reason){
                 if(!ok)throw new InvalidDataException("H43 "+location+" "+reason);
             }
@@ -87,8 +87,13 @@ namespace SWOffline.Layout {
             // stock. Only the *thread* depth and a full-thickness design
             // corroborate a through tap. Pilot penetration alone never does.
             var profile=record.Site.Profile;
+            // 2021 SP5.1 can limit the returned cosmetic thread to the
+            // exit face. Exact equality needs independent blind pilot data.
+            bool atExit=kind=="swTapBlindCosmeticThread" && depthMm==profile.Thickness &&
+                verifiedBlindDrill.HasValue && Point.Finite(verifiedBlindDrill.Value) &&
+                verifiedBlindDrill.Value>profile.Thickness+1e-6;
             bool crossesStock=!through && profile.Through && profile.Type==HoleProfile.Shape.Straight &&
-                cosmeticThrough==null && Point.Finite(depthMm) && depthMm>profile.Thickness+1e-6 &&
+                cosmeticThrough==null && Point.Finite(depthMm) && (depthMm>profile.Thickness+1e-6 || atExit) &&
                 record.ThreadDepth==profile.Thickness;
             Need(profile.Through==through || crossesStock,"底孔贯穿状态与向导不符。");
             Need(Point.Finite(nominalMm) && nominalMm>0 && Math.Abs(nominalMm-record.Nominal)<1e-6 &&

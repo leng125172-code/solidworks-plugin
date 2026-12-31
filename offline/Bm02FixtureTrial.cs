@@ -72,7 +72,7 @@ namespace SWOffline {
                 BoreGeometry.Mm(data.TapDrillDiameter)==6.8,phase+"ThinWizard");
             double thread=BoreGeometry.Mm(data.ThreadDepth),pilot=BoreGeometry.Mm(data.TapDrillDepth);
             facts["bm02ThinWizard"]=FormattableString.Invariant($"M8:blind:{thread:0.######}/{pilot:0.######}");
-            Check(thread==15 && pilot==19,phase+"ThinDepth");
+            Check(thread==10 && pilot==15,phase+"ThinDepth");
             var body=((object[])((IPartDoc)part).GetBodies2((int)swBodyType_e.swSolidBody,false)).Cast<IBody2>().Single();
             var axis=BoreReader.ReadProfiles(body).Single(a=>a.X==90 && a.Y==30);
             var hole=axis.Profile;
@@ -218,9 +218,13 @@ namespace SWOffline {
                 int end=(int)(blind?swWzdHoleThreadEndCondition_e.swEndThreadTypeBLIND:
                     swWzdHoleThreadEndCondition_e.swEndThreadTypeTHROUGH_ALL);
                 facts["stage"]=key+"Create";
+                // TC-TAP-03 deliberately requests a 15 mm blind tap and drill on
+                // 10 mm stock. Record requested and persisted values separately.
+                double pilotDepth=blind?(thin?.015:.020):z,threadDepth=blind?(thin?.015:.016):z;
+                if(thin && blind)facts["bm02ThinInput"]=FormattableString.Invariant($"M8:blind:{pilotDepth*1000:0.######}/{threadDepth*1000:0.######}");
                 var feature=part.FeatureManager.HoleWizard5((int)swWzdGeneralHoleTypes_e.swWzdTap,
                     (int)swWzdHoleStandards_e.swStandardISO,(int)swWzdHoleStandardFastenerTypes_e.swStandardISOTappedHole,
-                    size,(short)(blind?0:1),pilot,blind?(thin?.019:.020):z,-1,blind?(thin?.015:.016):z,-1,-1,-1,-1,blind?118*Math.PI/180:-1,
+                    size,(short)(blind?0:1),pilot,pilotDepth,-1,threadDepth,-1,-1,-1,-1,blind?118*Math.PI/180:-1,
                     (int)swWzdHoleCosmeticThreadTypes_e.swCosmeticThreadWithoutCallout,
                     end,-1,-1,-1,-1,"6H",false,true,true,false,false,false);
                 Check(feature!=null,key+"Create");
@@ -304,6 +308,13 @@ namespace SWOffline {
             Check(BlankPath() && sm.ActiveSketch==null,"bm02BeforeSave");
             Save(part,partPath);
 
+            // Establish ownership after the save, before any readback assertion
+            // can fail. The finalizer still requires a clean, sole active model
+            // at this exact path with the same content hash.
+            Check(ReferenceEquals(app.IActiveDoc2,part) && !part.GetSaveFlag() &&
+                part.GetPathName()==partPath && part.ConfigurationManager.ActiveConfiguration.Name=="Plate","bm02Saved");
+            facts["fixtureId"]=fixture;
+            facts["partHash"]=LayeredHash(partPath);
             var body=Body();
             Check(LayeredReader.Bounds(body,-1).Select(BoreGeometry.Mm).SequenceEqual(new[]{0d,0d,0d}) &&
                 LayeredReader.Bounds(body,1).Select(BoreGeometry.Mm).SequenceEqual(new[]{250d,150d,stock}),"bm02Bounds");
@@ -359,9 +370,8 @@ namespace SWOffline {
                     String.IsNullOrEmpty(b.Size.Basis)),"bm02Plain");
             }
             Check(ReferenceEquals(app.IActiveDoc2,part) && !part.GetSaveFlag() && part.GetPathName()==partPath &&
-                part.ConfigurationManager.ActiveConfiguration.Name=="Plate","bm02Saved");
-            facts["fixtureId"]=fixture;
-            facts["partHash"]=LayeredHash(partPath);
+                part.ConfigurationManager.ActiveConfiguration.Name=="Plate" &&
+                LayeredHash(partPath)==facts["partHash"],"bm02Audited");
             if(conflict)facts["bm02ConflictInput"]="35/30/20/M12";
             else if(depth)facts["bm02Bound"]="tap-depth-2";
             else facts["bm02Bound"]=fine?"tap-fine-through-2":left?"tap-lh-through-2":tapped?"tap-through-2":"plain-through-2";

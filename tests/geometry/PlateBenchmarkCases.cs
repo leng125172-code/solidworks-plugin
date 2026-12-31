@@ -73,6 +73,16 @@ internal static class PlateBenchmarkCases {
         const string thinDrill="<MOD-DIAM><hw-tapdrldia><HOLE-DEPTH><hw-tapdrldepth>";
         const string thinThread="<hw-threaddesc>-6H<HOLE-DEPTH><hw-threaddepth>";
         const string thinText="M8-6H<HOLE-DEPTH>15.00";
+        foreach(var (pilot,depth,valid) in new[]{
+                (15d,10d,true),(10d,10d,false),(9d,10d,false),(15d,9.999999,false),
+                (double.NaN,10d,false),(double.PositiveInfinity,10d,false)}){
+            bool accepted=true;
+            try{WizardTap.Check("swTapBlindCosmeticThread","M8","6H",8,depth,throughTap,"Thin",null,pilot);}
+            catch(InvalidDataException ex) when(ex.Message.StartsWith("H43 Thin ")){accepted=false;}
+            assert(accepted==valid,"TC-TAP-03 verified blind pilot "+pilot+" length "+depth);
+        }
+        var clamped=PlateTapRows(tap,1,thinDrill,thinThread,thinText.Replace("15","10"),10);
+        assert(clamped.above=="" && clamped.center=="<hw-threaddesc>","TC-TAP-03 native length clamped at exit");
         var thinRows=PlateTapRows(tap,1,thinDrill,thinThread,thinText,15);
         assert(thinRows.above=="" && thinRows.center=="<hw-threaddesc>" &&
             PlateTapMatches(tap,1,"M8",thinRows.above,thinRows.center) &&

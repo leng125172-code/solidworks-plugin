@@ -91,7 +91,7 @@ def installed_delivery(data):
                     Formats='default',Delivery='SLDDRW+PDF',Rim=rim)
         if bm02:
             fields.update(Bound='plain-through-2',DatumPrompt='verified',SavePrompt='verified')
-            if not thin and 'bm02ThinWizard' in trial:
+            if not thin and ('bm02ThinWizard' in trial or 'bm02ThinInput' in trial):
                 return False
             if sys.argv[2] in ('engbm02suppressedpart','engbm02suppresseddrawing'):
                 fields['Suppressed']='170/90/12'
@@ -108,7 +108,7 @@ def installed_delivery(data):
                               Rim='35,30,6.8/90,30,6.8',Reopened='4',SheetMm='420x297')
                 marks,remaining,segments='M8,M8:Z16/D6.8:Z20/TIP118','0/2.957074','1/2'
             elif thin:
-                fields.update(Bound='tap-through-2',TapDesign='M6x1-6H:10/M8x1.25-6H:10',ThinWizard='M8:blind:15/19')
+                fields.update(Bound='tap-through-2',TapDesign='M6x1-6H:10/M8x1.25-6H:10',ThinInput='M8:blind:15/15',ThinWizard='M8:blind:10/15')
                 marks='M6,M8'
             elif tapped:
                 fields.update(Bound='tap-through-2',TapDesign='M6x1-6H:15/M8x1.25-6H:15')

@@ -137,14 +137,14 @@ class ThinPair(unittest.TestCase):
         from compare_bm02_hand import compare as compare_threads
         first=dict(case='TC-TAP-03',part='BM-02',units='mm',stock=[250,150,10],revision='29.5.1',
                    engineerHash='A'*64,templateHash='B'*64,probeHash='C'*64,runId='a'*32,fixtureId='b'*32,
-                   files={'demo.SLDPRT':'1'*64},wizardAtX90='M8:blind:15/19',features=[
+                   files={'demo.SLDPRT':'1'*64},requestedAtX90='M8:blind:15/15',wizardAtX90='M8:blind:10/15',features=[
                        dict(type='through-hole',semantic='thread',view='front',
                             geometry=dict(x=x,y=30,diameter=d,depth=10,through=True,remaining=0),
                             thread=dict(designation=size,pitch=pitch,tolerance='6H',depth=10))
                        for x,d,size,pitch in ((35,5,'M6',1),(90,6.8,'M8',1.25))])
         second=dict(first,runId='c'*32,fixtureId='d'*32,files={'demo.SLDPRT':'2'*64,'demo.SLDDRW':'3'*64})
         compare_threads(first,second,'gray','gray',THIN)
-        for key,value in dict(wizardAtX90='M8:through:15/19',stock=[250,150,15]).items():
+        for key,value in dict(wizardAtX90='M8:through:10/15',stock=[250,150,15]).items():
             with self.assertRaisesRegex(ValueError,'TC-TAP-03'):
                 compare_threads({**first,key:value},{**second,key:value},'gray','gray',THIN)
         for group,key,value in (('thread','depth',15),('geometry','depth',19),('geometry','through',False)):

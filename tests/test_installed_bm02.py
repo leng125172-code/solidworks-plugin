@@ -263,7 +263,7 @@ class BM02Receipt(unittest.TestCase):
             self.tapped()
         if mode in bm.THIN:
             self.row['mode']=mode
-            self.trial.update(bm02ThinWizard='M8:blind:15/19',bm02TapDesign='M6x1-6H:10/M8x1.25-6H:10',
+            self.trial.update(bm02ThinInput='M8:blind:15/15',bm02ThinWizard='M8:blind:10/15',bm02TapDesign='M6x1-6H:10/M8x1.25-6H:10',
                               bm02WorkThickness='10',bm02SavedThickness='10')
         if mode in bm.DEPTH:
             self.row['mode']=mode
@@ -307,7 +307,7 @@ class BM02Receipt(unittest.TestCase):
         for mode in bm.THIN:
             self.configure(mode)
             bm.verify_delivery(self.row,mode)
-            for field,wrong in dict(bm02ThinWizard='M8:through:15/19',bm02SavedPrinted1='M8深15',
+            for field,wrong in dict(bm02ThinInput='M8:blind:10/15',bm02ThinWizard='M8:through:10/15',bm02SavedPrinted1='M8深15',
                     bm02TapDesign='M6x1-6H:10/M8x1.25-6H:15',bm02WorkThickness='15',
                     bm02SavedThickness='15',bm02WorkRemaining='0/1',bm02SavedFace='both/front').items():
                 with self.subTest(field=field),self.assertRaises(ValueError):
@@ -512,7 +512,7 @@ class BM02Receipt(unittest.TestCase):
             self.assertEqual(inventory['stock'],[250,150,thickness])
             if mode in bm.THIN:
                 self.assertEqual(inventory['case'],'TC-TAP-03')
-                self.assertEqual(inventory['wizardAtX90'],'M8:blind:15/19')
+                self.assertEqual(inventory['wizardAtX90'],'M8:blind:10/15')
             elif mode in bm.SUPPRESSED:
                 self.assertEqual(inventory['case'],'TC-ERR-03')
                 self.assertEqual(inventory['suppressed'],[dict(x=170,y=90,diameter=12)])
