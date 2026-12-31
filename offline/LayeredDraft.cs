@@ -195,9 +195,9 @@ namespace SWOffline {
                     "\r\n确认后另存 SLDDRW 与 PDF，并关闭副本。\r\n"+d.Output;
             }catch(InvalidDataException e){message=e.Message;}
             catch(Exception){message="G57 无法核对尺寸或投影，请放弃副本后重试。";}
-            var answer=Ask(message,approved==null?null:"已复核，另存两份","继续调整",true);
+            var answer=Ask(message,approved==null?null:"另存工程图和 PDF","继续调整",true);
             if(answer==DialogResult.Abort){
-                if(Ask("删除本次剖视预览及其修改？原件保留。","确认放弃")==DialogResult.OK)CloseDraft(d);
+                if(Ask("删除本次剖视预览及其修改？原件保留。","确认删除")==DialogResult.OK)CloseDraft(d);
                 return;
             }
             if(answer!=DialogResult.OK || approved==null)return;

@@ -13,7 +13,7 @@ namespace SWOffline {
             bool h07=control=="engh07part" || control=="engh07drawing";
             string plateId=h07?"h07":"h13";
             bool installedPlate=h07 || existingPlate || control=="engh13part";
-            const string title="安装板助手 · 坐标补标与交付";
+            const string title="安装板助手 · 出图、补标与另存";
             var root=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline");
             var pid=app.GetProcessID();
             var marker=product!=null?new[]{pid.ToString(),product[2].ToString()}:File.ReadAllText(Path.Combine(root,"draft-command.txt")).Split(' ');
@@ -27,7 +27,7 @@ namespace SWOffline {
             string missingLabel=null;
             void Click(string caption)=>ClickKnown(caption,IntPtr.Zero);
             void ClickKnown(string caption,IntPtr confirmed){
-                bool layeredStart=LayeredMode(control) && caption=="确认基准并预览";
+                bool layeredStart=LayeredMode(control) && caption=="预览尺寸";
                 string expectedTitle=layeredStart?"安装板助手 · 槽层复核":title;
                 IntPtr dialog=IntPtr.Zero,button=IntPtr.Zero;
                 // The production command runs on the CAD UI thread before
@@ -59,13 +59,13 @@ namespace SWOffline {
                                 text.ToString().StartsWith(noSideMessage,StringComparison.Ordinal))found=true;
                             return true;
                         },IntPtr.Zero);
-                        Check(found && FindButton(dialog,"确认基准并预览")==IntPtr.Zero &&
-                            FindButton(dialog,"确认基准并补孔注")==IntPtr.Zero &&
-                            FindButton(dialog,"已复核，另存两份")==IntPtr.Zero,"missingSideMessage");
+                        Check(found && FindButton(dialog,"预览尺寸")==IntPtr.Zero &&
+                            FindButton(dialog,"标尺寸和孔注")==IntPtr.Zero &&
+                            FindButton(dialog,"另存工程图和 PDF")==IntPtr.Zero,"missingSideMessage");
                     }
                     if(expectDelivery.HasValue){
-                        Check(dialog!=IntPtr.Zero && FindButton(dialog,"放弃并删除副本")!=IntPtr.Zero &&
-                            (FindButton(dialog,"已复核，另存两份")!=IntPtr.Zero)==expectDelivery.Value,"deliveryAvailability");
+                        Check(dialog!=IntPtr.Zero && FindButton(dialog,"删除临时副本")!=IntPtr.Zero &&
+                            (FindButton(dialog,"另存工程图和 PDF")!=IntPtr.Zero)==expectDelivery.Value,"deliveryAvailability");
                         if(!expectDelivery.Value){
                             bool blocked=false;
                             EnumChildWindows(dialog,(child,state)=>{
@@ -81,6 +81,23 @@ namespace SWOffline {
                             Check(blocked,"blockedMessage");
                         }
                         expectDelivery=null;
+                    }
+                    if(h07 && button!=IntPtr.Zero && (caption=="标尺寸和孔注" || caption=="另存工程图和 PDF")){
+                        bool saving=caption=="另存工程图和 PDF";
+                        string[] required=saving?new[]{"工程图（SLDDRW）","原文件","PDF"}:
+                            new[]{"左边为 X 零点","下边为 Y 零点","不能用插件另存","出图、补标与另存"};
+                        bool readable=false;
+                        EnumChildWindows(dialog,(child,state)=>{
+                            var text=new System.Text.StringBuilder(4096);
+                            if(IsWindowVisible(child) && SendMessageTimeout(child,13,new IntPtr(4096),text,2,500,out var length)!=IntPtr.Zero &&
+                                required.All(token=>text.ToString().Contains(token)))readable=true;
+                            return true;
+                        },IntPtr.Zero);
+                        Check(readable && FindButton(dialog,saving?"继续调整":"预览尺寸")!=IntPtr.Zero,"h07DialogContent");
+                        facts[saving?"h07SavePrompt":"h07DatumPrompt"]="verified";
+                        // Allow the interactive desktop to finish painting the modeless children.
+                        Thread.Sleep(1200);
+                        Check(FindReview(pid,title)==dialog && FindButton(dialog,caption)==button,"h07DialogChanged");
                     }
                     Check(button!=IntPtr.Zero && PostMessage(button,0xf5,IntPtr.Zero,IntPtr.Zero),"draftButton"+caption);
                     // The mixed-plate command runs synchronously on the frame
@@ -156,7 +173,7 @@ namespace SWOffline {
                     Check(anchors13.SequenceEqual(PlateAnchors(drawing,h07)),plateId+"XMoved");
                 }
                 Check(product!=null && app.GetDocumentCount()==sourceCount && ReferenceEquals(app.IActiveDoc2,original),plateId+"InstalledSource");
-                Run("确认基准并补孔注");WaitDone();
+                Run("标尺寸和孔注");WaitDone();
                 var work13=app.IActiveDoc2;
                 var temporary=Directory.GetFiles(folder,"SWDraft-*.SLDDRW").Single();
                 var output13=Path.Combine(folder,"demo-复核");
@@ -178,22 +195,22 @@ namespace SWOffline {
                 for(int i=0;i<1200;i++){
                     Thread.Sleep(100);
                     review13=FindReview(pid,title);
-                    if(review13!=IntPtr.Zero && FindButton(review13,"放弃并删除副本")!=IntPtr.Zero)break;
+                    if(review13!=IntPtr.Zero && FindButton(review13,"删除临时副本")!=IntPtr.Zero)break;
                 }
-                Check(review13!=IntPtr.Zero && FindButton(review13,"放弃并删除副本")!=IntPtr.Zero &&
+                Check(review13!=IntPtr.Zero && FindButton(review13,"删除临时副本")!=IntPtr.Zero &&
                     FindButton(review13,"继续调整")!=IntPtr.Zero,plateId+"ReviewDialog");
-                bool available=FindButton(review13,"已复核，另存两份")!=IntPtr.Zero;
+                bool available=FindButton(review13,"另存工程图和 PDF")!=IntPtr.Zero;
                 facts[plateId+"ReviewButton"]=available?"available":"blocked";
                 if(!available || positions13==null){
                     if(!available)CapturePlateIssue(review13,plateId);
-                    ClickKnown("放弃并删除副本",review13);Click("确认放弃");WaitDone();
+                    ClickKnown("删除临时副本",review13);Click("确认删除");WaitDone();
                     Check(app.GetDocumentCount()==sourceCount && ReferenceEquals(app.IActiveDoc2,original) &&
                         !Directory.EnumerateFileSystemEntries(folder,"SWDraft-*").Any() &&
                         !Directory.EnumerateDirectories(folder).Any() && !File.Exists(output13),plateId+"Discard");
                     facts[plateId+"Discard"]="clean";
                     Check(false,available?plateId+"WorkingCopyInvalid":plateId+"DeliveryBlocked");
                 }
-                ClickKnown("已复核，另存两份",review13);WaitDone();
+                ClickKnown("另存工程图和 PDF",review13);WaitDone();
                 Check(app.GetDocumentCount()==sourceCount && ReferenceEquals(app.IActiveDoc2,original) &&
                     !Directory.EnumerateFileSystemEntries(folder,"SWDraft-*").Any() &&
                     !original.GetSaveFlag() && ReadDrawing().SequenceEqual(before),plateId+"OriginalActive");
@@ -229,7 +246,7 @@ namespace SWOffline {
                         Check(OwnDelivery() && !saved13.GetSaveFlag(),plateId+"RepeatOwner");
                         facts[plateId+"OpenLock"]=File.Exists(lock13)?"present":"absent";
                         Check(RealPair(true),plateId+"RepeatFiles");
-                        Run("确认基准并补孔注");WaitDone();
+                        Run("标尺寸和孔注");WaitDone();
                         var again13=app.IActiveDoc2;
                         var repeatPath13=Directory.GetFiles(output13,"SWDraft-*.SLDDRW").Single();
                         Check(again13 is IDrawingDoc && again13.GetPathName()==repeatPath13 &&
@@ -241,7 +258,7 @@ namespace SWOffline {
                             same=positions13.SequenceEqual(InspectPlate(again13,true));
                         }finally{
                             if(ReferenceEquals(again13,app.IActiveDoc2) && again13.GetPathName()==repeatPath13){
-                                Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                                Run("删除临时副本");Click("确认删除");WaitDone();
                             }
                         }
                         Check(same,plateId+"RepeatChanged");
@@ -272,7 +289,7 @@ namespace SWOffline {
                 var originalModel=LayeredMode(control)?LayeredBytes(modelPath):null;
                 var files=Directory.GetFiles(folder).OrderBy(path=>path).ToArray();
                 var old=view==null?null:new PlateViews((IDrawingDoc)original).Positions();
-                Run("确认基准并预览");WaitDone();
+                Run("预览尺寸");WaitDone();
                 if(LayeredMode(control))CheckLayeredPreview(original,folder);
                 else if(GrooveMode(control))CheckUndercutPreview(original,folder,control.Contains("tee"));
                 else CheckChannelPreview(original,folder,control.Contains("cross"));
@@ -295,7 +312,7 @@ namespace SWOffline {
                 }
                 if(LayeredPairMode(control)){
                     expectDelivery=true;
-                    Run("已复核，另存两份");WaitDone();
+                    Run("另存工程图和 PDF");WaitDone();
                     string stem=Path.Combine(destination,Path.GetFileName(destination));
                     string released=stem+".SLDDRW";
                     Check(Directory.GetFileSystemEntries(destination).Length==2 && File.Exists(released) &&
@@ -311,7 +328,7 @@ namespace SWOffline {
                 }else{
                     expectDelivery=false;
                     if(LayeredMode(control))expectDelivery=null;
-                    Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                    Run("删除临时副本");Click("确认删除");WaitDone();
                     if(LayeredMode(control))Check(!Directory.Exists(destination),"layeredDiscardNoPair");
                 }
                 Check(app.GetDocumentCount()==documents && !original.GetSaveFlag() &&
@@ -387,7 +404,7 @@ namespace SWOffline {
                 Check(zones!=null && Math.Abs(room-6)<.01 &&
                     SheetReview.Read(drawing,zones,profile.clearanceMm).Findings.Count==0,"spaceBaseline");
                 facts["spaceMm"]="6";
-                Run("确认基准并补孔注");
+                Run("标尺寸和孔注");
                 IntPtr issue=IntPtr.Zero;
                 for(int i=0;i<1800;i++){
                     Thread.Sleep(100);
@@ -405,7 +422,7 @@ namespace SWOffline {
                     }
                     return true;
                 },IntPtr.Zero);
-                bool noDelivery=FindButton(issue,"已复核，另存两份")==IntPtr.Zero;
+                bool noDelivery=FindButton(issue,"另存工程图和 PDF")==IntPtr.Zero;
                 Click("返回");WaitDone();Original();
                 facts["spaceActive"]=ReferenceEquals(app.IActiveDoc2,original)?"source":"other";
                 Check(found,"spaceHintMismatch");
@@ -423,7 +440,7 @@ namespace SWOffline {
             }
             if(control=="titleblock"){
                 void ExpectBlock(string target,string key){
-                    Run("确认基准并补孔注");
+                    Run("标尺寸和孔注");
                     IntPtr dialog=IntPtr.Zero;
                     for(int i=0;i<600;i++){
                         Thread.Sleep(100);
@@ -439,7 +456,7 @@ namespace SWOffline {
                             b.ToString().StartsWith("T01 ") && b.ToString().Contains(target))found=true;
                         return true;
                     },IntPtr.Zero);
-                    bool noSave=FindButton(dialog,"已复核，另存两份")==IntPtr.Zero;
+                    bool noSave=FindButton(dialog,"另存工程图和 PDF")==IntPtr.Zero;
                     Click("返回");WaitDone();
                     Original();
                     Check(found && noSave && app.GetDocumentCount()==1 && ReferenceEquals(original,app.IActiveDoc2) &&
@@ -484,7 +501,7 @@ namespace SWOffline {
             }
             if(control=="frompart"){
                 int originalCount=app.GetDocumentCount();
-                Run("确认基准并预览");WaitDone();
+                Run("预览尺寸");WaitDone();
                 var preview=app.IActiveDoc2;
                 Check(Temps().Length==1 && preview.GetPathName()==Temps()[0] &&
                     !Directory.Exists(output),"partCoordinatePreview");
@@ -496,7 +513,7 @@ namespace SWOffline {
                 Run("继续调整");WaitDone();
                 Check(!Directory.Exists(output) && ReferenceEquals(preview,app.IActiveDoc2),"partCoordinateGuard");
                 expectDelivery=false;
-                Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                Run("删除临时副本");Click("确认删除");WaitDone();
                 Original();
                 Check(!Directory.Exists(output) && !Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),
                     "partCoordinateNoDelivery");
@@ -509,7 +526,7 @@ namespace SWOffline {
             for(int step=fromPart || control=="dualslot" || control=="panel" || control=="window"?1:withNotes || previewOnly || control=="installedCoordinates"?2:slot?1:0;step<3;step++){
                 // These historical A3 comparisons must exercise the explicit
                 // one-drawing override. They never count towards default A4.
-                var caption=withNotes?"确认基准并补孔注":"确认基准并预览";
+                var caption=withNotes?"标尺寸和孔注":"预览尺寸";
                 if(control=="partslots" || control=="partwindow" || control=="partpanel" || control=="bundlepart"){
                     Run("改用 GB-A3");
                     Click(caption);
@@ -526,7 +543,7 @@ namespace SWOffline {
                     if(probes!=null)facts["livePreviewProxies"]=probes.Count(p=>p.IsAlive).ToString();
                     Check(!Directory.Exists(output),"noEarlyPair");
                     if(previewOnly || probes==null || facts["livePreviewProxies"]!="0"){
-                        Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                        Run("删除临时副本");Click("确认删除");WaitDone();
                         Original();
                         Check(!Directory.Exists(output) && !Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),
                             "previewNoDelivery");
@@ -566,7 +583,7 @@ namespace SWOffline {
                             var pos=(double[])((IAnnotation)dim.GetAnnotation()).GetPosition();
                             facts["mark"+dim.GetNameForSelection().Split('@')[0]]=string.Join(",",dim.Type2,dim.GetDimension2(0).SystemValue,pos[0],pos[1]);
                         }
-                        Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                        Run("删除临时副本");Click("确认删除");WaitDone();
                         Original();
                         Check(false,"previewConflict");
                     }
@@ -588,7 +605,7 @@ namespace SWOffline {
                         Check(signature==originalNames && originalViews.SequenceEqual(copyViews.Positions()) &&
                             preview.Count==19 && !copyViews.Thickness(copy,false),"fullRepeat");
                         new ThroughHoles(v,Holes(Visible(v))).Verify(true);
-                        Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                        Run("删除临时副本");Click("确认删除");WaitDone();
                         Original();
                         Check(!Directory.Exists(output),"fullCancel");
                         facts["fullRepeat"]="19-preserved-cancelled";
@@ -614,7 +631,7 @@ namespace SWOffline {
                         DispatchReview("关闭",missing:true);
                         facts["missingReview"]="D01-no-target";
                         Check(!Directory.Exists(output),"missingNoExport");
-                        Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                        Run("删除临时副本");Click("确认删除");WaitDone();
                         Original();
                         Check(!Directory.Exists(output) && !Directory.EnumerateFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),"missingCancel");
                         facts["draftDiscard"]="clean";
@@ -657,7 +674,7 @@ namespace SWOffline {
                         Run("继续调整");WaitDone();
                         Check(!Directory.Exists(output),"blockNoConfirm");
                         facts["deliveryRestored"]="yes";
-                        Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                        Run("删除临时副本");Click("确认删除");WaitDone();
                         Original();
                         Check(!Directory.Exists(output) && !Directory.EnumerateFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),"blockCancel");
                         facts["draftDiscard"]="clean";
@@ -697,7 +714,7 @@ namespace SWOffline {
                             facts["delivery"]="absent";
                             return;
                         }
-                        Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                        Run("删除临时副本");Click("确认删除");WaitDone();
                         Original();
                         Check(!Directory.Exists(output) && !Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Any(),
                             "previewNoDelivery");
@@ -729,7 +746,7 @@ namespace SWOffline {
                     }
                     if(expectH21 && step==2){
                         expectDelivery=false;
-                        Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                        Run("删除临时副本");Click("确认删除");WaitDone();
                         Original();
                         Check(!Directory.Exists(output) && Directory.GetFiles(folder,"*.pdf",SearchOption.AllDirectories).Length==0,"noCoordinateDelivery");
                         facts["draftSource"]="unchanged";
@@ -737,7 +754,7 @@ namespace SWOffline {
                         return;
                     }
                     if(step==1){
-                        Run("放弃并删除副本");Click("确认放弃");WaitDone();
+                        Run("删除临时副本");Click("确认删除");WaitDone();
                         Original();Check(!Directory.Exists(output),"cancelNoFiles");
                         facts["draftDiscard"]="clean";
                         continue;
@@ -746,12 +763,12 @@ namespace SWOffline {
                 Directory.CreateDirectory(output);
                 var sentinel=Path.Combine(output,"demo-复核.pdf");
                 File.WriteAllText(sentinel,"keep");
-                Run("已复核，另存两份");Click("返回");WaitDone();
+                Run("另存工程图和 PDF");Click("返回");WaitDone();
                 Check(File.ReadAllText(sentinel)=="keep" && Directory.GetFiles(output).Length==1,"noOverwrite");
                 facts["existingOutput"]="protected";
                 File.Delete(sentinel);Directory.Delete(output);
                 try{
-                    Run("已复核，另存两份");WaitDone();
+                    Run("另存工程图和 PDF");WaitDone();
                 }catch{
                     // Retain the failed test drawing on disk, close only a clean,
                     // isolated fixture after a known export failure.

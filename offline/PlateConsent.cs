@@ -9,7 +9,7 @@ namespace SWOffline.Layout {
         readonly int holes;
         internal readonly bool Notes;
         internal bool CoordinatesOnly=>holes>0 && !Notes;
-        internal const string PreviewReason="H21 当前为含孔图纸的坐标预览，未确认全部孔注，无法交付。请放弃副本，核对每个孔的设计要求后重新出图。螺纹、配合等特殊要求未解析时请停止交付。";
+        internal const string PreviewReason=PlatePrompts.PreviewOnly;
         internal PlateConsent(string path,string config,int holeCount,bool notes){
             if(string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(config) || holeCount<0)
                 throw new InvalidDataException("V18 请先保存并解析引用零件及配置。");

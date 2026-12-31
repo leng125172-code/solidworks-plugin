@@ -92,7 +92,7 @@ namespace SWOffline {
                 if(sections.Length>0)tabs.TabPages.Add(LayeredSectionPanel.Create(plate,sections,plan?.Cuts));
                 dialog.Controls.Add(tabs);dialog.Controls.Add(title);dialog.Controls.Add(close);
                 if(plan!=null){
-                    var preview=new Button{Text="确认基准并预览",DialogResult=DialogResult.OK,Dock=DockStyle.Bottom,Height=42};
+                    var preview=new Button{Text="预览尺寸",DialogResult=DialogResult.OK,Dock=DockStyle.Bottom,Height=42};
                     dialog.Controls.Add(preview);
                     if(plate.Bores.Length>0){
                         var verified=new CheckBox{Text=design?.Records!=null?

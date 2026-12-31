@@ -98,11 +98,11 @@ namespace SWOffline {
 
         void GapRepair(string key,IView view,string folder,string signature,string[] positions,
             Action<string> run,Action<string> click,Action wait,Action original){
-            run("确认基准并补孔注");wait();
+            run("标尺寸和孔注");wait();
             string first=GapSnapshot(view,folder,signature,positions,key);
             run("继续调整");wait();
             Check(first==GapSnapshot(view,folder,signature,positions,key),key+"Stable");
-            run("放弃并删除副本");click("确认放弃");wait();original();
+            run("删除临时副本");click("确认删除");wait();original();
             Check(!Directory.EnumerateDirectories(folder).Any() &&
                 !Directory.EnumerateFiles(folder,"*.pdf").Any(),key+"Discard");
             facts[key]=key=="gapPair"?"repaired-X-25-40":key=="gapY"?"repaired-Y-35":"repaired-X-30";
@@ -114,11 +114,11 @@ namespace SWOffline {
             int pid=app.GetProcessID();
             var expected="C02 视图 "+view.Name+" 的 X 组与模型不匹配";
             var before=Directory.GetFiles(folder).OrderBy(path=>path).ToArray();
-            run("确认基准并补孔注");
+            run("标尺寸和孔注");
             IntPtr dialog=IntPtr.Zero;
             for(int i=0;i<1800;i++){
                 Thread.Sleep(100);
-                dialog=FindReview(pid,"安装板助手 · 坐标补标与交付");
+                dialog=FindReview(pid,"安装板助手 · 出图、补标与另存");
                 if(dialog!=IntPtr.Zero && FindButton(dialog,"返回")!=IntPtr.Zero)break;
             }
             Check(dialog!=IntPtr.Zero,"gapNotice");
@@ -131,7 +131,7 @@ namespace SWOffline {
                 }
                 return true;
             },IntPtr.Zero);
-            bool blocked=FindButton(dialog,"已复核，另存两份")==IntPtr.Zero;
+            bool blocked=FindButton(dialog,"另存工程图和 PDF")==IntPtr.Zero;
             click("返回");wait();original();
             Check(matched,key+"Message");
             Check(blocked,key+"Blocked");

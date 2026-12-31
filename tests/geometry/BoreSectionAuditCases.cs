@@ -64,6 +64,31 @@ internal static class BoreSectionAuditCases {
             catch(InvalidDataException e){blocked=e.Message.StartsWith("H31 ");}
             assert(blocked,"H31 reject "+name);
         }
+        // Keep the same mouth, pilot and outside stock. A stale middle
+        // shoulder must be detected even without a drawing section.
+        var singleWalls=walls.Where(a=>a[0]==75 && a[1]==45).ToArray();
+        var singleStamp="SWP_Hole_1="+props["SWP_Hole_7"]+"\nSWP_Holes=7|Plate|R1|1";
+        var singleBound=scheduled.Where(b=>b.X==75 && b.Y==45).ToArray();
+        var singleAxes=Read(singleWalls);
+        var step=BoreSectionAudit.Check(singleAxes,singleBound,singleStamp,"Plate",20).Single();
+        assert(step.Id=="H07" && step.Face==Side.Front && step.Through &&
+            step.Segments.Select(s=>(s.A,s.End)).SequenceEqual(new[]{(15d,4d),(10d,10d),(6d,20d)}),
+            "H07 full independent profile without section");
+        var shifted=singleWalls.Select(a=>(double[])a.Clone()).ToArray();
+        shifted.Single(a=>a[3]==10)[3]=9;
+        shifted.Single(a=>a[2]==10)[2]=9;
+        var movedAxes=Read(shifted);
+        var newStamp=singleStamp.Replace("10@10","10@9");
+        Reject("stale inner shoulder",movedAxes,singleBound,singleStamp);
+        Reject("old leader after design and geometry edit",movedAxes,singleBound,newStamp);
+        Reject("wrong processing face",singleAxes,singleBound,singleStamp.Replace("|front|","|back|"));
+        Reject("missing decision",singleAxes,singleBound,singleStamp.Replace("|D07|","||"));
+        var revised=HoleSchedule.Read(key=>key=="SWP_Holes"?"7|Plate|R1|1":
+            props["SWP_Hole_7"].Replace("10@10","10@9"),"Plate",1).Single();
+        var fresh=ForCallout(movedAxes.Single(),true);
+        fresh.Size=new Spec(fresh.Size,revised);
+        assert(BoreSectionAudit.Check(movedAxes,new[]{fresh},newStamp,"Plate",20).Single().Segments[1].End==9,
+            "H07 updated geometry, design and bound leader agree");
         Reject("missing axes",measured.Skip(1).ToArray());
         Reject("duplicate axes",measured.Skip(1).Append(measured[1]).ToArray());
         Reject("missing binding",bound:scheduled.Skip(1).ToArray());

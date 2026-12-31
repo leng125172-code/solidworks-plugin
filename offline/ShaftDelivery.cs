@@ -142,9 +142,9 @@ namespace SWOffline {
             catch(InvalidDataException ex){message=ex.Message;}
             catch(Exception){message="J06 读取轴件失败，请核对或放弃副本。";}
             var choice=Ask(message+(approved==null?"\r\n无法交付。":"\r\n请复核槽用途、公差、端面定位和排版。\r\n"+d.Output),
-                approved==null?null:"已复核，另存两份","继续调整",true);
+                approved==null?null:"另存工程图和 PDF","继续调整",true);
             if(choice==DialogResult.Abort){
-                if(Ask("删除本次轴槽预览副本及其修改？原件保留。","确认放弃")==DialogResult.OK)CloseDraft(d);
+                if(Ask("删除本次轴槽预览副本及其修改？原件保留。","确认删除")==DialogResult.OK)CloseDraft(d);
                 return;
             }
             if(approved==null || choice!=DialogResult.OK)return;

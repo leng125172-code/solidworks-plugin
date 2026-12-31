@@ -12,7 +12,7 @@ namespace SWOffline {
     public sealed partial class DrawingTrial {
         void TemplateTrial(IModelDoc2 part,string folder,Action<string> run,Action<string> click,
                            Action wait,Action original,Action post){
-            const string title="安装板助手 · 坐标补标与交付";
+            const string title="安装板助手 · 出图、补标与另存";
             var pid=app.GetProcessID();
             var path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "SWPlateAssistant","profiles.json");
@@ -41,7 +41,7 @@ namespace SWOffline {
                 // Same-volume move without replacement, even if a profile appeared during preflight.
                 File.Move(file,path);
                 try{
-                    if(confirm)run("确认基准并补孔注");else post();
+                    if(confirm)run("标尺寸和孔注");else post();
                     IntPtr dialog=IntPtr.Zero;
                     for(int i=0;i<1200;i++){
                         Thread.Sleep(100);
@@ -56,8 +56,8 @@ namespace SWOffline {
                             text.ToString().StartsWith(prefix) && (field==null || text.ToString().Contains(field)))matched=true;
                         return true;
                     },IntPtr.Zero);
-                    bool blocked=FindButton(dialog,"已复核，另存两份")==IntPtr.Zero &&
-                        FindButton(dialog,"确认基准并补孔注")==IntPtr.Zero;
+                    bool blocked=FindButton(dialog,"另存工程图和 PDF")==IntPtr.Zero &&
+                        FindButton(dialog,"标尺寸和孔注")==IntPtr.Zero;
                     click("返回");wait();Intact();
                     Check(matched && blocked,key+"Notice");
                     facts[key]="blocked";
@@ -78,8 +78,8 @@ namespace SWOffline {
             for(int i=0;i<300 && !ready;i++){
                 Thread.Sleep(100);
                 var dialog=FindReview(pid,title);
-                ready=dialog!=IntPtr.Zero && FindButton(dialog,"确认基准并预览")!=IntPtr.Zero &&
-                    FindButton(dialog,"确认基准并补孔注")!=IntPtr.Zero;
+                ready=dialog!=IntPtr.Zero && FindButton(dialog,"预览尺寸")!=IntPtr.Zero &&
+                    FindButton(dialog,"标尺寸和孔注")!=IntPtr.Zero;
             }
             click("返回");wait();Intact();
             Check(ready,"templateRetryDialog");

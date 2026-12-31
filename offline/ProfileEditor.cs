@@ -15,9 +15,9 @@ namespace SWOffline.Profiles {
         readonly TextBox name=new TextBox(), drawing=new TextBox(), format=new TextBox(),font=new TextBox();
         readonly NumericUpDown w=Number(1,10000),h=Number(1,10000),num=Number(.01m,1000),den=Number(.01m,1000),
             text=Number(.1m,100),gap=Number(0,100),places=Number(0,8,0);
-        readonly CheckBox automatic=new CheckBox{Text="新建时自动选比例",AutoSize=true};
-        readonly CheckBox hidden=new CheckBox{Text="轴测图显示隐藏线",AutoSize=true};
-        readonly CheckBox existing=new CheckBox{Text="应用到已有图副本",AutoSize=true};
+        readonly CheckBox automatic=new CheckBox{Text="新建图纸时自动选择比例",AutoSize=true};
+        readonly CheckBox hidden=new CheckBox{Text="用虚线显示隐藏边",AutoSize=true};
+        readonly CheckBox existing=new CheckBox{Text="补标时也对图纸副本使用此设置",AutoSize=true};
         readonly DataGridView map=new DataGridView{Dock=DockStyle.Fill,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,
             AllowUserToAddRows=true,AllowUserToDeleteRows=true,RowHeadersWidth=30};
         readonly NumericUpDown frame=Number(0,5000);
@@ -36,10 +36,10 @@ namespace SWOffline.Profiles {
             try{
                 if(current.formatSha256==null){
                     current.formatSha256=DrawingProfile.FormatDigest(DrawingProfile.Resolve(format.Text.Trim(),true));
-                    status.Text="已记录完整 SHA-256，开头为 "+current.formatSha256.Substring(0,12)+"。保存后将核对整个文件，请先复核偏差表、粗糙度及技术要求。";
+                    status.Text="已锁定图纸格式（校验码前 12 位 "+current.formatSha256.Substring(0,12)+"）。\r\n请核对偏差表、粗糙度和技术要求，再点“保存配置”。";
                 }else{
                     current.formatSha256=null;
-                    status.Text="已解除版本锁定，保存后生效。更换图纸格式后请复核四区再锁定。";
+                    status.Text="已解锁，保存后生效。更换图纸格式后，请核对图框四角再锁定。";
                 }
                 ShowFormatLock();
             }catch(InvalidDataException ex){status.Text=ex.Message;}
@@ -136,12 +136,12 @@ namespace SWOffline.Profiles {
                 var copy=CornerProfile.Create(current,"四角模板 "+i);
                 data.profiles.Add(copy);
                 ShowProfile(copy);
-                status.Text="请选本地图纸格式，按实际尺寸调整四区。图号位置填左上、底部，其余留空。";
+                status.Text="请选择图纸格式，按实际图框调整四个区域。\r\n两处图号用同一零件属性，位置分别填“左上”和“底部”。";
             }catch(InvalidDataException ex){status.Text=ex.Message;}
         }
         void Remove(){
             if(data.profiles.Count==1){status.Text="至少保留一个模板。";return;}
-            if(MessageBox.Show(this,"从配置列表移除该项？模板文件将保留。","移除模板",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
+            if(MessageBox.Show(this,"从列表中移除这个模板？磁盘上的模板文件会保留。","移除模板",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
             data.profiles.Remove(current);
             if(preferred==current)preferred=data.profiles[0];
             ShowProfile(preferred);
@@ -165,7 +165,7 @@ namespace SWOffline.Profiles {
                     if(ex.Data["zoneRow"] is int zone)LocateRow(zones,zone);
                 }
             }
-            catch{status.Text="配置未保存，请检查文件路径、权限和占用情况。";}
+            catch{status.Text="保存失败。请检查配置文件路径、写入权限及文件是否被占用。";}
         }
         public ProfileEditor(ProfileStore store,ProfileSet data){
             this.store=store;this.data=data;
@@ -199,19 +199,20 @@ namespace SWOffline.Profiles {
                 if(browse!=null)grid.Controls.Add(browse,2,line);else grid.SetColumnSpan(control,2);
                 line++;
             }
-            Field("配置名称",name);
+            Field("模板名称",name);
             Field("工程图模板",drawing,ActionButton("选择…",()=>Pick(drawing,"drwdot")));
             formatBrowse=ActionButton("选择…",()=>Pick(format,"slddrt"));
             Field("图纸格式",format,formatBrowse);
-            Field("纸幅（mm）",Row(Caption("宽"),w,Caption("高"),h));
+            Field("纸张（mm）",Row(Caption("宽"),w,Caption("高"),h));
             automatic.CheckedChanged+=(s,e)=>num.Enabled=den.Enabled=!automatic.Checked;
             Field("视图比例",Row(num,Caption("∶"),den,automatic));
-            Field("轴测显示",Row(hidden,existing));
-            Field("标注（mm）",Row(Caption("字高"),text,Caption("净距"),gap,Caption("小数位"),places));
-            Field("字体",font);
-            Field("图框边距 mm",Row(frame,Caption("坐标以纸张左下角为原点，单位 mm。标题栏文字区四项留空时需人工检查。")));
+            Field("轴测图",Row(hidden,existing));
+            places.Width=56;
+            Field("标注样式",Row(Caption("字高 mm"),text,Caption("最小间距 mm"),gap,Caption("小数位数"),places));
+            Field("标注字体",font);
+            Field("图框边距 mm",Row(frame,Caption("下表坐标从纸张左下角量起，单位 mm。\r\n标题栏的坐标和宽高全留空时，请手动核对位置。")));
             grid.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-            map.Columns.Add("field","图框字段（如 图样名称）");map.Columns.Add("property","零件属性（配置优先）");
+            map.Columns.Add("field","图框注释名");map.Columns.Add("property","零件属性名");
             foreach(var key in new[]{"左下 X","左下 Y","宽度","高度"})map.Columns.Add(key,key);
             map.Columns.Add("numberPosition","图号位置");
             map.Columns[0].FillWeight=map.Columns[1].FillWeight=210;
@@ -226,8 +227,9 @@ namespace SWOffline.Profiles {
             var footer=new TableLayoutPanel{ColumnCount=4,RowCount=1,Dock=DockStyle.Fill};
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,116));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,116));footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,96));
-            status.Text=store.Restoring?"正在核对备份。保存后恢复，损坏原件另行保留。":
-                store.UpgradePending?"旧版配置。保存时保留原件并升级，取消不改文件。":"仅保存配置，当前图纸不会改变。";
+            status.Text=store.Restoring?"已打开备份。核对后点“保存配置”恢复。原文件如有损坏，会另行保留。":
+                store.UpgradePending?"这是旧版配置。保存时会先备份再升级，取消则保留原文件。":
+                "要新增模板，请先点“复制”，再改模板名称。保存配置不会改动当前图纸。";
             footer.Controls.Add(status,0,0);
             footer.Controls.Add(ActionButton("预览图框",PreviewFrame,106),1,0);
             footer.Controls.Add(ActionButton("保存配置",Persist,106),2,0);

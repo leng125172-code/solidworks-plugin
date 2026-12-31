@@ -86,7 +86,8 @@ namespace SWOffline {
             DialogResult ConfirmPlate(){
                 string ratioText=SheetPlan.Ratio(plan.Scale);
                 var titleCheck=p.fields.Any(m=>m.cell==null)?"部分标题栏字段未设文字区，请人工检查越界。":"请核对标题栏。";
-                return Ask($"{paperReason}从当前零件新建 {p.name} 工程图，主视和侧视比例 {ratioText}。请确认标准正视图为加工正面，左边为 X 零点、下边为 Y 零点。\r\n核对孔加工方向、螺纹、配合和特殊公差。如有歧义，请只预览坐标。尺寸字高 {p.textHeightMm} mm，线性精度 {p.decimals} 位。{titleCheck}\r\n生成后再次运行本命令，复核交付或放弃。","确认基准并预览",offerNotes:true,offerA3:offerA3);
+                return Ask(PlatePrompts.NewPart(Path.GetFileName(source),p.name,ratioText,p.textHeightMm,
+                    p.decimals,paperReason,titleCheck),PlatePrompts.Preview,offerNotes:true,offerA3:offerA3);
             }
             void ValidateProfile(){
                 p.Validate();

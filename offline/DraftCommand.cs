@@ -11,7 +11,7 @@ using Environment=System.Environment;
 
 namespace SWOffline {
     public sealed partial class Probe {
-        const string DraftTitle="安装板助手 · 坐标补标与交付";
+        const string DraftTitle="安装板助手 · 出图、补标与另存";
         sealed class Draft {
             internal string Work,Output,PartSource,PartConfiguration;
             internal IModelDoc2 Document;
@@ -36,25 +36,43 @@ namespace SWOffline {
             if(!condition)throw new InvalidDataException(reason);
         }
         DialogResult Ask(string message,string action,string cancel="返回",bool discard=false,bool offerNotes=false,bool offerA3=false){
-            using(var form=new Form{Text=DraftTitle,Width=640,Height=discard?390:310,StartPosition=FormStartPosition.CenterParent,
+            string heading=discard?(action==null?"暂时不能另存":"请核对图纸，确认后另存"):
+                offerNotes?"请确认加工面和坐标原点":action=="确认删除"?"删除后无法恢复副本中的修改":
+                action==null?"请检查当前图纸":"请确认加工要求";
+            using(var font=new System.Drawing.Font("Microsoft YaHei UI",10f))
+            using(var bold=new System.Drawing.Font(font,System.Drawing.FontStyle.Bold))
+            using(var form=new Form{Text=DraftTitle,Font=font,StartPosition=FormStartPosition.CenterParent,
                 MinimizeBox=false,MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog}){
-                var footer=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=56,Padding=new Padding(8),FlowDirection=FlowDirection.RightToLeft};
+                var owner=new Owner(((IFrame)application.Frame()).GetHWndx64());
+                var area=Screen.FromHandle(owner.Handle).WorkingArea;
+                int line=Math.Max(21,font.Height);
+                int buttonW=Math.Max(148,TextRenderer.MeasureText(PlatePrompts.Save,font).Width+24);
+                int width=Math.Min(area.Width-32,Math.Max(line*33,4*(buttonW+8)+32));
+                int height=TextRenderer.MeasureText(message,font,new System.Drawing.Size(width-70,0),
+                    TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix).Height;
+                form.ClientSize=new System.Drawing.Size(width,Math.Min(area.Height-84,Math.Max(line*13,height+line*8)));
+                var footer=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,Padding=new Padding(8),
+                    FlowDirection=FlowDirection.RightToLeft};
                 Button Add(string text,DialogResult result){
-                    var b=new Button{Text=text,Width=offerA3?142:160,Height=32,DialogResult=result};
+                    var b=new Button{Text=text,Width=buttonW,Height=line+15,DialogResult=result};
                     footer.Controls.Add(b);return b;
                 }
                 form.CancelButton=Add(cancel,DialogResult.Cancel);
                 if(action!=null)Add(action,DialogResult.OK);
-                if(offerNotes)Add("确认基准并补孔注",DialogResult.Yes);
+                if(offerNotes)Add(PlatePrompts.Annotate,DialogResult.Yes);
                 if(offerA3)Add("改用 GB-A3",DialogResult.Retry);
-                if(discard)Add("放弃并删除副本",DialogResult.Abort);
-                if(message.Length>170 || message.Count(ch=>ch=='\n')>3){
-                    form.Height=Math.Min(560,Screen.FromControl(form).WorkingArea.Height-32);
-                    form.Controls.Add(new TextBox{Dock=DockStyle.Fill,Text=message,Multiline=true,ReadOnly=true,
-                        WordWrap=true,ScrollBars=ScrollBars.Vertical,TabStop=true,HideSelection=true});
-                }else form.Controls.Add(new Label{Dock=DockStyle.Fill,Text=message,Padding=new Padding(16),AutoEllipsis=true});
+                if(discard)Add(PlatePrompts.Discard,DialogResult.Abort);
+                var body=new Panel{Dock=DockStyle.Fill,Padding=new Padding(18,2,12,10),BackColor=System.Drawing.SystemColors.Window};
+                var info=new TextBox{Dock=DockStyle.Fill,Text=message,Multiline=true,ReadOnly=true,
+                    BackColor=body.BackColor,BorderStyle=BorderStyle.None,WordWrap=true,
+                    ScrollBars=ScrollBars.Vertical,TabStop=true,HideSelection=true,AccessibleName=heading};
+                body.Controls.Add(info);
+                form.Controls.Add(body);
+                form.Controls.Add(new Label{Text=heading,Font=bold,Dock=DockStyle.Top,Height=line+26,
+                    Padding=new Padding(16,12,0,0),BackColor=body.BackColor});
                 form.Controls.Add(footer);
-                return form.ShowDialog(new Owner(((IFrame)application.Frame()).GetHWndx64()));
+                form.Shown+=(sender,args)=>{info.Select(0,0);info.ScrollToCaret();};
+                return form.ShowDialog(owner);
             }
         }
         static string[] AllSignatures(PlateViews views,string path,Dictionary<string,string> expected=null)=>views.All.SelectMany(v=>
@@ -219,7 +237,7 @@ namespace SWOffline {
                 ExistingUndercut(doc,source,views,groove,settings.profiles.Single(f=>f.name==settings.Default));
                 return;
             }
-            string sideInfo="在侧视图检查并补标板厚。";
+            string sideInfo="在侧视图补齐板厚。";
             var pattern=new Pattern(view,beforeHiddenLines:true);
             Require(views.Back==null || DrillLayout.NeedsRear(pattern.Scheduled),"V03 请核对背视图及反面孔设计。");
             if(sectioned){
@@ -235,16 +253,14 @@ namespace SWOffline {
             var gap=profile.clearanceMm;
             var zones=MatchZones((IDrawingDoc)doc,profile);
             Require(!profile.fourCorners || zones!=null,"四角模板与当前纸幅或图纸格式不匹配，请核对默认模板。");
-            sideInfo+=zones==null?"未匹配禁放区，请人工核对图框与标题栏。":$"已启用 {profile.name} 图框及禁放区检查。";
+            sideInfo+=zones==null?"请手动检查标注是否压住图框或标题栏。":$"已按模板预留图框和标题栏位置。";
             if(views.Iso!=null && profile.applyIsoToExisting)
                 sideInfo+=profile.isoHiddenLines?"副本轴测图将显示隐藏线。":"副本轴测图将移除隐藏线。";
             var originalPath=model.GetPathName();
             var originalConfig=view.ReferencedConfiguration;
-            var answer=pattern.Slot?.IsWindow==true?
-                Ask($"视图 {view.Name}，一处四圆角矩形通窗、{pattern.Holes.Length} 个圆孔。请确认板左边为 X 零点、下边为 Y 零点。\r\n将标注窗边坐标、四处相同圆角及贯穿。{sideInfo}补孔注前请核对加工方向、螺纹、配合和特殊公差。仅在副本中补标。","确认基准并预览",offerNotes:pattern.Holes.Length>0):
-                pattern.Slot!=null?
-                Ask($"视图 {view.Name}，{pattern.Slot.Count} 处腰形通槽、{pattern.Holes.Length} 个圆孔。将补齐缺失的外形坐标。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n将定位两端圆心并标注槽宽及贯穿。{sideInfo}补孔注前请确认无螺纹、销孔配合或特殊要求。\r\n\r\n仅在副本中补标。调整后再次运行本命令，复核交付或放弃。","确认基准并预览",offerNotes:pattern.Holes.Length>0):
-                Ask($"视图 {view.Name}，共 {pattern.Holes.Length} 个圆孔。将补齐缺失的外形坐标。请确认左边为 X 零点、下边为 Y 零点。\r\n\r\n按 {profile.name} 的净距 {gap} mm 排列新增坐标，保留原图格式。{sideInfo}有逐孔清单时按设计分组，请核对加工面和修订。无清单时仅可确认普通孔，特殊要求未解析时仅预览坐标。\r\n\r\n将在原目录建立临时副本。调整后再次运行此命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
+            var answer=Ask(PlatePrompts.Existing(view.Name,pattern.Holes.Length,pattern.Slot?.Count??0,
+                pattern.Slot?.IsWindow==true,pattern.Scheduled!=null,profile.name,gap,sideInfo),
+                PlatePrompts.Preview,offerNotes:pattern.Holes.Length>0);
             if(answer!=DialogResult.OK && answer!=DialogResult.Yes)return;
             Require(ReferenceEquals(doc,application.IActiveDoc2) && !doc.GetSaveFlag(),"原图状态已变更。");
             var dir=Path.GetDirectoryName(source);
@@ -356,7 +372,7 @@ namespace SWOffline {
             if(plan.Slot!=null)draft.AddedSlot=plan.Slot.ApplyWidths(application,copy,true,gap,zones);
             var tips=plan.Scheduled?.Where(b=>b.Size.NeedsSection).ToArray();
             if(tips!=null && tips.Length>0)
-                draft.DrillReview="请核对 "+tips.Length+" 处孔的加工要求。以下为模型读数。\r\n"+
+                draft.DrillReview="请对照模型核对以下 "+tips.Length+" 个孔的加工要求。\r\n"+
                     String.Join("\r\n",tips.OrderByDescending(b=>b.Y).ThenBy(b=>b.X).Select(b=>b.TipReview()));
             if(draft.Consent.Notes)
                 draft.AddedNotes=plan.Stepped?BoreNotes.Fill(copy,v,bounds,w,h,gap,zones,plan.Slot,plan.Scheduled):
@@ -444,15 +460,20 @@ namespace SWOffline {
                 catch(Exception){review.Add("无法读取当前标注或模型引用，请核对副本。");}
             }
             bool ok=approved!=null;
-            var message=ok?$"当前 {review.Count} 项尺寸，新增坐标 {d.Count-d.Protected.Length-d.AddedNotes-d.AddedThickness-d.AddedSlot-(d.Drills?.Marks??0)+(d.Drills?.Retained??0)} 项，孔注 {d.AddedNotes} 项，{(d.HasWindow?"开窗圆角":"槽宽")} {d.AddedSlot} 项，板厚 {d.AddedThickness} 项。请人工确认孔位、遗漏、加工要求和遮挡。{(zones==null?"未匹配禁放区，请人工核对图框和标题栏。":"已检查所配禁放区，请核对实际图框及标题栏内容。")}\r\n确认后保存 SLDDRW 与 PDF 并关闭临时副本。\r\n{d.Output}":
-                "无法交付。请使用“复核当前图纸”查看详情或放弃副本。\r\n"+String.Join("\r\n",review.Findings.Take(3));
+            var added=d.Count-d.Protected.Length-d.AddedNotes-d.AddedThickness-d.AddedSlot-
+                (d.Drills?.Marks??0)+(d.Drills?.Retained??0);
+            var message=ok?PlatePrompts.Added(review.Count,added,d.AddedNotes,d.AddedSlot,d.HasWindow,d.AddedThickness)+
+                "\r\n请核对孔位、加工面和尺寸，检查有没有漏标、压线或遮挡。"+
+                (zones==null?"图框和标题栏需要手动检查。":"请核对标题栏内容。")+
+                "\r\n\r\n另存后将关闭临时副本，保留原文件。工程图（SLDDRW）和 PDF 将放在以下文件夹。\r\n"+d.Output:
+                "无法交付。点“继续调整”，再用“复核当前图纸”定位问题。\r\n"+String.Join("\r\n",review.Findings.Take(3));
             if(viewIssue!=null)message=viewIssue+"\r\n"+message;
             if(d.DrillReview!=null)message=d.DrillReview+"\r\n"+
                 (d.Drills==null?"":$"轴剖面 {d.Drills.Layout.Length} 张、尺寸 {d.Drills.Marks} 项，括号内余厚或锥段深度为参考值。初排待复核 {d.Drills.Warnings} 项。\r\n")+message;
             if(d.Consent.CoordinatesOnly)
                 message=PlateConsent.PreviewReason+"\r\n"+String.Join("\r\n",review.Findings.Take(3));
             if(ok){
-                var frame=d.Profile.fourCorners?"四角图框，请核对固定内容和两处图号。":"常规图框，未启用四角模板。";
+                var frame=d.Profile.fourCorners?"四角图框，请核对固定内容和两处图号。":"常规图框。";
                 message=$"模板 {d.Profile.name} · {frame}\r\n"+message;
                 double width=0,height=0;
                 ((ISheet)drawing.GetCurrentSheet()).GetSize(ref width,ref height);
@@ -466,9 +487,9 @@ namespace SWOffline {
                 message+="\r\n\r\n"+PrintFit.Summary(width*1000,height*1000,review.MinTextMm,
                     Span(0)*scale,Span(1)*scale,views.Side==null?0:Span(2)*views.Side.ScaleDecimal);
             }
-            var answer=Ask(message,ok?"已复核，另存两份":null,"继续调整",true);
+            var answer=Ask(message,ok?PlatePrompts.Save:null,"继续调整",true);
             if(answer==DialogResult.Abort){
-                if(Ask("是否删除本次临时副本？在副本中的所有修改将丢失。原图保留。","确认放弃")==DialogResult.OK)CloseDraft(d);
+                if(Ask("只删除本次临时副本。原文件保留，副本中的修改会丢失。","确认删除")==DialogResult.OK)CloseDraft(d);
                 return;
             }
             if(!ok || answer!=DialogResult.OK)return;

@@ -12,7 +12,7 @@ namespace SWOffline {
     public sealed partial class Probe {
         bool ConfirmChannel(ChannelProfile profile,string config,string record){
             string info=record==null?"缺少 SWP_Channel 设计记录，仅可预览和放弃。":ChannelDesign.Verify(profile,config,record);
-            return Ask(profile.Review()+"\r\n"+info+"\r\n确认坐标最小端为基准，生成临时图。请核对孔用途和入口端。","确认基准并预览")==DialogResult.OK;
+            return Ask(profile.Review()+"\r\n"+info+"\r\n确认坐标最小端为基准，生成临时图。请核对孔用途和入口端。","预览尺寸")==DialogResult.OK;
         }
 
         void ExistingChannel(IModelDoc2 doc,string source,PlateViews original,ChannelProfile profile,DrawingProfile settings){

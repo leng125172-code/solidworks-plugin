@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using SolidWorks.Interop.sldworks;
 using SolidWorks.Interop.swconst;
 using SWOffline.Layout;
@@ -100,19 +101,23 @@ namespace SWOffline {
             facts["h07Rim"]=rim;
             Check(!ann.IsDangling() && !callout.GetOverride() && !callout.ShowParenthesis &&
                 rim=="75,45,15" && BoreNotes.IsOpening(edge,bores[0],20),"h07FrontRim");
-            // Verify the driven cut, its definition, and the displayed three
-            // rows independently. Flattening alone accepts misplaced line breaks.
+            // SW display fragments are not printed lines. Verify the linked
+            // cut and its full symbol sequence here. The host separately checks
+            // three physical rows in the installed command's original PDF.
             BoreNotes.Verify(views.Main,true,scheduled:bores);
             var shot=DisplayReader.Read(callout);
             Check(shot.Issues.Count==0 && shot.Text.All(t=>Math.Abs(t.RawAngle)<1e-6),phase+"Display");
-            var lines=shot.Text.GroupBy(t=>Math.Round(t.RawPosition[1]*1000,2))
-                .OrderByDescending(g=>g.Key).Select(g=>String.Concat(g.OrderBy(t=>t.RawPosition[0])
-                    .Select(t=>t.Text)).Replace(" ","").Replace("\r\n","\n").Replace('\r','\n')
-                    .Replace("<MOD-DIAM>","D").Replace("<HOLE-DEPTH>",":Z").Replace("贯穿",":THRU"))
-                .SelectMany(line=>line.Split('\n')).ToArray();
-            Check(lines.Length==3 && lines[2].StartsWith("<HOLE-SPOT>",StringComparison.Ordinal),phase+"Rows");
-            lines[2]=lines[2].Substring("<HOLE-SPOT>".Length);
-            facts[phase+"Marks"]=String.Join(",",lines);
+            var label=String.Concat(shot.Text.Select(t=>t.Text)).Replace("\r\n","\n").Replace('\r','\n');
+            // Only counts from this synthetic fixture, never annotation text.
+            facts[phase+"DisplayFragments"]=shot.Text.Count.ToString();
+            facts[phase+"DisplayYCount"]=shot.Text.Select(t=>Math.Round(t.RawPosition[1]*1000,2))
+                .Distinct().Count().ToString();
+            facts[phase+"DisplayBreaks"]=label.Count(c=>c=='\n').ToString();
+            var symbols=Regex.Match(label.Replace(" ","").Replace("\t","").Replace("\n",""),
+                @"\A<MOD-DIAM>([0-9]+)贯穿<MOD-DIAM>([0-9]+)<HOLE-DEPTH>([0-9]+)"+
+                @"<HOLE-SPOT><MOD-DIAM>([0-9]+)<HOLE-DEPTH>([0-9]+)\z");
+            Check(symbols.Success,phase+"Symbols");
+            facts[phase+"Marks"]=symbols.Result("D$1:THRU,D$2:Z$3,D$4:Z$5");
             Check(facts[phase+"Marks"]=="D6:THRU,D10:Z10,D15:Z4",phase+"MarkRoles");
             return views.Positions().Concat(new[]{stamp,rim,sheet})
                 .Concat(views.All.Select(v=>Signature(v).Replace("@"+Path.GetFileName(doc.GetPathName())+" ","@drawing ")))

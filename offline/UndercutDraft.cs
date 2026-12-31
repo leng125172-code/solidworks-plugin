@@ -14,7 +14,7 @@ namespace SWOffline {
                 $"燕尾槽，斜面与槽底夹角 {p.Angle:0.###}°";
             return Ask($"{shape}。口宽 {p.Opening:0.###}，总深 {p.Depth:0.###} mm。\r\n"+
                 "请确认正 Z 面开口、沿 X 通长、从 Y 最小端定位。仅修改临时副本。\r\n"+info,
-                "确认基准并预览")==DialogResult.OK;
+                "预览尺寸")==DialogResult.OK;
         }
 
         void ExistingUndercut(IModelDoc2 doc,string source,PlateViews original,UndercutProfile p,DrawingProfile settings){

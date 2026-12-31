@@ -34,11 +34,11 @@ namespace SWOffline {
                 "检查当前图纸的尺寸标注","安装板助手",-1,true,ref errors);
             if(group==null)throw new InvalidOperationException("Command group");
             ownsGroup=true;
-            var item=group.AddCommandItem2("复核当前图纸",-1,"检查尺寸文字、压线和悬空关联",
+            var item=group.AddCommandItem2("复核当前图纸",-1,"查找文字重叠、尺寸压线和失去关联的标注",
                 "尺寸复核",-1,nameof(ReviewSheet),nameof(CanReview),1,1);
             var profiles=group.AddCommandItem2("模板配置",-1,"管理图框、比例、标注样式和标题栏映射",
                 "模板配置",-1,nameof(ConfigureProfiles),nameof(CanConfigure),2,1);
-            var draft=group.AddCommandItem2("零件出图、坐标补标与交付",-1,"从零件新建，或在工程图副本补标并复核交付",
+            var draft=group.AddCommandItem2("出图、补标与另存",-1,"首次点击生成标注副本，再次点击核对并另存工程图和 PDF",
                 "坐标补标",-1,nameof(DraftCommand),nameof(CanDraft),3,1);
             group.HasToolbar=false;
             group.HasMenu=true;
@@ -241,7 +241,7 @@ namespace SWOffline {
                 using(var dialog=new Form{Text="安装板助手 · 当前图纸复核",Width=750,Height=450,
                     StartPosition=FormStartPosition.CenterParent,MinimizeBox=false}){
                     var title=new Label{Dock=DockStyle.Top,Height=62,Padding=new Padding(10),
-                        Text=$"视图 {data.ViewCount}    尺寸 {data.Count}    需核对 {data.Findings.Count} 项\r\n{(zones==null?"未匹配禁放区，请人工核对图框与标题栏。":"禁放区模板 "+profile.name+"。")}请核对漏标与加工要求。"};
+                        Text=$"视图 {data.ViewCount}    尺寸 {data.Count}    需要检查 {data.Findings.Count} 项\r\n{(zones==null?"未匹配禁放区，请人工核对图框与标题栏。":"已按模板 "+profile.name+" 检查标注位置。")}请手动核对漏标和加工要求。"};
                     if(data.Findings.Any(f=>f.StartsWith("D01 ",StringComparison.Ordinal)))
                         title.Text+=" D01 原标注已无法定位。";
                     if(drillIssue!=null && (drillIssue.StartsWith("H10 ",StringComparison.Ordinal) ||
@@ -251,7 +251,7 @@ namespace SWOffline {
                     }
                     var list=new ListBox{Dock=DockStyle.Fill,HorizontalScrollbar=true};
                     list.Items.AddRange(data.Findings.ToArray());
-                    if(list.Items.Count==0)list.Items.Add(data.Count==0?"本页没有可检查的尺寸。":"本次检查未发现冲突，请继续人工复核。");
+                    if(list.Items.Count==0)list.Items.Add(data.Count==0?"本页没有可检查的尺寸。":"未发现标注冲突。核对无误后，关闭此窗口，在副本中点“出图、补标与另存”。");
                     var footer=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=48,FlowDirection=FlowDirection.RightToLeft,Padding=new Padding(4)};
                     var close=new Button{Text="关闭",Width=96,Height=30,DialogResult=DialogResult.Cancel};
                     var locate=new Button{Text="定位标注",Width=112,Height=30,Enabled=false};
