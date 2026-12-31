@@ -112,21 +112,19 @@ namespace SWOffline.Layout {
                     // At fit-to-page a short shoulder can be within the pick
                     // aperture of both walls. Only change the preview camera,
                     // and require the same verified cut edges at this zoom.
-                    if(cut.MixedAxialBores.Contains(id) || (!shoulder && !taper)){
-                        doc.ClearSelection2(true);
-                        Point Target(LayeredHatches.Rim rim,bool secondPick){
-                            var p=item.PickPoint(rim.Ends,secondPick,taper,thickness,out _);
-                            return axis.Paper(p.X*layout.Scale,p.Y);
-                        }
-                        var a=Target(first,false);
-                        var b=Target(second,true);
-                        doc.ViewZoomTo2((Math.Min(a.X,b.X)-3)*.001,(Math.Min(a.Y,b.Y)-3)*.001,0,
-                            (Math.Max(a.X,b.X)+3)*.001,(Math.Max(a.Y,b.Y)+3)*.001,0);
-                        zoomed=true;
-                        last=Attempt(false,.5);
-                        if(last==null)return;
-                        last="zoom "+last;
+                    doc.ClearSelection2(true);
+                    Point Target(LayeredHatches.Rim rim,bool isSecondTarget){
+                        var p=item.PickPoint(rim.Ends,isSecondTarget,taper,thickness,out _);
+                        return axis.Paper(p.X*layout.Scale,p.Y);
                     }
+                    var firstPick=Target(first,false);
+                    var secondPick=Target(second,true);
+                    doc.ViewZoomTo2((Math.Min(firstPick.X,secondPick.X)-3)*.001,(Math.Min(firstPick.Y,secondPick.Y)-3)*.001,0,
+                        (Math.Max(firstPick.X,secondPick.X)+3)*.001,(Math.Max(firstPick.Y,secondPick.Y)+3)*.001,0);
+                    zoomed=true;
+                    last=Attempt(false,.5);
+                    if(last==null)return;
+                    last="zoom "+last;
                     Check(false,$"[{(item.Diameter?"dia":"depth")}={item.Value}] "+initial+
                         (initial==last?"":" last="+last)+" 剖面选取或关联校验失败。");
                 }
