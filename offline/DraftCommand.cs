@@ -441,6 +441,8 @@ namespace SWOffline {
             if(d.Consent.CoordinatesOnly)
                 message=PlateConsent.PreviewReason+"\r\n"+String.Join("\r\n",review.Findings.Take(3));
             if(ok){
+                var frame=d.Profile.fourCorners?"四角图框，请核对固定内容和两处图号。":"常规图框，未启用四角模板。";
+                message=$"模板 {d.Profile.name} · {frame}\r\n"+message;
                 double width=0,height=0;
                 ((ISheet)drawing.GetCurrentSheet()).GetSize(ref width,ref height);
                 var views=new PlateViews(drawing,allowBack:d.Drills!=null,allowSections:d.Drills!=null);

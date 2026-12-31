@@ -100,15 +100,15 @@ internal static class MixedHoleCases {
         Reject("H48",()=>new PlateRims(bores,transform));
         foreach(var sample in new[]{
             (7,"<MOD-DIAM>6 贯穿\r\n<MOD-DIAM>10<HOLE-DEPTH>10","<HOLE-SPOT><MOD-DIAM>","<HOLE-DEPTH>4",""),
-            (8,"","<MOD-DIAM>"," 贯穿"," 锥度1:10"),
+            (8,"","锥孔 <MOD-DIAM>"," / <MOD-DIAM>8 贯穿","锥度 1:10"),
             (12,"<MOD-DIAM>8<HOLE-DEPTH>14","<HOLE-SPOT><MOD-DIAM>","<HOLE-DEPTH>4"," 锥肩90° 钻尖118°")}){
             var (id,head,prefix,tail,extra)=sample;
             var bore=bores[id-1];
             var group=PlateGroups(new[]{bore});
             assert(ProfileSuffix(bore.Size)==extra,"H13 qualifier from bound profile "+id);
-            var cut=new CutCallout(bore.Size.Outer,prefix,tail+extra,false,id==8);
+            var cut=new CutCallout(bore.Size.Outer,prefix,id==8?tail:tail+extra,false,id==8);
             string profileLabel=(head+prefix+bore.Size.Outer+tail+extra).Replace(" ","").Replace("\r\n","");
-            var mark=(bore.X,bore.Y,20d,bore.Size.Outer,profileLabel,head,"",cut);
+            var mark=(bore.X,bore.Y,20d,bore.Size.Outer,profileLabel,head,id==8?extra:"",cut);
             foreach(bool complete in new[]{true,false}){
                 assert(MatchNativeNotes(group,new[]{mark},20,0,complete).Count==1,"H13 native profile "+id);
                 var changed=mark;
@@ -118,6 +118,20 @@ internal static class MixedHoleCases {
                 Reject("H46",()=>MatchNativeNotes(group,new[]{changed},20,0,complete));
                 changed=mark;changed.Item8=default;
                 Reject("H46",()=>MatchNativeNotes(group,new[]{changed},20,0,complete));
+                if(id==8){
+                    assert(new CutCallout(10,"<MOD-DIAM>","贯穿",false,true).TaperSource(bore.Size,"",""),
+                        "H08 driven mouth before supplement");
+                    assert(!cut.TaperSource(bore.Size,"",extra),"H08 never add qualifier twice");
+                    changed=mark;changed.Item7="锥度 1:11";
+                    Reject("H46",()=>MatchNativeNotes(group,new[]{changed},20,0,complete));
+                    foreach(string wrong in new[]{"贯穿"," / <MOD-DIAM>8.01 贯穿",tail+tail,tail+extra}){
+                        changed=mark;changed.Item8=new CutCallout(10,prefix,wrong,false,true);
+                        Reject("H46",()=>MatchNativeNotes(group,new[]{changed},20,0,complete));
+                    }
+                    changed=mark;changed.Item8=new CutCallout(10,"<MOD-DIAM>","贯穿 锥度1:10",false,true);
+                    changed.Item5="<MOD-DIAM>10贯穿锥度1:10";changed.Item7="";
+                    Reject("H46",()=>MatchNativeNotes(group,new[]{changed},20,0,complete));
+                }
                 changed=mark;changed.Item3=0;
                 Reject("B15",()=>MatchNativeNotes(group,new[]{changed},20,0,complete));
                 Reject("B16",()=>MatchNativeNotes(group,new[]{mark,mark},20,0,complete));

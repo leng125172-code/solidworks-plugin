@@ -1,4 +1,4 @@
-param([ValidateSet('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engh13part','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing','baseline','sysclose','syscom','systest','com','test','status','remove')]$Action,[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')),[switch]$DedicatedDesktop)
+param([ValidateSet('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engh13part','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing','baseline','sysclose','syscom','systest','com','test','status','remove')]$Action,[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')),[switch]$DedicatedDesktop,[ValidatePattern('^[A-Fa-f0-9]{64}$')][string]$H13ProfileHash)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 . "$PSScriptRoot\TrialState.ps1"
@@ -27,13 +27,19 @@ if((Test-Path $startup) -or (Test-Path 'Registry::HKEY_CLASSES_ROOT\SWOffline.Pr
 $engineer=$Action -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engh13part','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload'
 $productExit=$Action -in 'engsave','engload'
 $productSettings="$env:LOCALAPPDATA\SWPlateAssistant\profiles.json"
+if($H13ProfileHash -and $Action -ne 'engh13part'){throw 'Invalid profile pin mode'}
+if($Action -eq 'engh13part'){
+    . "$PSScriptRoot\Templates.ps1"
+    $seed=Join-Path $env:ProgramW6432 'SWPlateAssistant\templates.json'
+    $selection=Get-H13TemplateIdentity $seed $H13ProfileHash
+}
 if($engineer){
     $productRoot=Join-Path $env:ProgramW6432 'SWPlateAssistant'
     $productHash=(Get-FileHash (Join-Path $productRoot 'SWPlateAssistant.dll')).Hash
     $templateHash=(Get-FileHash (Join-Path $productRoot 'templates.json')).Hash
     if($productHash -ne (Get-FileHash 'bin\Engineer\net48\SWPlateAssistant.dll').Hash -or
         $templateHash -ne (Get-FileHash 'engineer-defaults.json').Hash -or
-        ($Action -ne 'engload' -and (Test-Path -LiteralPath $productSettings))){throw 'Require clean installed candidate and no user profiles'}
+        (!$H13ProfileHash -and $Action -ne 'engload' -and (Test-Path -LiteralPath $productSettings))){throw 'Require clean installed candidate and no user profiles'}
 }
 $exe="$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 $extra=''
@@ -60,6 +66,7 @@ if($Action -in 'engtitleload','titleload','profileload'){
     }
     $extra=' -SavedId '+$prev.profileId+' -SavedHash '+$prev.profileHash
 }
+if($H13ProfileHash){$extra+=' -H13ProfileHash '+$H13ProfileHash}
 if($DedicatedDesktop){$extra+=" -DedicatedDesktop"}
 $a=New-ScheduledTaskAction -Execute $exe -Argument ('-NoProfile -NonInteractive -STA -ExecutionPolicy RemoteSigned -File "'+$PSScriptRoot+'\desktop.ps1" -Mode '+$Action+' -RunId '+$runId+$extra) -WorkingDirectory $PSScriptRoot
 $p=New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
@@ -106,7 +113,15 @@ try {
     $r=Wait-TrialReady $name $runId
     if($engineer -and ($r.engineerHash -ne $productHash -or !$r.loaded -or (!$productExit -and !$r.unloaded) -or
         $r.trial.commandIds -ne $r.commandIds -or $r.trial.stage -ne 'passed' -or
-        (!$productExit -and (Test-Path -LiteralPath $productSettings)))){throw 'Installed candidate checks failed'}
+        (!$productExit -and !$H13ProfileHash -and (Test-Path -LiteralPath $productSettings)))){throw 'Installed candidate checks failed'}
+    if($Action -eq 'engh13part'){
+        $after=Get-H13TemplateIdentity $seed $H13ProfileHash
+        foreach($key in 'source','config','drawing','format'){
+            if($selection.$key -cne $after.$key -or $selection.$key -cne $r.h13Template.$key){
+                throw 'H13 active template mismatch'
+            }
+        }
+    }
     if($Action -eq 'engh13part' -and ($attempted -or $r.h13FilesVerified -ne $true -or
         $r.templateHash -ne $templateHash -or $templateHash -ne (Get-FileHash (Join-Path $productRoot 'templates.json')).Hash -or
         $r.preloaded -ne $false -or $r.loadCode -ne 0 -or !$r.installModule -or !$r.commandIds -or

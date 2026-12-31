@@ -123,14 +123,16 @@ print(json.dumps(r))
         trial=dict(stage='passed',entryPoint='SLDPRT',h13Bound='12',h13Views='3',draftPair='saved',h13ReviewButton='available',
                    h13Delivery='SLDDRW+PDF',h13Reopened='3',h13Source='unchanged',partHash='c'*64,
                    h13PdfSha256='a'*64,h13DrawingSha256='b'*64,commandIds='1,2,3',fixtureId='a'*32)
-        report=dict(mode=mode,trial=trial,revision='29.5.1',closeMethod='WM_CLOSE',commandIds='1,2,3',
+        identity=dict(source='factory',config='B'*64,drawing='D'*64,format='E'*64)
+        trial.update({'h13Template_'+k:v for k,v in identity.items()})
+        report=dict(h13Template=identity,mode=mode,trial=trial,revision='29.5.1',closeMethod='WM_CLOSE',commandIds='1,2,3',
                     preloaded=False,loaded=True,unloaded=True,installModule=True,engineerHash='A'*64,
                     templateHash='B'*64,probeHash='C'*64,h13FilesVerified=True,loadCode=0,unloadCode=0,
                     beforeUnload=0,beforeClose=0,detachedAt='2026-12-28T00:01:00Z')
         with patch.dict(os.environ,SW_TEST_HOST='win10'):
             good=self.sample(json.dumps(report),mode)
             self.assertEqual(good.returncode,0,good.stderr)
-            changes=[dict(registeredAt='now'),dict(probeHash=report['engineerHash']),
+            changes=[dict(h13Template=dict(identity,format='F'*64)),dict(registeredAt='now'),dict(probeHash=report['engineerHash']),
                      dict(preloaded=True,loadCode=2),dict(commandIds='1,1,3',trial=dict(trial,commandIds='1,1,3')),
                      dict(trial=dict(trial,h13PdfSha256=trial['h13DrawingSha256'])),
                      dict(trial=dict(trial,h13PreviewSha256='f'*64)),
@@ -145,6 +147,13 @@ print(json.dumps(r))
                     self.assertNotEqual(bad.returncode,0)
                     self.assertFalse((self.reports/(mode+'.log')).exists())
             self.assertEqual(len(list((self.reports/'runs').glob(mode+'-*/output.log'))),1+len(changes))
+            with patch.dict(os.environ,SW_H13_PROFILE_SHA256='f'*64):
+                self.assertNotEqual(self.sample(json.dumps(report),mode).returncode,0)
+                configured=dict(identity,source='configured',config='F'*64)
+                pinned=dict(report,h13Template=configured,trial=dict(trial,h13Template_source='configured',h13Template_config='F'*64))
+                self.assertEqual(self.sample(json.dumps(pinned),mode).returncode,0)
+            with patch.dict(os.environ,SW_H13_PROFILE_SHA256='invalid'):
+                self.assertEqual(self.sample(json.dumps(report),mode).returncode,2)
 
     def test_system_close_requires_com_and_matching_callbacks(self):
         for mode in ('syscom','systest','bores','h13'):

@@ -20,6 +20,10 @@ fi
 capture_trial() {
    local mode="$1" run id policy=""
    if [[ "$host" == win10 ]]; then policy=" -DedicatedDesktop"; fi
+   if [[ "$mode" == engh13part && -n ${SW_H13_PROFILE_SHA256:-} ]]; then
+       [[ $SW_H13_PROFILE_SHA256 =~ ^[A-Fa-f0-9]{64}$ ]] || { echo 'Invalid H13 profile SHA256' >&2; exit 2; }
+       policy+=" -H13ProfileHash ${SW_H13_PROFILE_SHA256^^}"
+   fi
    id=$(python3 -c 'import uuid; print(uuid.uuid4().hex)')
    run="reports/runs/$mode-$id"
    mkdir "$run"
@@ -29,7 +33,7 @@ capture_trial() {
    fi
    sshcmd "powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\\Local\\SWOffline\\task.ps1 $mode$policy -RunId $id" | tee "$run/output.log"
    python3 - "$run/output.log" "$mode" "$id" "$host" <<'PYTHON'
-import json,sys,re
+import json,sys,re,os
 with open(sys.argv[1],encoding='utf-8-sig') as file:
     result=json.load(file)
 def installed_h13(data):
@@ -51,6 +55,13 @@ def installed_h13(data):
             or not all(valid(data,k,'[A-F0-9]{64}') for k in ('engineerHash','probeHash','templateHash'))
             or data['probeHash']==data['engineerHash']
             or trial['h13PdfSha256']==trial['h13DrawingSha256']):
+        return False
+    pin=os.environ.get('SW_H13_PROFILE_SHA256','').upper()
+    identity=data.get('h13Template')
+    if (not isinstance(identity,dict) or identity.get('source')!=('configured' if pin else 'factory')
+            or identity.get('config')!=(pin or data['templateHash'])
+            or any(not valid(identity,key,'[A-F0-9]{64}') for key in ('config','drawing','format'))
+            or any(identity.get(key)!=trial.get('h13Template_'+key) for key in ('source','config','drawing','format'))):
         return False
     if not valid(data,'commandIds','[1-9][0-9]{0,4}(,[1-9][0-9]{0,4}){2}'):
         return False

@@ -1,4 +1,4 @@
-param([ValidateSet('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engh13part','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing','baseline','sysclose','syscom','systest','com','test')]$Mode='test',[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')),[ValidatePattern('^[a-f0-9]{32}$')][string]$SavedId,[ValidatePattern('^[a-f0-9]{64}$')][string]$SavedHash,[switch]$DedicatedDesktop)
+param([ValidateSet('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engh13part','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing','baseline','sysclose','syscom','systest','com','test')]$Mode='test',[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')),[ValidatePattern('^[a-f0-9]{32}$')][string]$SavedId,[ValidatePattern('^[a-f0-9]{64}$')][string]$SavedHash,[switch]$DedicatedDesktop,[ValidatePattern('^[A-Fa-f0-9]{64}$')][string]$H13ProfileHash)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 . "$PSScriptRoot\ExitCheck.ps1"
@@ -41,12 +41,14 @@ try {
         . "$PSScriptRoot\Templates.ps1"
         $templates="$PSScriptRoot\templates.json"
         if($Mode -eq 'engh13part'){
-            # Match the product's unmodified installed defaults. Never enable
-            # diagnostic drawing generation or test profile substitution.
+            # Always verify distribution defaults separately from actual profile selection.
             if($env:SWPLATE_TEST_PROFILE -or $env:SWPLATE_H13_TRACE){throw 'Unexpected test environment'}
             $templates=Join-Path $env:ProgramW6432 'SWPlateAssistant\templates.json'
             $r.templateHash=(Get-FileHash -LiteralPath $templates).Hash
             if($r.templateHash -ne (Get-FileHash 'engineer-defaults.json').Hash){throw 'Template mismatch'}
+            $seed=$templates
+            $r.h13Template=Get-H13TemplateIdentity $seed $H13ProfileHash
+            if($H13ProfileHash){$templates="$env:LOCALAPPDATA\SWPlateAssistant\profiles.json"}
         }
         $profile=Resolve-DrawingProfile $templates ''
     }
@@ -397,6 +399,12 @@ try {
                 $file=Get-Item -LiteralPath $files[$key]
                 if($file.PSIsContainer -or $file.Length -le 0 -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
                    (Get-FileHash -LiteralPath $file.FullName).Hash -ne $r.trial[$key]){throw 'H13 delivery changed'}
+            }
+            $after=Get-H13TemplateIdentity $seed $H13ProfileHash
+            foreach($key in 'source','config','drawing','format'){
+                if($after.$key -cne $r.h13Template.$key -or $after.$key -cne $r.trial["h13Template_$key"]){
+                    throw 'H13 reopened template mismatch'
+                }
             }
             $r.h13FilesVerified=$true
         } catch {$r.status='failed';$r.failedAt='h13Output'}

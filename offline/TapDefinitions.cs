@@ -95,21 +95,34 @@ namespace SWOffline.Layout {
                 stockProfile=stock;
                 diameter=valueMm;prefix=Compact(before);suffix=Compact(after);
             }
+            // A native conical cut supplies the driven mouth diameter only.
+            // Keep that dimension and the through condition, and reject any
+            // existing extra text before inserting the measured small end.
+            internal bool TaperSource(Spec s,string upper,string lower)=>
+                cone && !stockProfile && s.Type==Kind.Taper && diameter==s.Outer &&
+                Compact(upper)=="" && Compact(lower)=="" && prefix=="<MOD-DIAM>" && suffix=="贯穿";
+            internal bool FlatSource(Spec s,string upper,string lower)=>
+                !cone && !stockProfile && s.FlatBottom && diameter==s.Pilot &&
+                Compact(upper)=="" && Compact(lower)=="" && prefix=="<MOD-DIAM>" &&
+                suffix=="<HOLE-DEPTH>"+Num(s.Depth);
             internal bool ProfileMouth(Spec s,int count,string label,string upper,string lower){
                 if(!s.SectionOnly || stockProfile || cone!=(s.Type==Kind.Taper) || count!=1 ||
-                    diameter!=s.Outer || !String.IsNullOrWhiteSpace(lower))return false;
+                    diameter!=s.Outer)return false;
                 string extra=Compact(ProfileSuffix(s));
                 string side=s.Face==Side.Rear?"反面":"";
                 string D(double d)=>"<MOD-DIAM>"+Num(d);
                 string Z(double z)=>"<HOLE-DEPTH>"+Num(z);
-                string head="",before=side+"<MOD-DIAM>",after="贯穿";
-                if(!cone){
-                    before=side+"<HOLE-SPOT><MOD-DIAM>";
-                    after=Z(s.Steps[0].End);
-                    head=D(s.Pilot)+(s.Type==Kind.Shoulder?Z(s.Depth):"贯穿");
-                    if(s.Type==Kind.Stepped)
-                        head+=String.Concat(s.Steps.Skip(1).Take(s.Steps.Length-2).Reverse().Select(w=>D(w.A)+Z(w.End)));
+                if(cone){
+                    return Compact(upper)=="" && Compact(lower)==extra &&
+                        prefix==side+"锥孔<MOD-DIAM>" && suffix=="/"+D(s.Pilot)+"贯穿" &&
+                        label==prefix+Num(s.Outer)+suffix+extra;
                 }
+                if(!String.IsNullOrWhiteSpace(lower))return false;
+                string before=side+"<HOLE-SPOT><MOD-DIAM>";
+                string after=Z(s.Steps[0].End);
+                string head=D(s.Pilot)+(s.Type==Kind.Shoulder?Z(s.Depth):"贯穿");
+                if(s.Type==Kind.Stepped)
+                    head+=String.Concat(s.Steps.Skip(1).Take(s.Steps.Length-2).Reverse().Select(w=>D(w.A)+Z(w.End)));
                 string Flatten(string t)=>Compact(t).Replace("\r","").Replace("\n","");
                 return Flatten(upper)==head && prefix==before && suffix==after+extra &&
                     Flatten(label)==head+before+Num(s.Outer)+after+extra;
@@ -157,6 +170,13 @@ namespace SWOffline.Layout {
                 }
                 if(s.Type==Kind.Blind && s.TipHeight>0)
                     return DrillCut(s,count,upper,lower,true) && text==Expected(s,count);
+                if(s.FlatBottom){
+                    string lead=count>1?count+"X":"";
+                    return count>0 && !stockProfile && diameter==s.Pilot && Compact(upper)=="" &&
+                        Compact(lower)==Supplement(s) && text==Expected(s,count) &&
+                        prefix.Replace("x","X").Replace("×","X")==lead+(s.Face==Side.Rear?"反面":"")+"<MOD-DIAM>" &&
+                        suffix=="<HOLE-DEPTH>"+Num(s.Depth);
+                }
                 if(s.Purpose==HoleDesign.Use.Pin){
                     if(count<1 || suffix!="贯穿"+Supplement(s) || text!=Expected(s,count))return false;
                     string pinQty=count==1?"":count+"X";

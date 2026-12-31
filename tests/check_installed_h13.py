@@ -18,6 +18,13 @@ def verify_delivery(data):
                 ('beforeRegister','registerRequestedAt','registeredAt')), 'installed session')
     require(re.fullmatch('[0-9A-F]{64}',data.get('templateHash','')), 'installed template')
     require(re.fullmatch('[0-9a-f]{32}',trial.get('fixtureId','')), 'fixture')
+    selection=data.get('h13Template')
+    require(isinstance(selection,dict) and selection.get('source') in ('factory','configured')
+            and all(isinstance(selection.get(k),str) and re.fullmatch('[A-F0-9]{64}',selection[k])
+                    for k in ('config','drawing','format'))
+            and all(selection[k]==trial.get('h13Template_'+k) for k in ('source','config','drawing','format'))
+            and (selection['source']=='factory')==(selection['config']==data['templateHash']),
+            'actual template and reopened sheet')
     expected=dict(entryPoint='SLDPRT',h13Views='3',h13Bound='12',h13SheetMm='420x297',
                   h13HiddenViews='visible/visible/visible',h13Dimensions='23/1/0',
                   h13X='0,15,45,75,105,120',h13Y='0,15,45,75,90',h13ReviewButton='available',
@@ -57,6 +64,9 @@ def collect(stage,out):
             (Path(__file__).resolve().parents[1]/folder/'output.log').read_bytes()==raw,'run evidence')
     verify_product(data,'engh13part',sha256((stage/'SWPlateAssistant.dll').read_bytes()).hexdigest().upper())
     require(data['templateHash']==sha256((stage/'templates.json').read_bytes()).hexdigest().upper(),'template mismatch')
+    pin=os.environ.get('SW_H13_PROFILE_SHA256','').upper()
+    require(data['h13Template']['config']==(pin or data['templateHash']) and
+            data['h13Template']['source']==('configured' if pin else 'factory'),'requested profile')
     trial=data['trial']
     fixture=trial['fixtureId']
     dest=out/fixture
@@ -74,7 +84,10 @@ def collect(stage,out):
         check_page(subprocess.check_output(['pdfinfo',root/(stem+'.pdf')],env=dict(os.environ,LC_ALL='C'),
                                            text=True,errors='replace',timeout=15))
         root.rename(dest)
-    print('Installed H13 files verified. Visual and print checks pending.',dest)
+    if pin:
+        print('Pinned four-corner format matched. Visual and print checks pending.',dest)
+    else:
+        print('Factory template. H13 four-corner acceptance FAILED. Original files:',dest)
 
 
 if __name__=='__main__':

@@ -21,6 +21,10 @@ namespace SWOffline.Layout {
             internal readonly HoleProfile.Section[] Steps;
             internal bool SectionOnly=>Type==Kind.Shoulder || Type==Kind.Taper || Type==Kind.Stepped;
             internal bool NeedsDefinition=>!SectionOnly;
+            // Only a bound, measured plain blind hole may assert a flat bottom.
+            internal bool FlatBottom=>Type==Kind.Blind && Purpose==HoleDesign.Use.Plain &&
+                !String.IsNullOrWhiteSpace(Basis) && Face!=Side.Both && TipHeight==0 && TipAngle==0 &&
+                Stock>Depth && Depth>0 && Pilot>0 && Outer==0;
             internal bool NeedsSection=>SectionOnly || TipHeight>0 || Type==Kind.Countersink;
             internal int SectionMarks=>Type==Kind.Shoulder?7:Type==Kind.Taper?2:Type==Kind.Stepped?2*Steps.Length-1:NeedsSection?1:0;
             internal bool HasDiameter(double d)=>d==Pilot || d==Outer || (Steps!=null && Steps.Any(w=>w.A==d));
@@ -67,6 +71,7 @@ namespace SWOffline.Layout {
                 throw new InvalidDataException("H20 锥形沉头缺少设计夹角或孔型不符。");
             if((s.TipHeight>0)!=(s.TipAngle>0))
                 throw new InvalidDataException("H20 钻尖与设计清单不一致。");
+            if(s.FlatBottom)return "平底";
             return (s.Purpose==HoleDesign.Use.Pin?"销孔配合"+s.Tolerance:"")+
                 (s.TipAngle>0?"钻尖"+Num(s.TipAngle)+"°":"");
         }
@@ -113,7 +118,7 @@ namespace SWOffline.Layout {
                 double ratio=s.Stock/(s.Outer-s.Pilot);
                 if(!(s.Stock==s.Depth && ratio>0 && Math.Abs(ratio-Math.Round(ratio,6))<1e-8))
                     throw new InvalidDataException("H46 锥孔比例无法准确表达。");
-                return " 锥度1:"+Num(ratio);
+                return "锥度 1:"+Num(ratio);
             }
             if(s.Steps==null || s.Steps.Length<3 || s.Steps[0].A!=s.Outer ||
                s.Steps.Last().A!=s.Pilot || s.Steps[0].Start!=0 || s.Steps[0].End<=0)

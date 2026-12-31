@@ -23,11 +23,18 @@ class InstalledCommandChecks(unittest.TestCase):
                    h13CalloutRims='15,75,8/45,75,10/75,75,8/105,75,13/15,45,13/45,45,14/'
                                   '75,45,15/105,45,10/15,15,8/45,15,8.5/75,15,8.5/105,15,14',
                    h13PdfSha256='a'*64,h13DrawingSha256='b'*64,partHash='c'*64)
-        row=dict(self.session,mode='engh13part',trial=trial,templateHash='C'*64,h13FilesVerified=True,
+        identity=dict(source='factory',config='C'*64,drawing='D'*64,format='E'*64)
+        trial.update({'h13Template_'+k:v for k,v in identity.items()})
+        row=dict(self.session,h13Template=identity,mode='engh13part',trial=trial,templateHash='C'*64,h13FilesVerified=True,
                  closeMethod='WM_CLOSE',detachedAt='2026-12-31T00:00:00+08:00')
         def verify(data):
             verify_product(data,'engh13part','A'*64)
         verify(row)
+        configured=dict(identity,source='configured',config='F'*64)
+        verify(dict(row,h13Template=configured,trial=dict(trial,h13Template_source='configured',h13Template_config='F'*64)))
+        for selection in (None,configured,dict(identity,source='configured'),dict(identity,format='D'*64)):
+            with self.assertRaises(ValueError):
+                verify(dict(row,h13Template=selection))
         for key,value in dict(h13Views='7',h13Bound='11',h13SheetMm='210x297',h13ViewBoxesMm='',
                 h13Segments=trial['h13Segments'].replace('1.446342','4'),
                 h13Dimensions='24/1/0',h13CalloutRims=trial['h13CalloutRims']+'/15,45,7',

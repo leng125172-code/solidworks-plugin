@@ -15,7 +15,7 @@ internal static class TapDefinitionCases {
         const string line="<MOD-DIAM> <hw-diam> ";
         foreach(var item in new[]{
             ("H01",new Spec(Kind.Through,Side.Both,8,0,0),"",line+"<hw-thru>"),
-            ("H02",new Spec(Kind.Blind,Side.Front,10,0,12),"",line+"<HOLE-DEPTH> <hw-depth>"),
+            ("H02",new Spec(Kind.Blind,Side.Front,10,0,12),"",line+"<HOLE-DEPTH> <hw-depth> 平底"),
             ("H04",new Spec(Kind.Counterbore,Side.Front,7,13,5),top,counter),
             ("H05",new Spec(Kind.Counterbore,Side.Rear,7,13,5),top,counter),
             ("H06",new Spec(Kind.Countersink,Side.Front,7,14,3.5),top,sink)}){
@@ -72,6 +72,16 @@ internal static class TapDefinitionCases {
             var note=(0d,0d,size.Face==Side.Rear?0d:8d,diameter,text,upper,"",actual);
             assert(MatchNativeNotes(group,new[]{note},8,0,true).Count==1,"attached cut callout");
         }
+        var flat=new Spec(new Spec(Kind.Blind,Side.Front,10,0,12),records["H02"]);
+        var flatCut=new CutCallout(10,"<MOD-DIAM>","<HOLE-DEPTH>12");
+        const string flatLabel="<MOD-DIAM>10<HOLE-DEPTH>12平底";
+        assert(flatCut.FlatSource(flat,"","") && !flatCut.FlatSource(flat,"","平底"),"H02 fresh cut only");
+        assert(flatCut.Matches(flat,1,flatLabel,"","平底"),"H02 explicit flat cut");
+        foreach(var lower in new[]{"","平底平底","钻尖118°","平底钻尖118°"})
+            assert(!flatCut.Matches(flat,1,flatLabel,"",lower),"H02 invalid qualifier "+lower);
+        assert(!flatCut.Matches(flat,1,flatLabel.Replace("平底",""),"","平底"),"H02 absent from display");
+        assert(!new CutCallout(10,"<MOD-DIAM>","<HOLE-DEPTH>11").FlatSource(flat,"",""),"H02 stale cut depth");
+        assert(!new CutCallout(10,"<MOD-DIAM>","<HOLE-DEPTH>12",false,true).FlatSource(flat,"",""),"H02 cone");
         var conical=new Spec(new Spec(Kind.Countersink,Side.Front,7,14,3.5),records["H06"]);
         const string head="<MOD-DIAM>7 贯穿",mouth="<HOLE-SINK><MOD-DIAM>";
         var coneLabel=Expected(conical,1);

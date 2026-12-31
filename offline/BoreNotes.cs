@@ -17,7 +17,9 @@ namespace SWOffline.Layout {
             return String.Concat(shot.Text.Select(t=>t.Text)).Replace(" ","").Replace("x","X").Replace("×","X");
         }
         internal static CutCallout ReadCut(IDisplayDimension d,IEdge rim,string upper,string lower){
-            if(!String.IsNullOrWhiteSpace(lower) || (upper??"").Contains("<hw-") ||
+            // A geometric cut can have a separate lower qualifier. Its exact
+            // content is checked by CutCallout against the bound profile.
+            if((lower??"").Contains("<hw-") || (upper??"").Contains("<hw-") ||
                !d.IsHoleCallout() || d.GetOverride() || d.ShowParenthesis)return default;
             var faces=rim.GetTwoAdjacentFaces2() as object[];
             if(faces==null || faces.Length!=2)return default;
@@ -68,17 +70,34 @@ namespace SWOffline.Layout {
                 if(note==null)throw new InvalidDataException("B12 无法创建原生孔注。");
             }finally{doc.ClearSelection2(true);}
             doc.ForceRebuild3(false);
+            CutCallout Source(string upper,string lower){
+                var refs=((IAnnotation)note.GetAnnotation()).GetAttachedEntities3() as object[];
+                if(refs?.Length!=1 || !(refs[0] is IEdge rim) || !IsOpening(rim,bore,z))
+                    throw new InvalidDataException("B15 重建后无法核对孔注所关联的孔口。");
+                return ReadCut(note,rim,upper,lower);
+            }
             if(bore.Size.SectionOnly){
                 if(count!=1)throw new InvalidDataException("H46 多个复杂孔需要分别关联孔口。");
                 // Keep SOLIDWORKS' own multi-row definition and driven value.
                 // Design qualifiers are checked again against the bound
                 // section before review, and after reopening the drawing.
                 var extra=ProfileSuffix(bore.Size);
-                if(extra.Length>0){
+                if(bore.Size.Type==Kind.Taper){
+                    var upper=note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition);
+                    var lower=note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition);
+                    if(!Source(upper,lower).TaperSource(bore.Size,upper,lower))
+                        throw new InvalidDataException("H46 无法核实锥孔的大端原生直径及贯穿状态。");
+                    var suffix=note.GetText((int)swDimensionTextParts_e.swDimensionTextSuffixDefinition);
+                    note.SetText((int)swDimensionTextParts_e.swDimensionTextPrefix,
+                        (bore.Size.Face==Side.Rear?"反面 ":"")+"锥孔 <MOD-DIAM>");
+                    note.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix,
+                        " / <MOD-DIAM>"+Num(bore.Size.Pilot)+" "+suffix);
+                    note.SetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelow,extra);
+                }else if(extra.Length>0){
                     int part=(int)swDimensionTextParts_e.swDimensionTextSuffix;
                     note.SetText(part,note.GetText((int)swDimensionTextParts_e.swDimensionTextSuffixDefinition)+extra);
                 }
-                if(bore.Size.Face==Side.Rear){
+                if(bore.Size.Face==Side.Rear && bore.Size.Type!=Kind.Taper){
                     int part=(int)swDimensionTextParts_e.swDimensionTextPrefix;
                     note.SetText(part,"反面 "+note.GetText((int)swDimensionTextParts_e.swDimensionTextPrefixDefinition));
                 }
@@ -128,12 +147,13 @@ namespace SWOffline.Layout {
                     var upper=note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition);
                     var lowerDef=note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition);
                     var cut=prefixText=="" && bore.Size.Purpose!=HoleDesign.Use.Thread?
-                        ReadCut(note,edge,upper,lowerDef):default;
+                        Source(upper,lowerDef):default;
                     if(cut.PinSource(bore.Size,upper,lowerDef) || cut.DrillCut(bore.Size,1,upper,lowerDef,false)){
                         int suffix=(int)swDimensionTextParts_e.swDimensionTextSuffix;
                         note.SetText(suffix,note.GetText(suffix)+supplement);
                         supplement="";
-                    }else if(!ValidDefinition(bore.Size,upper,prefixText+supplement)){
+                    }else if(!cut.FlatSource(bore.Size,upper,lowerDef) &&
+                             !ValidDefinition(bore.Size,upper,prefixText+supplement)){
                         string location=$"X={bore.X} Y={bore.Y}";
 #if !ENGINEER_BUILD
                         string Tokens(string value)=>String.Join(",",System.Text.RegularExpressions.Regex

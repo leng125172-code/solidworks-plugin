@@ -766,6 +766,29 @@ namespace SWOffline {
 
         string[] InspectH13(IModelDoc2 document,IModelDoc2 part,bool delivered){
             var drawing13=(IDrawingDoc)document;
+            // The installed default file and the engineer's saved selection
+            // have different identities. Read the actual sheet twice, including
+            // after reopening the delivery, without editing its format.
+            var seed=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFiles),
+                "SWPlateAssistant","templates.json");
+            var store=new Profiles.ProfileStore(Probe.ProfilePath());
+            var set=store.Load(seed);
+            var requested=set.profiles.Single(p=>p.name==set.Default);
+            var sheet=(ISheet)drawing13.GetCurrentSheet();
+            var actual=sheet.GetTemplateName();
+            Check((store.UsingSeed || requested.fourCorners && !String.IsNullOrEmpty(requested.formatSha256)) &&
+                Probe.MatchZones(drawing13,requested)!=null &&
+                String.Equals(actual,Profiles.DrawingProfile.Resolve(requested.format,true),StringComparison.OrdinalIgnoreCase),
+                "h13SheetFormat");
+            void Record(string key,string value){
+                string name="h13Template_"+key;
+                if(delivered)Check(facts.TryGetValue(name,out string previous) && previous==value,"h13FormatChanged");
+                else facts[name]=value;
+            }
+            Record("source",store.UsingSeed?"factory":"configured");
+            Record("config",Profiles.DrawingProfile.FormatDigest(store.UsingSeed?seed:Probe.ProfilePath()));
+            Record("format",Profiles.DrawingProfile.FormatDigest(actual));
+            Record("drawing",Profiles.DrawingProfile.FormatDigest(Profiles.DrawingProfile.Resolve(requested.drawing,false)));
             var views13=new PlateViews(drawing13);
             Check(views13.All.Count==3 && views13.Side!=null && views13.Back==null &&
                 views13.Iso!=null && views13.All.All(v=>v.ReferencedConfiguration=="Plate" &&
