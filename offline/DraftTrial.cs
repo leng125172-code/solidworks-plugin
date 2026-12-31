@@ -196,6 +196,32 @@ namespace SWOffline {
                     preview.GetPathName()==Directory.GetFiles(folder,"SWDraft-*.SLDDRW").Single() &&
                     viewPositions.SequenceEqual(new PlateViews(drawing13,true,true).Positions()),"h13Pdf");
                 facts["h13PreviewSha256"]=LayeredHash(previewPdf);
+                // Diagnostic reads on the synthetic draft. The additions below
+                // are made AFTER export and discarded with this working copy.
+                foreach(var section in views13.All.Where(v13=>v13.Type==(int)SolidWorks.Interop.swconst.swDrawingViewTypes_e.swDrawingSectionView)){
+                    var letter=((IDrSection)section.GetSection()).GetLabel();
+                    facts["h13Section"+letter]=String.Join(";",PlateCoordinates.All(section).Select(dim13=>{
+                        var runs=DisplayReader.Read(dim13).Text.Select(t13=>t13.Text);
+                        return FormattableString.Invariant($"{dim13.GetNameForSelection().Split('@')[0]}:{dim13.GetDimension2(0).SystemValue*1000:R}:{dim13.ShowParenthesis}:{String.Join("|",runs)}");
+                    }));
+                }
+                var part13=(IPartDoc)views13.Main.ReferencedDocument;
+                var body13=(IBody2)((object[])part13.GetBodies2(0,false)).Single();
+                int slot13=0;
+                foreach(var bore13 in mounted.Where(b13=>b13.Size.SectionOnly)){
+                    var key13="h13Mouth"+bore13.Size.Type;
+                    var z13=BoreNotes.FaceZ(body13,bore13.Size);
+                    var rim13=((object[])body13.GetEdges()).Cast<IEdge>().Single(e13=>BoreNotes.IsOpening(e13,bore13,z13));
+                    preview.ClearSelection2(true);
+                    try{
+                        if(!views13.Main.SelectEntity(rim13,false)){facts[key13]="not selectable";continue;}
+                        var dim13=(IDisplayDimension)drawing13.AddHoleCallout2(.238,.230-.025*slot13++,0);
+                        if(dim13==null){facts[key13]="no native callout";continue;}
+                        preview.ClearSelection2(true);
+                        preview.ForceRebuild3(false);
+                        facts[key13]=BoreNotes.Label(dim13)+"|"+String.Join("|",Enumerable.Range(5,4).Select(i13=>dim13.GetText(i13)));
+                    }finally{preview.ClearSelection2(true);}
+                }
                 Run("放弃并删除副本");Click("确认放弃");WaitDone();
                 Check(app.GetDocumentCount()==initial && ReadDrawing().SequenceEqual(before) &&
                     !original.GetSaveFlag() && Directory.GetFiles(folder,"SWDraft-*").Length==0 &&

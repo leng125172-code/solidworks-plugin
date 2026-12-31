@@ -184,6 +184,10 @@ namespace SWOffline.Layout {
             double rx=(corners.Max(p=>p[0])-midX)*scale;
             double ry=(corners.Max(p=>p[1])-midY)*scale;
             var outline=new Footprint(new Point(x*1000,y*1000),rx*2000,ry*2000,0);
+            // Fan the top row out in X order. Sending the two right-hand
+            // features to the same corner can reverse their leaders.
+            var fan=DrillLayout.NeedsRear(scheduled) && scheduled.Any(q=>q.Size.SectionOnly);
+            var topY=fan?scheduled.Max(q=>q.Y):0;
             int added=0;
             foreach(var group in groups.OrderBy(g=>g.Key.Face).ThenBy(g=>g.Min(b=>b.X))){
                 if(matched.Contains(group.Key))continue;
@@ -195,6 +199,10 @@ namespace SWOffline.Layout {
                 var above=py>=y;
                 var cx=x+(left?-1:1)*(rx+.045);
                 var cy=y+(above?1:-1)*(ry+.016);
+                if(fan && b.Y==topY && above && b.Size.Face!=Side.Rear){
+                    cx=px+(px-x)*.55;
+                    cy+=Math.Abs(px-x)<rx/2?.012:0;
+                }
                 if(opening!=null && b.Size.Type==Kind.Through)cy=py;
                 if(b.Size.Face==Side.Rear){cx=px+(left?-.016:.016);cy=y+ry+(scale>1.5 ? .026 : .038);}
                 // Approach from outside the plate width, below the overall
