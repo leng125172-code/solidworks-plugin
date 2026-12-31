@@ -131,6 +131,26 @@ namespace SWOffline {
                 if(dialog!=IntPtr.Zero && FindReview(pid,title)==dialog)PostMessage(dialog,0x10,IntPtr.Zero,IntPtr.Zero);
             }
         }
+        int WaitInstalledReview(){
+            int pid=app.GetProcessID();
+            for(int i=1;i<=400;i++){
+                Check(FindReview(pid,"安装板助手 · 当前图纸复核")==IntPtr.Zero,"reviewReopened");
+                try{
+                    if((int)CadSession.ReadCommandInfo(app,"CanConfigure")==1){
+                        Check((string)CadSession.ReadCommandInfo(app,"CommandIds")==facts["commandIds"],
+                            "reviewCommandsChanged");
+                        return i;
+                    }
+                }catch(Exception ex) when(ReviewBusy(ex)){}
+                Thread.Sleep(100);
+            }
+            throw new TimeoutException("reviewStillRunning");
+        }
+        static bool ReviewBusy(Exception ex){
+            if(ex is System.Reflection.TargetInvocationException)ex=ex.InnerException;
+            return ex is COMException && (ex.HResult==unchecked((int)0x80010001) ||
+                ex.HResult==unchecked((int)0x8001010A));
+        }
         void ReviewTrial(IModelDoc2 doc,IView view,string folder,double x,double y){
             var edges=Visible(view);
             doc.ClearSelection2(true);

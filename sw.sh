@@ -51,7 +51,7 @@ def installed_h13(data):
     digests=['h13PdfSha256','h13DrawingSha256','partHash']
     if sys.argv[2]=='engh13change':
         expected=dict(stage='passed',entryPoint='SLDDRW',h13Before='5/5',h13After='6/5',h13Callouts='6/5',
-                      h13Stale='blocked',h13Source='unchanged',h13Dimensions='23/1/0')
+                      h13Stale='review-H20',h13ReviewReturned='idle',h13Source='unchanged',h13Dimensions='23/1/0')
         digests.append('h13ChangedSha256')
         origin=trial.get('h13Origin')
         if (data.get('inputPolicy')!='dedicated-win10' or 'inputChanged' in data

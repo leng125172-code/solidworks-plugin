@@ -38,6 +38,7 @@ namespace SWOffline {
             facts["h13DrawingSha256"]=pin[2];
             facts["h13PdfSha256"]=pin[3];
             IModelDoc2 part=null,doc=null;
+            bool reviewPending=false;
             bool Active(IModelDoc2 m,string path,int count)=>m!=null && app.GetDocumentCount()==count &&
                 ReferenceEquals(app.IActiveDoc2,m) && m.GetPathName()==path;
             void OpenPart(string hash){
@@ -88,14 +89,22 @@ namespace SWOffline {
                 // The input design still specifies 5 mm. Require the installed
                 // read-only command to flag this specific mismatch by location.
                 const string issue="H20 孔位、厚度或孔型已变化，请重新核对设计。（孔中心 X=105，Y=75 mm）";
+                reviewPending=true;
                 DispatchReview("关闭",expectedIssue:issue);
+                // ShowDialog can return before the add-in's finally resets reviewing.
+                // Do not close either document while the command still owns it.
+                int polls=WaitInstalledReview();
+                facts["h13ReviewPolls"]=polls.ToString();
+                facts["h13ReviewReturned"]="idle";
                 Check(Active(doc,drawingPath,2) && !part.GetSaveFlag(),"changeReviewOwner");
-                facts["h13Stale"]="blocked";
+                reviewPending=false;
+                facts["h13Stale"]="review-H20";
                 Check(facts["h13Callouts"]=="6/5","changeDepthNotUpdated");
                 CloseCopies();
                 Check(app.GetDocumentCount()==0 && LayeredHash(partPath)==changed,"changeClosed");
             }finally{
-                CloseCopies();
+                if(!reviewPending)CloseCopies();
+                else facts["h13Retained"]="unconfirmed-review-state";
                 bool intact=Intact() && LayeredHash(drawingPath)==pin[2];
                 facts["h13Source"]=intact?"unchanged":"changed";
                 if(!intact)Check(false,"changeOriginalChanged");

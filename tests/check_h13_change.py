@@ -67,8 +67,11 @@ def verify_change(data):
     require(all(re.fullmatch('[a-f0-9]{32}',v) for v in ids) and ids[0]!=ids[1],'isolated change fixture')
     hashes=[trial.get(k,'') for k in (*ORIGINALS,'h13ChangedSha256')]
     require(all(re.fullmatch('[a-f0-9]{64}',v) for v in hashes) and len(set(hashes))==4,'change hashes')
+    polls=trial.get('h13ReviewPolls')
+    require(isinstance(polls,str) and re.fullmatch('[1-9][0-9]{0,2}',polls) and int(polls)<=400
+            and 'h13Retained' not in trial,'installed review completion')
     expected=dict(entryPoint='SLDDRW',h13Before='5/5',h13After='6/5',h13Callouts='6/5',
-                  h13Stale='blocked',h13Source='unchanged',h13Dimensions='23/1/0')
+                  h13Stale='review-H20',h13ReviewReturned='idle',h13Source='unchanged',h13Dimensions='23/1/0')
     for key,value in expected.items():
         require(trial.get(key)==value,key)
     require(not any(k.startswith(('h13Preview','h13Pilot','h13Auxiliary','h13Section','h13Delivery','draftPair'))
@@ -99,7 +102,7 @@ def verify(folder,result):
         require(trial[key]==origin['trial'][key],key)
     for name,key in [('demo.SLDPRT','h13ChangedSha256'),('demo-复核.SLDDRW','h13DrawingSha256')]:
         require(sha256(read_file(result/name)).hexdigest()==trial[key],name)
-    print('PASS H04/H05 depths and callouts 5/5 -> 6/5, stale schedule blocked, unchanged drawing:',run)
+    print('PASS H04/H05 depths and callouts 5/5 -> 6/5, stale schedule reported by review (H20), unchanged drawing:',run)
 
 
 if __name__=='__main__':

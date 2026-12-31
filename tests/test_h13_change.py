@@ -19,7 +19,7 @@ class ChangeTests(unittest.TestCase):
                          revision='29.5.1',templateHash='C'*64,h13Template=identity,trial=original,
                          finishedAt='2026-12-31T11:00:00+08:00')
         trial=dict(original,h13Origin=original['fixtureId'],fixtureId='3'*32,entryPoint='SLDDRW',
-                   h13Before='5/5',h13After='6/5',h13Callouts='6/5',h13Stale='blocked',
+                   h13Before='5/5',h13After='6/5',h13Callouts='6/5',h13Stale='review-H20',h13ReviewReturned='idle',h13ReviewPolls='1',
                    h13Source='unchanged',h13Dimensions='23/1/0',stage='passed',commandIds='51,52,53',
                    h13ChangedSha256=sha256(b'changed').hexdigest())
         trial.update({'h13Template_'+k:v for k,v in identity.items()})
@@ -52,7 +52,8 @@ class ChangeTests(unittest.TestCase):
             verify_product(data,change.MODE,self.product)
         check(self.result)
         for key,value in dict(h13Source='changed',entryPoint='SLDPRT',fixtureId='1'*32,
-                              h13Before='6/5',h13After='6/6',h13Callouts='5/5',h13Stale='ignored',
+                              h13Before='6/5',h13After='6/6',h13Callouts='5/5',h13Stale='blocked',h13ReviewReturned='busy',
+                              h13ReviewPolls='401',h13Retained='unconfirmed-review-state',
                               h13Dimensions='22/1/0',h13Template_format='F'*64,h13Origin='../unsafe',
                               h13ChangedSha256=self.source['trial']['partHash'],h13Delivery='new',
                               draftPair='saved',h13PilotSha256='b'*64).items():

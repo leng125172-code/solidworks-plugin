@@ -312,7 +312,7 @@ try {
         $digests=@('h13PdfSha256','h13DrawingSha256','partHash')
         if($Mode -eq 'engh13change'){
             $required=@{stage='passed';entryPoint='SLDDRW';h13Before='5/5';h13After='6/5';h13Callouts='6/5'
-                        h13Stale='blocked';h13Source='unchanged';h13Dimensions='23/1/0';commandIds=$r.commandIds}
+                        h13Stale='review-H20';h13ReviewReturned='idle';h13Source='unchanged';h13Dimensions='23/1/0';commandIds=$r.commandIds}
             $digests+='h13ChangedSha256'
             if($r.trial['h13Origin'] -isnot [string] -or $r.trial['h13Origin'] -cnotmatch '^[a-f0-9]{32}\z' -or
                 $r.trial['h13Origin'] -eq $r.trial['fixtureId'] -or $r.trial.Keys -match '^(draftPair|h13Delivery)$'){
