@@ -40,6 +40,7 @@ namespace SWOffline {
                         value.Length<=160?value:"other";
                 }
                 foreach(int x in new[]{35,90}){
+                    IDisplayDimension mouth=null;
                     foreach(bool outer in new[]{true,false}){
                         if(!Owned())return;
                         var key="bm02Link"+(x==35?"T01":"T02")+(outer?"Mouth":"Pilot");
@@ -83,6 +84,57 @@ namespace SWOffline {
                             ":"+v.Type+":"+v.VariableType+":"+(v is ICalloutLengthVariable l?Num(l.Length):"-")));
                         facts[key+"Base"]=Num(note.GetDimension2(0).SystemValue);
                         facts[key+"Display"]=Field(String.Concat(DisplayReader.Read(note).Text.Select(t=>t.Text)));
+                        if(outer){mouth=note;continue;}
+                        if(mouth==null || facts[key]!="linked")continue;
+                        var tag="bm02Pair"+(x==35?"T01":"T02");
+                        const int row=(int)swDimensionTextParts_e.swDimensionTextCalloutAbove;
+                        const int prefix=(int)swDimensionTextParts_e.swDimensionTextPrefix;
+                        // Check whether a single native note can consume both
+                        // *live* sources and retain the thread when hidden.
+                        note.SetText(row,"");
+                        note.SetText(prefix,"<hw-threaddesc>");
+                        mouth.SetText(row,"");
+                        doc.ForceRebuild3(false);
+                        string Display(IDisplayDimension d)=>Field(String.Concat(DisplayReader.Read(d).Text.Select(t=>t.Text)));
+                        facts[tag+"Sources"]=Display(note)+"|"+Display(mouth);
+                        string Name(IDisplayDimension d,bool brief){
+                            var name=d.GetNameForSelection();
+                            return "\""+(brief?name.Split('@')[0]+"@"+view.Name:name)+"\"";
+                        }
+                        facts[tag+"NameParts"]=note.GetNameForSelection().Split('@').Length.ToString();
+                        var probes=new System.Collections.Generic.List<(INote n,string expr,string k)>();
+                        foreach(bool brief in new[]{true,false}){
+                            if(!brief && Name(note,true)==Name(note,false) && Name(mouth,true)==Name(mouth,false))continue;
+                            var sub=tag+(brief?"View":"Full");
+                            var expr=Name(note,brief)+"\r\n"+Name(mouth,brief);
+                            doc.ClearSelection2(true);
+                            var pair=doc.InsertNote(expr) as INote;
+                            if(pair==null){facts[sub]="no-note";continue;}
+                            string Value(string text)=>text==null?"empty":text.Contains("@")?"literal":
+                                Field(text.Replace("\r","").Replace("\n",""));
+                            facts[sub+"Initial"]=Value(pair.GetText());
+                            pair.PropertyLinkedText=expr;
+                            pair.IncludeDimPrefixSuffixTolerance=true;
+                            doc.ForceRebuild3(false);
+                            facts[sub+"Value"]=Value(pair.GetText());
+                            facts[sub+"Kept"]=String.Equals(pair.PropertyLinkedText.Replace("\r",""),expr.Replace("\r","")).ToString();
+                            probes.Add((pair,expr,sub));
+                        }
+                        doc.ClearSelection2(true);
+                        ((IAnnotation)note.GetAnnotation()).Visible=(int)swAnnotationVisibilityState_e.swAnnotationHidden;
+                        ((IAnnotation)mouth.GetAnnotation()).Visible=(int)swAnnotationVisibilityState_e.swAnnotationHidden;
+                        doc.ForceRebuild3(false);
+                        foreach(var item in probes){
+                            string rendered=item.n.GetText()??"";
+                            facts[item.k+"Hidden"]=rendered.Contains("@")?"literal":Field(rendered.Replace("\r","").Replace("\n",""));
+                        }
+                        // Some native dimensions support only plain upper text.
+                        // Measure the rendered result instead of assuming link support.
+                        ((IAnnotation)mouth.GetAnnotation()).Visible=(int)swAnnotationVisibilityState_e.swAnnotationVisible;
+                        mouth.SetText(row,Name(note,true));
+                        doc.ForceRebuild3(false);
+                        facts[tag+"Above"]=Display(mouth);
+
                     }
                 }
             }finally{
