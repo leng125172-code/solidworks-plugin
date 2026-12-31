@@ -14,11 +14,15 @@ namespace SWOffline {
         readonly Dictionary<string,string> facts=new Dictionary<string,string>();
         public DrawingTrial(ISldWorks sw) { app=sw; }
         string h13Trace;
-        static bool Bm02ConflictMode(string mode)=>mode=="engbm02conflict" || mode=="engbm02conflictdrawing";
-        static bool Bm02Mode(string mode,out bool tapped){
-            tapped=mode=="engbm02tappart" || mode=="engbm02tapdrawing";
-            return tapped || mode=="engbm02part" || mode=="engbm02drawing" || Bm02ConflictMode(mode) ||
-                mode=="engbm02suppressedpart" || mode=="engbm02suppresseddrawing";
+        static Bm02Kind Bm02Mode(string mode){
+            switch(mode){
+                case "engbm02part":case "engbm02drawing":return Bm02Kind.Plain;
+                case "engbm02tappart":case "engbm02tapdrawing":return Bm02Kind.Tapped;
+                case "engbm02lhpart":case "engbm02lhdrawing":return Bm02Kind.LeftHand;
+                case "engbm02conflict":case "engbm02conflictdrawing":return Bm02Kind.Conflict;
+                case "engbm02suppressedpart":case "engbm02suppresseddrawing":return Bm02Kind.Suppressed;
+                default:return Bm02Kind.None;
+            }
         }
         static int SingleBoreIndex(string mode){
             switch(mode){
@@ -62,8 +66,9 @@ namespace SWOffline {
             bool h13Menu=mode=="engh13part" || h13Drawing;
             int singleIndex=SingleBoreIndex(mode);
             bool singleBore=singleIndex!=0;
-            bool bm02=Bm02Mode(mode,out var tappedControl);
-            bool bm02Conflict=Bm02ConflictMode(mode);
+            var bm02Kind=Bm02Mode(mode);
+            bool bm02=bm02Kind!=Bm02Kind.None;
+            bool bm02Conflict=bm02Kind==Bm02Kind.Conflict;
             bool seededDrawing=(singleBore || bm02) && mode.EndsWith("drawing",StringComparison.Ordinal);
             string plateId=bm02?"bm02":singleBore?mode.Substring(3,3):"h13";
             bool installed=mode=="engassembly" || singleBore || bm02 || h13Menu || mode=="engh13change" || repeat || mode=="engcoordgap" || mode=="engtitlesave" || mode=="engtitleload" || mode=="engbundle" || mode=="engsave" || mode=="engload" || mode=="engtemplate" || mode=="engmenu" || mode=="engholes" || mode=="engxspace" || mode=="engspace" || mode=="engmissingdim" || mode=="engblock" || mode=="engreview" || mode=="engstepped" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
@@ -245,10 +250,7 @@ namespace SWOffline {
                 if(singleBore || bm02){
                     Check(product!=null,plateId+"Installed");
                     facts["entryPoint"]=seededDrawing?"SLDDRW":"SLDPRT";
-                    if(bm02Conflict)MakeBm02Conflict(part,partPath);
-                    else if(mode=="engbm02suppressedpart" || mode=="engbm02suppresseddrawing")
-                        MakeBm02Suppressed(part,partPath);
-                    else if(bm02)MakeBm02(part,partPath,tappedControl);
+                    if(bm02)BuildBm02(part,partPath,bm02Kind);
                     else if(singleIndex==7)MakeH07(part,partPath);
                     else MakeSingleBore(part,partPath,singleIndex);
                     try{

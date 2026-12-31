@@ -53,6 +53,9 @@ namespace SWOffline.Layout {
             }else if(DefaultPitch(s) || !Renders(nominal+pitch)){
                 throw new InvalidDataException("H41 螺纹规格与设计或模板不符，请核对螺距、旋向及等级。");
             }
+            // Hand is bound to the named rim and covered by the schedule stamp.
+            // Keep the live Wizard descriptor and append the verified qualifier once.
+            descriptor+=s.HandSuffix;
             var prefix=(count>1?count+" x ":"")+(s.Face==Side.Rear?"反面 ":"");
             if(s.Type==Kind.Through)return ("",prefix+descriptor);
             return (prefix+descriptor+" <HOLE-DEPTH> <hw-threaddepth>",
@@ -70,7 +73,7 @@ namespace SWOffline.Layout {
             var a=Compact(upper);
             var b=Compact(lower);
             var row=(s.Type==Kind.Through?b:a).Replace("×","X").Replace("x","X");
-            var tail=s.Type==Kind.Through?"":"<HOLE-DEPTH><hw-threaddepth>";
+            var tail=s.HandSuffix+(s.Type==Kind.Through?"":"<HOLE-DEPTH><hw-threaddepth>");
             var descriptor=prefix+"<hw-threaddesc>";
             if(row!=descriptor+tail && (DefaultPitch(s) || row!=descriptor+"X"+Num(s.Pitch)+tail))
                 return false;
@@ -115,7 +118,7 @@ namespace SWOffline.Layout {
         // Supply pitch only from the bound schedule when the descriptor
         // renders just the nominal size. Never derive it from the pilot.
         internal static string CenterTap(Spec s,string above,string prefix,string displayed){
-            if(s.Purpose!=HoleDesign.Use.Thread || String.IsNullOrWhiteSpace(s.Basis) ||
+            if(s.LeftHand || s.Purpose!=HoleDesign.Use.Thread || String.IsNullOrWhiteSpace(s.Basis) ||
                !(s.Pitch>0) || Definition(s,above,prefix+Supplement(s))!=Rows.PilotFirst)return null;
             var text=Compact(displayed);
             if(!text.StartsWith("M"+Num(s.Nominal)+"-",StringComparison.Ordinal))return null;
@@ -127,7 +130,7 @@ namespace SWOffline.Layout {
         // Keep the Wizard variables in both rows. The drill point belongs to
         // the pilot, and must never be appended to the thread depth.
         internal static (string thread,string pilot) ThreadRows(Spec s,string above,string center,string displayed){
-            if(s.Purpose!=HoleDesign.Use.Thread || string.IsNullOrWhiteSpace(s.Basis) || !(s.Pitch>0) ||
+            if(s.LeftHand || s.Purpose!=HoleDesign.Use.Thread || string.IsNullOrWhiteSpace(s.Basis) || !(s.Pitch>0) ||
                Definition(s,above,center+Supplement(s))!=Rows.PilotFirst)
                 throw new InvalidDataException("H41 螺纹或底孔缺少关联定义。");
             var thread=CenterTap(s,above,center,displayed)??center;
@@ -314,6 +317,8 @@ namespace SWOffline.Layout {
                 return label==Expected(s,count) && PlainVariablesMatch(s,count,upper,lower);
             if(s.Purpose==HoleDesign.Use.Thread)label=NormalizeTap(label);
             if(PlateTapMatches(s,count,label,upper,lower))return true;
+            // Legacy Wizard layouts do not verify hand. Never reuse one as a left-hand callout.
+            if(s.LeftHand)return false;
             // Existing drawings may retain the full native Wizard layout.
             var order=Definition(s,upper,lower);
             if(order==Rows.Invalid)return false;

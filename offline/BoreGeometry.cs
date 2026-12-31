@@ -40,12 +40,15 @@ namespace SWOffline.Layout {
             // Included in Spec equality, never printed as part of the callout.
             internal readonly string Tolerance,Basis;
             internal readonly double Nominal,Pitch,ThreadDepth;
+            internal readonly bool LeftHand;
+            internal string HandSuffix=>LeftHand?"-LH":"";
             internal Spec(Spec size,HoleDesign.Record r):this(size.Type,size.Face,size.Pilot,size.Outer,size.Depth){
                 Steps=size.Steps;
                 EntryAngle=Math.Round(r.Site.Profile.EntryAngle,6);
                 ShoulderAngle=Math.Round(r.Site.Profile.ShoulderAngle,6);
                 TipHeight=size.TipHeight;Stock=r.Site.Profile.Thickness;
                 TipAngle=Math.Round(r.Site.Profile.TipAngle,6);
+                LeftHand=r.LeftHand;
                 Basis=r.Basis;Purpose=r.Purpose;Tolerance=r.Tolerance;Nominal=r.Nominal;Pitch=r.Pitch;ThreadDepth=r.ThreadDepth;
             }
             internal double RemovedVolume(double thickness){
@@ -104,7 +107,7 @@ namespace SWOffline.Layout {
                 return (Size.Face==Side.Rear?"反面":"正面")+" X="+Num(X)+" Y="+Num(Y)+
                     "，贯穿 Ø"+Num(Size.Pilot)+"，沉头 Ø"+Num(Size.Outer)+" × "+Num(Size.EntryAngle)+
                     "°，锥段深 "+Num(Size.Depth)+" mm";
-            var tap=Size.Purpose==HoleDesign.Use.Thread?"螺纹有效深 "+Num(Size.ThreadDepth)+"，":"";
+            var tap=Size.Purpose==HoleDesign.Use.Thread?(Size.LeftHand?"左旋螺纹有效深 ":"螺纹有效深 ")+Num(Size.ThreadDepth)+"，":"";
             var total=Size.Depth+Size.TipHeight;
             return (Size.Face==Side.Rear?"反面":"正面")+" X="+Num(X)+" Y="+Num(Y)+"，"+tap+
                 "直壁深 "+Num(Size.Depth)+"，钻尖 "+Num(Size.TipAngle)+"°，总深 "+Num(total)+
@@ -203,10 +206,11 @@ namespace SWOffline.Layout {
             var side=s.Face==Side.Rear?"反面":"";
             if(s.Purpose==HoleDesign.Use.Thread){
                 if(BoundTap(s)){
-                    string spec="M"+Num(s.Nominal)+(DefaultPitch(s)?"":"X"+Num(s.Pitch));
+                    string spec="M"+Num(s.Nominal)+(DefaultPitch(s)?"":"X"+Num(s.Pitch))+s.HandSuffix;
                     return (count>1?count+"X":"")+side+spec+(s.Type==Kind.Through?"":
                         "<HOLE-DEPTH>"+Num(s.ThreadDepth)+"底孔<MOD-DIAM>"+Num(s.Pilot)+"<HOLE-DEPTH>"+Num(s.Depth)+fit);
                 }
+                if(s.LeftHand)throw new InvalidDataException("H41 左旋螺纹缺少可验证的完整关联标注。");
                 // Require the native callout to carry the actual thread. Never
                 // replace a pilot diameter with a literal thread designation.
                 return (count>1?count+"X":"")+side+"M"+Num(s.Nominal)+"X"+Num(s.Pitch)+"-"+s.Tolerance+

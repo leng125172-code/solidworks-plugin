@@ -7,7 +7,48 @@ using Section=SWOffline.Layout.HoleProfile.Section;
 
 // P0 contracts below the COM boundary. These never grant native drawing credit.
 internal static class PlateBenchmarkCases {
+    static void CheckHandedLabels(Action<bool,string> check){
+        foreach(bool blind in new[]{false,true})
+        foreach(double pitch in new[]{1.5,1.25}){
+            var site=new HoleDesign.Site("LH",35,30,new HoleProfile(25,new[]{new Section(0,blind?20:25,8.5,8.5)}));
+            var raw=new Spec(blind?Kind.Blind:Kind.Through,blind?Side.Front:Side.Both,8.5,0,blind?20:0);
+            Spec Make(bool left)=>new Spec(raw,new HoleDesign.Record(site,"Plate","R1",HoleDesign.Use.Thread,
+                "D01","6H",10,pitch,blind?16:25,left));
+            if(!blind){
+                foreach(bool left in new[]{false,true}){
+                    var record=new HoleDesign.Record(site,"Plate","R1",HoleDesign.Use.Thread,"D01","6H",10,pitch,25,left);
+                    foreach(string suffix in new[]{"","-LH","-RH","-lh","-LH-LH"}){
+                        bool ok=true;
+                        try{WizardTap.Check("swTapThruThreadThru","M10"+suffix,"6H",10,0,record,"T01");}
+                        catch(InvalidDataException ex) when(ex.Message.StartsWith("H43 T01 ")){ok=false;}
+                        check(ok==(suffix=="" || suffix==(left?"-LH":"-RH")),"TC-TAP-05 Wizard hand "+suffix);
+                    }
+                }
+            }
+            var lh=Make(true);
+            var rh=Make(false);
+            string drill=blind?"<MOD-DIAM><hw-tapdrldia><HOLE-DEPTH><hw-tapdrldepth>":"<MOD-DIAM><hw-thrutapdrldia><hw-thru>";
+            string tap="<hw-threaddesc>-6H"+(blind?"<HOLE-DEPTH><hw-threaddepth>":"<hw-thru>");
+            string native="M10-6H"+(blind?"<HOLE-DEPTH>16":"贯穿");
+            var (a,b)=PlateTapRows(lh,2,drill,tap,native);
+            string label="2XM10"+(pitch==1.5?"":"X1.25")+"-LH"+
+                (blind?"<HOLE-DEPTH>16底孔<MOD-DIAM>8.5<HOLE-DEPTH>20":"");
+            check(!rh.Equals(lh) && Expected(lh,2)==label && LabelMatches(lh,2,label,a,b),"TC-TAP-05 bound LH");
+            check(!LabelMatches(rh,2,label,a,b) && !LabelMatches(lh,2,label.Replace("-LH",""),a,b) &&
+                  !LabelMatches(lh,2,label,a.Replace("-LH",""),b.Replace("-LH","")) &&
+                  !LabelMatches(lh,2,label,a.Replace("<hw-threaddesc>","M10"),b.Replace("<hw-threaddesc>","M10")) &&
+                  !LabelMatches(lh,2,label.Replace("-LH","-LH-LH"),a,b),"TC-TAP-05 wrong hand or frozen nominal");
+            check(!LabelMatches(lh,1,"<MOD-DIAM>8.5贯穿M10X1.5-6H贯穿",drill,tap),"TC-TAP-05 legacy omission");
+            bool rejected=false;
+            try{PlateTapRows(lh,1,drill,tap,native.Replace("M10","M10-RH"));}
+            catch(InvalidDataException){rejected=true;}
+            check(rejected,"TC-TAP-05 reject conflict");
+        }
+    }
+
     internal static void Run(Action<bool,string> assert){
+        ThreadHandScheduleCases.Run(assert);
+        CheckHandedLabels(assert);
         // TC-TAP-03. Require an independently verified through pilot and
         // full thread intent even if the wizard extends beyond the plate.
         var thin=new HoleDesign.Site("Thin",20,20,new HoleProfile(10,new[]{new Section(0,10,6.8,6.8)}));

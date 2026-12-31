@@ -58,7 +58,8 @@ namespace SWOffline {
         void DraftTrial(IModelDoc2 original,IView view,string source,string folder,bool withNotes,bool multiple,bool stepped=false,bool slot=false,bool previewOnly=false,string control=null){
             int singleIndex=SingleBoreIndex(control);
             bool singleBore=singleIndex!=0;
-            bool bm02=Bm02Mode(control,out var tappedControl);
+            var bm02Kind=Bm02Mode(control);
+            bool bm02=bm02Kind!=Bm02Kind.None;
             bool existingPlate=control=="engh13drawing" || ((singleBore || bm02) && control.EndsWith("drawing",StringComparison.Ordinal));
             bool exportAll=control=="engh07drawing";
             string plateId=bm02?"bm02":singleBore?control.Substring(3,3):"h13";
@@ -213,7 +214,7 @@ namespace SWOffline {
             }
             facts["fixtureId"]=Path.GetFileName(folder);
             var before=ReadDrawing();
-            if(Bm02ConflictMode(control)){
+            if(bm02Kind==Bm02Kind.Conflict){
                 var conflictPart=existingPlate?(IModelDoc2)view.ReferencedDocument:original;
                 int conflictCount=existingPlate?2:1;
                 bool ConflictSourcesIntact()=>ReferenceEquals(app.IActiveDoc2,original) &&
@@ -253,7 +254,7 @@ namespace SWOffline {
                 int sourceCount=existingPlate?2:1;
                 var model13=existingPlate?(IModelDoc2)view.ReferencedDocument:original;
                 string[] InspectPlate(IModelDoc2 document,bool delivered)=>bm02?
-                    InspectBm02(document,model13,delivered,tappedControl):singleIndex==7?
+                    InspectBm02(document,model13,delivered,bm02Kind):singleIndex==7?
                     InspectH07(document,model13,delivered):singleBore?
                     InspectSingleBore(document,model13,delivered,singleIndex):InspectH13(document,model13,delivered);
                 var anchors13=existingPlate?PlateAnchors(original,plateId,out _):null;

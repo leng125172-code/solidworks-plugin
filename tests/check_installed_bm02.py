@@ -23,13 +23,18 @@ TAP_MODE='engbm02tappart'
 DRAWING='engbm02drawing'
 TAP_DRAWING='engbm02tapdrawing'
 SUPPRESSED=('engbm02suppressedpart','engbm02suppresseddrawing')
-DRAWINGS=(DRAWING,TAP_DRAWING,SUPPRESSED[1])
-TAPPED=(TAP_MODE,TAP_DRAWING)
-MODES=(MODE,TAP_MODE,SUPPRESSED[0],*DRAWINGS)
+LH=('engbm02lhpart','engbm02lhdrawing')
+DRAWINGS=(DRAWING,TAP_DRAWING,SUPPRESSED[1],LH[1])
+TAPPED=(TAP_MODE,TAP_DRAWING,*LH)
+MODES=(MODE,TAP_MODE,LH[0],SUPPRESSED[0],*DRAWINGS)
 FILES={'demo.SLDPRT':'partHash',STEM+'.SLDDRW':'bm02DrawingSha256',STEM+'.pdf':'bm02PdfSha256'}
 BY_MODE={mode:({**FILES,'demo.SLDDRW':'bm02InputSha256'} if mode in DRAWINGS else FILES) for mode in MODES}
 SITES=((35,30,5),(90,30,6.8))
 TAPS=('M6','M8')
+
+
+def designations(mode):
+    return ('M10-LH','M8') if mode in LH else TAPS
 
 
 def verify_delivery(data,mode=MODE):
@@ -64,27 +69,29 @@ def verify_delivery(data,mode=MODE):
     else:
         require(not any(re.match(r'bm02(Input|Initial|KeptX|Repeat|OpenLock)',key,re.I)
                         for key in trial),'BM-02 drawing evidence on part command')
-    if tapped:
+    if mode in LH:
+        require(trial.get('bm02TapDesign')=='M10x1.5-6H-LH:15/M8x1.25-6H-RH:15','TC-TAP-05 bound thread hands')
+    elif tapped:
         require(trial.get('bm02TapDesign')=='M6x1-6H:15/M8x1.25-6H:15','BM-02 bound tap design')
     else:
         require('bm02TapDesign' not in trial,'BM-02 unexpected tap design')
     for key,value in dict(entryPoint='SLDDRW' if drawing else 'SLDPRT',draftPair='saved',
-                          bm02Bound='tap-through-2' if tapped else 'plain-through-2',
+                          bm02Bound='tap-lh-through-2' if mode in LH else 'tap-through-2' if tapped else 'plain-through-2',
                           bm02Source='unchanged',bm02Reopened='3',bm02ReviewButton='available',
                           bm02DatumPrompt='verified',bm02SavePrompt='verified',bm02Formats='default',
-                          bm02Delivery='SLDDRW+PDF',bm02Rim='35,30,5/90,30,6.8').items():
+                          bm02Delivery='SLDDRW+PDF',bm02Rim='35,30,8.5/90,30,6.8' if mode in LH else '35,30,5/90,30,6.8').items():
         require(trial.get(key)==value,key)
     require(trial.get('bm02SheetMm') in SHEETS,'BM-02 sheet')
     for prefix in ('bm02Work','bm02Saved'):
         for key,value in dict(X='0,35,90',Y='0,30,150',Widths='250',Thickness='15',
                               XOverrides='0',YOverrides='0',Views='3',Sections='0',Face='both',
-                              Marks=','.join(TAPS) if tapped else 'D5:THRU,D6.8:THRU',
+                              Marks=','.join(designations(mode)) if tapped else 'D5:THRU,D6.8:THRU',
                               References='verified',Remaining='0/0',Segments='1/1',Threads='2' if tapped else '0').items():
             require(trial.get(prefix+key)==value,prefix+key)
         for index,diameter in enumerate((r'5(?:\.0+)?',r'6\.80*')):
             key=prefix+'Printed'+str(index)
             raw=trial.get(key)
-            expected=TAPS[index] if tapped else '<MOD-DIAM>'+diameter+'(?:完全)?贯穿'
+            expected=designations(mode)[index] if tapped else '<MOD-DIAM>'+diameter+'(?:完全)?贯穿'
             require(isinstance(raw,str) and re.fullmatch(expected,raw)
                     and raw==trial.get('bm02WorkPrinted'+str(index)),key)
         for axis in ('XRefs','YRefs'):
@@ -191,7 +198,8 @@ def check_callouts(lines,words,mode=MODE):
         'BM-02 incorrect semantics, callout count or section')
     (left,bottom),scale=_front(lines)
     leaders=[]
-    for index,(x,y,d) in enumerate(SITES):
+    sites=((35,30,8.5),SITES[1]) if mode in LH else SITES
+    for index,(x,y,d) in enumerate(sites):
         centre=(left+x*scale,bottom-y*scale)
         hits=[]
         for a,b in lines:
@@ -205,7 +213,7 @@ def check_callouts(lines,words,mode=MODE):
                 hits.append((a,b))
         require(len(hits)==1,'BM-02 missing or repeated leader at X='+str(x))
         if mode in TAPPED:
-            _tap_row(lines,words,hits[0],TAPS[index])
+            _tap_row(lines,words,hits[0],designations(mode)[index])
         else:
             _plain_row(lines,words,hits[0][1],d)
         leaders.append(hits[0])
@@ -247,9 +255,11 @@ def _features(data):
             # Carry the controller's checked design binding into the inventory.
             # Never look up intent from the measured pilot diameter.
             size,detail=t['bm02TapDesign'].split('/')[len(rows)].split('x')
-            pitch,spec=detail.split('-')
-            grade,depth=spec.split(':')
+            spec,depth=detail.split(':')
+            pitch,grade,*hand=spec.split('-')
             thread=dict(designation=size,pitch=float(pitch),tolerance=grade,depth=float(depth))
+            if data['mode'] in LH:
+                thread.update(hand=hand[0],designation=size+('-LH' if hand[0]=='LH' else ''))
         rows.append(dict(type='through-hole',geometry=dict(x=x,y=y,diameter=d,depth=thickness,
                          through=True,remaining=float(remaining)),semantic='thread' if thread else 'plain',
                          view='front',thread=thread))
@@ -257,6 +267,8 @@ def _features(data):
                 runId=data['runId'],fixtureId=t['fixtureId'],revision=data['revision'],
                 engineerHash=data['engineerHash'],probeHash=data['probeHash'],templateHash=data['templateHash'],
                 files={name:t[key] for name,key in BY_MODE[data['mode']].items()},features=rows)
+    if data['mode'] in LH:
+        inventory['case']='TC-TAP-05'
     if data['mode'] in SUPPRESSED:
         x,y,d=map(float,t['bm02Suppressed'].split('/'))
         inventory.update(case='TC-ERR-03',suppressed=[dict(x=x,y=y,diameter=d)])

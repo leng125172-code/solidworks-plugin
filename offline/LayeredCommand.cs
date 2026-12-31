@@ -74,7 +74,7 @@ namespace SWOffline {
                     double included=spec.EntryAngle>0?spec.EntryAngle:360/Math.PI*Math.Atan2(spec.Outer-spec.Pilot,2*spec.Depth);
                     double angle=spec.TipAngle>0?spec.TipAngle:360/Math.PI*Math.Atan2(spec.Pilot,2*spec.TipHeight);
                     string form=tap?(blind?"盲螺纹孔":"贯穿螺纹孔"):pin?"销孔":step?"圆柱沉孔":sink?"锥形沉头孔":tip?"钻尖盲孔":blind?"平底盲孔":"普通通孔";
-                    string thread=tap?$"M{spec.Nominal:0.######}×{spec.Pitch:0.######}-{spec.Tolerance} "+
+                    string thread=tap?$"M{spec.Nominal:0.######}×{spec.Pitch:0.######}-{spec.Tolerance}{spec.HandSuffix} "+
                         (blind?$"有效深 {spec.ThreadDepth:0.######}":"贯穿")+"，底孔 ":"";
                     grid.Rows.Add("H"+(i+1),form+(design?.Records==null?"待核":""),$"中心 {hole.X:0.######} / {hole.Y:0.######}",
                         thread+$"Ø{spec.Pilot:0.######}{(pin?spec.Tolerance:"")}"+(blind?"":" 贯穿")+

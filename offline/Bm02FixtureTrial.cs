@@ -7,13 +7,7 @@ using SWOffline.Layout;
 
 namespace SWOffline {
     public sealed partial class DrawingTrial {
-        // TC-ERR-01 and the positive control share stock, centres and pilot diameters.
-        void MakeBm02(IModelDoc2 part,string partPath,bool tapped=false)=>
-            BuildBm02(part,partPath,tapped?Bm02Kind.Tapped:Bm02Kind.Plain);
-        void MakeBm02Conflict(IModelDoc2 part,string partPath)=>BuildBm02(part,partPath,Bm02Kind.Conflict);
-        void MakeBm02Suppressed(IModelDoc2 part,string partPath)=>BuildBm02(part,partPath,Bm02Kind.Suppressed);
-
-        enum Bm02Kind { Plain, Tapped, Conflict, Suppressed }
+        enum Bm02Kind { None, Plain, Tapped, LeftHand, Conflict, Suppressed }
         const string Bm02CutName="BM02_Cut_170_90";
         const int Bm02Config=(int)swInConfigurationOpts_e.swThisConfiguration;
 
@@ -40,7 +34,8 @@ namespace SWOffline {
         }
 
         void BuildBm02(IModelDoc2 part,string partPath,Bm02Kind kind){
-            bool tapped=kind==Bm02Kind.Tapped,conflict=kind==Bm02Kind.Conflict;
+            bool left=kind==Bm02Kind.LeftHand;
+            bool tapped=kind==Bm02Kind.Tapped || left,conflict=kind==Bm02Kind.Conflict;
             const string conflictHeader="7|Plate|R1|1";
             const string conflictRecord="T01|35|30|15|front|through|10.2|15|thread|12|1.75|15|6H|D01|0|0|0|-|-|-|-";
             var fixture=Path.GetFileName(Path.GetDirectoryName(partPath));
@@ -124,7 +119,8 @@ namespace SWOffline {
             BoreGeometry[] Read()=>BoreReader.ReadProfiles(Body()).Select(a=>BoreGeometry.ForCallout(a))
                 .OrderBy(b=>b.X).ToArray();
             if(tapped){
-                Tap("M6",.035,.005);
+                if(left)Tap("M10",.035,.0085);
+                else Tap("M6",.035,.005);
                 Tap("M8",.090,.0068);
             }else{
                 Cut();
@@ -155,6 +151,11 @@ namespace SWOffline {
                 if(conflict){
                     Add("SWP_Holes",conflictHeader);
                     Add("SWP_Hole_1",conflictRecord);
+                }else if(left){
+                    // TC-TAP-05. Handedness is supplied by the design, not the pilot or a feature name.
+                    Add("SWP_Holes","8|Plate|R1|2");
+                    Add("SWP_Hole_1","T01|35|30|15|front|through|8.5|15|thread|10|1.5|15|6H|D01|0|0|0|-|-|-|-|LH");
+                    Add("SWP_Hole_2","T02|90|30|15|front|through|6.8|15|thread|8|1.25|15|6H|D02|0|0|0|-|-|-|-|RH");
                 }else{
                     Add("SWP_Holes","7|Plate|R1|2");
                     Add("SWP_Hole_1","T01|35|30|15|front|through|5|15|thread|6|1|15|6H|D01|0|0|0|-|-|-|-");
@@ -208,7 +209,7 @@ namespace SWOffline {
                     record.Pitch==1.75 && record.ThreadDepth==15 && record.Tolerance=="6H","bm02ConflictDesign");
             }else{
                 var stamp=ModelHoleSchedule.Bind(part,"Plate",bores,null,out var linked);
-                Check(bores.Length==2 && bores[0].X==35 && bores[0].Size.Pilot==5 &&
+                Check(bores.Length==2 && bores[0].X==35 && bores[0].Size.Pilot==(left?8.5:5) &&
                     bores[1].X==90 && bores[1].Size.Pilot==6.8 &&
                     bores.All(b=>b.Y==30 && b.Size.Type==BoreGeometry.Kind.Through &&
                         b.Size.Face==BoreGeometry.Side.Both),"bm02Geometry");
@@ -216,7 +217,9 @@ namespace SWOffline {
                     // Bind independently checks the wizard owning each measured wall.
                     Check(stamp!=null && linked?.Length==2 && linked[0].Site.Id=="T01" && linked[1].Site.Id=="T02" &&
                         bores.All(b=>BoreGeometry.BoundTap(b.Size) && b.Size.ThreadDepth==15) &&
-                        bores[0].Size.Nominal==6 && bores[0].Size.Pitch==1 && bores[0].Size.Basis=="D01" &&
+                        linked[0].LeftHand==left && !linked[1].LeftHand &&
+                        bores[0].Size.LeftHand==left && !bores[1].Size.LeftHand &&
+                        bores[0].Size.Nominal==(left?10:6) && bores[0].Size.Pitch==(left?1.5:1) && bores[0].Size.Basis=="D01" &&
                         bores[1].Size.Nominal==8 && bores[1].Size.Pitch==1.25 && bores[1].Size.Basis=="D02","bm02Tapped");
                 }else Check(stamp==null && linked==null && bores.All(b=>b.Size.Purpose==HoleDesign.Use.Plain &&
                     String.IsNullOrEmpty(b.Size.Basis)),"bm02Plain");
@@ -226,7 +229,7 @@ namespace SWOffline {
             facts["fixtureId"]=fixture;
             facts["partHash"]=LayeredHash(partPath);
             if(conflict)facts["bm02ConflictInput"]="35/30/20/M12";
-            else facts["bm02Bound"]=tapped?"tap-through-2":"plain-through-2";
+            else facts["bm02Bound"]=left?"tap-lh-through-2":tapped?"tap-through-2":"plain-through-2";
             if(kind==Bm02Kind.Suppressed)facts["bm02Suppressed"]="170/90/12";
         }
     }

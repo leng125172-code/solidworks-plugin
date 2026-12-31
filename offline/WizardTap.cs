@@ -95,12 +95,14 @@ namespace SWOffline.Layout {
                 !String.IsNullOrWhiteSpace(grade) && grade==record.Tolerance,"公称直径或内螺纹等级与向导不符。");
             // A size without pitch can corroborate the diameter only. Never
             // infer a coarse pitch. The schedule and native label must agree.
-            var m=Regex.Match(size??"",@"\AM([0-9]+(?:[.,][0-9]+)?)(?: *[xX×] *([0-9]+(?:[.,][0-9]+)?))?\z");
+            var m=Regex.Match(size??"",@"\AM([0-9]+(?:[.,][0-9]+)?)(?: *[xX×] *([0-9]+(?:[.,][0-9]+)?))?(?:-(LH|RH))?\z");
             bool Number(string s,double value)=>double.TryParse(s.Replace(',','.'),NumberStyles.AllowDecimalPoint,
                 CultureInfo.InvariantCulture,out var n) && n==value && n>0;
             Need(m.Success && Number(m.Groups[1].Value,record.Nominal) &&
                 (!m.Groups[2].Success || Number(m.Groups[2].Value,record.Pitch)),
                 "向导规格中的直径或螺距与清单不符。");
+            Need(!m.Groups[3].Success || (m.Groups[3].Value=="LH")==record.LeftHand,
+                "向导旋向与当前配置的逐孔设计依据不符。");
             // A through pilot may have a partial thread. Only an explicit
             // through-all thread end can explain a zero numeric depth.
             if(cosmeticThrough==true){

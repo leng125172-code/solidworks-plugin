@@ -237,6 +237,17 @@ print(json.dumps(r))
             with patch.dict(os.environ,SW_H13_PROFILE_SHA256='A'*64):
                 self.assertEqual(run(),2)
 
+            mode='engbm02lhpart'
+            lh=dict(tap,bm02Bound='tap-lh-through-2',bm02TapDesign='M10x1.5-6H-LH:15/M8x1.25-6H-RH:15',
+                    bm02Rim='35,30,8.5/90,30,6.8')
+            for prefix in ('bm02Work','bm02Saved'):
+                lh.update({prefix+'Marks':'M10-LH,M8',prefix+'Printed0':'M10-LH'})
+            report.update(mode=mode,trial=lh)
+            self.assertEqual(run(),0)
+            self.assertNotEqual(run(trial=tap),0)
+            self.assertNotEqual(run(trial=dict(lh,bm02SavedPrinted0='M10')),0)
+            with patch.dict(os.environ,SW_TEST_HOST='other'):
+                self.assertEqual(run(),2)
             hidden=dict(t,bm02Suppressed='170/90/12')
             mode='engbm02suppressedpart'
             report.update(mode=mode,trial=hidden)
@@ -244,7 +255,7 @@ print(json.dumps(r))
             self.assertNotEqual(run(trial=t),0)
             self.assertNotEqual(run(trial=dict(hidden,bm02SavedX='0,35,90,170')),0)
             for mode,base,other in (('engbm02drawing',t,tap),('engbm02tapdrawing',tap,t),
-                                    ('engbm02suppresseddrawing',hidden,t)):
+                                    ('engbm02suppresseddrawing',hidden,t),('engbm02lhdrawing',lh,tap)):
                 existing=dict(entryPoint='SLDDRW',bm02Initial='4/0/0',bm02KeptX='0,35,90',
                               bm02Input='unchanged',bm02Repeat='unchanged',bm02InputSha256='d'*64)
                 draw=dict(base,**existing)

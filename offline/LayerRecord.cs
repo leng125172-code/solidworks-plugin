@@ -29,7 +29,7 @@ namespace SWOffline.Layout {
             string walls=s.Steps==null?"-":string.Join(";",s.Steps.Select(w=>Values(w.Start,w.End,w.A,w.B)));
             return s.Type+"|"+s.Face+"|"+s.Purpose+"|"+Text(s.Tolerance)+"|"+
                 Values(b.X,b.Y,s.Pilot,s.Outer,s.Depth,s.TipHeight,s.TipAngle,s.Stock,s.EntryAngle,
-                    s.Nominal,s.Pitch,s.ThreadDepth)+"|"+walls;
+                    s.Nominal,s.Pitch,s.ThreadDepth)+"|"+walls+(s.LeftHand?"|LH":"");
         }
         internal static string Create(LayeredPlate plate,string config,string stamp,int count,int isoMode){
             if(plate==null || string.IsNullOrWhiteSpace(config) || count<=0 || isoMode<0 ||

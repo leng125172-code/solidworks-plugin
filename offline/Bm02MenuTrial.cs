@@ -33,9 +33,11 @@ namespace SWOffline {
     }
 
     public sealed partial class DrawingTrial {
-        // TC-ERR-01. The requested trial, never a measured diameter, selects the expectation.
-        string[] InspectBm02(IModelDoc2 doc,IModelDoc2 part,bool delivered,bool tapped=false){
-            if(facts.ContainsKey("bm02Suppressed"))CheckBm02Suppressed(part);
+        // TC-ERR-01 and TC-TAP-05. The requested trial selects the expectation.
+        string[] InspectBm02(IModelDoc2 doc,IModelDoc2 part,bool delivered,Bm02Kind kind){
+            bool left=kind==Bm02Kind.LeftHand;
+            bool tapped=kind==Bm02Kind.Tapped || left;
+            if(kind==Bm02Kind.Suppressed)CheckBm02Suppressed(part);
             string phase=delivered?"bm02Saved":"bm02Work";
             var drawing=(IDrawingDoc)doc;
             var all=Views(drawing).ToArray();
@@ -67,14 +69,14 @@ namespace SWOffline {
                 axes.Length==2 && axes.All(a=>a.Profile.Through && a.Profile.Type==HoleProfile.Shape.Straight &&
                     a.Profile.Thickness==15 && a.Profile.Remaining==0 && a.Profile.Walls.Length==1),phase+"Solid");
             var bores=axes.Select(a=>BoreGeometry.ForCallout(a)).ToArray();
-            Check(bores[0].X==35 && bores[0].Size.Pilot==5 && bores[1].X==90 && bores[1].Size.Pilot==6.8 &&
+            Check(bores[0].X==35 && bores[0].Size.Pilot==(left?8.5:5) && bores[1].X==90 && bores[1].Size.Pilot==6.8 &&
                 bores.All(b=>b.Y==30 && b.Size.Face==BoreGeometry.Side.Both && b.Size.Type==BoreGeometry.Kind.Through &&
                     b.Size.Purpose==HoleDesign.Use.Plain && String.IsNullOrEmpty(b.Size.Basis)),phase+"Geometry");
             // Bind verifies named front rims against the measured body and reads
             // the actual Wizard owning each cylinder. Plain cuts have neither.
             var stamp=ModelHoleSchedule.Bind(part,"Plate",bores,null,out var records);
             if(tapped){
-                Check(stamp!=null && stamp.Split('\n').Contains("SWP_Holes=7|Plate|R1|2") &&
+                Check(stamp!=null && stamp.Split('\n').Contains(left?"SWP_Holes=8|Plate|R1|2":"SWP_Holes=7|Plate|R1|2") &&
                     records?.Length==2,phase+"Schedule");
                 // Both are straight through holes, so no section-only sheet
                 // policy applies. Audit the solid and the view layout separately.
@@ -85,11 +87,14 @@ namespace SWOffline {
                     Check(row.Id==(i==0?"T01":"T02") && row.X==bores[i].X && row.Y==30 &&
                         row.Face==BoreGeometry.Side.Both && row.Through && !records[i].Site.Profile.Rear &&
                         spec.Basis==(i==0?"D01":"D02") && spec.Purpose==HoleDesign.Use.Thread &&
-                        spec.Nominal==(i==0?6:8) && spec.Pitch==(i==0?1:1.25) && spec.Tolerance=="6H" &&
+                        records[i].LeftHand==(left && i==0) && spec.LeftHand==records[i].LeftHand &&
+                        spec.Nominal==(i==0?(left?10:6):8) && spec.Pitch==(i==0?(left?1.5:1):1.25) && spec.Tolerance=="6H" &&
                         spec.ThreadDepth==15 && spec.Stock==15,phase+"Tap"+i);
                 }
-                facts["bm02TapDesign"]=String.Join("/",bores.Select(b=>FormattableString.Invariant(
-                    $"M{b.Size.Nominal}x{b.Size.Pitch}-{b.Size.Tolerance}:{b.Size.ThreadDepth}")));
+                facts["bm02TapDesign"]=String.Join("/",bores.Select(b=>{
+                    string hand=left?(b.Size.LeftHand?"-LH":"-RH"):"";
+                    return FormattableString.Invariant($"M{b.Size.Nominal}x{b.Size.Pitch}-{b.Size.Tolerance}{hand}:{b.Size.ThreadDepth}");
+                }));
             }else Check(stamp==null && records==null,phase+"Plain");
             if(delivered || !tapped)ModelHoleSchedule.SealCopy(doc,stamp,false);
             facts[phase+"Face"]=bores[0].Size.Face.ToString().ToLowerInvariant();
@@ -152,14 +157,15 @@ namespace SWOffline {
                 var raw=String.Concat(shot.Text.Select(t=>t.Text)).Replace(" ","");
                 var exact=i==0?@"\A<MOD-DIAM>5(?:\.0+)?(?:完全)?贯穿\z":@"\A<MOD-DIAM>6\.80*(?:完全)?贯穿\z";
                 Check(shot.Issues.Count==0 && shot.Text.All(t=>Math.Abs(t.RawAngle)<1e-6) &&
-                    (tapped?raw==(i==0?"M6":"M8"):System.Text.RegularExpressions.Regex.IsMatch(raw,exact)),phase+"Callout"+i);
+                    (tapped?raw==(i==0?(left?"M10-LH":"M6"):"M8"):System.Text.RegularExpressions.Regex.IsMatch(raw,exact)),phase+"Callout"+i);
                 facts[phase+"Printed"+i]=raw;
                 marks[i]=tapped?raw:"D"+Value(note)+":THRU";
             }
             string rim=String.Join("/",rims);
             facts["bm02Rim"]=rim;
             facts[phase+"Marks"]=String.Join(",",marks);
-            Check(rim=="35,30,5/90,30,6.8" && facts[phase+"Marks"]==(tapped?"M6,M8":"D5:THRU,D6.8:THRU"),phase+"MarkRoles");
+            Check(rim==(left?"35,30,8.5/90,30,6.8":"35,30,5/90,30,6.8") &&
+                facts[phase+"Marks"]==(left?"M10-LH,M8":tapped?"M6,M8":"D5:THRU,D6.8:THRU"),phase+"MarkRoles");
             facts[phase+"References"]="verified";
             return views.Positions().Concat(new[]{rim,sheet,facts[phase+"Marks"],stamp??""})
                 .Concat(views.All.Select(v=>Signature(v).Replace("@"+Path.GetFileName(doc.GetPathName())+" ","@drawing ")))

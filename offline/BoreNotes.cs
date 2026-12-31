@@ -129,6 +129,8 @@ namespace SWOffline.Layout {
                 var above=note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition);
                 int central=(int)swDimensionTextParts_e.swDimensionTextPrefix;
                 var native=note.GetText((int)swDimensionTextParts_e.swDimensionTextPrefixDefinition);
+                if(bore.Size.LeftHand && !BoundTap(bore.Size))
+                    throw new InvalidDataException($"H41 X={bore.X} Y={bore.Y} 无法验证左旋螺纹等级、孔型或深度。");
                 if(BoundTap(bore.Size)){
                     if(!String.IsNullOrWhiteSpace(note.GetText(belowDef)) ||
                        !String.IsNullOrWhiteSpace(note.GetText(below)))

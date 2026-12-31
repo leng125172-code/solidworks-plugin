@@ -13,18 +13,22 @@ from test_h13_callouts import dia, word
 import test_installed_h07 as h07
 
 
-def sheet(scale=.5,tapped=False):
+def sheet(scale=.5,tapped=False,lh=False):
     left,bottom=48,126
     right,top=left+250*scale,bottom-150*scale
     corners=[(left,top),(right,top),(right,bottom),(left,bottom)]
     lines=list(zip(corners,corners[1:]+corners[:1]))
     words=[]
-    for x,r,direction,text in ((35,2.5,-1,'5'),(90,3.4,1,'6.8')):
+    for x,r,direction,text in ((35,4.25 if lh else 2.5,-1,'5'),(90,3.4,1,'6.8')):
         cx,cy=left+x*scale,bottom-30*scale
         px,py=cx-.8*r*scale,cy+.6*r*scale*direction
         x,y=cx-36,cy+27*direction
         lines.append(((px,py),(x,y)))
         if tapped:
+            if lh and text=='5':
+                lines.append(((x-18,y),(x,y)))
+                words.extend([word(x-16,y-2.5,'M10'),word(x-9,y-2.5,'-LH')])
+                continue
             lines.append(((x-5,y),(x,y)))
             words.append(word(x-4,y-2.5,'M6' if text=='5' else 'M8'))
             continue
@@ -35,6 +39,18 @@ def sheet(scale=.5,tapped=False):
 
 
 class BM02PDF(unittest.TestCase):
+    def test_lh_measured_rim_and_visible_qualifier(self):
+        for mode in bm.LH:
+            lines,words=sheet(tapped=True,lh=True)
+            bm.check_callouts(lines,words,mode)
+            for suffix in ('','-RH','-LH-LH','×1.5','-lh'):
+                with self.assertRaises(ValueError):
+                    bm.check_callouts(lines,[words[0],(suffix,words[1][1]),words[2]],mode)
+            with self.assertRaises(ValueError):
+                bm.check_callouts(sheet(tapped=True)[0],words,mode)
+            with self.assertRaises(ValueError):
+                bm.check_callouts(lines,words,bm.TAP_MODE)
+
     def test_taps_must_use_own_short_shelves(self):
         for scale in (.25,.4,.5,1):
             lines,words=sheet(scale,True)
@@ -141,8 +157,14 @@ class BM02Receipt(unittest.TestCase):
         self.row=base.row
         del self.row['h07FilesVerified']
         self.row.update(mode='engbm02part',bm02FilesVerified=True,trial=self.trial)
-        if mode in (bm.TAP_MODE,bm.TAP_DRAWING):
+        if mode in bm.TAPPED:
             self.tapped()
+        if mode in bm.LH:
+            self.row['mode']=mode
+            self.trial.update(bm02Bound='tap-lh-through-2',bm02TapDesign='M10x1.5-6H-LH:15/M8x1.25-6H-RH:15',
+                              bm02Rim='35,30,8.5/90,30,6.8')
+            for prefix in ('bm02Work','bm02Saved'):
+                self.trial.update({prefix+'Printed0':'M10-LH',prefix+'Marks':'M10-LH,M8'})
         if mode in bm.SUPPRESSED:
             self.row['mode']=mode
             self.trial['bm02Suppressed']='170/90/12'
@@ -180,6 +202,15 @@ class BM02Receipt(unittest.TestCase):
             for key,value in dict(Threads='0',Marks='M8,M6',Printed0='M6贯穿',Printed1='M8×1.25').items():
                 with self.subTest(key=prefix+key),self.assertRaises(ValueError):
                     verify_product(dict(self.row,trial={**self.trial,prefix+key:value}),bm.TAP_MODE,digest)
+
+    def test_hand_must_survive_reopen(self):
+        for mode in bm.LH:
+            self.configure(mode)
+            verify_product(self.row,mode,self.row['engineerHash'])
+            for key,value in dict(bm02WorkPrinted0='M10',bm02SavedPrinted0='M10-RH',bm02SavedPrinted1='M8-LH',
+                    bm02TapDesign='M10x1.5-6H-RH:15/M8x1.25-6H-RH:15',bm02Rim='35,30,5/90,30,6.8').items():
+                with self.assertRaises(ValueError):
+                    verify_product(dict(self.row,trial={**self.trial,key:value}),mode,self.row['engineerHash'])
 
     def test_installed_evidence(self):
         digest=self.row['engineerHash']
@@ -286,12 +317,15 @@ class BM02Receipt(unittest.TestCase):
                 self.assertEqual(inventory['case'],'TC-ERR-03')
                 self.assertEqual(inventory['suppressed'],[dict(x=170,y=90,diameter=12)])
             else:
-                self.assertEqual(inventory['case'],'TC-ERR-01')
+                self.assertEqual(inventory['case'],'TC-TAP-05' if mode in bm.LH else 'TC-ERR-01')
                 self.assertNotIn('suppressed',inventory)
             self.assertEqual(inventory['files'],{name:sha256(buf).hexdigest() for name,buf in self.files.items()})
             self.assertEqual(len(inventory['features']),2)
-            for row,x,d,t,p in zip(inventory['features'],(35,90),(5,6.8),('M6','M8'),(1,1.25)):
+            first=(8.5,'M10-LH',1.5) if mode in bm.LH else (5,'M6',1)
+            for row,x,(d,t,p) in zip(inventory['features'],(35,90),(first,(6.8,'M8',1.25))):
                 thread=dict(designation=t,pitch=p,tolerance='6H',depth=15) if mode in bm.TAPPED else None
+                if mode in bm.LH:
+                    thread.update(hand='LH' if x==35 else 'RH')
                 self.assertEqual(row,dict(type='through-hole',view='front',semantic='thread' if thread else 'plain',thread=thread,
                     geometry=dict(x=x,y=30,diameter=d,depth=15,through=True,remaining=0)))
             self.assertEqual(audit(),dest)

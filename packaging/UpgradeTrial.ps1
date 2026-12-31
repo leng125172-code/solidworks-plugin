@@ -125,7 +125,11 @@ function Assert-BM02Session($Report,[bool]$Delivered) {
            'observationSeconds','monitorDuringClose','remainingPids','monitorPids'
     if($Delivered){
         $expected.status='passed'
-        if($Report.mode -ceq 'engbm02tappart'){$expected.mode='engbm02tappart'}
+        if($Report.mode -isnot [string] -or $Report.mode -cnotin 'engbm02part','engbm02tappart',
+           'engbm02suppresseddrawing','engbm02lhpart','engbm02lhdrawing'){
+            throw 'Unexpected BM02 delivery mode'
+        }
+        $expected.mode=$Report.mode
         $yes+='bm02FilesVerified'
     }else{
         $expected.status='failed'
@@ -210,7 +214,30 @@ function Assert-BM02Delivery($Report) {
             Thickness='15';Widths='250';X='0,35,90';XOverrides='0';XRefs='E/E+S/E+S'
             Y='0,30,150';YOverrides='0';YRefs='E/E+S/E+E';Marks='D5:THRU,D6.8:THRU'
             Printed0="<MOD-DIAM>5$through";Printed1="<MOD-DIAM>6.80$through";References='verified'}
-    if($Report.mode -ceq 'engbm02tappart'){
+    $drawing=$Report.mode -cin 'engbm02suppresseddrawing','engbm02lhdrawing'
+    if($drawing){
+        $facts.entryPoint='SLDDRW'
+        $facts.bm02Input='unchanged'
+        $facts.bm02Initial='4/0/0'
+        $facts.bm02KeptX='0,35,90'
+        $facts.bm02Repeat='unchanged'
+        # A transient lock may exist during reopen. No lock may remain on disk.
+        if($t.bm02OpenLock -isnot [string] -or $t.bm02OpenLock -cnotin 'present','absent'){
+            throw 'Invalid BM02 open lock observation'
+        }
+        $facts.bm02OpenLock=$t.bm02OpenLock
+    }
+    if($Report.mode -ceq 'engbm02suppresseddrawing'){
+        $facts.bm02Suppressed='170/90/12'
+    }elseif($Report.mode -cin 'engbm02lhpart','engbm02lhdrawing'){
+        $facts.bm02Bound='tap-lh-through-2'
+        $facts.bm02TapDesign='M10x1.5-6H-LH:15/M8x1.25-6H-RH:15'
+        $facts.bm02Rim='35,30,8.5/90,30,6.8'
+        $view.Threads='2'
+        $view.Marks='M10-LH,M8'
+        $view.Printed0='M10-LH'
+        $view.Printed1='M8'
+    }elseif($Report.mode -ceq 'engbm02tappart'){
         $facts.bm02Bound='tap-through-2'
         $facts.bm02TapDesign='M6x1-6H:15/M8x1.25-6H:15'
         $view.Threads='2'
@@ -225,6 +252,7 @@ function Assert-BM02Delivery($Report) {
         if($t.$key -isnot [string] -or $t.$key -cne $facts[$key]){throw "Unexpected BM02 delivery: $key"}
     }
     $trialKeys=@($facts.Keys)+@('fixtureId','partHash','bm02DrawingSha256','bm02PdfSha256')
+    if($drawing){$trialKeys+='bm02InputSha256'}
     if(@($t.PSObject.Properties.Name | Where-Object {$_ -cnotin $trialKeys}).Count -or
        $t.fixtureId -isnot [string] -or $t.fixtureId -cnotmatch '^[a-f0-9]{32}\z' -or
        $t.partHash -ne $PinnedBM02Hash){throw 'Unverified BM02 delivery identity'}
@@ -232,9 +260,10 @@ function Assert-BM02Delivery($Report) {
     $leaf='demo-'+[char]0x590D+[char]0x6838
     $output=Join-Path $fixture $leaf
     foreach($dir in @("$base\fixtures",$fixture,$output)){Assert-Plain $dir}
-    if(@(Get-ChildItem -LiteralPath $fixture -Force).Count -ne 2 -or
-       @(Get-ChildItem -LiteralPath $output -Force).Count -ne 2){throw 'Unexpected BM02 fixture content'}
     $files=@{partHash="$fixture\demo.SLDPRT";bm02DrawingSha256="$output\$leaf.SLDDRW";bm02PdfSha256="$output\$leaf.pdf"}
+    if($drawing){$files.bm02InputSha256="$fixture\demo.SLDDRW"}
+    if(@(Get-ChildItem -LiteralPath $fixture -Force).Count -ne ($files.Count-1) -or
+       @(Get-ChildItem -LiteralPath $output -Force).Count -ne 2){throw 'Unexpected BM02 fixture content'}
     $seen=@{}
     foreach($key in $files.Keys){
         $sha=$t.$key

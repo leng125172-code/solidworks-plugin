@@ -24,10 +24,12 @@ namespace SWOffline.Layout {
             internal readonly string Configuration,Revision,Basis,Tolerance;
             internal readonly Use Purpose;
             internal readonly double Nominal,Pitch,ThreadDepth;
+            internal readonly bool LeftHand;
             internal Record(Site site,string config,string revision,Use use,string basis,
-                            string tolerance="",double nominal=0,double pitch=0,double threadDepth=0){
+                            string tolerance="",double nominal=0,double pitch=0,double threadDepth=0,bool leftHand=false){
                 Site=site;Configuration=config;Revision=revision;Purpose=use;Basis=basis;
                 Tolerance=tolerance;Nominal=nominal;Pitch=pitch;ThreadDepth=threadDepth;
+                LeftHand=leftHand;
             }
         }
 
@@ -66,6 +68,7 @@ namespace SWOffline.Layout {
                     Same(p,r.Site.Profile),"孔位、厚度或孔型已变化，请重新核对设计。",site);
             Require(Present(r.Basis) && Point.Finite(r.Nominal) && Point.Finite(r.Pitch) &&
                     Point.Finite(r.ThreadDepth),"孔设计依据或参数缺失。",site);
+            Require(!r.LeftHand || r.Purpose==Use.Thread,"仅螺纹孔允许指定左旋。",site);
             if(r.Purpose==Use.Plain){
                 Require(r.Tolerance=="" && r.Nominal==0 && r.Pitch==0 && r.ThreadDepth==0,
                         "普通孔含有未解析的特殊要求。",site);
@@ -109,7 +112,7 @@ namespace SWOffline.Layout {
                 byId.Remove(s.Id);
                 Validate(s,r);
                 int index=keys.FindIndex(k=>k.Basis==r.Basis && k.Purpose==r.Purpose && k.Tolerance==r.Tolerance &&
-                    k.Nominal==r.Nominal && k.Pitch==r.Pitch && k.ThreadDepth==r.ThreadDepth &&
+                    k.Nominal==r.Nominal && k.Pitch==r.Pitch && k.ThreadDepth==r.ThreadDepth && k.LeftHand==r.LeftHand &&
                     Math.Abs(k.Site.Profile.EntryAngle-r.Site.Profile.EntryAngle)<1e-7 &&
                     Math.Abs(k.Site.Profile.ShoulderAngle-r.Site.Profile.ShoulderAngle)<1e-7 &&
                     Math.Abs(k.Site.Profile.TipAngle-r.Site.Profile.TipAngle)<1e-7 &&
