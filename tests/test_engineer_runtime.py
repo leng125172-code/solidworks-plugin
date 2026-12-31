@@ -12,6 +12,24 @@ class InstalledCommandChecks(unittest.TestCase):
                           remainingPids=[],monitorPids=[],observationSeconds=10,commandIds='51,52,53',
                           trial=dict(stage='passed',commandIds='51,52,53',settings='opened-cancelled'))
 
+    def test_selected_parts_use_component_identity_and_checked_format(self):
+        trial=dict(self.session['trial'],entryPoint='SLDASM',fixtureId='1'*32,assemblySelected='1/2',
+                   assemblyUnique='1',assemblyCancel='clean',assemblySource='unchanged',assemblyExport='PDF',
+                   assemblyProperties='verified',assemblyReturn='active',assemblyLeaf='demo-Plate-复核',
+                   partHash='a'*64,assemblyHash='b'*64,assemblyPdfSha256='c'*64,
+                   h07WorkViews='3',h07WorkSections='0')
+        data=dict(self.session,mode='engassembly',trial=trial,inputPolicy='dedicated-win10',
+                  moduleBeforeLoad=False,closeMethod='WM_CLOSE')
+        def check(row):
+            verify_product(row,'engassembly',self.session['engineerHash'])
+        check(data)
+        for key,value in dict(assemblySelected='2',assemblyUnique='2',assemblyProperties='missing',
+                              assemblySource='changed',assemblyHash=trial['partHash'],entryPoint='SLDPRT',
+                              assemblyExport='SLDDRW+PDF',assemblyReturn='part',assemblyCancel='saved',
+                              assemblyLeaf='../demo',h07WorkSections='1',h07WorkViews='1').items():
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                check(dict(data,trial={**trial,key:value}))
+
     def h13_session(self,mode='engh13part'):
         trial=dict(self.session['trial'],fixtureId='b'*32,entryPoint='SLDPRT',h13Views='3',h13Bound='12',
                    h13SheetMm='420x297',h13HiddenViews='visible/visible/visible',h13Dimensions='23/1/0',

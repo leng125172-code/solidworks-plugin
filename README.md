@@ -1,5 +1,7 @@
 # Solidworks插件
 
+[安装板助手操作步骤与输出格式](docs/EngineerReview.md#第一次使用) · 复核后可单选或多选 SLDDRW、PDF、DWG、DXF。
+
 [A4 前四页 R1、A3 十二孔板 R2](docs/PrintReference.pdf) · [五张样件与试印方法](docs/PrintReference.md)
 
 [V1 验收图册（PDF）](docs/V1Atlas.pdf) · [按图号验证](docs/V1Atlas.md) · [125 项验收矩阵](docs/V1Matrix.md)
