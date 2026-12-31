@@ -113,7 +113,7 @@ namespace SWOffline.Layout {
             var x=(bounds[0]+bounds[2])/2;
             var y=(bounds[1]+bounds[3])/2;
             var outline=new Footprint(new Point(x*1000,y*1000),(bounds[2]-bounds[0])*1000,(bounds[3]-bounds[1])*1000,0);
-            int added=0;
+            int added=0,singles=0,sets=0;
             foreach(var group in groups){
                 if(existing.Any(d=>d.IsHoleCallout() && Near(d.GetDimension2(0).SystemValue,group.Key*2)))continue;
                 var edge=group.OrderBy(e=>Circle(e)[0]).ThenBy(e=>Circle(e)[1]).First();
@@ -121,7 +121,11 @@ namespace SWOffline.Layout {
                 doc.ClearSelection2(true);
                 try {
                     Require(view.SelectEntity(edge,false),"H13 无法定位孔边。");
-                    note=(IDisplayDimension)((IDrawingDoc)doc).AddHoleCallout2(bounds[0]-(compact?.018:.030),y+(group.Count()==1?.027:-.015),0);
+                    // Start distinct diameters on separate rows. Keep all seeds
+                    // in the original search area and recheck after rebuilding.
+                    int row=group.Count()==1?singles++:sets++;
+                    double offset=(group.Count()==1?.027:-.015)-.012*Math.Min(row,2);
+                    note=(IDisplayDimension)((IDrawingDoc)doc).AddHoleCallout2(bounds[0]-(compact?.018:.030),y+offset,0);
                     Require(note!=null && note.IsHoleCallout(),"H14 无法创建原生孔注。");
                 } finally {doc.ClearSelection2(true);}
                 doc.ForceRebuild3(false);
@@ -130,7 +134,7 @@ namespace SWOffline.Layout {
                     note.SetText(prefix,group.Count()+" x "+note.GetText(prefix));
                     doc.ForceRebuild3(false);
                 }
-                Require(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,width*1000,height*1000,gap,out var tries,zones,neighbors)
+                Require(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,width*1000,height*1000,gap,out var tries,zones,neighbors,plainRows:true)
                     !=CalloutPlacement.Result.NeedsReview,"H15 无法避让孔注，请先调整视图空白。");
                 fixedItems.Add(note);
                 added++;

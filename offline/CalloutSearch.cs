@@ -34,6 +34,18 @@ namespace SWOffline.Layout {
     // Only predict the translation of the text. SOLIDWORKS can change the
     // leader and flip the text, so every shortlisted move still needs a rebuild.
     internal static class CalloutSearch {
+        // Text extents on paper can exceed the nominal CAD height. Keep
+        // a half-height gutter between adjacent single-row through notes.
+        internal static bool CrowdedRows(IList<Footprint> a,IList<Footprint> b,double gap){
+            foreach(var x in a)foreach(var y in b){
+                if(x.Low(true)>y.High(true)+gap || y.Low(true)>x.High(true)+gap)continue;
+                double height=Math.Max(x.High(false)-x.Low(false),y.High(false)-y.Low(false));
+                if(Math.Max(x.Low(false)-y.High(false),y.Low(false)-x.High(false))<
+                   Math.Max(gap,height*.5)-1e-8)return true;
+            }
+            return false;
+        }
+
         // Find a free vertical interval before moving by a full 6 mm row.
         // Use whole text boxes and only obstacles that span their X range.
         // The CAD solver still has to validate the actual rerouted leader.

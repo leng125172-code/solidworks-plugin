@@ -5,6 +5,12 @@ using SWOffline.Layout;
 internal static class CalloutSearchCases {
     internal static void Run(Action<bool,string> assert){
         Footprint Box(double x,double y,double w,double h,double a=0)=>new Footprint(new Point(x,y),w,h,a);
+        var upper=new[]{Box(68,80.40,22,4)};
+        bool Crowded(double x,double y,double h=4,double gap=.75)=>
+            CalloutSearch.CrowdedRows(upper,new[]{Box(x,y,17,h)},gap);
+        assert(Crowded(68,85.23) && Crowded(68,75.57),"adjacent through labels exceed paper clearance");
+        assert(!Crowded(68,92.4) && !Crowded(110,80.4),"independent through labels");
+        assert(Crowded(68,86.4,6) && Crowded(68,86.4,4,3),"larger font and configured clearance");
         var empty=Array.Empty<Footprint>();
         var notes=new[]{Box(105,150,30,4),Box(107,144,38,4)};
         var rail=Footprint.Segment(new Point(102,0),new Point(102,297));
