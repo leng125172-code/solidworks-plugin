@@ -101,3 +101,31 @@ class HandedPair(unittest.TestCase):
         first['features'][0]['thread']['hand']='RH'
         with self.assertRaises(ValueError):
             compare_hand(first,second,'gray','gray')
+
+
+class DepthPair(unittest.TestCase):
+    def test_same_wrong_depth_must_not_pass_both_entries(self):
+        from check_installed_bm02 import DEPTH, FINE
+        from compare_bm02_hand import compare as compare_threads
+        first=dict(case='TC-TAP-02',part='BM-02',units='mm',stock=[250,150,25],revision='29.5.1',
+                   engineerHash='A'*64,templateHash='B'*64,probeHash='C'*64,runId='a'*32,fixtureId='b'*32,
+                   files={'demo.SLDPRT':'1'*64},features=[
+                       dict(type=kind,semantic='thread',view='front',geometry=dict(x=x,y=30,diameter=6.8,**geo),
+                            thread=dict(designation='M8',pitch=1.25,tolerance='6H',depth=thread))
+                       for kind,x,thread,geo in (
+                           ('through-hole',35,25,dict(depth=25,through=True,remaining=0)),
+                           ('blind-hole',90,16,dict(depth=20,through=False,remaining=2.957074,
+                                                   fullDepth=22.042926,tipAngle=118)))])
+        second=dict(first,runId='c'*32,fixtureId='d'*32,files={'demo.SLDPRT':'2'*64,'demo.SLDDRW':'3'*64})
+        compare_threads(first,second,'gray','gray',DEPTH)
+        for pair in (FINE,DEPTH[::-1],(DEPTH[0],FINE[1])):
+            with self.assertRaises(ValueError):
+                compare_threads(first,second,'gray','gray',pair)
+        for group,key,bad in (('thread','depth',20),('geometry','depth',16),('geometry','remaining',5),
+                              ('geometry','through',True),('geometry','fullDepth',20),('geometry','x',35)):
+            altered=deepcopy(first['features'])
+            altered[1][group][key]=bad
+            with self.subTest(group=group,key=key),self.assertRaisesRegex(ValueError,'TC-TAP-02'):
+                compare_threads(dict(first,features=altered),dict(second,features=altered),'gray','gray',DEPTH)
+        with self.assertRaisesRegex(ValueError,'printed page'):
+            compare_threads(first,second,'gray','changed',DEPTH)
