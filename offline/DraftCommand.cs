@@ -277,7 +277,14 @@ namespace SWOffline {
                     !note && d.Type2==(int)swDimensionType_e.swDiameterDimension);
             }
             if(!complete)return;
-            if(plan.Stepped)BoreNotes.Verify(layout.Main,true,plan.Slot,plan.Scheduled);
+            if(plan.Stepped){
+                BoreNotes.Verify(layout.Main,true,plan.Slot,plan.Scheduled);
+                if(plan.Scheduled!=null && plan.Scheduled.Any(b=>b.Size.SectionOnly)){
+                    int actual=PlateCoordinates.All(layout.Main).Count(d=>d.IsHoleCallout());
+                    Require(actual==BoreGeometry.PlateGroups(plan.Scheduled).Length,
+                        "H47 复杂孔板仍有拆分引线，请复核反面沉孔与贯穿孔的关联，暂不能交付。");
+                }
+            }
             else if(plan.Holes.Length>0)new ThroughHoles(layout.Main,plan.Holes,plan.Slot).Verify(true);
         }
 

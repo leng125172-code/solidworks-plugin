@@ -15,7 +15,8 @@ namespace SWOffline.Layout {
                 "SWOffline","fixtures",id.ToString("N")+"-h13.log");
             string Field(string s)=>System.Text.RegularExpressions.Regex.Replace(
                 (s??"").Replace("完全贯穿","ALLTHRU").Replace("贯穿","THRU").Replace("钻尖","TIP")
-                .Replace("反面","REAR").Replace("销孔配合","PIN").Replace("°","deg"),@"[^0-9A-Za-z<>_.× -]","?");
+                .Replace("反面","REAR").Replace("销孔配合","PIN").Replace("°","deg")
+                .Replace("锥肩","SHOULDER").Replace("锥度","TAPER").Replace("\r","").Replace("\n","/"),@"[^0-9A-Za-z<>_.:×/ -]","?");
             var items=new[]{Mm(c[0]).ToString(),Mm(c[1]).ToString(),Field(text),
                 Mm(note.GetDimension2(0).SystemValue).ToString()};
             File.AppendAllText(trace,String.Join("|",
@@ -82,6 +83,23 @@ namespace SWOffline.Layout {
                 if(note==null)throw new InvalidDataException("B12 无法创建原生孔注。");
             }finally{doc.ClearSelection2(true);}
             doc.ForceRebuild3(false);
+            if(bore.Size.SectionOnly){
+                if(count!=1)throw new InvalidDataException("H46 多个复杂孔需要分别关联孔口。");
+                // Keep SOLIDWORKS' own multi-row definition and driven value.
+                // Design qualifiers are checked again against the bound
+                // section before review, and after reopening the drawing.
+                var extra=ProfileSuffix(bore.Size);
+                if(extra.Length>0){
+                    int part=(int)swDimensionTextParts_e.swDimensionTextSuffix;
+                    note.SetText(part,note.GetText((int)swDimensionTextParts_e.swDimensionTextSuffixDefinition)+extra);
+                }
+                if(bore.Size.Face==Side.Rear){
+                    int part=(int)swDimensionTextParts_e.swDimensionTextPrefix;
+                    note.SetText(part,"反面 "+note.GetText((int)swDimensionTextParts_e.swDimensionTextPrefixDefinition));
+                }
+                doc.ForceRebuild3(false);
+                return note;
+            }
             var qty=count>1?count+" x ":"";
             if(qty.Length>0 && bore.Size.HasMouth){
                 int above=(int)swDimensionTextParts_e.swDimensionTextCalloutAbove;
@@ -158,7 +176,7 @@ namespace SWOffline.Layout {
             // separate section dimensions for a multi-shoulder bore.
             if(scheduled==null && all.Any(b=>b.Size.NeedsSection))
                 throw new InvalidDataException("H37 轴剖孔缺少逐孔设计依据。");
-            return NoteGroups(all);
+            return scheduled==null?NoteGroups(all):PlateGroups(all);
         }
         internal static int Fill(IModelDoc2 doc,IView view,double[] bounds,double w,double h,double gap,SheetZones zones=null,SlotDimensions opening=null,BoreGeometry[] scheduled=null){
             var groups=Groups(view,opening,scheduled);
@@ -202,6 +220,10 @@ namespace SWOffline.Layout {
                 if(fan && b.Y==topY && above && b.Size.Face!=Side.Rear){
                     cx=px+(px-x)*.55;
                     cy+=Math.Abs(px-x)<rx/2?.012:0;
+                }
+                if(fan && b.Size.SectionOnly && !left){
+                    cx=x+rx+.057;
+                    cy=py+(b.Size.Type==Kind.Stepped?.019:b.Size.Type==Kind.Taper?.006:-.006);
                 }
                 if(opening!=null && b.Size.Type==Kind.Through)cy=py;
                 if(b.Size.Face==Side.Rear){cx=px+(left?-.016:.016);cy=y+ry+(scale>1.5 ? .026 : .038);}
@@ -251,7 +273,7 @@ namespace SWOffline.Layout {
             // Snapshot labels once per inspection. Only managed keys escape
             // this method. A post-write verification always starts fresh.
             var expectedGroups=groups.ToArray();
-            bool definitions=expectedGroups.Any(g=>g.Key.NeedsDefinition);
+            bool definitions=expectedGroups.Length>0;
             var notes=dimensions.Where(d=>d.IsHoleCallout()).Select(d=>{
                 var text=Label(d);
                 var targets=((IAnnotation)d.GetAnnotation()).GetAttachedEntities3() as object[];

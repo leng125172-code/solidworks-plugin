@@ -17,7 +17,7 @@ namespace SWOffline.Layout {
         internal readonly struct Spec {
             internal readonly Kind Type;
             internal readonly Side Face;
-            internal readonly double Pilot,Outer,Depth,TipHeight,TipAngle,Stock,EntryAngle;
+            internal readonly double Pilot,Outer,Depth,TipHeight,TipAngle,Stock,EntryAngle,ShoulderAngle;
             internal readonly HoleProfile.Section[] Steps;
             internal bool SectionOnly=>Type==Kind.Shoulder || Type==Kind.Taper || Type==Kind.Stepped;
             internal bool NeedsDefinition=>!SectionOnly;
@@ -32,6 +32,7 @@ namespace SWOffline.Layout {
             internal Spec(Spec size,HoleDesign.Record r):this(size.Type,size.Face,size.Pilot,size.Outer,size.Depth){
                 Steps=size.Steps;
                 EntryAngle=Math.Round(r.Site.Profile.EntryAngle,6);
+                ShoulderAngle=Math.Round(r.Site.Profile.ShoulderAngle,6);
                 TipHeight=size.TipHeight;Stock=r.Site.Profile.Thickness;
                 TipAngle=Math.Round(r.Site.Profile.TipAngle,6);
                 Basis=r.Basis;Purpose=r.Purpose;Tolerance=r.Tolerance;Nominal=r.Nominal;Pitch=r.Pitch;ThreadDepth=r.ThreadDepth;
@@ -100,6 +101,29 @@ namespace SWOffline.Layout {
         internal static IGrouping<Spec,BoreGeometry>[] NoteGroups(BoreGeometry[] all)=>
             all.Where(b=>!b.Size.SectionOnly)
                 .GroupBy(b=>b.Size).ToArray();
+        // A scheduled hole plate also has native mouth leaders for the
+        // stepped, tapered and conical profiles measured in its sections.
+        internal static IGrouping<Spec,BoreGeometry>[] PlateGroups(BoreGeometry[] all)=>
+            all.GroupBy(b=>b.Size).ToArray();
+        internal static string ProfileSuffix(Spec s){
+            if(!s.SectionOnly || s.Purpose!=HoleDesign.Use.Plain || String.IsNullOrWhiteSpace(s.Basis) ||
+               !(s.Outer>s.Pilot && s.Pilot>0 && s.Stock>0) || s.Face==Side.Both)
+                throw new InvalidDataException("H46 复杂孔缺少加工面或逐孔设计依据。");
+            if(s.Type==Kind.Taper){
+                double ratio=s.Stock/(s.Outer-s.Pilot);
+                if(!(s.Stock==s.Depth && ratio>0 && Math.Abs(ratio-Math.Round(ratio,6))<1e-8))
+                    throw new InvalidDataException("H46 锥孔比例无法准确表达。");
+                return " 锥度1:"+Num(ratio);
+            }
+            if(s.Steps==null || s.Steps.Length<3 || s.Steps[0].A!=s.Outer ||
+               s.Steps.Last().A!=s.Pilot || s.Steps[0].Start!=0 || s.Steps[0].End<=0)
+                throw new InvalidDataException("H46 孔口及台阶深度未核实。");
+            if(s.Type==Kind.Stepped && s.Steps.Last().End==s.Stock)return "";
+            if(s.Type==Kind.Shoulder && s.ShoulderAngle>0 && s.ShoulderAngle<180 &&
+                s.TipAngle>0 && s.TipAngle<180 && s.TipHeight>0 && s.Depth+s.TipHeight<s.Stock)
+                return " 锥肩"+Num(s.ShoulderAngle)+"° 钻尖"+Num(s.TipAngle)+"°";
+            throw new InvalidDataException("H46 台肩角度、深度或贯穿状态无效。");
+        }
         // Two groups can have identical visible text. Resolve the physical
         // attachment first, then validate the label against that group only.
         internal static HashSet<Spec> MatchNotes(IGrouping<Spec,BoreGeometry>[] groups,
@@ -143,6 +167,11 @@ namespace SWOffline.Layout {
                 if(hits.Length!=1)throw new InvalidDataException("B15 孔注未关联到唯一加工面的孔口。");
                 var group=hits[0];
                 if(!matched.Add(group.Key))throw new InvalidDataException("B16 同一孔组存在重复孔注。");
+                if(group.Key.SectionOnly){
+                    if(!n.cut.ProfileMouth(group.Key,group.Count(),n.text,n.upper,n.lower))
+                        throw new InvalidDataException($"H46 X={n.x} Y={n.y} 复杂孔的关联孔径、孔段或设计要求不匹配。");
+                    continue;
+                }
                 if(LabelMatches(group.Key,group.Count(),n.text,n.upper,n.lower) ||
                     n.cut.Matches(group.Key,group.Count(),n.text,n.upper,n.lower))continue;
                 if(group.Key.Purpose==HoleDesign.Use.Plain && !PlainVariablesMatch(group.Key,group.Count(),n.upper,n.lower))

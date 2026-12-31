@@ -12,6 +12,23 @@ internal static class DrillSectionCases {
         foreach(string wrong in new[]{"1.45","(1.44)","(1.4)","(1.45)贯穿","(1.4501)"})
             assert(!NominalText.DrillReference(new[]{wrong},web,2),"invalid web "+wrong);
         assert(!NominalText.DrillReference(new[]{"(0)"},.00003,1),"cannot present zero web");
+        // H13 run 37: ShowParenthesis=true, DisplayReader reports the number only.
+        foreach(var item in new[]{(1.446342369132863,"1.45"),(3.5965575238897558,"3.60"),
+                                  (3.4999999999999996,"3.50"),(5.5965575238897562,"5.60")}){
+            var text=new[]{item.Item2};
+            assert(NominalText.DrillReference(text,item.Item1*.001,2,nativeParentheses:true) &&
+                   !NominalText.DrillReference(text,item.Item1*.001,2) &&
+                   !NominalText.Matches(text,item.Item1*.001,true),"native-only reference "+item.Item2);
+        }
+        assert(NominalText.DrillReference(new[]{"1,45"},web,2,true),"decimal comma native reference");
+        foreach(var invalid in new[]{new[]{"1.44"},new[]{"1.450"},new[]{"1.45贯穿"},new[]{"1.45 mm"},
+                new[]{"1.45)"},new[]{"(1.45"},new[]{"+1.45"},new[]{"1.45e0"},new[]{"1",".45"},
+                new[]{"1.45","贯穿"},new string[]{null},Array.Empty<string>(),null})
+            assert(!NominalText.DrillReference(invalid,web,2,true),"invalid native reference text");
+        assert(!NominalText.DrillReference(new[]{"3.6"},.00359655752,2,true) &&
+               !NominalText.DrillReference(new[]{"1.45"},web,3,true) &&
+               !NominalText.DrillReference(new[]{"1.45"},web,-1,true) &&
+               !NominalText.DrillReference(new[]{"0.00"},.0000001,2,true),"native reference precision");
         BoreGeometry Tap(double x,double y,bool rear=false)=>new BoreGeometry{X=x,Y=y,
             Size=new BoreGeometry.Spec(BoreGeometry.Kind.Blind,rear?BoreGeometry.Side.Rear:BoreGeometry.Side.Front,8.5,0,16,2.553658)};
         void Block(Action test,string label){

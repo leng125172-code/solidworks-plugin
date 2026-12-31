@@ -16,10 +16,15 @@ namespace SWOffline.Layout {
         }
         // Only a verified apex-to-stock reference may use the sheet's display
         // rounding. The model value remains independently checked at full precision.
-        internal static bool DrillReference(string[] fragments,double metres,int digits){
+        internal static bool DrillReference(string[] fragments,double metres,int digits,bool nativeParentheses=false){
             if(digits<0 || digits>8 || !Point.Finite(metres) || metres<=0)return false;
             double printed=Math.Round(metres*1000,digits,MidpointRounding.AwayFromZero);
-            return printed>0 && Matches(fragments,printed*.001,true);
+            if(!Point.Finite(printed) || printed<=0)return false;
+            if(Matches(fragments,printed*.001,true))return true;
+            // SW 2021 sometimes draws the parentheses separately. Accept the
+            // bare span only for a verified reference with its native flag set.
+            return nativeParentheses && fragments?.Length==1 &&
+                fragments[0]?.Trim().Replace(',','.')==printed.ToString("F"+digits,CultureInfo.InvariantCulture);
         }
         // Reference widths can have the suffix inside or outside the
         // parentheses. Never join separate numeric fragments into a new value.

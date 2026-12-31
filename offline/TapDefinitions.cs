@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 
 namespace SWOffline.Layout {
     internal sealed partial class BoreGeometry {
@@ -78,6 +79,25 @@ namespace SWOffline.Layout {
                 cone=conical;
                 stockProfile=stock;
                 diameter=valueMm;prefix=Compact(before);suffix=Compact(after);
+            }
+            internal bool ProfileMouth(Spec s,int count,string label,string upper,string lower){
+                if(!s.SectionOnly || stockProfile || cone!=(s.Type==Kind.Taper) || count!=1 ||
+                    diameter!=s.Outer || !String.IsNullOrWhiteSpace(lower))return false;
+                string extra=Compact(ProfileSuffix(s));
+                string side=s.Face==Side.Rear?"反面":"";
+                string D(double d)=>"<MOD-DIAM>"+Num(d);
+                string Z(double z)=>"<HOLE-DEPTH>"+Num(z);
+                string head="",before=side+"<MOD-DIAM>",after="贯穿";
+                if(!cone){
+                    before=side+"<HOLE-SPOT><MOD-DIAM>";
+                    after=Z(s.Steps[0].End);
+                    head=D(s.Pilot)+(s.Type==Kind.Shoulder?Z(s.Depth):"贯穿");
+                    if(s.Type==Kind.Stepped)
+                        head+=String.Concat(s.Steps.Skip(1).Take(s.Steps.Length-2).Reverse().Select(w=>D(w.A)+Z(w.End)));
+                }
+                string Flatten(string t)=>Compact(t).Replace("\r","").Replace("\n","");
+                return Flatten(upper)==head && prefix==before && suffix==after+extra &&
+                    Flatten(label)==head+before+Num(s.Outer)+after+extra;
             }
             internal bool RearMouth(Spec s,string label,string upper,string lower){
                 return !stockProfile && !cone && s.Type==Kind.Counterbore && s.Face==Side.Rear &&

@@ -87,16 +87,18 @@ namespace SWOffline.Layout {
                         type==swDimensionType_e.swHorLinearDimension || type==swDimensionType_e.swVertLinearDimension)){
                         var dim=d.GetDimension2(0);
                         var fragments=snapshot.Text.Select(f=>f.Text).ToArray();
-                        bool drill=dim!=null && drillRefs!=null &&
+                        bool reference=d.ShowParenthesis;
+                        bool overridden=d.GetOverride();
+                        bool ordinate=type==swDimensionType_e.swOrdinateDimension ||
+                            type==swDimensionType_e.swHorOrdinateDimension || type==swDimensionType_e.swVertOrdinateDimension;
+                        bool drill=dim!=null && !overridden && drillRefs!=null &&
                             view.Type==(int)swDrawingViewTypes_e.swDrawingSectionView &&
                             drillRefs.TryGetValue(label,out double verified) && Math.Abs(verified-dim.SystemValue)<1e-12 &&
-                            (d.ShowParenthesis?NominalText.DrillReference(fragments,verified,drillDigits):
+                            (reference?NominalText.DrillReference(fragments,verified,drillDigits,nativeParentheses:!ordinate):
                                 StepWitness.DiameterText(fragments,verified,true) || StepWitness.DiameterText(fragments,verified,false));
-                        if(dim==null || d.GetOverride() ||
-                            (!drill && !NominalText.Matches(fragments,dim.SystemValue,d.ShowParenthesis) &&
-                             !(d.ShowParenthesis && type!=swDimensionType_e.swOrdinateDimension &&
-                               type!=swDimensionType_e.swHorOrdinateDimension && type!=swDimensionType_e.swVertOrdinateDimension &&
-                               NominalText.Through(fragments,dim.SystemValue,true))))
+                        if(dim==null || overridden ||
+                            (!drill && !NominalText.Matches(fragments,dim.SystemValue,reference) &&
+                             !(reference && !ordinate && NominalText.Through(fragments,dim.SystemValue,true))))
                             report.Add("P03 线性或坐标尺寸显示与关联值不符或无法核对，请检查精度、单位和覆盖值　"+label,ann);
                     }
                     foreach(var f in snapshot.Text)report.MinTextMm=Math.Min(report.MinTextMm,f.RawHeight*1000);

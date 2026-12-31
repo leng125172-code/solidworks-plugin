@@ -157,9 +157,7 @@ namespace SWOffline {
                 var views=new PlateViews(drawing,true,true);
                 var pattern=new Pattern(views.Main);
                 if(scheduled)Require(pattern.Scheduled!=null,"H20 逐孔清单与工程图不匹配。");
-                // A multi-stage or tapered bore can be fully defined in its
-                // section. Do not request a second annotation for those sites.
-                int required=pattern.Scheduled?.Count(b=>!b.Size.SectionOnly)??pattern.Holes.Length;
+                int required=pattern.Scheduled?.Length??pattern.Holes.Length;
                 PlateConsent.CheckCoverage(views.Main.Name,required,callouts.Value);
                 CheckPlateNotes(views,pattern,true);
                 if(pattern.Rear)PlateViews.CheckRearEdges(views.Main);
