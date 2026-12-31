@@ -25,6 +25,8 @@ namespace SWOffline.Layout {
         public bool ThroughWidthsOverlap(Mark other,double gap)=>
             throughWidth && other.throughWidth && verticalText==other.verticalText &&
             WidthLineHits(other,verticalText,gap);
+        public bool LeaderHitsLeader(Mark other,double gap)=>
+            hole && other.hole && Footprint.LeaderConflict(Lines,other.Lines,gap);
         public bool LeaderHitsDimension(Mark other,double gap)=>
             ((hole && other.linear) || (linear && other.hole)) &&
             Lines.Any(a=>other.Lines.Any(b=>a.Conflicts(b,gap)));

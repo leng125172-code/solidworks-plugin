@@ -21,7 +21,7 @@ namespace SWOffline.Layout {
             foreach(var other in others){
                 var fixedMark=new Mark(other,DisplayReader.Read(other));
                 if(fixedMark.Review.Count!=0 || mark.TextHits(fixedMark,gap) || mark.LeaderHitsDimension(fixedMark,gap) ||
-                   mark.Crosses(fixedMark,gap) || fixedMark.Crosses(mark,gap))return false;
+                   mark.LeaderHitsLeader(fixedMark,gap) || mark.Crosses(fixedMark,gap) || fixedMark.Crosses(mark,gap))return false;
             }
             return true;
         }

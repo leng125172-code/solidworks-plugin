@@ -31,8 +31,35 @@ namespace SWOffline.Layout {
             int side=col<2?-1:1;
             bool outer=col==0 || col==3;
             if(row==0)return new Point(side*(outer?halfW+35:halfW*.65),halfH+(outer?25:35));
-            double level=row==1?(outer?9:25):(outer?-halfH+9:-9);
+            // Leave room for the two rows below a stepped hole's shelf.
+            // Keep the outer hole below the inner leader on the same row.
+            double level=row==1?(outer?8:26):(outer?-halfH+9:-9);
             return new Point(side*(halfW+(side<0?50:57)),level);
+        }
+        // Paper millimetres. Keep the layout and native ordinate placement in sync.
+        internal const double GridXOffset=20, GridYOffset=95, GridSideSpace=110;
+        internal static bool UseGrid(BoreGeometry[] bores,double halfW,double halfH,double sideSpace)=>
+            sideSpace>=GridSideSpace && bores?.Length==12 && GridLanding(bores,bores[0],halfW,halfH).HasValue;
+
+        // The lower rail, right rail and side thickness occupy separate bands.
+        // Reserving a full rectangular border on all four sides obscures the
+        // usable strip between the fixed notes and the tolerance table.
+        static bool FitsGrid(SheetZones zones,double x,double y,double sideX,double halfW,double halfH,
+            double halfT,Footprint axon,double gap){
+            double right=x+halfW;
+            var plate=new Footprint(new Point(x,y),2*halfW,2*halfH,0);
+            var side=new Footprint(new Point(sideX,y),2*halfT,2*halfH,0);
+            if(zones.Conflict(new[]{plate,side},5)!=null || side.Conflicts(axon,Math.Max(5,gap)))return false;
+            var marks=new[]{
+                // Left/right callouts and the highest row (35 mm plus text).
+                new Footprint(new Point(x,y+16),2*halfW+152,2*halfH+52,0),
+                new Footprint(new Point(x,y-halfH-(GridXOffset+6)/2),2*halfW+12,GridXOffset+6,0),
+                new Footprint(new Point(right+(GridYOffset+7)/2,y),GridYOffset+7,2*halfH+8,0),
+                // Top of model to thickness text, including the view outline allowance.
+                new Footprint(new Point(sideX,y+halfH+13),Math.Max(30,2*halfT+10),26,0)
+            };
+            return zones.Conflict(marks,gap)==null && marks.All(m=>!m.Conflicts(axon,gap)) &&
+                marks.Take(3).All(m=>!m.Conflicts(side,5) && !m.Conflicts(marks[3],gap));
         }
         internal static string Ratio(double scale){
             // Avoid rounding common fractional scales in the confirmation dialog.
@@ -136,6 +163,12 @@ namespace SWOffline.Layout {
                             // The thickness mark is above the side view. R2
                             // leaves a small clear gap below it for the axon.
                             var side=new Footprint(new Point(sideX,frontY+(threeViews?16:12)),sw,sh,0);
+                            if(threeViews && zones.FourCorners &&
+                               UseGrid(bores,width*k/2,height*k/2,sideX-frontX-(width+thickness)*k/2)){
+                                if(frontY>isoY && FitsGrid(zones,frontX,frontY,sideX,width*k/2,height*k/2,thickness*k/2,axon,gap))
+                                    return new SheetPlan(frontX,frontY,sideX,sideX,isoY,k,ratio,widthOnAxis:true);
+                                continue;
+                            }
                             if(frontX>=sideX || frontY<=isoY || !Available(main,2) || !Available(side,5) ||
                                main.Conflicts(side,5) || main.Conflicts(axon,5) || side.Conflicts(axon,threeViews?Math.Max(5,gap):5))continue;
                             if(threeViews)

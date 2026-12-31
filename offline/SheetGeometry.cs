@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace SWOffline.Layout {
     // All coordinates and clearances are millimetres on the sheet.
@@ -78,6 +79,14 @@ namespace SWOffline.Layout {
             }
             if(!Separated(b,u)&&!Separated(b,v)&&!Separated(b,b.u)&&!Separated(b,b.v))return 0;
             return Math.Sqrt(Math.Min(CornerGapSquared(b),b.CornerGapSquared(this)));
+        }
+        // Only compare segments belonging to distinct hole annotations.
+        // The underline and elbow of one native callout intentionally meet.
+        internal static bool LeaderConflict(IList<Footprint> a,IList<Footprint> b,double gap){
+            foreach(var first in a)
+                foreach(var second in b)
+                    if(first.Conflicts(second,gap))return true;
+            return false;
         }
         public bool Conflicts(Footprint other,double clearanceMm){
             if(!Point.Finite(clearanceMm)||clearanceMm<0)throw new ArgumentOutOfRangeException();

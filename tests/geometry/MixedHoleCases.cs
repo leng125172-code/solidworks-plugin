@@ -45,6 +45,19 @@ internal static class MixedHoleCases {
         assert(grid[5].X<-60 && grid[5].Y>grid[4].Y && grid[5].Y<30 &&
             grid[6].X>60 && grid[6].Y>grid[7].Y && grid[6].Y<30 &&
             grid[9].Y>grid[8].Y && grid[10].Y>grid[11].Y,"H13 middle leaders stay below top holes");
+        // The two middle-right leaders on the installed round 47 sheet
+        // crossed even though every text rectangle was clear.
+        Footprint[] Leader(double x,double y,double a,double b)=>new[]{
+            Footprint.Segment(new Point(x,y),new Point(a,b)),
+            Footprint.Segment(new Point(a,b),new Point(298,b))};
+        var stepLead=Leader(192,177,274,197);
+        var taperLead=Leader(219,178,266,214);
+        assert(Footprint.LeaderConflict(stepLead,taperLead,.75) &&
+               Footprint.LeaderConflict(taperLead,stepLead,.75),"intersecting native leaders");
+        assert(!Footprint.LeaderConflict(stepLead,Leader(220,176,266,182),.75),
+            "noncrossing native leaders");
+        assert(Footprint.LeaderConflict(stepLead,Leader(233,187.5,270,188),.75),
+            "leader clearance includes near misses");
         assert(!SheetPlan.GridLanding(bores.Take(11).Append(bores[0]).ToArray(),bores[0],60,45).HasValue &&
             !SheetPlan.GridLanding(bores,bores[0],30,22.5).HasValue,"do not reuse on missing or reduced grids");
         var notes=BoreGeometry.NoteGroups(bores).Select(g=>Expected(g.Key,g.Count())).ToArray();
@@ -171,7 +184,30 @@ internal static class MixedHoleCases {
         Reject("P02",()=>SheetPlan.Plate(factory,true,80000,50000,8000,null,out _,out _,out _));
         var standard=SheetPlan.WithCuts(120,90,20,420,297,seed.Zones(),true,1,bores,.75);
         assert(!seed.fourCorners && standard!=null && standard.Scale>=.5,"H13 standard GB-A3 preplan");
-        var zones=CornerProfile.Create(seed,"H13").Zones();
+        var corners=CornerProfile.Create(seed,"H13");
+        var saved=new ProfileSet{Default=corners.name,profiles={seed,portrait,corners}};
+        var chosen=SheetPlan.Plate(saved,false,120,90,20,bores,out paper,out reason,out offer);
+        assert(paper==corners && !offer && reason=="" && chosen.Scale==1 && chosen.IsoScale==.4,
+            $"H13 saved four-corner selection and scale {chosen.Scale}, {chosen.IsoScale}");
+        assert(chosen.X==170 && chosen.Y==175 && chosen.SideX==351 && chosen.IsoY==98,
+            $"R2 grid keeps the approved anchors with four corners {chosen.X}, {chosen.Y}, {chosen.SideX}, {chosen.IsoY}, gap {corners.clearanceMm}");
+        assert(SheetPlan.UseGrid(bores,60,45,110) && !SheetPlan.UseGrid(bores,60,45,109.9) &&
+            !SheetPlan.UseGrid(bores,30,22.5,110) && !SheetPlan.UseGrid(null,60,45,110),
+            "same rail clearance at planning and creation");
+        foreach(var cell in new[]{(x:120,y:109),(x:324,y:201),(x:350,y:242),(x:350,y:95)}){
+            var occupied=corners.Copy("reserved");
+            occupied.reserved.Add(new ReservedArea{name="extra",x=cell.x,y=cell.y,width=2,height=2});
+            var other=SheetPlan.WithCuts(120,90,20,420,297,occupied.Zones(),false,1,bores,.75);
+            assert(other==null || other.X!=chosen.X || other.Y!=chosen.Y || other.SideX!=chosen.SideX,
+                "grid must move or reject blocked ordinate, thickness or axon: "+cell);
+        }
+        var blocked=corners.Copy("blocked");
+        blocked.reserved.Add(new ReservedArea{name="blocked",x=10,y=10,width=400,height=277});
+        saved.profiles.Add(blocked);
+        saved.Default=blocked.name;
+        Reject("P02",()=>SheetPlan.Plate(saved,false,120,90,20,bores,out _,out _,out _));
+        assert(saved.Default==blocked.name && !seed.fourCorners,"no fallback to factory or mutation");
+        var zones=corners.Zones();
         var plan=SheetPlan.WithCuts(120,90,20,420,297,zones,true,1,bores,.75);
         assert(plan!=null,"H13 preplan on A3");
         foreach(var layout in new[]{mixed,standard,plan}){

@@ -318,12 +318,11 @@ namespace SWOffline {
             var left=SheetAt(plan.Datum[0],0);
             var right=SheetAt(plan.Far[0],0);
             var bottom=SheetAt(plan.Datum[1],1);
-            bool grid=draft.PartSource!=null && plan.Scheduled!=null && plan.Scheduled.Length==12 &&
-                SheetPlan.GridLanding(plan.Scheduled,plan.Scheduled[0],(right-left)*500,(y-bottom)*1000).HasValue &&
-                layout.Side!=null && new ViewEnvelope(layout.Side).Left-right*1000>=110;
+            bool grid=layout.Side!=null && SheetPlan.UseGrid(plan.Scheduled,(right-left)*500,(y-bottom)*1000,
+                new ViewEnvelope(layout.Side).Left-right*1000);
             for(int axis=0;axis<2;axis++){
-                var px=axis==0?x:grid?right+.095:Math.Min(bounds[2]+.026,right+.031);
-                var py=axis==0?(grid?bottom-.020:Math.Max(bounds[1]-.028,bottom-.033)):y;
+                var px=axis==0?x:grid?right+SheetPlan.GridYOffset*.001:Math.Min(bounds[2]+.026,right+.031);
+                var py=axis==0?(grid?bottom-SheetPlan.GridXOffset*.001:Math.Max(bounds[1]-.028,bottom-.033)):y;
                 // The bottom extension of an existing height would run through
                 // the ordinate zero. Put a new Y group on the free side.
                 if(axis==1 && PlateCoordinates.Axis(v,1).Count==0 && PlateCoordinates.All(v).Any(d=>{
