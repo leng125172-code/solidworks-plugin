@@ -280,6 +280,7 @@ namespace SWOffline.Layout {
             // Fan the top row out in X order. Sending the two right-hand
             // features to the same corner can reverse their leaders.
             var fan=scheduled?.Length>1 && SheetPlan.ThreeViewPlate(scheduled);
+            var rows=new int[2,2];
             var topY=fan?scheduled.Max(q=>q.Y):0;
             var rims=ProjectRims(view,groups);
             int added=0;
@@ -319,12 +320,21 @@ namespace SWOffline.Layout {
                     cx=x+target.X*.001;
                     cy=y+target.Y*.001;
                 }
+                // Single-line through notes around the same corner can share
+                // an initial elbow. Separate those rows before CAD sizes the
+                // leaders, then check their actual extents after the rebuild.
+                bool singleRow=b.Size.Type==Kind.Through &&
+                    (b.Size.Purpose==HoleDesign.Use.Plain || BoundTap(b.Size));
+                if(singleRow && !fan && opening==null && b.Size.Face==Side.Both){
+                    int row=rows[left?0:1,above?0:1]++;
+                    cy+=(above?1:-1)*CalloutSearch.RowOffsetMm(row)*.001;
+                }
                 var note=Add(doc,view,b,group.Count(),cx,cy);
                 if(group.Count()==1 && b.Size.Type==Kind.Counterbore && b.Size.Face==Side.Rear &&
                     !String.IsNullOrWhiteSpace(b.Size.Basis))
                     CompleteRearCut(doc,view,b,note);
                 bool HitsRim(IList<Footprint> lines)=>rims?.Hit(b.X,b.Y,lines)!=null;
-                if(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,w*1000,h*1000,gap,out var tries,zones,neighbors,HitsRim)==CalloutPlacement.Result.NeedsReview)
+                if(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,w*1000,h*1000,gap,out var tries,zones,neighbors,HitsRim,separateRows:singleRow)==CalloutPlacement.Result.NeedsReview)
                     throw new InvalidDataException("B18 孔注空间不足，请核对孔中心 X="+Num(b.X)+" Y="+Num(b.Y)+" mm。");
                 fixedItems.Add(note);
                 added++;

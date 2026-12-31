@@ -125,6 +125,7 @@ function Assert-BM02Session($Report,[bool]$Delivered) {
            'observationSeconds','monitorDuringClose','remainingPids','monitorPids'
     if($Delivered){
         $expected.status='passed'
+        if($Report.mode -ceq 'engbm02tappart'){$expected.mode='engbm02tappart'}
         $yes+='bm02FilesVerified'
     }else{
         $expected.status='failed'
@@ -209,6 +210,14 @@ function Assert-BM02Delivery($Report) {
             Thickness='15';Widths='250';X='0,35,90';XOverrides='0';XRefs='E/E+S/E+S'
             Y='0,30,150';YOverrides='0';YRefs='E/E+S/E+E';Marks='D5:THRU,D6.8:THRU'
             Printed0="<MOD-DIAM>5$through";Printed1="<MOD-DIAM>6.80$through";References='verified'}
+    if($Report.mode -ceq 'engbm02tappart'){
+        $facts.bm02Bound='tap-through-2'
+        $facts.bm02TapDesign='M6x1-6H:15/M8x1.25-6H:15'
+        $view.Threads='2'
+        $view.Marks='M6,M8'
+        $view.Printed0='M6'
+        $view.Printed1='M8'
+    }
     foreach($prefix in 'bm02Work','bm02Saved'){
         foreach($key in $view.Keys){$facts[$prefix+$key]=$view[$key]}
     }

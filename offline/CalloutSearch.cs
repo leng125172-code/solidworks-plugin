@@ -34,6 +34,10 @@ namespace SWOffline.Layout {
     // Only predict the translation of the text. SOLIDWORKS can change the
     // leader and flip the text, so every shortlisted move still needs a rebuild.
     internal static class CalloutSearch {
+        // Seed a small number of separate rows in paper millimeters. For
+        // larger sets the placement search picks a clear row after rebuild.
+        internal static double RowOffsetMm(int index)=>12*Math.Min(index,2);
+
         // Text extents on paper can exceed the nominal CAD height. Keep
         // a half-height gutter between adjacent single-row through notes.
         internal static bool CrowdedRows(IList<Footprint> a,IList<Footprint> b,double gap){

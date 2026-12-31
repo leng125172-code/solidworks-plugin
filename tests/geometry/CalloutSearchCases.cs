@@ -11,6 +11,15 @@ internal static class CalloutSearchCases {
         assert(Crowded(68,85.23) && Crowded(68,75.57),"adjacent through labels exceed paper clearance");
         assert(!Crowded(68,92.4) && !Crowded(110,80.4),"independent through labels");
         assert(Crowded(68,86.4,6) && Crowded(68,86.4,4,3),"larger font and configured clearance");
+        // Paper coordinates of the two narrow M6/M8 boxes from a failed
+        // paired drawing. Their paper height exceeded their shelf pitch.
+        var first=new[]{Box(58.50,158.523,3.617,5.096)};
+        bool TapSpacing(double dy)=>CalloutSearch.CrowdedRows(first,
+            new[]{Box(58.50,158.523+dy,3.617,5.096)},.75);
+        assert(TapSpacing(4.751) && TapSpacing(-4.751),"adjacent narrow tap rows overlap on paper");
+        assert(CalloutSearch.RowOffsetMm(0)==0 && !TapSpacing(CalloutSearch.RowOffsetMm(1)) &&
+            !TapSpacing(-CalloutSearch.RowOffsetMm(1)) && CalloutSearch.RowOffsetMm(8)==24,
+            "separate top and bottom rows within the bounded seed area");
         var empty=Array.Empty<Footprint>();
         var notes=new[]{Box(105,150,30,4),Box(107,144,38,4)};
         var rail=Footprint.Segment(new Point(102,0),new Point(102,297));

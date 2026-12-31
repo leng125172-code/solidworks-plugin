@@ -10,7 +10,7 @@ namespace SWOffline.Layout {
         public enum Result { Unchanged, Placed, NeedsReview }
         static bool Clear(IDisplayDimension item,IList<IDisplayDimension> others,
                           Footprint view,double w,double h,double gap,SheetZones zones,ViewEnvelope[] neighbors,
-                          Func<IList<Footprint>,bool> hitsRim,bool plainRows){
+                          Func<IList<Footprint>,bool> hitsRim,bool separateRows){
             var mark=new Mark(item,DisplayReader.Read(item));
             if(!item.IsHoleCallout() || mark.Review.Count!=0 || ((IAnnotation)item.GetAnnotation()).IsDangling())return false;
             if(hitsRim!=null && hitsRim(mark.Lines))return false;
@@ -20,7 +20,7 @@ namespace SWOffline.Layout {
             if(mark.Text.Any(t=>!t.Inside(w,h,gap)||t.Conflicts(view,gap)))return false;
             foreach(var other in others){
                 var fixedMark=new Mark(other,DisplayReader.Read(other));
-                if(plainRows && other.IsHoleCallout() && CalloutSearch.CrowdedRows(mark.Text,fixedMark.Text,gap))return false;
+                if(separateRows && other.IsHoleCallout() && CalloutSearch.CrowdedRows(mark.Text,fixedMark.Text,gap))return false;
                 if(fixedMark.Review.Count!=0 || mark.TextHits(fixedMark,gap) || mark.LeaderHitsDimension(fixedMark,gap) ||
                    mark.LeaderHitsLeader(fixedMark,gap) || mark.Crosses(fixedMark,gap) || fixedMark.Crosses(mark,gap))return false;
             }
@@ -30,7 +30,7 @@ namespace SWOffline.Layout {
         public static Result TryPlace(IModelDoc2 doc,IDisplayDimension item,
             IList<IDisplayDimension> others,Footprint view,double w,double h,
             double gap,out int attempts,SheetZones zones=null,ViewEnvelope[] neighbors=null,
-            Func<IList<Footprint>,bool> hitsRim=null,bool plainRows=false){
+            Func<IList<Footprint>,bool> hitsRim=null,bool separateRows=false){
             attempts=0;
             var ann=(IAnnotation)item.GetAnnotation();
             if(!item.IsHoleCallout() || ann.IsDangling())return Result.NeedsReview;
@@ -38,7 +38,7 @@ namespace SWOffline.Layout {
             var anchors=others.Select(o=>new Mark(DisplayReader.Read(o))).ToArray();
             if(initial.Review.Count>0 || anchors.Any(o=>o.Review.Count>0))
                 return Result.NeedsReview;
-            if(Clear(item,others,view,w,h,gap,zones,neighbors,hitsRim,plainRows))return Result.Unchanged;
+            if(Clear(item,others,view,w,h,gap,zones,neighbors,hitsRim,separateRows))return Result.Unchanged;
             var origin=(double[])ann.GetPosition();
             double mm=item.GetDimension2(0).SystemValue*1000;
             // Exhaust nearby candidates before a larger move. The same-view
@@ -59,7 +59,7 @@ namespace SWOffline.Layout {
                 bool moved=ann.SetPosition2(origin[0]+delta.X*.001,origin[1]+delta.Y*.001,origin[2]);
                 doc.ForceRebuild3(false);
                 if(moved && Math.Abs(item.GetDimension2(0).SystemValue*1000-mm)<.001 &&
-                   Clear(item,others,view,w,h,gap,zones,neighbors,hitsRim,plainRows))return Result.Placed;
+                   Clear(item,others,view,w,h,gap,zones,neighbors,hitsRim,separateRows))return Result.Placed;
             }
             if(!ann.SetPosition2(origin[0],origin[1],origin[2]))
                 throw new InvalidOperationException("Discard working copy: rollback refused");

@@ -124,7 +124,7 @@ namespace SWOffline.Layout {
                     // Start distinct diameters on separate rows. Keep all seeds
                     // in the original search area and recheck after rebuilding.
                     int row=group.Count()==1?singles++:sets++;
-                    double offset=(group.Count()==1?.027:-.015)-.012*Math.Min(row,2);
+                    double offset=(group.Count()==1?.027:-.015)-CalloutSearch.RowOffsetMm(row)*.001;
                     note=(IDisplayDimension)((IDrawingDoc)doc).AddHoleCallout2(bounds[0]-(compact?.018:.030),y+offset,0);
                     Require(note!=null && note.IsHoleCallout(),"H14 无法创建原生孔注。");
                 } finally {doc.ClearSelection2(true);}
@@ -134,7 +134,7 @@ namespace SWOffline.Layout {
                     note.SetText(prefix,group.Count()+" x "+note.GetText(prefix));
                     doc.ForceRebuild3(false);
                 }
-                Require(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,width*1000,height*1000,gap,out var tries,zones,neighbors,plainRows:true)
+                Require(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,width*1000,height*1000,gap,out var tries,zones,neighbors,separateRows:true)
                     !=CalloutPlacement.Result.NeedsReview,"H15 无法避让孔注，请先调整视图空白。");
                 fixedItems.Add(note);
                 added++;
