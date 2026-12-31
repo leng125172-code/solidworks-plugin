@@ -81,6 +81,19 @@ namespace SWOffline.Layout {
             return Quote(tap)+"\r\n"+live;
         }
 
+        // A lookup hint only. The complete expression, feature owners,
+        // attachments and evaluated fragments are verified independently.
+        internal static string CompoundPilotName(string linked){
+            var rows=linked?.Replace("\r\n","\n").Split('\n');
+            if(rows==null || rows.Length!=2 || rows[0].Length<5 ||
+                !rows[0].StartsWith("\"",StringComparison.Ordinal) || !rows[0].EndsWith("\"",StringComparison.Ordinal) ||
+                !rows[1].StartsWith("\"",StringComparison.Ordinal) || !rows[1].EndsWith("\"",StringComparison.Ordinal) ||
+                !(rows[1].Contains("\" X \"") || rows[1].Contains("\"<HOLE-DEPTH>\"")))return null;
+            var name=rows[0].Substring(1,rows[0].Length-2);
+            return name.IndexOfAny(new[]{'"','\r','<','>'})<0 && name.Contains("@") &&
+                name.Split('@').All(p=>!String.IsNullOrWhiteSpace(p))?name:null;
+        }
+
         internal static bool CompoundLinked(Spec s,string expr,string linked,string[] fragments){
             if(String.IsNullOrEmpty(expr) || linked==null || linked.Replace("\r\n","\n")!=expr.Replace("\r\n","\n") ||
                 fragments==null || fragments.Length<2 || fragments.Any(String.IsNullOrWhiteSpace))return false;

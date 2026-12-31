@@ -51,8 +51,24 @@ namespace SWOffline.Layout {
         // Do not treat a hidden dimension by itself as a completed callout.
         internal static Pair[] Pairs(IView view,IEnumerable<IDisplayDimension> dimensions=null){
             var hidden=(dimensions??PlateCoordinates.All(view)).Where(d=>d.IsHoleCallout() && Ann(d).Visible==Hidden).ToArray();
-            if(!hidden.Any(d=>Before(d)=="<hw-threaddesc>"))return Array.Empty<Pair>();
             var notes=(view.GetNotes() as object[]??Array.Empty<object>()).OfType<INote>().ToArray();
+            var linkedPilots=notes.Select(n=>CompoundPilotName(n.PropertyLinkedText)).Where(n=>n!=null).ToArray();
+            if(linkedPilots.Length>0){
+                // Do not rely solely on the ordinary display dimension walk
+                // for hidden sources. Restrict enumeration to this view.
+                var found=new List<IDisplayDimension>();
+                for(var a=view.GetFirstAnnotation3() as IAnnotation;a!=null;a=a.GetNext3() as IAnnotation){
+                    if(a.Visible!=Hidden || a.GetType()!=(int)swAnnotationType_e.swDisplayDimension)continue;
+                    if(a.GetSpecificAnnotation() is IDisplayDimension d && d.IsHoleCallout())found.Add(d);
+                }
+                var known=new HashSet<string>(hidden.Select(d=>d.GetNameForSelection()),StringComparer.Ordinal);
+                Require(found.Select(d=>d.GetNameForSelection()).Distinct(StringComparer.Ordinal).Count()==found.Count,
+                    "重复引用");
+                hidden=hidden.Concat(found.Where(d=>!known.Contains(d.GetNameForSelection()))).ToArray();
+                Require(linkedPilots.All(name=>hidden.Count(d=>d.GetNameForSelection()==name &&
+                    Before(d)=="<hw-threaddesc>")==1),"合注缺失或重复");
+            }
+            if(!hidden.Any(d=>Before(d)=="<hw-threaddesc>"))return Array.Empty<Pair>();
             var result=new List<Pair>();
             foreach(var pilot in hidden.Where(d=>Before(d)=="<hw-threaddesc>")){
                 string first="\""+pilot.GetNameForSelection()+"\"\n";

@@ -72,6 +72,11 @@ internal static class CompoundWizardCases {
         const string tapName="RD1@View",rimName="RD2@View",run="D1@Cut@Plate",angle="D2@Cut@Plate";
         var coneExpr=CompoundExpression(chamfer,tapName,rimName,new[]{(angle,Math.PI/4,true),(run,.001,false)});
         var stepExpr=CompoundExpression(protective,tapName,rimName,new[]{(run,.005,false)});
+        assert(CompoundPilotName(coneExpr)==tapName && CompoundPilotName(stepExpr.Replace("\r",""))==tapName,
+            "recover the native pilot reference of both linked entries");
+        foreach(var invalid in new[]{null,"","M6\n1 X 45°","\"RD1@View\"\n普通注释",
+            coneExpr+"\nextra",stepExpr.Replace("RD1@View","@View"),coneExpr.Replace("RD1@View","RD1")})
+            assert(CompoundPilotName(invalid)==null,"unrelated or malformed notes cannot identify a hidden source");
         assert(coneExpr=="\"RD1@View\"\r\n\"D1@Cut@Plate\" X \"D2@Cut@Plate\"" &&
             stepExpr=="\"RD1@View\"\r\n\"RD2@View\"<HOLE-DEPTH>\"D1@Cut@Plate\"","TC-TAP-04 live cut depth, angle and diameter");
         assert(CompoundLinked(chamfer,coneExpr,coneExpr.Replace("\r",""),new[]{"M6","1","X","45°"}) &&
