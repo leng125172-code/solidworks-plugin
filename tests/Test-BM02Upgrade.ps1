@@ -16,7 +16,7 @@ $parseErrors=$null
 $path=(Resolve-Path -LiteralPath $UpgradeScript).ProviderPath
 $ast=[System.Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$parseErrors)
 if($parseErrors.Count){throw 'Upgrade script parse failure'}
-foreach($name in 'Assert-Plain','Digest','Assert-BM02Session','Assert-BM02Failure','Assert-BM02Delivery'){
+foreach($name in 'Assert-Plain','Digest','Get-BM02CompoundFailurePins','Assert-BM02Session','Assert-BM02Failure','Assert-BM02Delivery'){
     $definitions=@($ast.EndBlock.Statements | Where-Object {
         $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -ceq $name
     })
@@ -73,14 +73,30 @@ if($original.status -ceq 'failed'){
         Reject engineerHash ('0'*64)
         Reject templateHash ('0'*64)
         Reject probeHash ('0'*64)
-        Reject process 3229
-        Reject monitorCorePercent 1.177
+        Reject process ($original.process + 1)
+        Reject monitorCorePercent ($original.monitorCorePercent + 0.001)
         Reject commandIds '41771,41770,41773'
         Reject probeCleanup $true
         Reject bm02Bound 'plain-through-2' -Trial
         Reject bm02Blockers 'H10' -Trial
         Reject bm02RejectedSite 'T02' -Trial
         Reject bm02Rejection 'Rim-39/neighbor-0/below-39/aim-1' -Trial
+        # Another authorized clean exit cannot supply this run's identity.
+        $pins=Get-BM02CompoundFailurePins
+        foreach($otherRun in $pins.Keys){
+            if($otherRun -ceq $StepRun){continue}
+            $other=$pins[$otherRun]
+            foreach($key in 'probeHash','engineerHash'){
+                if($other[$key] -cne $original.$key){Reject $key $other[$key]}
+            }
+            foreach($key in 'fixtureId','partHash','bm02Rejection'){
+                if($other[$key] -cne $original.trial.$key){Reject $key $other[$key] -Trial}
+            }
+            & {
+                $StepRun=$otherRun
+                Reject runId $StepRun
+            }
+        }
         # Even matching the caller's run ID cannot authorize a new B18.
         & {
             $StepRun='0'*32

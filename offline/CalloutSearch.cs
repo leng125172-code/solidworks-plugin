@@ -48,6 +48,22 @@ namespace SWOffline.Layout {
             return CalloutSearch.FrontCompound(b.Size) &&
                 Math.Abs(Math.Sqrt(delta.Dot(delta))-b.Size.Outer*Scale/2)<.08;
         }
+        // SW 2021 linked notes can report the text end first. Accept only
+        // a unique endpoint on this opening. Never snap to the nearest hole.
+        internal bool Leader(BoreGeometry b,double[] xyz,out Point tip,out Point adjacent,out double z){
+            tip=adjacent=default(Point);
+            z=0;
+            if(xyz==null || xyz.Length<6 || xyz.Length%3!=0 || !xyz.All(Point.Finite))return false;
+            Point At(int k)=>new Point(xyz[k]*1000,xyz[k+1]*1000);
+            int last=xyz.Length-3;
+            bool firstOn=OnRim(b,At(0));
+            if(firstOn==OnRim(b,At(last)))return false;
+            int at=firstOn?0:last;
+            tip=At(at);
+            adjacent=At(firstOn?3:last-3);
+            z=xyz[at+2];
+            return true;
+        }
         // Match the independent PDF check's 0.25 mm paper clearance.
         // Exempt only the physical axis the callout is attached to.
         internal BoreGeometry Hit(double x,double y,IList<Footprint> lines){

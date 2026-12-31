@@ -113,6 +113,29 @@ function Assert-H07Delivery($Report) {
        (Digest "$install\templates.json") -ne $Report.templateHash -or
        $Report.probeHash -eq $Report.engineerHash){throw 'Installed H07 candidate changed'}
 }
+function Get-BM02CompoundFailurePins {
+    # Each run binds one installed build, fixture, blocker detail and complete
+    # guest result. The host output.log also contains probeCleanup, which is
+    # appended only after the guest snapshot and is not part of guestReceipt.
+    return @{
+        'e8511f187d454ba89d0dcc04851acac9'=@{ # 117
+            guestReceipt='A8AF7A3260E069367DB5C7C69D15E5D898FBA4E0E2F56F3B6DEDF9F2AA2793D1'
+            probeHash='4AFD5E4C59C7579356142ED9641C9BD8976C278FFE10B63CD3F4934C9862F6AD'
+            engineerHash='881C7213CF3A80DA5AF0EBA45B9F9EEE6DDC6D3421D7E214589A1742167C3A06'
+            fixtureId='53938d5689d9477eacb177b08af06e62'
+            partHash='b85762999aed710ff289fb87c6ab304f66930686cf461b52c5e1dc6e6e3cb622'
+            bm02Rejection='Rim-39/neighbor-0/below-39/aim-0'
+        }
+        'fe78b31a3864410baa928bc195b4ac78'=@{ # 118
+            guestReceipt='A87D5C9B695299A323F74EF517EF877AB920B2F3C8ABFEF2BE31712825B6F7C6'
+            probeHash='EDE8E91C7947F6008ED4CB7DC986FD8074406DD156BC36194D11BF6352A945DF'
+            engineerHash='46FAEAABBCEB47E0E8ABDF390B0D62A39781BA6B0E82803882E640847A6C62E3'
+            fixtureId='cc85620deb2a4c288b80a41b44780f6e'
+            partHash='98b0fe4a352d46c9751e04854983a102ece040b9b641fb93b15bcfaaedd17b38'
+            bm02Rejection='Rim-39/neighbor-0/below-39/aim-0/tip-4/4/39/-4673,543,-95,-147/-6402,-1237/-147'
+        }
+    }
+}
 function Assert-BM02Session($Report,[bool]$Delivered) {
     $expected=@{runId=$StepRun;phase='done';eventCheck='clear';mode='engbm02part'
                 inputPolicy='dedicated-win10';revision='29.5.1';closeMethod='WM_CLOSE'}
@@ -125,7 +148,7 @@ function Assert-BM02Session($Report,[bool]$Delivered) {
            'observationSeconds','monitorDuringClose','remainingPids','monitorPids'
     # B18 is eligible only for the individual recorded clean exits below.
     $round84=$StepRun -ceq '9bb97e2a34b8487abc65fca49afd3f06'
-    $compoundFailure=$StepRun -ceq 'e8511f187d454ba89d0dcc04851acac9'
+    $compoundFailure=(Get-BM02CompoundFailurePins)[$StepRun]
     if($Delivered){
         if($round84){throw 'Round 84 did not deliver'}
         if($compoundFailure){throw 'Pinned TC-TAP-04 run did not deliver'}
@@ -152,16 +175,15 @@ function Assert-BM02Session($Report,[bool]$Delivered) {
         }elseif($compoundFailure){
             $expected.mode='engbm02compoundpart'
             $expected.commandIds='41771,41770,41772'
-            $expected.probeHash='4AFD5E4C59C7579356142ED9641C9BD8976C278FFE10B63CD3F4934C9862F6AD'
-            $expected.engineerHash='881C7213CF3A80DA5AF0EBA45B9F9EEE6DDC6D3421D7E214589A1742167C3A06'
+            $expected.probeHash=$compoundFailure.probeHash
+            $expected.engineerHash=$compoundFailure.engineerHash
             $expected.templateHash='D9A98E78C5C3EB0A2B9E158DB307437973F5270391DA3B5808B99A1332234572'
-            # Round 117 output.log, excluding host-only probeCleanup. Pin the
-            # entire ordered guest receipt including timestamps and CPU samples.
+            # Pin the entire ordered guest receipt including timestamps and CPU samples.
             $bytes=[Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $Report -Depth 6 -Compress))
             $sha=[Security.Cryptography.SHA256]::Create()
             try{$receipt=[BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-','')}
             finally{$sha.Dispose()}
-            if($receipt -cne 'A8AF7A3260E069367DB5C7C69D15E5D898FBA4E0E2F56F3B6DEDF9F2AA2793D1'){
+            if($receipt -cne $compoundFailure.guestReceipt){
                 throw 'TC-TAP-04 failure receipt changed'
             }
         }
@@ -222,12 +244,14 @@ function Assert-BM02Failure($Report) {
         $facts.fixtureId='9c1475a6bf54482ba2d50262e53f7486'
         $facts.partHash='4a2c58098b756b06315bf6bcde164c2d4b1cdedc0f0057262eb6a45f63d1deb5'
     }elseif($Report.mode -ceq 'engbm02compoundpart'){
+        $pin=(Get-BM02CompoundFailurePins)[$StepRun]
+        if(!$pin){throw 'Unknown TC-TAP-04 failure run'}
         $facts.bm02Bound='tap-compound-2'
         $facts.bm02Blockers='B18'
         $facts.bm02RejectedSite='T01'
-        $facts.bm02Rejection='Rim-39/neighbor-0/below-39/aim-0'
-        $facts.fixtureId='53938d5689d9477eacb177b08af06e62'
-        $facts.partHash='b85762999aed710ff289fb87c6ab304f66930686cf461b52c5e1dc6e6e3cb622'
+        $facts.bm02Rejection=$pin.bm02Rejection
+        $facts.fixtureId=$pin.fixtureId
+        $facts.partHash=$pin.partHash
     }
     foreach($key in $facts.Keys){
         if($t.$key -isnot [string] -or $t.$key -cne $facts[$key]){throw "Unexpected BM02 failure: $key"}

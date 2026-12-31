@@ -117,6 +117,18 @@ internal static class CalloutSearchCases {
             shifted.UpperPick(chamferTap,axis+new Point(-40,12),double.NaN)==null &&
             !PlateRims.PickMatches(pick,null) && !PlateRims.PickMatches(pick,new[]{0d,.015}) &&
             !PlateRims.PickMatches(pick,new[]{double.NaN,.03,.015}),"invalid or mismatched pick never confirms attachment");
+        var leader=new[]{.05777,.12643,0,.10355,.11953,.015};
+        assert(shifted.Leader(chamferTap,leader,out var head,out var bend,out var plane) &&
+            head.Y<axis.Y && bend.Y>axis.Y && plane==.015 && shifted.UpperTip(chamferTap,bend).HasValue,
+            "TC-TAP-04 R118 observed text end first, actual arrow below center");
+        assert(shifted.Leader(chamferTap,new[]{.10355,.11953,.015,.06,.13,.002,.04,.13,0},
+            out head,out bend,out plane) && head.Y<axis.Y && Math.Abs(bend.X-60)<1e-7 && plane==.015,
+            "arrow first with elbow and distinct attachment plane");
+        assert(!shifted.Leader(chamferTap,new[]{.10355,.11953,0,.10545,.12247,0},out _,out _,out _) &&
+            !shifted.Leader(chamferTap,new[]{.05,.11,0,.10355,.11953,0,.05,.12,0},out _,out _,out _) &&
+            !shifted.Leader(chamferTap,new[]{.10355,.11953,0,.05,.11,0,0},out _,out _,out _) &&
+            !shifted.Leader(chamferTap,new[]{.10355,.11953,0,.05,.11,double.NaN},out _,out _,out _),
+            "reject ambiguous endpoints, interior bend only, malformed and nonfinite coordinates");
         var empty=Array.Empty<Footprint>();
         var notes=new[]{Box(105,150,30,4),Box(107,144,38,4)};
         var rail=Footprint.Segment(new Point(102,0),new Point(102,297));

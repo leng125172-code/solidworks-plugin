@@ -390,6 +390,8 @@ namespace SWOffline.Layout {
                         void Aim(){if(lifted)aimed=CompoundPlacement.Aim(doc,pair,rims,b,trace);}
                         Aim();
                         CompoundPlacement.Place(doc,pair,fixedItems,otherNotes,outline,w*1000,h*1000,gap,zones,neighbors,HitsRim,Aim);
+                        if(lifted && !aimed)
+                            throw new InvalidDataException("B18 组合孔上半圆引线未核实。"+trace.Summary());
                         CompoundNotes.Check(pair,b);
                         otherNotes.Add(pair);
                     }catch(InvalidDataException ex) when(ex.Message.StartsWith("H53 ",StringComparison.Ordinal) ||
@@ -436,8 +438,7 @@ namespace SWOffline.Layout {
                 var bore=hits[0].Single();
                 CompoundNotes.Check(pair,bore);
                 var arrow=((IAnnotation)pair.Note.GetAnnotation()).GetLeaderPointsAtIndex(0) as double[];
-                if(rims==null || arrow==null || arrow.Length<6 || !arrow.All(Point.Finite) ||
-                    !rims.OnRim(bore,new Point(arrow[0]*1000,arrow[1]*1000)))
+                if(rims==null || !rims.Leader(bore,arrow,out _,out _,out _))
                     throw new InvalidDataException($"H48 X={bore.X} Y={bore.Y} 组合孔箭头未落在加工面外圆。");
                 var mark=new Mark(pair.Mouth,DisplayReader.ReadNote(pair.Note));
                 if(mark.Review.Count!=0 || rims?.Hit(bore.X,bore.Y,mark.Lines)!=null)

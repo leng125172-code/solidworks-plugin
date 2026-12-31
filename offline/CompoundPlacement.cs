@@ -24,26 +24,26 @@ namespace SWOffline.Layout {
             var a=(IAnnotation)pair.Note.GetAnnotation();
             if(a.IsDangling() || a.GetLeaderCount()!=1){trace.Stage=1;return false;}
             var points=a.GetLeaderPointsAtIndex(0) as double[];
-            if(points==null || points.Length<6 || !points.All(Point.Finite)){trace.Stage=2;return false;}
+            if(!rims.Leader(bore,points,out var tip,out var elbow,out double z)){
+                trace.Stage=2;return false;
+            }
             var axis=rims.Center(bore);
-            var tip=new Point(points[0]*1000,points[1]*1000);
-            var elbow=new Point(points[3]*1000,points[4]*1000);
             if(trace.Passes==1)trace.Before=Trace.Offset(tip,axis)+","+Trace.Offset(elbow,axis);
             trace.After=Trace.Offset(tip,axis);
-            if(rims.OnRim(bore,tip) && tip.Y>=axis.Y){trace.Stage=3;return true;}
+            if(tip.Y>=axis.Y){trace.Stage=3;return true;}
             var target=rims.UpperTip(bore,elbow);
             if(!target.HasValue){trace.Stage=4;return false;}
             var xy=target.Value;
-            if(!a.SetLeaderAttachmentPointAtIndex(0,xy.X*.001,xy.Y*.001,points[2])){
+            if(!a.SetLeaderAttachmentPointAtIndex(0,xy.X*.001,xy.Y*.001,z)){
                 trace.Stage=5;return false;
             }
             doc.ForceRebuild3(false);
             CompoundNotes.Check(pair,bore);
             var fresh=a.GetLeaderPointsAtIndex(0) as double[];
             if(fresh==null || fresh.Length<6 || !fresh.All(Point.Finite)){trace.Stage=6;return false;}
-            tip=new Point(fresh[0]*1000,fresh[1]*1000);
+            if(!rims.Leader(bore,fresh,out tip,out _,out _)){trace.Stage=7;return false;}
             trace.After=Trace.Offset(tip,axis);
-            trace.Stage=!rims.OnRim(bore,tip)?7:tip.Y<axis.Y?8:9;
+            trace.Stage=tip.Y<axis.Y?8:9;
             return trace.Stage==9;
         }
         // Use the visible note's display data and leader. Its hidden source
