@@ -11,13 +11,14 @@ import subprocess
 from check_drawing import require
 from check_slots import segments
 from h13_proof import AXES, right_column
+from h13_threads import check_threads, pdf_words
 
 
 def side(a, b, p):
     return (b[0]-a[0])*(p[1]-a[1]) - (b[1]-a[1])*(p[0]-a[0])
 
 
-def check_leaders(lines, boxes):
+def leader_map(lines, boxes):
     right_column(boxes)
     left, bottom, _, _ = map(float, boxes.split('/')[0].split(','))
     # Hidden lines, glyph strokes and the chords through the hole are not
@@ -46,24 +47,38 @@ def check_leaders(lines, boxes):
         # and text. This check is intentionally limited to PDF leader shafts.
         crossed = side(a,b,c)*side(a,b,d)<0 and side(c,d,a)*side(c,d,b)<0
         require(not crossed, f'{first}/{second}: crossing PDF leaders')
-    return len(leaders)
+    return leaders
 
 
-def verify_pdf(pdf, trial):
+def check_leaders(lines, boxes):
+    return len(leader_map(lines, boxes))
+
+
+def verify_pdf(pdf, trial, *, threads=False):
     raw = pdf.read_bytes()
     require(sha256(raw).hexdigest()==trial['h13PdfSha256'], 'PDF digest mismatch')
     svg = subprocess.run(['pdftocairo','-svg','-','-'], input=raw, stdout=subprocess.PIPE,
                          check=True, timeout=30).stdout
-    return check_leaders(segments(BytesIO(svg)),trial['h13ViewBoxesMm'])
+    lines = list(segments(BytesIO(svg)))
+    leaders = leader_map(lines, trial['h13ViewBoxesMm'])
+    if threads:
+        check_threads(leaders, lines, pdf_words(raw))
+    return len(leaders)
 
 
-def verify_run(directory):
+def verify_run(directory, *, threads=False):
     trial = json.loads((directory/'result.json').read_bytes())['trial']
     require(re.fullmatch('[0-9a-f]{32}',trial['fixtureId']), 'fixture')
     pdf = directory/trial['fixtureId']/'demo-复核/demo-复核.pdf'
-    return verify_pdf(pdf,trial)
+    return verify_pdf(pdf,trial,threads=threads)
 
 
 if __name__=='__main__':
-    import sys
-    print(verify_run(Path(sys.argv[1])), 'exterior leaders checked')
+    import argparse
+    args=argparse.ArgumentParser(description=__doc__)
+    args.add_argument('directory',type=Path)
+    args.add_argument('--threads',action='store_true',help='check H10/H11 text above and below each shelf')
+    options=args.parse_args()
+    print(verify_run(options.directory,threads=options.threads), 'exterior leaders checked')
+    if options.threads:
+        print('H10/H11 thread above pilot checked in delivered PDF')

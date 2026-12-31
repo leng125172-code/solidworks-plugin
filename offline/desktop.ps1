@@ -288,6 +288,7 @@ try {
     if($Mode -in 'h13','engh13part' -and $r.trial['h13Bound'] -cne '12'){$r.phase=$Mode;throw 'Incomplete H13 binding'}
     if($Mode -eq 'engh13part'){
         $required=@{stage='passed';entryPoint='SLDPRT';h13Views='3';h13Bound='12';draftPair='saved';h13ReviewButton='available'
+                    h13ThreadFirst='H10/H11';h13ReopenedThreadFirst='H10/H11'
                     h13Delivery='SLDDRW+PDF';h13Reopened='3';h13Source='unchanged';commandIds=$r.commandIds}
         foreach($key in $required.Keys){
             if($r.trial[$key] -isnot [string] -or $r.trial[$key] -cne $required[$key]){throw 'Incomplete installed H13 delivery'}

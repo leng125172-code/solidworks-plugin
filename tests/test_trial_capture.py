@@ -122,6 +122,7 @@ print(json.dumps(r))
         mode='engh13part'
         trial=dict(stage='passed',entryPoint='SLDPRT',h13Bound='12',h13Views='3',draftPair='saved',h13ReviewButton='available',
                    h13Delivery='SLDDRW+PDF',h13Reopened='3',h13Source='unchanged',partHash='c'*64,
+                   h13ThreadFirst='H10/H11',h13ReopenedThreadFirst='H10/H11',
                    h13PdfSha256='a'*64,h13DrawingSha256='b'*64,commandIds='1,2,3',fixtureId='a'*32)
         identity=dict(source='factory',config='B'*64,drawing='D'*64,format='E'*64)
         trial.update({'h13Template_'+k:v for k,v in identity.items()})

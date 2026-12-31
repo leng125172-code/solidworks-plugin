@@ -41,6 +41,7 @@ def installed_h13(data):
     if not isinstance(trial,dict):
         return False
     expected=dict(stage='passed',entryPoint='SLDPRT',h13Bound='12',h13Views='3',h13ReviewButton='available',
+                  h13ThreadFirst='H10/H11',h13ReopenedThreadFirst='H10/H11',
                   draftPair='saved',h13Delivery='SLDDRW+PDF',h13Reopened='3',h13Source='unchanged')
     if any(trial.get(k)!=v for k,v in expected.items()):
         return False
