@@ -192,10 +192,10 @@ namespace SWOffline {
             try{
                 approved=ReviewSections(d,out message);
                 message+="\r\n请按设计资料核对加工面、基准、孔槽用途、公差、遗漏、遮挡和标题栏。信息不足请返回。"+
-                    "\r\n确认后另存 SLDDRW 与 PDF，并关闭副本。\r\n"+d.Output;
+                    "\r\n另存成功后关闭临时副本。保存位置\r\n"+d.Output;
             }catch(InvalidDataException e){message=e.Message;}
             catch(Exception){message="G57 无法核对尺寸或投影，请放弃副本后重试。";}
-            var answer=Ask(message,approved==null?null:"另存工程图和 PDF","继续调整",true);
+            var answer=Ask(message,approved==null?null:PlatePrompts.Save,"继续调整",true,delivery:d);
             if(answer==DialogResult.Abort){
                 if(Ask("删除本次剖视预览及其修改？原件保留。","确认删除")==DialogResult.OK)CloseDraft(d);
                 return;
@@ -208,7 +208,7 @@ namespace SWOffline {
             Verify();
             if(d.Axial!=null)VerifyDesignDigest(d.Document,AxialKey,d.Axial.Record,true,"J13");
             else LayerSeal(d,true);
-            SavePair(d,()=>{
+            SaveFiles(d,()=>{
                 Verify();
                 if(d.Axial!=null)VerifyDesignDigest(d.Document,AxialKey,d.Axial.Record,false,"J13");
                 else LayerSeal(d,false);

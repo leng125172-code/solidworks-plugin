@@ -5,7 +5,11 @@ namespace SWOffline.Layout {
     internal static class PlatePrompts {
         internal const string Preview="预览尺寸";
         internal const string Annotate="标尺寸和孔注";
-        internal const string Save="另存工程图和 PDF";
+        internal const string Save="另存所选文件";
+        internal const string SwFile="SW 工程图（SLDDRW）";
+        internal const string PdfFile="PDF 文档";
+        internal const string DwgFile="CAD 图纸（DWG）";
+        internal const string DxfFile="CAD 交换图（DXF）";
         internal const string Discard="删除临时副本";
         internal const string Next="调整好后，在副本中再点一次“出图、补标与另存”。";
         internal const string Datum="请确认坐标原点在左下角，左边为 X 零点，下边为 Y 零点。";

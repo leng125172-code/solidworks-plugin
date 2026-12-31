@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text;
 using SWOffline.Layout;
 
 internal static class DraftPairCases {
@@ -9,6 +10,8 @@ internal static class DraftPairCases {
         Directory.CreateDirectory(root);
         string output=Path.Combine(root,"示例板-复核");
         const string valid="%PDF-1.7\r\n1 0 obj\nendobj\n%%EOF\r\n";
+        const string ascii="999\r\nDWG export\r\n  0\r\nSECTION\r\n  2\r\nENTITIES\r\n  0\r\nLINE\r\n  0\r\nENDSEC\r\n  0\r\nEOF\r\n";
+        const string binary="AutoCAD Binary DXF\r\n\u001a\0";
         void Write(string name){
             File.WriteAllText(name+".SLDDRW","drawing");
             File.WriteAllText(name+".pdf",valid);
@@ -18,8 +21,78 @@ internal static class DraftPairCases {
             catch(Exception e) when(e is IOException || e is InvalidDataException || e is OperationCanceledException){return;}
             throw new Exception("unsafe draft published");
         }
+        void Refuse(DrawingFormats formats,Action<string> writer,Action verify){
+            try{DraftPair.Publish(output,formats,writer,verify);}
+            catch(Exception e) when(e is IOException || e is InvalidDataException || e is OperationCanceledException){return;}
+            throw new Exception("invalid format set published");
+        }
         void Empty()=>assert(!Directory.EnumerateFileSystemEntries(root).Any(),"no output or partial staging directory");
         try{
+            foreach(var mask in new[]{0,16,17,-1}){
+                bool blocked=false;
+                try{DraftPair.Publish(output,(DrawingFormats)mask,_=>throw new Exception("invalid choice reached export"),
+                    ()=>throw new Exception("invalid choice reached review"));}
+                catch(ArgumentOutOfRangeException){blocked=true;}
+                assert(blocked,"empty or unknown format selection");
+                Empty();
+            }
+            var extensions=new[]{".SLDDRW",".pdf",".dwg",".dxf"};
+            var content=new[]{"drawing",valid,"AC1032\0payload",ascii};
+            for(int mask=1;mask<=15;mask++){
+                var formats=(DrawingFormats)mask;
+                var selected=Enumerable.Range(0,4).Where(i=>(mask&(1<<i))!=0).ToArray();
+                void Export(string stem){
+                    foreach(var i in selected)File.WriteAllText(stem+extensions[i],content[i]);
+                }
+                int reviews=0;
+                DraftPair.Publish(output,formats,Export,()=>{
+                    assert(!Directory.Exists(output),"no partial publication for "+formats);
+                    reviews++;
+                });
+                var stem=Path.Combine(output,Path.GetFileName(output));
+                assert(reviews==1 && Directory.GetFileSystemEntries(output).Length==selected.Length &&
+                    selected.All(i=>File.ReadAllText(stem+extensions[i])==content[i]),"exact format selection "+formats);
+                Refuse(formats,_=>throw new Exception("overwrote destination"),()=>{});
+                Directory.Delete(output,true);
+                Empty();
+                string temp=null;
+                Refuse(formats,name=>{Export(name);temp=name;},()=>File.Delete(temp+extensions[selected.Last()]));
+                Empty();
+            }
+            void NoReview()=>throw new Exception("invalid format reached verification");
+            foreach(var bad in new[]{"","AC1032","AC1099invalid","AC10xxinvalid",ascii,valid}){
+                Refuse(DrawingFormats.Dwg,name=>File.WriteAllText(name+".dwg",bad),NoReview);
+                Empty();
+            }
+            foreach(var group in new[]{"\0","\0\0"}){
+                var bytes=Encoding.ASCII.GetBytes(binary+group+"SECTION\0"+(group.Length==1?"\u0002":"\u0002\0")+
+                    "ENTITIES\0"+group+"ENDSEC\0"+group+"EOF\0");
+                DraftPair.Publish(output,DrawingFormats.Dxf,name=>File.WriteAllBytes(name+".dxf",bytes),()=>{});
+                assert(File.ReadAllBytes(Path.Combine(output,Path.GetFileName(output)+".dxf")).SequenceEqual(bytes),
+                    "binary DXF with group-code width "+group.Length);
+                Directory.Delete(output,true);
+                Refuse(DrawingFormats.Dxf,name=>File.WriteAllBytes(name+".dxf",bytes.Take(bytes.Length-1).ToArray()),NoReview);
+                Empty();
+            }
+            foreach(var bad in new[]{"",valid,binary,binary+"invalid",ascii+"garbage",ascii.Replace("ENDSEC","LINE"),
+                ascii.Replace("EOF",""),ascii.Replace("SECTION","LINE"),ascii.Replace("ENTITIES",""),
+                "0\nEOF\n","999\nSECTION\n0\nENDSEC\n0\nEOF\n"}){
+                Refuse(DrawingFormats.Dxf,name=>File.WriteAllText(name+".dxf",bad),NoReview);
+                Empty();
+            }
+            Refuse(DrawingFormats.Dwg|DrawingFormats.Dxf,name=>File.WriteAllText(name+".dwg",content[2]),NoReview);
+            Empty();
+            // An unselected export must not appear as a successful delivery.
+            string unexpected=null;
+            Refuse(DrawingFormats.Dxf,name=>{
+                File.WriteAllText(name+".dxf",ascii);
+                unexpected=name+".dwg";
+                File.WriteAllText(unexpected,"keep");
+            },NoReview);
+            assert(!Directory.Exists(output) && File.ReadAllText(unexpected)=="keep","preserve unexpected file in staging");
+            File.Delete(unexpected);
+            Directory.Delete(Path.GetDirectoryName(unexpected));
+            Empty();
             int reviewed=0;
             void Review(){reviewed++;}
             Reject(name=>File.WriteAllText(name+".SLDDRW","partial"),Review);

@@ -23,7 +23,7 @@ class InstalledH07(unittest.TestCase):
         self.digest=sha256(b'dll').hexdigest().upper()
         self.trial=dict(stage='passed',commandIds='51,52,53',fixtureId='c'*32,entryPoint='SLDPRT',
                         h07Bound='H07',h07Reopened='3',h07Source='unchanged',draftPair='saved',
-                        h07ReviewButton='available',h07Delivery='SLDDRW+PDF',h07Rim='75,45,15',h07SheetMm='210x297',
+                        h07ReviewButton='available',h07Formats='default',h07Delivery='SLDDRW+PDF',h07Rim='75,45,15',h07SheetMm='210x297',
                         partHash=sha256(b'part').hexdigest(),h07DrawingSha256=sha256(b'drawing').hexdigest(),
                         h07PdfSha256=sha256(b'pdf').hexdigest())
         for prefix in ('h07Work','h07Saved'):
@@ -82,6 +82,10 @@ class InstalledH07(unittest.TestCase):
 
     def drawing_input(self):
         self.files['demo.SLDDRW']=b'original'
+        self.files[h07.STEM+'.dwg']=b'dwg'
+        self.files[h07.STEM+'.dxf']=b'dxf'
+        self.trial.update(h07Formats='default/none/DWG/all',h07Delivery='SLDDRW+PDF+DWG+DXF',
+                          h07DwgSha256=sha256(b'dwg').hexdigest(),h07DxfSha256=sha256(b'dxf').hexdigest())
         self.trial.update(entryPoint='SLDDRW',h07InputSha256=sha256(b'original').hexdigest(),
                           h07Input='unchanged',h07Initial='3/0/0',h07KeptX='0,75',h07Repeat='unchanged')
         self.row['mode']=h07.DRAWING

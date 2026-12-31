@@ -55,7 +55,7 @@ def installed_delivery(data):
     h07=sys.argv[2] in ('engh07part','engh07drawing')
     if h07:
         expected=dict(stage='passed',entryPoint='SLDPRT',h07Bound='H07',h07Reopened='3',
-                      h07Source='unchanged',draftPair='saved',h07ReviewButton='available',h07Delivery='SLDDRW+PDF',h07Rim='75,45,15')
+                      h07Source='unchanged',draftPair='saved',h07ReviewButton='available',h07Formats='default',h07Delivery='SLDDRW+PDF',h07Rim='75,45,15')
         digests=['h07PdfSha256','h07DrawingSha256','partHash']
         if trial.get('h07SheetMm') not in ('210x297','420x297'):
             return False
@@ -69,10 +69,11 @@ def installed_delivery(data):
                         not all(re.fullmatch(r'[ES](?:\+[ES])*',ref) and 'E' in ref for ref in refs.split('/'))):
                     return False
         if sys.argv[2]=='engh07drawing':
-            expected.update(entryPoint='SLDDRW',h07Input='unchanged',h07Initial='3/0/0',
+            expected.update(entryPoint='SLDDRW',h07Delivery='SLDDRW+PDF+DWG+DXF',
+                        h07Formats='default/none/DWG/all',h07Input='unchanged',h07Initial='3/0/0',
                             h07KeptX='0,75',h07Repeat='unchanged')
-            digests.append('h07InputSha256')
-        elif any(k.startswith(('h07Input','h07Initial','h07KeptX','h07Repeat','h07OpenLock')) for k in trial):
+            digests.extend(['h07InputSha256','h07DwgSha256','h07DxfSha256'])
+        elif any(k.startswith(('h07Input','h07Initial','h07KeptX','h07Repeat','h07OpenLock','h07Dwg','h07Dxf')) for k in trial):
             return False
         if (data.get('inputPolicy')!='dedicated-win10' or 'inputChanged' in data
                 or data.get('moduleBeforeLoad') is not False or any(k.startswith('h13') for k in data)

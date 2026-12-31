@@ -16,6 +16,7 @@ namespace SWOffline {
             internal string Work,Output,PartSource,PartConfiguration;
             internal IModelDoc2 Document;
             internal DrawingProfile Profile;
+            internal DrawingFormats Formats=DrawingFormats.Default;
             internal bool Ready,ChannelPreview;
             internal ShaftJob Shaft;
             internal AxialJob Axial;
@@ -35,7 +36,9 @@ namespace SWOffline {
         static void Require(bool condition,string reason){
             if(!condition)throw new InvalidDataException(reason);
         }
-        DialogResult Ask(string message,string action,string cancel="返回",bool discard=false,bool offerNotes=false,bool offerA3=false){
+        DialogResult Ask(string message,string action,string cancel="返回",bool discard=false,bool offerNotes=false,bool offerA3=false,Draft delivery=null){
+            bool choose=action==PlatePrompts.Save;
+            Require(!choose || delivery!=null,"请重新核对另存文件。");
             string heading=discard?(action==null?"暂时不能另存":"请核对图纸，确认后另存"):
                 offerNotes?"请确认加工面和坐标原点":action=="确认删除"?"删除后无法恢复副本中的修改":
                 action==null?"请检查当前图纸":"请确认加工要求";
@@ -50,7 +53,7 @@ namespace SWOffline {
                 int width=Math.Min(area.Width-32,Math.Max(line*33,4*(buttonW+8)+32));
                 int height=TextRenderer.MeasureText(message,font,new System.Drawing.Size(width-70,0),
                     TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix).Height;
-                form.ClientSize=new System.Drawing.Size(width,Math.Min(area.Height-84,Math.Max(line*13,height+line*8)));
+                form.ClientSize=new System.Drawing.Size(width,Math.Min(area.Height-84,Math.Max(line*13,height+line*(choose?13:8))));
                 var footer=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,Padding=new Padding(8),
                     FlowDirection=FlowDirection.RightToLeft};
                 Button Add(string text,DialogResult result){
@@ -58,7 +61,7 @@ namespace SWOffline {
                     footer.Controls.Add(b);return b;
                 }
                 form.CancelButton=Add(cancel,DialogResult.Cancel);
-                if(action!=null)Add(action,DialogResult.OK);
+                var confirm=action==null?null:Add(action,DialogResult.OK);
                 if(offerNotes)Add(PlatePrompts.Annotate,DialogResult.Yes);
                 if(offerA3)Add("改用 GB-A3",DialogResult.Retry);
                 if(discard)Add(PlatePrompts.Discard,DialogResult.Abort);
@@ -68,6 +71,37 @@ namespace SWOffline {
                     ScrollBars=ScrollBars.Vertical,TabStop=true,HideSelection=true,AccessibleName=heading};
                 body.Controls.Add(info);
                 form.Controls.Add(body);
+                if(choose){
+                    var choices=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,
+                        Padding=new Padding(14,2,12,8),BackColor=body.BackColor};
+                    var hint=new Label{AutoSize=true,Font=bold,Margin=new Padding(3,4,3,6)};
+                    choices.Controls.Add(hint);
+                    choices.SetFlowBreak(hint,true);
+                    DrawingFormats selected=delivery.Formats;
+                    void RefreshChoice(){
+                        confirm.Enabled=selected!=DrawingFormats.None;
+                        hint.Text=confirm.Enabled?"输出格式（可多选，至少选一项）":"请至少选择一种输出格式，才能另存。";
+                    }
+                    void Option(string label,DrawingFormats format){
+                        var box=new CheckBox{AutoSize=true,FlatStyle=FlatStyle.System,Text=label,
+                            Checked=(selected&format)!=0,Margin=new Padding(3,4,11,4)};
+                        box.CheckedChanged+=(sender,args)=>{
+                            selected=box.Checked?selected|format:selected&~format;
+                            RefreshChoice();
+                        };
+                        choices.Controls.Add(box);
+                    }
+                    Option(PlatePrompts.SwFile,DrawingFormats.SolidWorks);
+                    Option(PlatePrompts.PdfFile,DrawingFormats.Pdf);
+                    Option(PlatePrompts.DwgFile,DrawingFormats.Dwg);
+                    Option(PlatePrompts.DxfFile,DrawingFormats.Dxf);
+                    form.FormClosing+=(sender,e)=>{
+                        if(form.DialogResult==DialogResult.OK && selected==DrawingFormats.None)e.Cancel=true;
+                        if(selected!=DrawingFormats.None)delivery.Formats=selected;
+                    };
+                    RefreshChoice();
+                    form.Controls.Add(choices);
+                }
                 form.Controls.Add(new Label{Text=heading,Font=bold,Dock=DockStyle.Top,Height=line+26,
                     Padding=new Padding(16,12,0,0),BackColor=body.BackColor});
                 form.Controls.Add(footer);
@@ -465,7 +499,7 @@ namespace SWOffline {
             var message=ok?PlatePrompts.Added(review.Count,added,d.AddedNotes,d.AddedSlot,d.HasWindow,d.AddedThickness)+
                 "\r\n请核对孔位、加工面和尺寸，检查有没有漏标、压线或遮挡。"+
                 (zones==null?"图框和标题栏需要手动检查。":"请核对标题栏内容。")+
-                "\r\n\r\n另存后将关闭临时副本，保留原文件。工程图（SLDDRW）和 PDF 将放在以下文件夹。\r\n"+d.Output:
+                "\r\n\r\n另存成功后关闭临时副本，保留原文件。\r\n保存位置\r\n"+d.Output:
                 "无法交付。点“继续调整”，再用“复核当前图纸”定位问题。\r\n"+String.Join("\r\n",review.Findings.Take(3));
             if(viewIssue!=null)message=viewIssue+"\r\n"+message;
             if(d.DrillReview!=null)message=d.DrillReview+"\r\n"+
@@ -487,7 +521,7 @@ namespace SWOffline {
                 message+="\r\n\r\n"+PrintFit.Summary(width*1000,height*1000,review.MinTextMm,
                     Span(0)*scale,Span(1)*scale,views.Side==null?0:Span(2)*views.Side.ScaleDecimal);
             }
-            var answer=Ask(message,ok?PlatePrompts.Save:null,"继续调整",true);
+            var answer=Ask(message,ok?PlatePrompts.Save:null,"继续调整",true,delivery:d);
             if(answer==DialogResult.Abort){
                 if(Ask("只删除本次临时副本。原文件保留，副本中的修改会丢失。","确认删除")==DialogResult.OK)CloseDraft(d);
                 return;
@@ -495,7 +529,7 @@ namespace SWOffline {
             if(!ok || answer!=DialogResult.OK)return;
             Require(IsCurrent(d) && !Directory.Exists(d.Output) && !File.Exists(d.Output),"目标已存在或副本已切换，未覆盖。");
             PlateConsent.Unchanged(approved,VerifyPlate(d,zones));
-            SavePair(d,()=>{
+            SaveFiles(d,()=>{
                 var current=MatchZones(drawing,d.Profile);
                 Require((current==null)==(zones==null),"V12 图纸格式发生变化，未发布。");
                 PlateConsent.Unchanged(approved,VerifyPlate(d,current));
@@ -538,17 +572,27 @@ namespace SWOffline {
             if(d.Drills!=null)CheckDrillCuts(d,layout,plan.Scheduled,zones,false);
             return AllSignatures(layout,d.Work);
         }
-        void SavePair(Draft d,Action verify){
+        void SaveFiles(Draft d,Action verify){
             Require(IsCurrent(d),"请先切换到本次预览副本。");
-            DraftPair.Publish(d.Output,name=>{
+            DraftPair.Publish(d.Output,d.Formats,name=>{
                 d.Document.ClearSelection2(true);
                 ModelHoleSchedule.SealCopy(d.Document,d.HoleStamp,true);
                 int err=0,warn=0;
                 Require(d.Document.Save3(1,ref err,ref warn) && err==0 && warn==0,"副本保存失败或存在警告。");
                 Require(IsCurrent(d) && !d.Document.GetSaveFlag(),"保存后副本状态已变化。");
-                CopyOpenFile(d.Work,name+".SLDDRW");
-                bool exported=d.Document.Extension.SaveAs(name+".pdf",0,1,null,ref err,ref warn);
-                Require(exported && err==0 && warn==0,$"PDF result={exported} error={err} warning={warn}，未交付，请检查导出设置和字体。");
+                if((d.Formats&DrawingFormats.SolidWorks)!=0)CopyOpenFile(d.Work,name+".SLDDRW");
+                void Export(DrawingFormats flag,string ext){
+                    if((d.Formats&flag)==0)return;
+                    Require(IsCurrent(d) && !d.Document.GetSaveFlag(),"副本状态已变化，未另存。");
+                    d.Document.ClearSelection2(true);
+                    int error=0,warning=0;
+                    bool exported=d.Document.Extension.SaveAs(name+"."+ext,0,1,null,ref error,ref warning);
+                    Require(exported && error==0 && warning==0,
+                        $"{ext.ToUpperInvariant()} 导出未通过（错误 {error}，警告 {warning}）。本次未交付，请检查导出设置。");
+                }
+                Export(DrawingFormats.Pdf,"pdf");
+                Export(DrawingFormats.Dwg,"dwg");
+                Export(DrawingFormats.Dxf,"dxf");
             },()=>{
                 verify();
                 ModelHoleSchedule.SealCopy(d.Document,d.HoleStamp,false);

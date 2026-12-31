@@ -29,7 +29,7 @@ namespace SWOffline.Layout {
             if(Is(210,297))return actual+"\r\n"+note;
             double a4=Factor(width,height,297,210,5);
             return actual+"\r\n"+note+(a4>=1?"":"\r\n"+
-                Row($"A4 适配约 {a4*100:0.#}%（四周留 5 mm，仅对照）",a4));
+                Row($"A4 适配约 {a4*100:0.#}%（仅对照）",a4));
         }
     }
 }

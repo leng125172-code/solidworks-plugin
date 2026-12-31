@@ -20,7 +20,8 @@ MODE='engh07part'
 DRAWING='engh07drawing'
 STEM='demo-复核/demo-复核'
 FILES={'demo.SLDPRT':'partHash',STEM+'.SLDDRW':'h07DrawingSha256',STEM+'.pdf':'h07PdfSha256'}
-BY_MODE={MODE:FILES,DRAWING:{**FILES,'demo.SLDDRW':'h07InputSha256'}}
+BY_MODE={MODE:FILES,DRAWING:{**FILES,'demo.SLDDRW':'h07InputSha256',
+                            STEM+'.dwg':'h07DwgSha256',STEM+'.dxf':'h07DxfSha256'}}
 SHEETS={'210x297':(210,297),'420x297':(420,297)}
 
 
@@ -37,12 +38,13 @@ def verify_delivery(data,mode=MODE):
     for record,key in ((data,'runId'),(trial,'fixtureId')):
         require(isinstance(record.get(key),str) and re.fullmatch('[0-9a-f]{32}',record[key]),key)
     expected=dict(entryPoint='SLDPRT',h07Bound='H07',h07Reopened='3',h07Source='unchanged',
-                  draftPair='saved',h07ReviewButton='available',h07Delivery='SLDDRW+PDF',h07Rim='75,45,15')
+                  draftPair='saved',h07ReviewButton='available',h07Formats='default',h07Delivery='SLDDRW+PDF',h07Rim='75,45,15')
     if mode==DRAWING:
-        expected.update(entryPoint='SLDDRW',h07Input='unchanged',h07Initial='3/0/0',
+        expected.update(entryPoint='SLDDRW',h07Delivery='SLDDRW+PDF+DWG+DXF',
+                        h07Formats='default/none/DWG/all',h07Input='unchanged',h07Initial='3/0/0',
                         h07KeptX='0,75',h07Repeat='unchanged')
     else:
-        require(not any(k.startswith(('h07Input','h07Initial','h07KeptX','h07Repeat','h07OpenLock'))
+        require(not any(k.startswith(('h07Input','h07Initial','h07KeptX','h07Repeat','h07OpenLock','h07Dwg','h07Dxf'))
                         for k in trial),'drawing receipt on part command')
     for key,value in expected.items():
         require(trial.get(key)==value,key)

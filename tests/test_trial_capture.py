@@ -126,7 +126,7 @@ print(json.dumps(r))
         mode='engh07part'
         trial=dict(stage='passed',entryPoint='SLDPRT',h07Bound='H07',draftPair='saved',
                    h07Reopened='3',h07Source='unchanged',partHash='c'*64,
-                   h07ReviewButton='available',h07Delivery='SLDDRW+PDF',
+                   h07ReviewButton='available',h07Formats='default',h07Delivery='SLDDRW+PDF',
                    h07Rim='75,45,15',h07SheetMm='420x297',h07PdfSha256='a'*64,
                    h07DrawingSha256='b'*64,commandIds='1,2,3',fixtureId='a'*32)
         for prefix in ('h07Work','h07Saved'):
@@ -143,7 +143,8 @@ print(json.dumps(r))
             def run(**change):
                 return self.sample(json.dumps(dict(report,**change)),mode).returncode
             self.assertEqual(run(),0)
-            drawing=dict(entryPoint='SLDDRW',h07InputSha256='d'*64,h07Input='unchanged',
+            drawing=dict(entryPoint='SLDDRW',h07Formats='default/none/DWG/all',h07Delivery='SLDDRW+PDF+DWG+DXF',
+                         h07DwgSha256='e'*64,h07DxfSha256='f'*64,h07InputSha256='d'*64,h07Input='unchanged',
                          h07Initial='3/0/0',h07KeptX='0,75',h07Repeat='unchanged')
             def supplement(row):
                 return self.sample(json.dumps(dict(report,mode='engh07drawing',trial=row)),'engh07drawing').returncode

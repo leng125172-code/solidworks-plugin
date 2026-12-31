@@ -56,7 +56,7 @@ namespace SWOffline {
                             text.ToString().StartsWith(prefix) && (field==null || text.ToString().Contains(field)))matched=true;
                         return true;
                     },IntPtr.Zero);
-                    bool blocked=FindButton(dialog,"另存工程图和 PDF")==IntPtr.Zero &&
+                    bool blocked=FindButton(dialog,SWOffline.Layout.PlatePrompts.Save)==IntPtr.Zero &&
                         FindButton(dialog,"标尺寸和孔注")==IntPtr.Zero;
                     click("返回");wait();Intact();
                     Check(matched && blocked,key+"Notice");

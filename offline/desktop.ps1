@@ -329,7 +329,7 @@ try {
         if($installedH07){
             $required=@{stage='passed';entryPoint='SLDPRT';h07Bound='H07';h07Reopened='3'
                         h07Source='unchanged';draftPair='saved';commandIds=$r.commandIds
-                        h07ReviewButton='available';h07Delivery='SLDDRW+PDF';h07Rim='75,45,15'}
+                        h07ReviewButton='available';h07Formats='default';h07Delivery='SLDDRW+PDF';h07Rim='75,45,15'}
             $digests=@('h07PdfSha256','h07DrawingSha256','partHash')
             if($r.trial['h07SheetMm'] -isnot [string] -or $r.trial['h07SheetMm'] -notin '210x297','420x297'){throw 'H07 sheet size mismatch'}
             foreach($prefix in 'h07Work','h07Saved'){
@@ -358,8 +358,10 @@ try {
                 $required.h07Initial='3/0/0'
                 $required.h07KeptX='0,75'
                 $required.h07Repeat='unchanged'
-                $digests+='h07InputSha256'
-            }elseif($r.trial.Keys -match '^h07(Input|Initial|KeptX|Repeat|OpenLock)'){
+                $required.h07Delivery='SLDDRW+PDF+DWG+DXF'
+                $required.h07Formats='default/none/DWG/all'
+                $digests+=@('h07InputSha256','h07DwgSha256','h07DxfSha256')
+            }elseif($r.trial.Keys -match '^h07(Input|Initial|KeptX|Repeat|OpenLock|Dwg|Dxf)'){
                 throw 'Unexpected H07 existing drawing evidence'
             }
             if($r.moduleBeforeLoad -ne $false -or $r.trial.Keys -match '^(h13|h07(Preview|Auxiliary|Discard|Pilot|Blockers|Check|Cut|Section)|draftDiscard)'){
@@ -498,9 +500,10 @@ try {
                     throw 'Redirected delivery'
                 }
             }
+            $deliveryCount=if($Mode -eq 'engh07drawing'){4}else{2}
             $fixtureCount=if($Mode -in 'engh07drawing','engh13drawing'){3}else{2}
             if(@(Get-ChildItem -LiteralPath $dir -Force).Count -ne $fixtureCount -or
-               @(Get-ChildItem -LiteralPath $output -Force).Count -ne 2){throw 'Unexpected output'}
+               @(Get-ChildItem -LiteralPath $output -Force).Count -ne $deliveryCount){throw 'Unexpected output'}
             $files=@{partHash=(Join-Path $source 'demo.SLDPRT')}
             if($installedH07){
                 $files.h07DrawingSha256=Join-Path $output "$leaf.SLDDRW"
@@ -509,7 +512,11 @@ try {
                 $files.h13DrawingSha256=Join-Path $output "$leaf.SLDDRW"
                 $files.h13PdfSha256=Join-Path $output "$leaf.pdf"
             }
-            if($Mode -eq 'engh07drawing'){$files.h07InputSha256=Join-Path $dir 'demo.SLDDRW'}
+            if($Mode -eq 'engh07drawing'){
+                $files.h07InputSha256=Join-Path $dir 'demo.SLDDRW'
+                $files.h07DwgSha256=Join-Path $output "$leaf.dwg"
+                $files.h07DxfSha256=Join-Path $output "$leaf.dxf"
+            }
             if($Mode -eq 'engh13drawing'){$files.h13InputSha256=Join-Path $dir 'demo.SLDDRW'}
             if($Mode -eq 'engh13change'){
                 # Only the two copies are allowed here. The drawing must match

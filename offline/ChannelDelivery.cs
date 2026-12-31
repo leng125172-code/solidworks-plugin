@@ -90,7 +90,7 @@ namespace SWOffline {
             }catch(InvalidDataException e){message=e.Message;}
             catch(Exception){message="C45 无法复核通道板，请核对或放弃副本。";}
             var answer=Ask("通道剖视预览\r\n"+message+(approved==null?"\r\n无法交付。":"\r\n请确认加工入口、尺寸和排版。\r\n"+d.Output),
-                approved==null?null:"另存工程图和 PDF","继续调整",true);
+                approved==null?null:PlatePrompts.Save,"继续调整",true,delivery:d);
             if(answer==DialogResult.Abort){
                 if(Ask("删除本次通道预览副本及其修改？原件保留。","确认删除")==DialogResult.OK)CloseDraft(d);
                 return;
@@ -103,7 +103,7 @@ namespace SWOffline {
             }
             Verify();
             ChannelSeal(d.Document,d.ChannelRecord,true);
-            SavePair(d,()=>{Verify();ChannelSeal(d.Document,d.ChannelRecord,false);});
+            SaveFiles(d,()=>{Verify();ChannelSeal(d.Document,d.ChannelRecord,false);});
         }
     }
 }

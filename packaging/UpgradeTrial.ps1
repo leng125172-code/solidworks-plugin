@@ -53,9 +53,12 @@ function Assert-H07Delivery($Report) {
     foreach($key in 'beforeClose','beforeUnload','loadCode','unloadCode','exitCode','remaining'){
         if($Report.$key -ne 0){throw "Unclean H07 session: $key"}
     }
+    $expanded=$Report.mode -eq 'engh07drawing' -and $t.h07Formats -ceq 'default/none/DWG/all'
+    $formats=if($expanded){'SLDDRW+PDF+DWG+DXF'}else{'SLDDRW+PDF'}
+    $count=if($expanded){4}else{2}
     if($t.stage -ne 'passed' -or $t.h07Source -ne 'unchanged' -or $t.partHash -ne $PinnedH07Hash -or
        $t.fixtureId -cnotmatch '^[a-f0-9]{32}\z' -or $t.h07Bound -ne 'H07' -or $t.h07Reopened -ne '3' -or
-       $t.draftPair -ne 'saved' -or $t.h07Delivery -ne 'SLDDRW+PDF' -or $t.h07ReviewButton -ne 'available' -or
+       $t.draftPair -ne 'saved' -or $t.h07Delivery -ne $formats -or $t.h07ReviewButton -ne 'available' -or
        $t.h07Rim -ne '75,45,15' -or
        $t.h07SheetMm -notin '210x297','420x297' -or
        $t.PSObject.Properties.Name -match '^(h13|h07(Cut|Section|Preview|Auxiliary|Discard|Pilot|Blockers|Check)|draftDiscard|deliveryBlocked)'){
@@ -86,12 +89,16 @@ function Assert-H07Delivery($Report) {
     if($Report.mode -eq 'engh07drawing'){
         if($t.entryPoint -ne 'SLDDRW' -or $t.h07Input -ne 'unchanged' -or $t.h07Initial -ne '3/0/0' -or
            $t.h07KeptX -ne '0,75' -or $t.h07Repeat -ne 'unchanged'){throw 'Unexpected H07 source drawing'}
+        if($expanded){
+            $files.h07DwgSha256="$output\$leaf.dwg"
+            $files.h07DxfSha256="$output\$leaf.dxf"
+        }
         $files.h07InputSha256="$fixture\demo.SLDDRW"
     }elseif($t.entryPoint -ne 'SLDPRT' -or $t.PSObject.Properties.Name -match '^h07(Input|Initial|KeptX|Repeat|OpenLock)'){
         throw 'Unexpected H07 source part'
     }
-    if(@(Get-ChildItem -LiteralPath $fixture -Force).Count -ne ($files.Count-1) -or
-       @(Get-ChildItem -LiteralPath $output -Force).Count -ne 2){throw 'Unexpected H07 fixture content'}
+    if(@(Get-ChildItem -LiteralPath $fixture -Force).Count -ne ($files.Count-$count+1) -or
+       @(Get-ChildItem -LiteralPath $output -Force).Count -ne $count){throw 'Unexpected H07 fixture content'}
     $seen=@{}
     foreach($key in $files.Keys){
         $sha=$t.$key

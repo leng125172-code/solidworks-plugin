@@ -131,7 +131,7 @@ namespace SWOffline {
                 }
                 return true;
             },IntPtr.Zero);
-            bool blocked=FindButton(dialog,"另存工程图和 PDF")==IntPtr.Zero;
+            bool blocked=FindButton(dialog,SWOffline.Layout.PlatePrompts.Save)==IntPtr.Zero;
             click("返回");wait();original();
             Check(matched,key+"Message");
             Check(blocked,key+"Blocked");
