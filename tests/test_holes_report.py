@@ -71,6 +71,18 @@ class HoleEvidence(unittest.TestCase):
                 self.assertIn(label, pages[0].extract_text())
             self.assertEqual(source.read_bytes(), (self.folder/source.name).read_bytes())
 
+    def test_a4_selection_origin(self):
+        saved=json.loads((self.folder/'a4part.log').read_text(encoding='utf-8-sig'))
+        trial=dict(saved['trial'],paperChoice='factory-A4')
+        record=dict(saved,mode='a4auto',closeMethod='SC_CLOSE',beforeClose=0,detachedAt='detached',trial=trial)
+        with self.assertRaises(ValueError):
+            check(record,'a4auto')
+        del trial['savedDefault']
+        check(record,'a4auto')
+        for key,value in [('paperChoice','explicit-A3'),('sheetMm','420x297'),('holeScales','2/2/0.8')]:
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                check(dict(record,trial=dict(trial,**{key:value})),'a4auto')
+
     def test_a4(self):
         import tempfile, subprocess
         from check_slots import segments

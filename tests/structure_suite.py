@@ -15,6 +15,7 @@ from repeat_steps import ROOT, case_path, capture_failure, run_one
 # Each mode belongs to one primary group, including cases with auxiliary holes.
 GROUPS = {
     'holes': ('孔板', '锥孔、螺纹、销孔配合和多级阶梯孔', {
+        'a4auto': ('未保存个人配置时自动选 A4，放弃、重做、另存与重开', ('a4auto.pdf',)),
         'a4part': ('从零件新建 A4 竖版、坐标间距和标题栏避让', ('a4part.pdf',)),
         'precision': ('三位小数孔位与板厚、字体切换、舍入拦截', ('precision.pdf',)),
         'largepart': ('从 SLDPRT 新建大孔板、自动缩放', ('largepart.pdf',)),
@@ -103,7 +104,7 @@ def run(names,root=ROOT,execute=run_one):
                         require(previous.get(pdf)!=(source/pdf).stat().st_ino,'stale PDF')
                     require((source/pdf).read_bytes().startswith(b'%PDF-'),'invalid PDF')
                     shutil.copyfile(source/pdf,folder/pdf)
-                    if mode in ('holes','a4part','frompart','largepart','precision','closeslot','tripleslot','parallelslot','offsetslot','partslots','partwindow','partpanel') and shutil.which('gs') and shutil.which('pdfunite'):
+                    if mode in ('holes','a4auto','a4part','frompart','largepart','precision','closeslot','tripleslot','parallelslot','offsetslot','partslots','partwindow','partpanel') and shutil.which('gs') and shutil.which('pdfunite'):
                         review=preview(folder/pdf)
                         if mode == 'holes':
                             try:

@@ -14,15 +14,15 @@ python3 tests/structure_suite.py --run windows
 python3 tests/structure_suite.py --run combined
 ```
 
-`--run slots holes` 按顺序运行两组，`--run` 不指定组名时执行下表全部十九个样件。复用 `tests/run_plate.sh` 和各样件的原生、PDF 检查。单次运行只允许同一插件构建。首个失败立即停测，保留日志和未运行行。输出目录为本地 `reports/structures-*/`，从 `index.md` 进入各组的样图和结果。测试图、原始日志及个人模板不发布。
+`--run slots holes` 按顺序运行两组，`--run` 不指定组名时执行二十项测试（下表十九项及 N01 的自动选纸对照 a4auto）。复用 `tests/run_plate.sh` 和各样件的原生、PDF 检查。单次运行只允许同一插件构建。首个失败立即停测，保留日志和未运行行。输出目录为本地 `reports/structures-*/`，从 `index.md` 进入各组的样图和结果。测试图、原始日志及个人模板不发布。
 
 普通孔板可优先打开 `holes-screen.pdf`。首屏并排展示主视、侧视和轴测，各视图独立缩放。点击任一视图放大，底部三个按钮分别跳到孔注、横向坐标、纵向坐标。阅读器不支持跳转时可直接翻到第 2 至 7 页。安装版测试完成后可运行 `python3 tests/hole_screen.py <验收目录>/engholes/engholes.pdf` 生成同目录的 `engholes-screen.pdf`。生成这一屏幕版还需 Python 包 pypdf、reportlab 和 Linux 字体 DroidSansFallbackFull.ttf。打印仍用原生 `holes.pdf`。
 
-在装有 Ghostscript 和 pdfunite 的主机上，holes、frompart、largepart、precision、a4part、closeslot、tripleslot、parallelslot、offsetslot、partslots、partwindow 及 partpanel 另附放大复核 PDF。第一页为整图，第 2 至 4 页分别放大主视、侧视、轴测，保持和第一页相同的纸幅，便于连续滚动查看。普通孔板 holes 和 a4part 的第 5 至 7 页分别放大孔注、X 坐标和 Y 坐标。分视图只供屏幕检查，打印交付仍使用单页原图。holes、frompart、largepart、precision 四种孔板样件均校验主视 160 × 100 mm、侧视 16 × 100 mm（precision 为 16.25 × 100 mm）、侧视七孔的 14 条隐藏边及轴测虚线。
+在装有 Ghostscript 和 pdfunite 的主机上，holes、frompart、largepart、precision、a4auto、a4part、closeslot、tripleslot、parallelslot、offsetslot、partslots、partwindow 及 partpanel 另附放大复核 PDF。第一页为整图，第 2 至 4 页分别放大主视、侧视、轴测，保持和第一页相同的纸幅，便于连续滚动查看。普通孔板 holes、a4auto 和 a4part 的第 5 至 7 页分别放大孔注、X 坐标和 Y 坐标。分视图只供屏幕检查，打印交付仍使用单页原图。holes、frompart、largepart、precision 四种孔板样件均校验主视 160 × 100 mm、侧视 16 × 100 mm（precision 为 16.25 × 100 mm）、侧视七孔的 14 条隐藏边及轴测虚线。
 
 |组别|样件|初始检查|变更或反例|
 |---|---|---|---|
-|孔板|a4part|菜单选择 A4 竖版，1:1 主侧视、0.8:1 轴测、4 mm 字高|核对密集坐标净距、14 条侧视隐藏边、标题栏与图框|
+|孔板|a4part|a4part 菜单选择 A4 竖版，a4auto 无个人配置自动试排同一零件，1:1 主侧视、0.8:1 轴测、4 mm 字高|核对密集坐标净距、14 条侧视隐藏边、标题栏与图框|
 |孔板|precision|宋体、三位小数，板厚 8.125、X 30.125、Y 30.375，重开并检查 PDF|测试中降到两位小数，必须出现三处 P03，丢弃改动|
 |孔板|largepart|320 × 200 × 32 mm 大板，自动选 1:2，标题栏比例一致|与小板同纸面投影，验证真实坐标与板厚随零件变化|
 |孔板|frompart|仅打开已保存零件，插件新建 GB A3 三视图并补标|取消、重做、保护同名目标、核对零件字节、交付重开|
@@ -60,7 +60,7 @@ python3 tests/structure_suite.py --run combined
 
 每例分别记录已有工程图补标和零件新建的状态。
 
-- SLDPRT 新建（7 项） frompart、largepart、precision、a4part、partslots、partwindow、partpanel
+- SLDPRT 新建（8 项） frompart、largepart、precision、a4auto、a4part、partslots、partwindow、partpanel
 - SLDDRW 补标（11 项） holes、stepped、slots、slotmix、dualslot、offsetslot、parallelslot、tripleslot、closeslot、window、panel
 - 未保存拦截（1 项） slotguard
 

@@ -10,7 +10,7 @@ class SuiteTests(unittest.TestCase):
     def test_documented_entry_points(self):
         doc=(Path(__file__).resolve().parents[1]/'docs'/'StructureTests.md').read_text()
         modes={mode for _,mode in select(list(GROUPS))}
-        parts=set('frompart largepart precision a4part partslots partwindow partpanel'.split())
+        parts=set('frompart largepart precision a4auto a4part partslots partwindow partpanel'.split())
         guard={'slotguard'}
         for label,expected in [('SLDPRT 新建',parts),('SLDDRW 补标',modes-parts-guard),
                                ('未保存拦截',guard)]:
@@ -21,7 +21,7 @@ class SuiteTests(unittest.TestCase):
 
     def test_plan(self):
         cases=select(list(GROUPS))
-        self.assertEqual(len(cases),19)
+        self.assertEqual(len(cases),20)
         self.assertEqual(len({mode for group,mode in cases}),len(cases))
         for names in [[],['bogus'],['holes','holes']]:
             with self.assertRaises(ValueError):
