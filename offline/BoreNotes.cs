@@ -25,8 +25,8 @@ namespace SWOffline.Layout {
 #endif
         static string Num(double n)=>n.ToString("0.######",System.Globalization.CultureInfo.InvariantCulture);
         internal static string Expected(Spec s,int count)=>BoreGeometry.Expected(s,count);
-        internal static string Label(IDisplayDimension d){
-            var shot=DisplayReader.Read(d);
+        internal static string Label(IDisplayDimension d)=>Label(d,DisplayReader.Read(d));
+        static string Label(IDisplayDimension d,DisplayReader.Snapshot shot){
             if(d.GetOverride() || !d.IsHoleCallout() || shot.Issues.Any() || ((IAnnotation)d.GetAnnotation()).IsDangling())
                 throw new InvalidDataException("B10 孔注读取失败或关联悬空。");
             return String.Concat(shot.Text.Select(t=>t.Text)).Replace(" ","").Replace("x","X").Replace("×","X");
@@ -178,6 +178,9 @@ namespace SWOffline.Layout {
                 throw new InvalidDataException("H37 轴剖孔缺少逐孔设计依据。");
             return scheduled==null?NoteGroups(all):PlateGroups(all);
         }
+        static PlateRims ProjectRims(IView view,IGrouping<Spec,BoreGeometry>[] groups)=>
+            groups.Any(g=>g.Key.SectionOnly)?
+            new PlateRims(groups.SelectMany(g=>g),(double[])view.ModelToViewTransform.ArrayData):null;
         internal static int Fill(IModelDoc2 doc,IView view,double[] bounds,double w,double h,double gap,SheetZones zones=null,SlotDimensions opening=null,BoreGeometry[] scheduled=null){
             var groups=Groups(view,opening,scheduled);
             var existing=PlateCoordinates.All(view);
@@ -206,6 +209,7 @@ namespace SWOffline.Layout {
             // features to the same corner can reverse their leaders.
             var fan=DrillLayout.NeedsRear(scheduled) && scheduled.Any(q=>q.Size.SectionOnly);
             var topY=fan?scheduled.Max(q=>q.Y):0;
+            var rims=ProjectRims(view,groups);
             int added=0;
             foreach(var group in groups.OrderBy(g=>g.Key.Face).ThenBy(g=>g.Min(b=>b.X))){
                 if(matched.Contains(group.Key))continue;
@@ -245,7 +249,8 @@ namespace SWOffline.Layout {
                     cy=y+target.Y*.001;
                 }
                 var note=Add(doc,view,b,group.Count(),cx,cy);
-                if(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,w*1000,h*1000,gap,out var tries,zones,neighbors)==CalloutPlacement.Result.NeedsReview)
+                bool HitsRim(IList<Footprint> lines)=>rims?.Hit(b.X,b.Y,lines)!=null;
+                if(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,w*1000,h*1000,gap,out var tries,zones,neighbors,HitsRim)==CalloutPlacement.Result.NeedsReview)
                     throw new InvalidDataException("B18 孔注空间不足，请核对孔中心 X="+Num(b.X)+" Y="+Num(b.Y)+" mm。");
                 fixedItems.Add(note);
                 added++;
@@ -258,7 +263,7 @@ namespace SWOffline.Layout {
                         ReadCut(note,rim,top,bottom).RearMouth(b.Size,Label(note),top,bottom)){
                         var pilot=new BoreGeometry{X=b.X,Y=b.Y,Size=new Spec(Kind.Through,Side.Both,b.Size.Pilot,0,0)};
                         var extra=Add(doc,view,pilot,1,cx,cy-.012);
-                        if(CalloutPlacement.TryPlace(doc,extra,fixedItems,outline,w*1000,h*1000,gap,out var attempts,zones,neighbors)==CalloutPlacement.Result.NeedsReview)
+                        if(CalloutPlacement.TryPlace(doc,extra,fixedItems,outline,w*1000,h*1000,gap,out var attempts,zones,neighbors,HitsRim)==CalloutPlacement.Result.NeedsReview)
                             throw new InvalidDataException($"B18 X={b.X} Y={b.Y} 反面沉孔的贯穿孔标注空间不足。");
                         fixedItems.Add(extra);
                         added++;
@@ -277,14 +282,23 @@ namespace SWOffline.Layout {
             // Snapshot labels once per inspection. Only managed keys escape
             // this method. A post-write verification always starts fresh.
             var expectedGroups=groups.ToArray();
+            var rims=ProjectRims(view,expectedGroups);
             bool definitions=expectedGroups.Length>0;
             var notes=dimensions.Where(d=>d.IsHoleCallout()).Select(d=>{
-                var text=Label(d);
+                var shot=DisplayReader.Read(d);
+                var text=Label(d,shot);
                 var targets=((IAnnotation)d.GetAnnotation()).GetAttachedEntities3() as object[];
                 if(targets==null || targets.Length!=1 || !(targets[0] is IEdge edge) ||
                     edge.GetStartVertex()!=null || !(edge.GetCurve() is ICurve curve) || !curve.IsCircle())
                     throw new InvalidDataException("B15 孔注未关联到完整孔口圆边。");
                 var c=(double[])curve.CircleParams;
+                if(rims!=null){
+                    var mark=new Mark(shot);
+                    if(mark.Review.Count!=0)throw new InvalidDataException("H48 请核对孔注显示数据。");
+                    var hit=rims.Hit(Mm(c[0]),Mm(c[1]),mark.Lines);
+                    if(hit!=null)
+                        throw new InvalidDataException($"H48 X={Mm(c[0])} Y={Mm(c[1])} 引线穿过或紧贴 X={hit.X} Y={hit.Y} 孔口。");
+                }
 #if !ENGINEER_BUILD
                 TraceNote(d,c,text);
 #endif

@@ -76,6 +76,28 @@ internal static class MixedHoleCases {
             catch(InvalidDataException ex){assert(ex.Message.StartsWith(code+" "),code);}
         }
         assert(PlateGroups(bores).Length==12,"H13 scheduled plate includes all three complex mouths");
+        // Run 40. Convert the exported PDF's top-left coordinates back to
+        // bottom-left paper millimetres before checking the actual H06 leg.
+        var transform=new double[]{1,0,0,0,1,0,0,0,1,.0691,.161,0,1};
+        var rims=new PlateRims(bores.Reverse(),transform);
+        var crossed=Footprint.Segment(new Point(108.83,297-86.33),new Point(46.09,297-29.9));
+        var clearLeg=Footprint.Segment(new Point(107.38,297-89.04),new Point(42,297-70));
+        assert(rims.Hit(45,45,new[]{clearLeg,crossed})==bores[0],"H06 crosses H01 on the second segment");
+        assert(rims.Hit(45,45,new[]{clearLeg})==null,"H06 clear route excludes its own countersink");
+        transform[12]=.5;
+        var reduced=new PlateRims(bores,transform);
+        Footprint[] Horizontal(double x,double y,double offset){
+            var p=new Point(69.1+x*.5,161+y*.5+offset);
+            return new[]{Footprint.Segment(p-new Point(4,0),p+new Point(4,0))};
+        }
+        assert(reduced.Hit(45,45,Horizontal(15,45,3.5))==bores[4],"H05 rear outer rim protects scaled radius and full paper gap");
+        assert(reduced.Hit(45,45,Horizontal(15,45,3.51))==null,"H05 clear of exact circular envelope");
+        assert(reduced.Hit(15,45,Horizontal(15,45,0))==null,"coaxial pilot and recess share one exemption");
+        assert(reduced.Hit(45,45,Horizontal(45,15,2.7))==bores[9],"H10 thread major circle protected");
+        transform[12]=0;
+        Reject("H48",()=>new PlateRims(bores,transform));
+        transform[12]=1;transform[0]=-1;
+        Reject("H48",()=>new PlateRims(bores,transform));
         foreach(var sample in new[]{
             (7,"<MOD-DIAM>6 贯穿\r\n<MOD-DIAM>10<HOLE-DEPTH>10","<HOLE-SPOT><MOD-DIAM>","<HOLE-DEPTH>4",""),
             (8,"","<MOD-DIAM>"," 贯穿"," 锥度1:10"),

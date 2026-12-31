@@ -3,6 +3,34 @@ using System.Collections.Generic;
 using System.Linq;
 
 namespace SWOffline.Layout {
+    // Main view, looking along Z. Each projected bore protects its widest
+    // visible or hidden rim, including the rear recess and thread major circle.
+    internal sealed class PlateRims {
+        readonly (BoreGeometry Bore,Footprint Center,double Radius)[] rims;
+        internal PlateRims(IEnumerable<BoreGeometry> holes,double[] transform){
+            if(transform==null || transform.Length<13 || !transform.Take(13).All(Point.Finite) ||
+               transform[12]<=0 || new[]{0,4,8}.Any(i=>Math.Abs(transform[i]-1)>1e-8))
+                throw new System.IO.InvalidDataException("H48 请核对主视孔口投影方向与比例。");
+            var origin=new Point(transform[9]*1000,transform[10]*1000);
+            double scale=transform[12];
+            rims=holes.Select(b=>{
+                var center=origin+new Point(b.X,b.Y)*scale;
+                double diameter=Math.Max(b.Size.Pilot,Math.Max(b.Size.Outer,b.Size.Nominal));
+                return (b,new Footprint(center,0,0,0),diameter*scale/2);
+            }).ToArray();
+        }
+        // Match the independent PDF check's 0.25 mm paper clearance.
+        // Exempt only the physical axis the callout is attached to.
+        internal BoreGeometry Hit(double x,double y,IList<Footprint> lines){
+            foreach(var rim in rims){
+                if(rim.Bore.X==x && rim.Bore.Y==y)continue;
+                foreach(var line in lines)
+                    if(line.Conflicts(rim.Center,rim.Radius+.25))return rim.Bore;
+            }
+            return null;
+        }
+    }
+
     // Only predict the translation of the text. SOLIDWORKS can change the
     // leader and flip the text, so every shortlisted move still needs a rebuild.
     internal static class CalloutSearch {
