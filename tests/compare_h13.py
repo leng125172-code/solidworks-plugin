@@ -11,7 +11,7 @@ import cairo
 from h13_proof import AXES, preview
 
 REFERENCE = Path(__file__).resolve().parents[1] / "docs/PrintReference.pdf"
-MASTER = "d0be0e3472a9492e5d8fd93fd104bad3ed6b3a04d8c0586c7de6dfc378bb10d1"
+MASTER = "58cff143526101e58bd1a23d248bffe6bbf15a1b8894ea661d5c428602860a0a"
 PDF = "H13-preview-only.pdf"
 TRACE = "H13-review-only.txt"
 

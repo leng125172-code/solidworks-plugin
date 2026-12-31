@@ -187,48 +187,6 @@ class Plate:
                 else:
                     self.dimension(Y-y-d/2,Y-y+d/2,32,X+x-1,d,True)
 
-    def details(self,kind):
-        # Reference-only enlarged view or inspection dimensions in parentheses.
-        if kind=='bores':
-            self.label(74,158,'上排孔轴截面   Y = 38   /   1:1',3.7)
-            for x0,x1 in [(0,13),(13,30),(30,50),(50,67),(67,80)]:
-                def wall(x,s):
-                    if x in (0,80): return [(x,0),(x,8)]
-                    if x==50: return [(x+2*s,0),(x+2*s,5),(x+4*s,5),(x+4*s,8)]
-                    h=4 if x==67 else 3
-                    return [(x+4*s,0),(x+4*s,h),(x+2*s,h),(x+2*s,8)]
-                pts=[(34+x,166+z) for x,z in wall(x0,1)+wall(x1,-1)[::-1]]
-                c=self.c
-                c.save()
-                c.new_path()
-                for p in pts: c.line_to(*p)
-                c.close_path()
-                c.clip()
-                for x in range(30,124,2):
-                    self.line((x,166),(x-8,174),w=.14)
-                c.restore()
-                self.line(*pts,pts[0],w=.41)
-            for x in (13,30,50,67):
-                self.line((34+x,164),(34+x,176),w=.15,dash=CENTER)
-            self.label(74,183,'上侧为正面，第三孔从反面沉孔',3.5)
-        elif kind=='holes':
-            self.label(67,158,'斜排小孔局部（三孔）   /   2:1',3.7)
-            for i in range(3):
-                self.ring(35+i*10,185-i*10,3)
-                self.cross(35+i*10,185-i*10,3)
-            self.label(88,171,'相邻孔中心增量',3.7)
-            self.label(88,181,'X (5)     Y (5)',4.3)
-        else:
-            self.label(66,157,'腰形槽均贯穿，槽端为半圆',4)
-            rows=([('横槽','(12)','(22)'),('竖槽','(20)','(30)')] if kind=='dual' else
-                  [('左、中槽','(20)','(30)'),('右槽','(20)','(28)')])
-            for i,row in enumerate([('位置','圆心距','总长')]+rows):
-                for x,t in zip([34,66,98],row):
-                    self.label(x,166+8*i,t,3.7)
-                self.line((18,170+8*i),(114,170+8*i),w=.18)
-            self.line((18,162),(114,162),w=.32)
-            for x in (18,50,82,114): self.line((x,162),(x,186),w=.18)
-
 
 def build(path=OUT):
     with cairo.PDFSurface(str(path),210*MM,297*MM) as pdf:
@@ -248,7 +206,6 @@ def build(path=OUT):
                 plate.label(390,211,'轴测  2:5')
             else:
                 plate.front(kind)
-                plate.details(kind)
                 primary=kind=='holes'
                 print_iso.draw(c,kind,166,161,.8 if primary else .75)
                 plate.label(166,196 if primary else 193,'轴测  4:5' if primary else '轴测  3:4',3.6)

@@ -70,6 +70,11 @@ class PrintProof(unittest.TestCase):
         with self.assertRaises(ValueError):
             reference_axes(page)
 
+    def test_no_extra_insets(self):
+        for page in self.text[:4]:
+            for extra in ('斜排小孔局部','相邻孔中心增量','上排孔轴截面','上侧为正面','腰形槽均贯穿','圆心距','总长'):
+                self.assertNotIn(extra,page)
+
     def test_slot_widths_and_sections(self):
         widths=sorted((x,y,t) for t,x,y in sheet_words(self.pages[3])
                       if 44<y<62 and t in ('10','8'))
@@ -93,9 +98,9 @@ class PrintProof(unittest.TestCase):
         self.assertNotRegex(self.text[4],r'H(?:0[1-9]|1[0-2])')
 
     def test_feature_labels(self):
-        required=[['6×Ø3贯穿','Ø5贯穿','2:1','轴测4:5'],['2×Ø4贯穿','反面沉孔Ø8深3','沉孔Ø8深4','沉孔Ø10深3','Ø4平底深3'],
-                  ['2×Ø6贯穿','横槽(12)(22)','竖槽(20)(30)'],
-                  ['2×Ø6贯穿','左、中槽(20)(30)','右槽(20)(28)'],
+        required=[['6×Ø3贯穿','Ø5贯穿','轴测4:5'],['2×Ø4贯穿','反面沉孔Ø8深3','沉孔Ø8深4','沉孔Ø10深3','Ø4平底深3'],
+                  ['2×Ø6贯穿'],
+                  ['2×Ø6贯穿'],
                   ['Ø8H7销孔贯穿','反面沉孔Ø13深5','M10×1.5–6H贯穿','M10×1.5–6H深12',
                    '底孔Ø8.5深16/118°','Ø15深4，Ø10深10','锥度1:10','Ø14深4，锥肩90°',
                    'Ø8深14，钻尖118°','正面沉孔Ø13深5','沉头Ø14×90°','Ø10深12平底','轴测2:5']]
@@ -130,6 +135,11 @@ class PrintProof(unittest.TestCase):
             magic,sz,peak,data=raw.split(b'\n',3)
             w,h=map(int,sz.split())
             self.assertEqual((magic,peak,len(data)),(b'P5',b'255',w*h))
+            if i<4:
+                # Reference A4 sheets have no explanatory drawings or tables
+                # between the X ordinates and the template's technical notes.
+                self.assertTrue(all(data[y*w+160:y*w+1250]==b'\xff'*1090
+                                    for y in range(1520,1940)),page)
             if i==4:
                 # Verify all twelve leaders on the rendered sheet, from
                 # the landing to the intended hole, independently of text.

@@ -140,3 +140,9 @@ python3 -B tests/compare_h13.py reports/runs/h13-72706c9787224ff88abddd0a4bd28df
   reports/runs/h13part-dc08e8a1c13f4655936bf26c426079a7 \
   fa3002f4771b31c25b504f62d8214445e80c4899a0f2111900500772730df634
 ```
+
+## 第 37 轮 · 原生读取记录
+
+构建 f45ae06，运行 `702ef858178d4f32804fe6920f0b33e8`。探针 SHA-256 为 `b3481b66f69d10cafaa39afb8f085c91e971f72d4b22721093df8544e34cc6d5`。output.log SHA-256 为 `ef61575b3c42cb6c06c089e933feb7399589df4d1245eafce8bbfd36c511cb37`。
+
+主视孔注仍覆盖 9 处，复核拦截另存，整图验收失败。A-A RD1、RD8，B-B RD1，C-C RD1 的 ShowParenthesis 均为真，显示文本分段依次只读到 1.45、3.60、3.50、5.60。导出预览后仅在自建测试副本试读了三处复杂孔的孔注，部分中文和符号在日志中丢失，不能据此通过语义检查。已放弃副本，关闭前零文档，退出码 0，无残留。后续 f6b1378 仅做几何测试，未纳入本次运行。

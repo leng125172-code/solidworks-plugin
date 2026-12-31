@@ -1,4 +1,4 @@
-"""Compare the approved R1 ordinary plate with one fresh native PDF, without altering either."""
+"""Compare the R1 ordinary plate with one fresh native PDF, without altering either."""
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -11,7 +11,7 @@ from check_drawing import require
 from check_holes import check, check_a4
 
 ROOT=Path(__file__).resolve().parents[1]
-MASTER="d0be0e3472a9492e5d8fd93fd104bad3ed6b3a04d8c0586c7de6dfc378bb10d1"
+MASTER="58cff143526101e58bd1a23d248bffe6bbf15a1b8894ea661d5c428602860a0a"
 
 
 def render(src, dst):
@@ -49,7 +49,7 @@ def compare(run):
         c.set_source_rgb(.08,.17,.26)
         label(34,38,'普通孔板   /   A4 自动选纸对照',23)
         label(690,36,'SOLIDWORKS 2021 SP5.1     ·     '+report['probeHash'][:8]+'     ·     '+report['runId'][:8],14)
-        for i,(src,title) in enumerate([(left,'01    已确认版式    /    REF-01-R1'),(pdf,'02    零件菜单输出    /    GB-A4')]):
+        for i,(src,title) in enumerate([(left,'01    试印参考    /    REF-01-R1'),(pdf,'02    零件菜单输出    /    GB-A4')]):
             image=render(src,d/str(i))
             c.save()
             x=40+i*575
@@ -64,7 +64,7 @@ def compare(run):
             c.set_source_surface(image)
             c.paint()
             c.restore()
-        label(40,786,'重点核对    /    孔组引线、共用坐标与 80 总宽的位置、三孔局部放大、轴测虚线和四角模板。',16)
+        label(40,786,'重点核对    /    孔组引线、共用坐标与 80 总宽的位置、轴测虚线和四角模板。',16)
         label(40,816,'本页仅供屏幕对照。第 2 页为参考原图，第 3 页为插件输出。按 A4 实际大小 100% 试印，未签核前禁止投产。')
         surface.finish()
         subprocess.run(['pdfunite',cover,left,pdf,d/'merged.pdf'],check=True)
