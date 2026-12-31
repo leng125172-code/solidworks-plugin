@@ -46,7 +46,7 @@ if (result.get('runId')!=sys.argv[3] or result.get('mode')!=sys.argv[2]
         or (sys.argv[2] in ('h13','h13part') and (not isinstance(result.get('trial'),dict)
             or result['trial'].get('stage')!='passed' or result['trial'].get('h13Bound')!='12'))
         or (sys.argv[2]=='h13part' and any(result['trial'].get(k)!=v for k,v in
-            [('entryPoint','SLDPRT'),('h13Views','7'),('h13Discard','clean')]))
+            [('entryPoint','SLDPRT'),('h13Views','3'),('h13Auxiliary','rear+ABC-discarded'),('h13Discard','clean')]))
         or (sys.argv[2]=='a4auto' and (not isinstance(result.get('trial'),dict) or any(
             result['trial'].get(k)!=v for k,v in [('stage','passed'),('entryPoint','SLDPRT'),
             ('paperChoice','factory-A4'),('sheetMm','210x297'),('holeScales','1/1/0.8'),

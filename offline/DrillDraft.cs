@@ -14,6 +14,59 @@ namespace SWOffline {
             internal int Count,Marks,Warnings,Retained;
         }
 
+        // The saved work file still contains the original sheet. Keep all
+        // verification geometry off the engineer's three-view drawing.
+        PlateViews SeparateDrillCheck(Draft d,PlateViews views,double w,double h,SheetZones zones){
+            Require(IsCurrent(d) && d.HoleStamp!=null && d.Positions.SequenceEqual(views.Positions()),
+                "H31 主图或孔设计已变化。");
+            var source=(IModelDoc2)views.Main.ReferencedDocument;
+            var original=AllSignatures(views,d.Work);
+            var folder=Path.GetDirectoryName(d.Work);
+            var test=new Draft{Profile=d.Profile,Work=Path.Combine(folder,"SWDraft-"+Guid.NewGuid().ToString("N")+".SLDDRW")};
+            int error=0,warning=0;
+            CopyOpenFile(d.Work,test.Work);
+            try{
+                test.Document=application.OpenDoc6(test.Work,3,1,"",ref error,ref warning);
+                Require(IsCurrent(test) && error==0 && warning==0,"H31 无法打开独立轴剖检查副本。");
+                var check=new PlateViews((IDrawingDoc)test.Document);
+                test.Positions=check.Positions();
+                Require(d.Positions.SequenceEqual(test.Positions) && ReferenceEquals(source,check.Main.ReferencedDocument) &&
+                    views.Main.ReferencedConfiguration==check.Main.ReferencedConfiguration,"H31 检查副本视图与主图不一致。");
+                PlateViews.ShowRearEdges(check.Main);
+                test.Document.ForceRebuild3(false);
+                check=new PlateViews((IDrawingDoc)test.Document);
+                var pattern=new Pattern(check.Main);
+                Require(pattern.HoleStamp==d.HoleStamp,"H20 独立检查副本逐孔设计不一致。");
+                VerifyPlateSource(d,check.Main,pattern,false);
+                var verified=AddDrillCuts(test,check,pattern.Scheduled,w,h,zones);
+                Require(verified.Back!=null && IsCurrent(test),"H33 背视核对失败或检查副本已切换。");
+#if !ENGINEER_BUILD
+                if(Guid.TryParseExact(System.Environment.GetEnvironmentVariable("SWPLATE_H13_TRACE"),"N",out _) &&
+                    d.PartSource!=null && Path.GetFileName(d.PartSource)=="demo.SLDPRT"){
+                    using(var writer=new StreamWriter(new FileStream(Path.Combine(folder,"H13-axes-only.txt"),FileMode.CreateNew,FileAccess.Write))){
+                        foreach(var section in verified.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView)){
+                            var letter=((IDrSection)section.GetSection()).GetLabel();
+                            writer.WriteLine(letter+"="+String.Join(";",PlateCoordinates.All(section).Select(dim=>{
+                                var runs=DisplayReader.Read(dim).Text.Select(t=>t.Text);
+                                return FormattableString.Invariant($"{dim.GetNameForSelection().Split('@')[0]}:{dim.GetDimension2(0).SystemValue*1000:R}:{dim.ShowParenthesis}:{String.Join("|",runs)}");
+                            })));
+                        }
+                    }
+                }
+#endif
+            }finally{
+                if(IsCurrent(test))application.CloseDoc(test.Document.GetTitle());
+                Require(application.GetOpenDocumentByName(test.Work)==null,"H31 请手动检查未关闭的轴剖副本。");
+                File.Delete(test.Work);
+            }
+            Require(IsCurrent(d),"H31 请切回原预览，核对独立检查结果。");
+            var restored=new PlateViews((IDrawingDoc)d.Document);
+            Require(d.Positions.SequenceEqual(restored.Positions()) && original.SequenceEqual(AllSignatures(restored,d.Work)),
+                "H31 检查后主图位置或标注已变化。");
+            d.DrillReview+=$"\r\n独立检查副本已关闭。轴剖 {test.Drills.Layout.Length} 张、尺寸 {test.Drills.Marks} 项。";
+            return restored;
+        }
+
         static LayeredSections[] DrillPlanes(IView main,BoreGeometry[] bores,bool vertical,out double thickness){
             Require(bores!=null && bores.Any(b=>b.Size.NeedsSection),"H32 缺少轴剖孔设计。");
             var origin=LayerOrigin(main);

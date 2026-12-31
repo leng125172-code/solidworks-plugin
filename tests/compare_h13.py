@@ -16,6 +16,7 @@ REFERENCE = Path(__file__).resolve().parents[1] / "docs/PrintReference.pdf"
 MASTER = "58cff143526101e58bd1a23d248bffe6bbf15a1b8894ea661d5c428602860a0a"
 PDF = "H13-preview-only.pdf"
 TRACE = "H13-review-only.txt"
+SECTION_LOG = "H13-axes-only.txt"
 
 
 def coverage(trial):
@@ -87,6 +88,15 @@ def blockers(trial):
     return issues
 
 
+def check_section_log(path,trial):
+    if path.is_symlink() or not path.is_file() or sha256(path.read_bytes()).hexdigest()!=trial["h13AxesSha256"]:
+        raise ValueError("section digest mismatch")
+    records=path.read_text(encoding="utf-8-sig").splitlines()
+    if sorted(records)!=[k+"="+trial["h13Section"+k] for k in "ABC"]:
+        raise ValueError("section record mismatch")
+    check_references(trial)
+
+
 def check_review(path,trial):
     if path.is_symlink() or not path.is_file() or sha256(path.read_bytes()).hexdigest()!=trial["h13ReviewSha256"]:
         raise ValueError("review digest mismatch")
@@ -95,7 +105,9 @@ def check_review(path,trial):
     if not hit or (hit[1]=="True")!=(trial["h13ReviewButton"]=="available"):
         raise ValueError("review state mismatch")
     counts=trial["h13Dimensions"].split("/")
-    if (len(counts)!=7 or int(hit[2])!=sum(map(int,counts)) or int(hit[3])!=len(details) or
+    separate=trial.get("h13Views")=="3"
+    if (len(counts)!=(3 if separate else 7) or int(hit[4])!=(0 if separate else 17) or
+            int(hit[2])!=sum(map(int,counts)) or int(hit[3])!=len(details) or
             (hit[1]=="True" and int(hit[3])!=0)):
         raise ValueError("review count mismatch")
 
@@ -125,7 +137,10 @@ def bind(model, run, probe, fetch):
     if (trial.get("h13X")!="0,15,45,75,105,120" or trial.get("h13Y")!="0,15,45,75,90" or
             not re.fullmatch("[0-9a-f]{64}",trial.get("h13ReviewSha256",""))):
         raise ValueError("missing coordinate or review evidence")
-    for name,validate in [(PDF,check_file),(TRACE,check_review)]:
+    files=[(PDF,check_file),(TRACE,check_review)]
+    if trial.get("h13Views")=="3":
+        files.append((SECTION_LOG,check_section_log))
+    for name,validate in files:
         path=run/name
         if fetch and not path.exists():
             with TemporaryDirectory(dir=run) as tmp:

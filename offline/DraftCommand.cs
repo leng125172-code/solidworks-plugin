@@ -348,8 +348,12 @@ namespace SWOffline {
                 draft.AddedNotes=plan.Stepped?BoreNotes.Fill(copy,v,bounds,w,h,gap,zones,plan.Slot,plan.Scheduled):
                     new ThroughHoles(v,plan.Holes,plan.Slot).Fill(copy,bounds,w,h,gap,zones,compact:draft.PartSource!=null && w<h);
             draft.AddedThickness=layout.Thickness(copy,true)?1:0;
-            if(draft.DrillReview!=null && draft.Consent.Notes)
-                layout=AddDrillCuts(draft,layout,plan.Scheduled,w*1000,h*1000,zones);
+            if(draft.DrillReview!=null && draft.Consent.Notes){
+                bool separate=layout.All.Count==3 && layout.Side!=null && layout.Iso!=null &&
+                    DrillLayout.NeedsRear(plan.Scheduled) && plan.Scheduled.Any(b=>b.Size.SectionOnly);
+                layout=separate?SeparateDrillCheck(draft,layout,w*1000,h*1000,zones):
+                    AddDrillCuts(draft,layout,plan.Scheduled,w*1000,h*1000,zones);
+            }
             // Capture only strings, without retaining COM references or locking manual layout.
             draft.ExpectedLabels=new Dictionary<string,string>(StringComparer.Ordinal);
             var final=AllSignatures(layout,draft.Work,draft.ExpectedLabels);
@@ -403,6 +407,15 @@ namespace SWOffline {
             }
             var review=SheetReview.Read(drawing,zones,d.Profile.clearanceMm,d.ExpectedLabels,d.Drills!=null,refs,d.Profile.decimals);
             if(drillIssue!=null)review.Add(drillIssue);
+            if(d.DrillReview!=null && d.Drills==null && d.Consent.Notes){
+                // The detached check covers creation only. Do not use it as a
+                // substitute for verifying an edited or reopened drawing.
+                review.Add("H31 独立轴剖结果尚未完成交付时复验，主图仅供预览。");
+                try{
+                    var current=new PlateViews(drawing);
+                    CheckPlateNotes(current,new Pattern(current.Main),true);
+                }catch(InvalidDataException ex){review.Add(ex.Message);}
+            }
             if(d.Profile.fourCorners && zones==null)review.Add("四角模板与当前纸幅或图纸格式不匹配。");
             string[] approved=null;
             string viewIssue=null;
@@ -421,10 +434,10 @@ namespace SWOffline {
 #if !ENGINEER_BUILD
             // Registered only by the isolated H13 synthetic desktop test.
             if(Guid.TryParseExact(System.Environment.GetEnvironmentVariable("SWPLATE_H13_TRACE"),"N",out _) &&
-                d.PartSource!=null && Path.GetFileName(d.PartSource)=="demo.SLDPRT" && d.Drills!=null){
+                d.PartSource!=null && Path.GetFileName(d.PartSource)=="demo.SLDPRT" && d.DrillReview!=null){
                 var trace=Path.Combine(Path.GetDirectoryName(d.Work),"H13-review-only.txt");
                 using(var writer=new StreamWriter(new FileStream(trace,FileMode.CreateNew,FileAccess.Write))){
-                    writer.WriteLine($"approved={ok} count={review.Count} issues={review.Findings.Count} marks={d.Drills.Marks} warnings={d.Drills.Warnings}");
+                    writer.WriteLine($"approved={ok} count={review.Count} issues={review.Findings.Count} marks={d.Drills?.Marks??0} warnings={d.Drills?.Warnings??0}");
                     foreach(var finding in review.Findings)writer.WriteLine(finding);
                 }
             }

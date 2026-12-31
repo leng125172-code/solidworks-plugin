@@ -140,8 +140,8 @@ namespace SWOffline {
                 Check(preview is IDrawingDoc && preview.GetPathName()==
                     Directory.GetFiles(folder,"SWDraft-*.SLDDRW").Single(),"h13Preview");
                 var drawing13=(IDrawingDoc)preview;
-                var views13=new PlateViews(drawing13,true,true);
-                Check(views13.All.Count==7 && views13.Side!=null && views13.Back!=null &&
+                var views13=new PlateViews(drawing13);
+                Check(views13.All.Count==3 && views13.Side!=null && views13.Back==null &&
                     views13.Iso!=null && views13.All.All(v=>v.ReferencedConfiguration=="Plate" &&
                     ((IModelDoc2)v.ReferencedDocument).GetPathName()==source),"h13Views");
                 var front13=new ViewEnvelope(views13.Main);
@@ -158,7 +158,7 @@ namespace SWOffline {
                 Check(mounted.Length==12 && ModelHoleSchedule.Bind(views13.Main,mounted)!=null,"h13Rebind");
                 ModelHoleSchedule.CheckThreadViews(views13,mounted);
                 facts["h13Bound"]="12";
-                facts["h13Views"]="7";
+                facts["h13Views"]="3";
                 // Probe only. Export the unreviewed, synthetic preview before
                 // discarding it. Never use the production delivery directory.
                 var previewPdf=Path.Combine(folder,"H13-preview-only.pdf");
@@ -194,17 +194,19 @@ namespace SWOffline {
                 bool exported13=preview.Extension.SaveAs(previewPdf,0,1,null,ref pdfError13,ref pdfWarning13);
                 Check(exported13 && pdfError13==0 && pdfWarning13==0 && new FileInfo(previewPdf).Length>0 &&
                     preview.GetPathName()==Directory.GetFiles(folder,"SWDraft-*.SLDDRW").Single() &&
-                    viewPositions.SequenceEqual(new PlateViews(drawing13,true,true).Positions()),"h13Pdf");
+                    viewPositions.SequenceEqual(new PlateViews(drawing13).Positions()),"h13Pdf");
                 facts["h13PreviewSha256"]=LayeredHash(previewPdf);
                 // Read the real preview without creating any extra dimensions.
                 BoreNotes.Verify(views13.Main,true,scheduled:mounted);
-                foreach(var section in views13.All.Where(v13=>v13.Type==(int)SolidWorks.Interop.swconst.swDrawingViewTypes_e.swDrawingSectionView)){
-                    var letter=((IDrSection)section.GetSection()).GetLabel();
-                    facts["h13Section"+letter]=String.Join(";",PlateCoordinates.All(section).Select(dim13=>{
-                        var runs=DisplayReader.Read(dim13).Text.Select(t13=>t13.Text);
-                        return FormattableString.Invariant($"{dim13.GetNameForSelection().Split('@')[0]}:{dim13.GetDimension2(0).SystemValue*1000:R}:{dim13.ShowParenthesis}:{String.Join("|",runs)}");
-                    }));
-                }
+                var axisLog=Path.Combine(folder,"H13-axes-only.txt");
+                var sections=File.ReadAllLines(axisLog).Select(row=>row.Split(new[]{'='},2)).ToArray();
+                Check(sections.All(row=>row.Length==2) &&
+                    sections.Select(row=>row[0]).OrderBy(k=>k).SequenceEqual(new[]{"A","B","C"}) &&
+                    Directory.GetFiles(folder,"SWDraft-*.SLDDRW").Length==1 &&
+                    app.GetDocumentCount()==initial+1,"h13IndependentSections");
+                foreach(var row in sections)facts["h13Section"+row[0]]=row[1];
+                facts["h13AxesSha256"]=LayeredHash(axisLog);
+                facts["h13Auxiliary"]="rear+ABC-discarded";
                 Run("放弃并删除副本");Click("确认放弃");WaitDone();
                 Check(app.GetDocumentCount()==initial && ReadDrawing().SequenceEqual(before) &&
                     !original.GetSaveFlag() && Directory.GetFiles(folder,"SWDraft-*").Length==0 &&

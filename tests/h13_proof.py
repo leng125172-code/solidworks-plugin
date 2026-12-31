@@ -89,9 +89,18 @@ def preview(model, folder, probe):
     trial = _session(report, folder.name[8:], source["part"], "h13part")
     if report["probeHash"].lower() != probe.lower() or report["runId"] == source["run"]:
         raise ValueError("preview build or run")
-    if any(trial.get(k) != v for k,v in dict(entryPoint="SLDPRT", h13Views="7",
-                                             h13Discard="clean").items()):
+    if trial.get("entryPoint")!="SLDPRT" or trial.get("h13Discard")!="clean":
         raise ValueError("menu preview or discard")
+    # Historical diagnostic runs remain readable, but never count as a
+    # three-view main sheet. New runs must bind a separate section record.
+    if trial.get("h13Views")=="3":
+        if (trial.get("h13Auxiliary")!="rear+ABC-discarded" or
+                not re.fullmatch("[0-9a-f]{64}",trial.get("h13AxesSha256","")) or
+                not re.fullmatch(r"[1-9][0-9]*/1/0",trial.get("h13Dimensions","")) or
+                any(not trial.get("h13Section"+k) for k in "ABC")):
+            raise ValueError("incomplete independent sections")
+    elif trial.get("h13Views")!="7" or "h13Auxiliary" in trial or "h13AxesSha256" in trial:
+        raise ValueError("view count")
     right_column(trial.get("h13ViewBoxesMm"))
     if not (type(report.get("monitorsBefore")) is int and report["monitorsBefore"] == 0
             and type(report.get("observationSeconds")) in (int,float) and report["observationSeconds"] >= 10

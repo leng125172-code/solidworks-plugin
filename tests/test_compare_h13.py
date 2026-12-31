@@ -88,6 +88,24 @@ class TestH13Comparison(unittest.TestCase):
         with self.assertRaises(ValueError):
             h13.check_review(trace,self.trial)
 
+    def test_split_sheet_and_section_log(self):
+        self.trial.update(h13Views="3",h13Dimensions="24/1/0",h13Auxiliary="rear+ABC-discarded")
+        trace=self.run/h13.TRACE
+        trace.write_text("approved=False count=25 issues=1 marks=0 warnings=0\nH31\n")
+        self.trial["h13ReviewSha256"]=sha256(trace.read_bytes()).hexdigest()
+        h13.check_review(trace,self.trial)
+        with self.assertRaises(ValueError):
+            h13.check_review(trace,dict(self.trial,h13Dimensions="24/1/0/0/8/8/1"))
+        sections=self.run/h13.SECTION_LOG
+        sections.write_text("\n".join(k+"="+self.trial["h13Section"+k] for k in "CAB"))
+        self.trial["h13AxesSha256"]=sha256(sections.read_bytes()).hexdigest()
+        h13.check_section_log(sections,self.trial)
+        with self.assertRaises(ValueError):
+            h13.check_section_log(sections,dict(self.trial,h13SectionB="wrong"))
+        sections.write_text("")
+        with self.assertRaises(ValueError):
+            h13.check_section_log(sections,self.trial)
+
     def test_run36_cannot_pass_on_binding_or_raw_count(self):
         trial=dict(self.trial,h13HiddenViews="visible/visible/visible",h13Views="7",h13Dimensions="21/1/0/0/8/8/1",
             h13CalloutRims="105,75,13/15,15,8/15,45,13/15,45,7/15,75,8/45,15,8.5/45,45,14/45,75,10/75,15,8.5/75,75,8")

@@ -37,6 +37,13 @@ class NativeH13(unittest.TestCase):
                 (out/"output.log").write_text(json.dumps(record))
                 return preview(src,out,probe)
             self.assertEqual(verify(good)["scope"],"SLDPRT-preview-discard-only")
+            split=dict(good["trial"],h13Views="3",h13Auxiliary="rear+ABC-discarded",
+                       h13AxesSha256="1"*64,h13Dimensions="24/1/0",h13SectionA="a",h13SectionB="b",h13SectionC="c")
+            self.assertEqual(verify(dict(good,trial=split))["scope"],"SLDPRT-preview-discard-only")
+            for field,value in (("h13Views","7"),("h13Auxiliary",""),("h13SectionA",""),
+                                ("h13AxesSha256",""),("h13Dimensions","24/1/0/0/8/8/1")):
+                with self.subTest(field=field),self.assertRaises(ValueError):
+                    verify(dict(good,trial=dict(split,**{field:value})))
             for key,value in [('probeHash','e'*64),('observationSeconds',9),('monitorCorePercent',50),
                               ('recoveredController',True),('detachedAt',None),('monitorsBefore',False)]:
                 with self.subTest(key=key),self.assertRaises(ValueError):
