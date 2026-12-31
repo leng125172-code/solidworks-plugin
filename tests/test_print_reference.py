@@ -47,7 +47,7 @@ class PrintProof(unittest.TestCase):
         for i,page in enumerate(self.pages):
             self.assertAlmostEqual(float(page.get('width'))/MM,420 if i==4 else 210,places=2)
             self.assertAlmostEqual(float(page.get('height'))/MM,297,places=2)
-            code=f'REF-0{i+1}-R1'
+            code='REF-05-R2' if i==4 else f'REF-0{i+1}-R1'
             labels=[(x,y) for t,x,y in sheet_words(page) if t==code]
             self.assertEqual(len(labels),2)
             for pos,expected in zip(sorted(labels),[(52.5,17),(379.5 if i==4 else 169.5,265)]):
@@ -77,26 +77,34 @@ class PrintProof(unittest.TestCase):
         for (x,y,_),center in zip(widths,[72,100,115]):
             self.assertAlmostEqual(x,center,delta=.6)
         self.assertAlmostEqual(widths[1][1]-widths[2][1],10,delta=.6)
-        for code,center in zip('CBA',[87,117,147]):
-            labels=sorted((x,y) for t,x,y in sheet_words(self.pages[4])
-                          if t==code and 10<x<170 and 70<y<165)
-            self.assertEqual(len(labels),2)
-            for (x,y),edge in zip(labels,[28,160]):
-                self.assertLess(math.dist((x,y),(edge,center+10)),.8)
+    def test_h13_company_layout(self):
+        words=list(sheet_words(self.pages[4]))
+        xs=sorted((x,int(t)) for t,x,y in words if 193<y<199 and t.isdigit())
+        ys=sorted((-y,int(t)) for t,x,y in words if 328<x<334 and 78<y<172 and t.isdigit())
+        self.assertEqual([t for x,t in xs],[0,15,45,75,105,120])
+        self.assertEqual([t for y,t in ys],[0,15,45,75,90])
+        for x,n in xs:
+            self.assertAlmostEqual(x,110+n,delta=1)
+        for y,n in ys:
+            self.assertAlmostEqual(y,n-170,delta=1)
+        self.assertTrue(any(t=='20' and 348<x<354 and 59<y<64 for t,x,y in words))
+        self.assertTrue(any(t=='轴测' and x>360 and 190<y<225 for t,x,y in words))
+        self.assertNotIn('孔号',self.text[4])
+        self.assertNotRegex(self.text[4],r'H(?:0[1-9]|1[0-2])')
 
     def test_feature_labels(self):
         required=[['6×Ø3贯穿','Ø5贯穿','2:1','轴测4:5'],['2×Ø4贯穿','反面沉孔Ø8深3','沉孔Ø8深4','沉孔Ø10深3','Ø4平底深3'],
                   ['2×Ø6贯穿','横槽(12)(22)','竖槽(20)(30)'],
                   ['2×Ø6贯穿','左、中槽(20)(30)','右槽(20)(28)'],
                   ['Ø8H7销孔贯穿','反面沉孔Ø13深5','M10×1.5–6H贯穿','M10×1.5–6H深12',
-                   '底孔Ø8.5深16/118°','(1.45)','(3.60)','(5.60)','A–A','B–B','C–C','背视图1:2']]
+                   '底孔Ø8.5深16/118°','Ø15深4，Ø10深10','锥度1:10','Ø14深4，锥肩90°',
+                   'Ø8深14，钻尖118°','正面沉孔Ø13深5','沉头Ø14×90°','Ø10深12平底','轴测2:5']]
         for i,tokens in enumerate(required):
             if 1 <= i <= 3:
                 self.assertIn('轴测3:4',self.text[i])
             for token in tokens:
                 self.assertIn(token,self.text[i])
-        for i in range(12):
-            self.assertIn(f'H{i+1:02}{15+30*(i%4)}{75-30*(i//4)}',self.text[4])
+        self.assertEqual(self.text[4].count('Ø7贯穿'),3)
 
     def test_print_jobs_match_master(self):
         from print_reference import split
@@ -123,14 +131,26 @@ class PrintProof(unittest.TestCase):
             w,h=map(int,sz.split())
             self.assertEqual((magic,peak,len(data)),(b'P5',b'255',w*h))
             if i==4:
-                # Actual ink in the two-line H13 notes, excluding grid strokes.
-                for hole in (2,3,4,5,6,10,11):
-                    top=720+(hole-1)*120
-                    ink=[dy for dy in range(4,116)
-                         if min(data[(top+dy)*w+3354:(top+dy)*w+4016])<128]
-                    self.assertTrue(ink and 10<=min(ink)<45 and 75<max(ink)<=110,hole)
-                    self.assertGreaterEqual(max(b-a-1 for a,b in zip(ink,ink[1:])),20,hole)
-            boxes=[(34,72,120,90),(130,176,10,45)] if i==4 else [(45,77,80,50),(171,77,8,50)]
+                # Verify all twelve leaders on the rendered sheet, from
+                # the landing to the intended hole, independently of text.
+                ends=[(104,55),(151,45),(188,45),(241,55),
+                      (86,116),(86,100),(264,102),(264,116),
+                      (86,161),(86,134),(264,132),(264,163)]
+                def ink(x,y):
+                    k=round(y*10)*w+round(x*10)
+                    return min(min(data[k+i*w-2:k+i*w+3]) for i in range(-2,3))<128
+                for hole,(x,y) in enumerate(ends):
+                    u,v=125+30*(hole%4),95+30*(hole//4)
+                    dist=math.hypot(u-x,v-y)
+                    for step in range(int(dist-8)):
+                        self.assertTrue(ink(x+(u-x)*step/dist,y+(v-y)*step/dist),hole+1)
+                # The rear counterbore has a broken outer rim, the front one a solid rim.
+                def rim(x,y):
+                    return sum(ink(x+6.5*math.cos(j*.05),y+6.5*math.sin(j*.05)) for j in range(125))
+                self.assertGreater(rim(215,95),119)
+                self.assertTrue(55<rim(125,125)<117)
+                self.assertTrue(any(ink(x,201) for x in range(332,373)))
+            boxes=[(110,80,120,90),(341,80,20,90)] if i==4 else [(45,77,80,50),(171,77,8,50)]
             for left,top,width,height in boxes:
                 for x in (left,left+width):
                     for y in range(top+1,top+height):

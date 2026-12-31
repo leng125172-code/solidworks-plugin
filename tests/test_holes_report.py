@@ -83,6 +83,22 @@ class HoleEvidence(unittest.TestCase):
             with self.subTest(key=key),self.assertRaises(ValueError):
                 check(dict(record,trial=dict(trial,**{key:value})),'a4auto')
 
+    def test_compare_requires_run_and_pdf_binding(self):
+        import tempfile
+        from compare_a4 import compare
+        saved=json.loads((self.folder/'a4part.log').read_bytes())
+        record=dict(saved,mode='a4auto',closeMethod='SC_CLOSE',beforeClose=0,detachedAt='detached',
+                    trial=dict(saved['trial'],paperChoice='factory-A4'))
+        del record['trial']['savedDefault']
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            (folder/'output.log').write_text(json.dumps(record))
+            (folder/'a4auto.json').write_text('{}')
+            (folder/'a4auto.pdf').write_bytes(b'wrong PDF')
+            with self.assertRaisesRegex(ValueError,'A4 binding'):
+                compare(folder)
+            self.assertFalse((folder/'R1-vs-native.pdf').exists())
+
     def test_a4(self):
         import tempfile, subprocess
         from check_slots import segments

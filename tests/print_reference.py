@@ -233,19 +233,19 @@ class Plate:
 def build(path=OUT):
     with cairo.PDFSurface(str(path),210*MM,297*MM) as pdf:
         pdf.set_metadata(cairo.PDF_METADATA_CREATE_DATE,'2026-12-30T00:00:00Z')
-        pdf.set_metadata(cairo.PDF_METADATA_TITLE,'安装板出图参考 · 试印稿 R1')
+        pdf.set_metadata(cairo.PDF_METADATA_TITLE,'安装板出图参考 · 第五页 R2')
         for i,(kind,name) in enumerate(NAMES.items(),1):
             wide=kind=='h13'
             width=420 if wide else 210
             pdf.set_size(width*MM,297*MM)
             c=cairo.Context(pdf)
             c.scale(MM,MM)
-            corner_proof.sheet(c,'REF-0%d-R1'%i,name,'0%d'%i,frame_only=True,width=width)
+            corner_proof.sheet(c,'REF-05-R2' if wide else 'REF-0%d-R1'%i,name,'0%d'%i,frame_only=True,width=width)
             plate=Plate(c)
             if wide:
                 print_h13.draw(c)
-                print_iso.draw(c,kind,58,253,.4)
-                plate.label(98,254,'轴测  2:5')
+                print_iso.draw(c,kind,352,201,.4)
+                plate.label(390,211,'轴测  2:5')
             else:
                 plate.front(kind)
                 plate.details(kind)

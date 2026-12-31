@@ -1,5 +1,6 @@
 """Verify native hole callouts, repeat execution and a shared-coordinate model change."""
 import json
+from hashlib import sha256
 from pathlib import Path
 import re
 import subprocess
@@ -203,5 +204,21 @@ if __name__=='__main__':
         subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(dest)],check=True)
         if mode in ('a4auto','a4part','engload'):check_a4(dest)
         else:check_sheet(dest,mode=='largepart',existing=mode in ('holes','engholes'),precise=mode in ('precision','profileload'))
+        if mode=='a4auto':
+            uid=report['runId']
+            require(re.fullmatch('[0-9a-f]{32}',uid),'run id')
+            run=folder/'runs'/('a4auto-'+uid)
+            raw=(run/'output.log').read_bytes()
+            require(json.loads(raw)==report and raw==(folder/'a4auto.log').read_bytes(),'stale A4 run')
+            pdf=dest.read_bytes()
+            binding=json.dumps(dict(run=uid,fixture=fixture,log=sha256(raw).hexdigest(),
+                pdf=sha256(pdf).hexdigest(),probe=report['probeHash']),sort_keys=True).encode()
+            for name,content in [('a4auto.pdf',pdf),('a4auto.json',binding)]:
+                target=run/name
+                if target.exists():
+                    require(target.read_bytes()==content,'changed native A4 evidence')
+                else:
+                    with target.open('xb') as output:
+                        output.write(content)
         dest.replace(folder/f'{mode}.pdf')
     print('PASS',mode,'menu delivery, projections, hole groups and reopen')
