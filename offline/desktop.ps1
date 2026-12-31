@@ -1,4 +1,4 @@
-param([ValidateSet('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engh07part','engh07drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing','baseline','sysclose','syscom','systest','com','test')]$Mode='test',[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')),[ValidatePattern('^[a-f0-9]{32}$')][string]$SavedId,[ValidatePattern('^[a-f0-9]{64}$')][string]$SavedHash,[switch]$DedicatedDesktop,[ValidatePattern('^[A-Fa-f0-9]{64}$')][string]$H13ProfileHash)
+param([ValidateSet('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engh07part','engh07drawing','engh08part','engh08drawing','engh12part','engh12drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing','baseline','sysclose','syscom','systest','com','test')]$Mode='test',[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')),[ValidatePattern('^[a-f0-9]{32}$')][string]$SavedId,[ValidatePattern('^[a-f0-9]{64}$')][string]$SavedHash,[switch]$DedicatedDesktop,[ValidatePattern('^[A-Fa-f0-9]{64}$')][string]$H13ProfileHash)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 . "$PSScriptRoot\ExitCheck.ps1"
@@ -38,9 +38,10 @@ function Read-H13ChangePin {
     }
     return ($values -join "`n")
 }
-$installedH07=$Mode -in 'engh07part','engh07drawing'
+$installedSingle=$Mode -in 'engh07part','engh07drawing','engh08part','engh08drawing','engh12part','engh12drawing'
+if($installedSingle){$singleId=$Mode.Substring(3,3)}
 $installedH13=$Mode -in 'engh13part','engh13drawing','engh13change'
-$engineer=$Mode -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engh07part','engh07drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload'
+$engineer=$Mode -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engh07part','engh07drawing','engh08part','engh08drawing','engh12part','engh12drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload'
 $r.probeHash=(Get-FileHash -Algorithm SHA256 -LiteralPath $dll).Hash
 $r.startedAt=[DateTimeOffset]::Now.ToString('o')
 . "$PSScriptRoot\ExitMonitor.ps1"
@@ -56,7 +57,7 @@ function Assert-H07Defaults {
        (Test-Path -LiteralPath "$file.lock")){throw 'H07 requires factory defaults'}
 }
 try {
-    if($installedH07 -or $Mode -eq 'engassembly'){
+    if($installedSingle -or $Mode -eq 'engassembly'){
         if(!$DedicatedDesktop -or $H13ProfileHash){throw 'H07 requires the dedicated desktop without a profile pin'}
         $r.inputPolicy='dedicated-win10'
         Assert-H07Defaults
@@ -72,10 +73,10 @@ try {
     if([ExitMonitor]::Seen -or !$session -or (Get-Process SLDWORKS,LogonUI -ea 0)){throw 'Session busy'}
     if($env:__COMPAT_LAYER){throw 'Expected native desktop'}
     Remove-Item entry.txt,connected.txt,disconnected.txt,draft-detached.txt -ea 0
-    if($Mode -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engh07part','engh07drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing'){
+    if($Mode -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engh07part','engh07drawing','engh08part','engh08drawing','engh12part','engh12drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing'){
         . "$PSScriptRoot\Templates.ps1"
         $templates="$PSScriptRoot\templates.json"
-        if($installedH13 -or $installedH07 -or $Mode -eq 'engassembly'){
+        if($installedH13 -or $installedSingle -or $Mode -eq 'engassembly'){
             # Always verify distribution defaults separately from actual profile selection.
             if($env:SWPLATE_TEST_PROFILE -or $env:SWPLATE_H13_TRACE){throw 'Unexpected test environment'}
             $templates=Join-Path $env:ProgramW6432 'SWPlateAssistant\templates.json'
@@ -255,7 +256,7 @@ try {
     if(!$r.loaded -or (Test-Path disconnected.txt)){throw 'Load callback check failed'}
     }
     if($Mode -notin 'baseline','sysclose','syscom','com'){
-    if($Mode -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engh07part','engh07drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing'){
+    if($Mode -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engh07part','engh07drawing','engh08part','engh08drawing','engh12part','engh12drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing'){
         Assert-QuietTrial
         Save-State 'drawing'
         $trialMode=if($Mode -eq 'stepexit'){'stepped'}else{$Mode}
@@ -319,29 +320,42 @@ try {
     }
     }
     }
-    if($Mode -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engh07part','engh07drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing' -and $r.trial['stage'] -ne 'passed'){$r.phase=$Mode;throw 'Drawing trial failed'}
+    if($Mode -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engh07part','engh07drawing','engh08part','engh08drawing','engh12part','engh12drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing' -and $r.trial['stage'] -ne 'passed'){$r.phase=$Mode;throw 'Drawing trial failed'}
     if($Mode -in 'h13','engh13part','engh13drawing' -and $r.trial['h13Bound'] -cne '12'){$r.phase=$Mode;throw 'Incomplete H13 binding'}
-    if($installedH13 -or $installedH07){
+    if($installedH13 -or $installedSingle){
         $required=@{stage='passed';entryPoint='SLDPRT';h13Views='3';h13Bound='12';draftPair='saved';h13ReviewButton='available'
                     h13ThreadFirst='H10/H11';h13ReopenedThreadFirst='H10/H11'
                     h13Delivery='SLDDRW+PDF';h13Reopened='3';h13Source='unchanged';commandIds=$r.commandIds}
         $digests=@('h13PdfSha256','h13DrawingSha256','partHash')
-        if($installedH07){
-            $required=@{stage='passed';entryPoint='SLDPRT';h07Bound='H07';h07Reopened='3'
-                        h07Source='unchanged';draftPair='saved';commandIds=$r.commandIds
-                        h07ReviewButton='available';h07Formats='default';h07Delivery='SLDDRW+PDF';h07Rim='75,45,15'}
-            $digests=@('h07PdfSha256','h07DrawingSha256','partHash')
-            if($r.trial['h07SheetMm'] -isnot [string] -or $r.trial['h07SheetMm'] -notin '210x297','420x297'){throw 'H07 sheet size mismatch'}
-            foreach($prefix in 'h07Work','h07Saved'){
-                $required[$prefix+'X']='0,75'
-                $required[$prefix+'Y']='0,45,90'
+        if($installedSingle){
+            $spec=switch($singleId){
+                'h07' {@('0,75','0,45,90','75,45,15','D6:THRU,D10:Z10,D15:Z4','0','3')}
+                'h08' {@('0,105','0,45,90','105,45,10','D10/D8:THRU,TAPER1:10','0','1')}
+                'h12' {@('0,105','0,15,90','105,15,14','D8:Z14,D14:Z4,SHOULDER90,TIP118','3.596558','4')}
+            }
+            $required=@{stage='passed';entryPoint='SLDPRT';draftPair='saved';commandIds=$r.commandIds}
+            $required[$singleId+'Bound']=$singleId.ToUpperInvariant()
+            $required[$singleId+'Reopened']='3'
+            $required[$singleId+'Source']='unchanged'
+            $required[$singleId+'ReviewButton']='available'
+            $required[$singleId+'Formats']='default'
+            $required[$singleId+'Delivery']='SLDDRW+PDF'
+            $required[$singleId+'Rim']=$spec[2]
+            $digests=@(($singleId+'PdfSha256'),($singleId+'DrawingSha256'),'partHash')
+            if($r.trial[$singleId+'SheetMm'] -isnot [string] -or $r.trial[$singleId+'SheetMm'] -notin '210x297','420x297'){throw 'Single bore sheet size mismatch'}
+            foreach($phase in 'Work','Saved'){
+                $prefix=$singleId+$phase
+                $required[$prefix+'X']=$spec[0]
+                $required[$prefix+'Y']=$spec[1]
                 $required[$prefix+'Widths']='120'
                 $required[$prefix+'XOverrides']='0'
                 $required[$prefix+'YOverrides']='0'
                 $required[$prefix+'Views']='3'
                 $required[$prefix+'Sections']='0'
                 $required[$prefix+'Face']='front'
-                $required[$prefix+'Marks']='D6:THRU,D10:Z10,D15:Z4'
+                $required[$prefix+'Marks']=$spec[3]
+                $required[$prefix+'Remaining']=$spec[4]
+                $required[$prefix+'Segments']=$spec[5]
                 $required[$prefix+'References']='verified'
                 foreach($axis in 'X','Y'){
                     $count=if($axis -eq 'X'){2}else{3}
@@ -352,20 +366,23 @@ try {
                     }
                 }
             }
-            if($Mode -eq 'engh07drawing'){
+            if($Mode.EndsWith('drawing')){
                 $required.entryPoint='SLDDRW'
-                $required.h07Input='unchanged'
-                $required.h07Initial='3/0/0'
-                $required.h07KeptX='0,75'
-                $required.h07Repeat='unchanged'
-                $required.h07Delivery='SLDDRW+PDF+DWG+DXF'
-                $required.h07Formats='default/none/DWG/all'
-                $digests+=@('h07InputSha256','h07DwgSha256','h07DxfSha256')
-            }elseif($r.trial.Keys -match '^h07(Input|Initial|KeptX|Repeat|OpenLock|Dwg|Dxf)'){
-                throw 'Unexpected H07 existing drawing evidence'
+                $required[$singleId+'Input']='unchanged'
+                $required[$singleId+'Initial']='3/0/0'
+                $required[$singleId+'KeptX']=$spec[0]
+                $required[$singleId+'Repeat']='unchanged'
+                $digests+=($singleId+'InputSha256')
+                if($Mode -eq 'engh07drawing'){
+                    $required.h07Delivery='SLDDRW+PDF+DWG+DXF'
+                    $required.h07Formats='default/none/DWG/all'
+                    $digests+=@('h07DwgSha256','h07DxfSha256')
+                }
+            }elseif($r.trial.Keys -match ('^'+$singleId+'(Input|Initial|KeptX|Repeat|OpenLock|Dwg|Dxf)')){
+                throw 'Unexpected existing drawing evidence'
             }
-            if($r.moduleBeforeLoad -ne $false -or $r.trial.Keys -match '^(h13|h07(Preview|Auxiliary|Discard|Pilot|Blockers|Check|Cut|Section)|draftDiscard)'){
-                throw 'Unexpected H07 evidence'
+            if($r.moduleBeforeLoad -ne $false -or $r.trial.Keys -match ('^(h(?!'+$singleId.Substring(1)+')\d\d|'+$singleId+'(Preview|Auxiliary|Discard|Pilot|Blockers|Check|Cut|Section)|draftDiscard)')){
+                throw 'Unexpected single bore evidence'
             }
         }elseif($Mode -eq 'engh13change'){
             $required=@{stage='passed';entryPoint='SLDDRW';h13Before='5/5';h13After='6/5';h13Callouts='6/5'
@@ -479,7 +496,7 @@ try {
         $r.status='failed'
         if(!$r.failedAt){$r.failedAt='performanceMonitor'}
     }
-    if(($installedH13 -or $installedH07) -and $r.status -eq 'checksComplete'){
+    if(($installedH13 -or $installedSingle) -and $r.status -eq 'checksComplete'){
         try {
             # Check the actual published pair again after SOLIDWORKS exits.
             # Match the product's Unicode output name in Windows PowerShell 5.
@@ -501,22 +518,22 @@ try {
                 }
             }
             $deliveryCount=if($Mode -eq 'engh07drawing'){4}else{2}
-            $fixtureCount=if($Mode -in 'engh07drawing','engh13drawing'){3}else{2}
+            $fixtureCount=if($Mode -in 'engh07drawing','engh08drawing','engh12drawing','engh13drawing'){3}else{2}
             if(@(Get-ChildItem -LiteralPath $dir -Force).Count -ne $fixtureCount -or
                @(Get-ChildItem -LiteralPath $output -Force).Count -ne $deliveryCount){throw 'Unexpected output'}
             $files=@{partHash=(Join-Path $source 'demo.SLDPRT')}
-            if($installedH07){
-                $files.h07DrawingSha256=Join-Path $output "$leaf.SLDDRW"
-                $files.h07PdfSha256=Join-Path $output "$leaf.pdf"
+            if($installedSingle){
+                $files[$singleId+'DrawingSha256']=Join-Path $output "$leaf.SLDDRW"
+                $files[$singleId+'PdfSha256']=Join-Path $output "$leaf.pdf"
             }else{
                 $files.h13DrawingSha256=Join-Path $output "$leaf.SLDDRW"
                 $files.h13PdfSha256=Join-Path $output "$leaf.pdf"
             }
             if($Mode -eq 'engh07drawing'){
-                $files.h07InputSha256=Join-Path $dir 'demo.SLDDRW'
                 $files.h07DwgSha256=Join-Path $output "$leaf.dwg"
                 $files.h07DxfSha256=Join-Path $output "$leaf.dxf"
             }
+            if($installedSingle -and $Mode.EndsWith('drawing')){$files[$singleId+'InputSha256']=Join-Path $dir 'demo.SLDDRW'}
             if($Mode -eq 'engh13drawing'){$files.h13InputSha256=Join-Path $dir 'demo.SLDDRW'}
             if($Mode -eq 'engh13change'){
                 # Only the two copies are allowed here. The drawing must match
@@ -531,10 +548,10 @@ try {
                        (Get-FileHash -LiteralPath $file.FullName).Hash -ne $r.trial[$key]){throw 'Installed delivery changed'}
                 }
             }
-            if($installedH07){
+            if($installedSingle){
                 Assert-H07Defaults
                 if((Get-FileHash -LiteralPath $seed).Hash -ne $r.templateHash){throw 'H07 default settings changed'}
-                $r.h07FilesVerified=$true
+                $r[$singleId+'FilesVerified']=$true
             }else{
                 $after=Get-H13TemplateIdentity $seed $H13ProfileHash
                 foreach($key in 'source','config','drawing','format'){
@@ -546,7 +563,7 @@ try {
             }
         } catch {
             $r.status='failed'
-            $r.failedAt=if($installedH07){'h07Output'}else{'h13Output'}
+            $r.failedAt=if($installedSingle){$singleId+'Output'}else{'h13Output'}
         }
     }
     if($Mode -in 'coordgap','engcoordgap' -and $r.status -eq 'checksComplete'){

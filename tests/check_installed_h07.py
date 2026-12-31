@@ -1,4 +1,4 @@
-"""Check original H07 files from the installed menu. No visual or print acceptance."""
+"""Check original single-hole files (H07, H08, H12) from the installed menu. No visual or print acceptance."""
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 
 from check_drawing import require
 from check_slots import segments
+from check_single_pdf import check_single_pdf
 from h13_callouts import check_rows
 from h13_threads import pdf_words
 from offline_host import host_alias
@@ -19,53 +20,78 @@ ROOT=Path(__file__).resolve().parents[1]
 MODE='engh07part'
 DRAWING='engh07drawing'
 STEM='demo-复核/demo-复核'
-FILES={'demo.SLDPRT':'partHash',STEM+'.SLDDRW':'h07DrawingSha256',STEM+'.pdf':'h07PdfSha256'}
-BY_MODE={MODE:FILES,DRAWING:{**FILES,'demo.SLDDRW':'h07InputSha256',
-                            STEM+'.dwg':'h07DwgSha256',STEM+'.dxf':'h07DxfSha256'}}
+# X, Y, selected outer rim, printed symbol roles, remaining stock, axial segments.
+SPECS={
+    'h07':('0,75','0,45,90','75,45,15','D6:THRU,D10:Z10,D15:Z4','0','3'),
+    'h08':('0,105','0,45,90','105,45,10','D10/D8:THRU,TAPER1:10','0','1'),
+    'h12':('0,105','0,15,90','105,15,14','D8:Z14,D14:Z4,SHOULDER90,TIP118','3.596558','4'),
+}
+BY_MODE={}
+for site in SPECS:
+    pair={'demo.SLDPRT':'partHash',STEM+'.SLDDRW':site+'DrawingSha256',STEM+'.pdf':site+'PdfSha256'}
+    BY_MODE['eng'+site+'part']=pair
+    BY_MODE['eng'+site+'drawing']={**pair,'demo.SLDDRW':site+'InputSha256'}
+BY_MODE[DRAWING].update({STEM+'.dwg':'h07DwgSha256',STEM+'.dxf':'h07DxfSha256'})
+FILES=BY_MODE[MODE]
 SHEETS={'210x297':(210,297),'420x297':(420,297)}
 
 
 def verify_delivery(data,mode=MODE):
     trial=data['trial']
-    require(mode in BY_MODE and data.get('mode')==mode and data.get('h07FilesVerified') is True and
+    require(mode in BY_MODE and data.get('mode')==mode,'single bore mode')
+    site=mode[3:6]
+    x,y,rim,marks,remaining,segments_count=SPECS[site]
+    require(not any(re.match(r'h[0-9]{2}',k,re.I) and not k.startswith(site)
+                    for record in (data,trial) for k in record),'foreign hole evidence')
+    require(data.get(site+'FilesVerified') is True and
             data.get('closeMethod')=='WM_CLOSE' and data.get('moduleBeforeLoad') is False and
-            data.get('detachedAt') and not any(k.startswith('h13') for k in data) and
+            data.get('detachedAt') and
             data.get('inputPolicy')=='dedicated-win10' and not any(k in data for k in
                 ('inputChanged','beforeRegister','registerRequestedAt','registeredAt','failedAt')),
-            'installed H07 session')
+            'installed single bore session')
     for key in ('templateHash','probeHash'):
         require(isinstance(data.get(key),str) and re.fullmatch('[0-9A-F]{64}',data[key]),key)
     for record,key in ((data,'runId'),(trial,'fixtureId')):
         require(isinstance(record.get(key),str) and re.fullmatch('[0-9a-f]{32}',record[key]),key)
-    expected=dict(entryPoint='SLDPRT',h07Bound='H07',h07Reopened='3',h07Source='unchanged',
-                  draftPair='saved',h07ReviewButton='available',h07Formats='default',h07Delivery='SLDDRW+PDF',h07Rim='75,45,15')
-    if mode==DRAWING:
-        expected.update(entryPoint='SLDDRW',h07Delivery='SLDDRW+PDF+DWG+DXF',
-                        h07Formats='default/none/DWG/all',h07Input='unchanged',h07Initial='3/0/0',
-                        h07KeptX='0,75',h07Repeat='unchanged')
+    expected=dict(Bound=site.upper(),Reopened='3',Source='unchanged',ReviewButton='available',
+                  Formats='default',Delivery='SLDDRW+PDF',Rim=rim)
+    drawing=mode.endswith('drawing')
+    require(trial.get('entryPoint')==('SLDDRW' if drawing else 'SLDPRT') and
+            trial.get('draftPair')=='saved','entry and delivery')
+    if drawing:
+        expected.update(Input='unchanged',Initial='3/0/0',KeptX=x,Repeat='unchanged')
     else:
-        require(not any(k.startswith(('h07Input','h07Initial','h07KeptX','h07Repeat','h07OpenLock','h07Dwg','h07Dxf'))
-                        for k in trial),'drawing receipt on part command')
+        require(not any(k.startswith(site+suffix) for k in trial
+                        for suffix in ('Input','Initial','KeptX','Repeat','OpenLock')),
+                'drawing receipt on part command')
+    if mode==DRAWING:
+        expected.update(Delivery='SLDDRW+PDF+DWG+DXF',Formats='default/none/DWG/all')
+    else:
+        require(not any(k.startswith((site+'Dwg',site+'Dxf')) for k in trial),'unexpected CAD files')
     for key,value in expected.items():
-        require(trial.get(key)==value,key)
-    require(trial.get('h07SheetMm') in SHEETS,'H07 sheet')
-    for prefix in ('h07Work','h07Saved'):
+        require(trial.get(site+key)==value,site+key)
+    require(trial.get(site+'SheetMm') in SHEETS,site+' sheet')
+    for prefix in (site+'Work',site+'Saved'):
+        # Older H07 receipts predate explicit stock and segment counts.
+        for suffix,value in (('Remaining',remaining),('Segments',segments_count)):
+            if site!='h07' or prefix+suffix in trial:
+                require(trial.get(prefix+suffix)==value,prefix+suffix)
         # Read each diameter paired with its depth, not a sorted list of lengths.
-        for suffix,value in dict(X='0,75',Y='0,45,90',Widths='120',XOverrides='0',YOverrides='0',
+        for suffix,value in dict(X=x,Y=y,Widths='120',XOverrides='0',YOverrides='0',
                                  Views='3',Sections='0',Face='front',
-                                 Marks='D6:THRU,D10:Z10,D15:Z4',References='verified').items():
+                                 Marks=marks,References='verified').items():
             require(trial.get(prefix+suffix)==value,prefix+suffix)
         for axis,count in (('X',2),('Y',3)):
             refs=trial.get(prefix+axis+'Refs')
             require(isinstance(refs,str) and len(refs.split('/'))==count and
                     all(re.fullmatch(r'[ES](?:\+[ES])*',ref) and 'E' in ref for ref in refs.split('/')),
                     prefix+axis+'Refs')
-    forbidden=('h13','h07Preview','h07Auxiliary','h07Discard','h07Pilot','h07Blockers',
-               'h07Check','h07Cut','h07Section','draftDiscard','deliveryBlocked')
+    forbidden=tuple(site+s for s in ('Preview','Auxiliary','Discard','Pilot','Blockers',
+                                     'Check','Cut','Section'))+('draftDiscard','deliveryBlocked')
     require(not any(k.startswith(forbidden) for k in trial),'diagnostic or blocked')
     hashes=[trial.get(key) for key in BY_MODE[mode].values()]
     require(all(isinstance(h,str) and re.fullmatch('[0-9a-f]{64}',h) for h in hashes)
-            and len(set(hashes))==len(hashes),'distinct H07 source and delivery hashes')
+            and len(set(hashes))==len(hashes),'distinct single bore source and delivery hashes')
 
 
 def check_page(info,sheet):
@@ -73,7 +99,7 @@ def check_page(info,sheet):
     require(sheet in SHEETS and re.search(r'^Pages:\s+1\s*$',info,re.M)
             and re.search(r'^Page rot:\s+0\s*$',info,re.M) and size
             and all(abs(float(n)*25.4/72-mm)<.2 for n,mm in zip(size.groups(),SHEETS[sheet])),
-            'one H07 sheet matching the reopened drawing')
+            'one single bore sheet matching the reopened drawing')
 
 
 def check_printed_hole(lines,words):
@@ -100,9 +126,9 @@ def check_pdf(raw):
 
 
 def check_files(root,trial,mode=MODE):
-    require(not root.is_symlink() and not (root/'demo-复核').is_symlink(),'H07 fixture directory')
-    if mode==MODE:
-        require(not os.path.lexists(root/'demo.SLDDRW'),'unexpected H07 input drawing')
+    require(not root.is_symlink() and not (root/'demo-复核').is_symlink(),'single bore fixture directory')
+    if mode.endswith('part'):
+        require(not os.path.lexists(root/'demo.SLDDRW'),'unexpected '+mode[3:6].upper()+' input drawing')
     for name,key in BY_MODE[mode].items():
         path=root/name
         require(not path.is_symlink() and path.is_file() and path.stat().st_size>0 and
@@ -112,7 +138,8 @@ def check_files(root,trial,mode=MODE):
 def audit(stage,out,fetch=False):
     from check_engineer import verify_product
     mode=out.name
-    require(mode in BY_MODE and host_alias()=='win10','installed Win10 H07 mode')
+    require(mode in BY_MODE and host_alias()=='win10','installed Win10 single bore mode')
+    site=mode[3:6]
     raw=(out/'result.json').read_bytes()
     data=json.loads(raw)
     verify_product(data,mode,sha256((stage/'SWPlateAssistant.dll').read_bytes()).hexdigest().upper())
@@ -121,12 +148,12 @@ def audit(stage,out,fetch=False):
     folder=Path('reports/runs')/(mode+'-'+data['runId'])
     markers=[s for s in (out/'controller.log').read_text().splitlines() if s.startswith('Trial evidence:')]
     require(markers==['Trial evidence: '+str(folder)] and (ROOT/folder/'output.log').read_bytes()==raw,
-            'H07 run evidence')
+            'single bore run evidence')
     trial=data['trial']
     fixture=trial['fixtureId']
     dest=out/fixture
     if fetch:
-        require(not os.path.lexists(dest),'existing H07 evidence')
+        require(not os.path.lexists(dest),'existing single bore evidence')
         with TemporaryDirectory(dir=out) as tmp:
             root=Path(tmp)/fixture
             (root/'demo-复核').mkdir(parents=True)
@@ -140,10 +167,13 @@ def audit(stage,out,fetch=False):
         check_files(dest,trial,mode)
     # Retain the exact files for investigation even if the printed output fails.
     check_page(subprocess.check_output(['pdfinfo',dest/(STEM+'.pdf')],env=dict(os.environ,LC_ALL='C'),
-                                       text=True,errors='replace',timeout=15),trial['h07SheetMm'])
+                                       text=True,errors='replace',timeout=15),trial[site+'SheetMm'])
     pdf=(dest/(STEM+'.pdf')).read_bytes()
-    require(sha256(pdf).hexdigest()==trial['h07PdfSha256'],'H07 PDF changed')
-    check_pdf(pdf)
+    require(sha256(pdf).hexdigest()==trial[site+'PdfSha256'],site+' PDF changed')
+    if site=='h07':
+        check_pdf(pdf)
+    else:
+        check_single_pdf(pdf,int(site[1:]))
     return dest
 
 
@@ -155,5 +185,5 @@ if __name__=='__main__':
     parser.add_argument('--fetch',action='store_true')
     args=parser.parse_args()
     dest=audit(args.stage,args.out,args.fetch)
-    print('Installed H07 files, sheet and printed callout checked:',dest)
+    print('Installed',args.out.name,'files, sheet and printed callout checked:',dest)
     print('Visual review and physical print acceptance pending.')

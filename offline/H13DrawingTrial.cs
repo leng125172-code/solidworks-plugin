@@ -9,8 +9,8 @@ namespace SWOffline {
     public sealed partial class DrawingTrial {
         // Create ONLY the starting SLDDRW. The installed command owns every
         // subsequent edit and export. No changes to the source after SaveAs.
-        void PreparePlateInput(ref IModelDoc2 input,IModelDoc2 part,string path,string template,string format,bool single){
-            string id=single?"h07":"h13";
+        void PreparePlateInput(ref IModelDoc2 input,IModelDoc2 part,string path,string template,string format,string id){
+            bool single=id!="h13";
             var seed=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFiles),
                 "SWPlateAssistant","templates.json");
             var set=new ProfileStore(Probe.ProfilePath()).Load(seed);
@@ -44,7 +44,7 @@ namespace SWOffline {
                 var bores=BoreReader.ReadProfiles(body).Select(a=>BoreGeometry.ForCallout(a,true)).ToArray();
                 ModelHoleSchedule.Bind(part,"Plate",bores,null,out _);
                 plan=SheetPlan.Plate(set,false,120,90,20,bores,out _,out _,out _);
-                Check(!plan.WidthOnAxis,"h07InputPlan");
+                Check(!plan.WidthOnAxis,id+"InputPlan");
                 main=Add(1,plan.X*.001,plan.Y*.001,plan.Scale);
                 PlateViews.ShowSideEdges(Add(4,plan.SideX*.001,plan.Y*.001,plan.Scale));
                 PlateViews.SetIsoLines(Add(7,plan.IsoX*.001,plan.IsoY*.001,plan.IsoScale),profile.isoHiddenLines);
@@ -72,7 +72,7 @@ namespace SWOffline {
                 var bounds=new ViewEnvelope(main);
                 Check(main.SelectEntity(far[1],false) &&
                     doc.AddHorizontalDimension2((bounds.Left+bounds.Right)*.0005,(bounds.Top+23)*.001,0)!=null,
-                    "h07InputWidth");
+                    id+"InputWidth");
                 doc.ClearSelection2(true);
                 seedX=plan.X*.001;
                 seedY=Math.Max(((double[])main.GetOutline())[1]-.028,(plan.Y-45*plan.Scale-33)*.001);
@@ -99,19 +99,19 @@ namespace SWOffline {
                 && v.ReferencedConfiguration=="Plate"),id+"InputExisting");
         }
 
-        string[] PlateAnchors(IModelDoc2 doc,bool single){
-            string id=single?"h07":"h13";
+        string[] PlateAnchors(IModelDoc2 doc,string id){
+            bool single=id!="h13";
             var layout=new PlateViews((IDrawingDoc)doc,allowSections:single);
             var x=PlateCoordinates.Axis(layout.Main,0);
             Check(x.Select(d=>BoreGeometry.Mm(d.GetDimension2(0).SystemValue))
-                .SequenceEqual(single?new[]{0d,75}:new[]{0d,15,45,75,105,120}) && x.All(d=>!d.GetOverride()),id+"ExistingX");
+                .SequenceEqual(single?new[]{0d,id=="h07"?75d:105d}:new[]{0d,15,45,75,105,120}) && x.All(d=>!d.GetOverride()),id+"ExistingX");
             var suffix="@"+Path.GetFileName(doc.GetPathName());
             // Only the initial views are immutable. Additional sections are
             // checked separately by InspectH07, including after reopening.
             if(single){
                 var edgeWidth=PlateCoordinates.All(layout.Main).Single(d=>!d.IsHoleCallout() &&
                     BoreGeometry.Mm(d.GetDimension2(0).SystemValue)==120);
-                Check(!edgeWidth.GetOverride() && !((IAnnotation)edgeWidth.GetAnnotation()).IsDangling(),"h07ExistingWidth");
+                Check(!edgeWidth.GetOverride() && !((IAnnotation)edgeWidth.GetAnnotation()).IsDangling(),id+"ExistingWidth");
                 x.Add(edgeWidth);
             }
             var initial=layout.Positions().Where(pos=>new[]{layout.Main,layout.Side,layout.Iso}

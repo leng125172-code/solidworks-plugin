@@ -8,8 +8,8 @@ host=${SW_TEST_HOST:-win10}
 if [[ ("$1" == engh13part || "$1" == engh13drawing || "$1" == engh13change) && "$host" != win10 ]]; then
    echo 'Installed H13 requires the dedicated Win10 desktop' >&2; exit 2
 fi
-if [[ ("$1" == engassembly || "$1" == engh07part || "$1" == engh07drawing) && ( "$host" != win10 || -n ${SW_H13_PROFILE_SHA256:-} ) ]]; then
-   echo 'Installed H07 requires dedicated Win10 and factory defaults' >&2; exit 2
+if [[ ("$1" == engassembly || "$1" =~ ^engh(07|08|12)(part|drawing)$) && ( "$host" != win10 || -n ${SW_H13_PROFILE_SHA256:-} ) ]]; then
+   echo 'Installed trial requires dedicated Win10 and factory defaults' >&2; exit 2
 fi
 cd "$(dirname "$0")"
 target=AppData/Local/SWOffline
@@ -44,40 +44,58 @@ capture_trial() {
 import json,sys,re,os
 with open(sys.argv[1],encoding='utf-8-sig') as file:
     result=json.load(file)
+installed_mode=re.fullmatch(r'engh(?:07|08|12|13)(?:part|drawing)|engh13change',sys.argv[2])
 def installed_delivery(data):
     trial=data.get('trial')
     if not isinstance(trial,dict):
         return False
+    site=sys.argv[2][3:6]
+    for key in data.keys() | trial.keys():
+        match=re.match(r'^[hH][0-9]+',key)
+        if match and match[0]!=site:
+            return False
     expected=dict(stage='passed',entryPoint='SLDPRT',h13Bound='12',h13Views='3',h13ReviewButton='available',
                   h13ThreadFirst='H10/H11',h13ReopenedThreadFirst='H10/H11',
                   draftPair='saved',h13Delivery='SLDDRW+PDF',h13Reopened='3',h13Source='unchanged')
     digests=['h13PdfSha256','h13DrawingSha256','partHash']
-    h07=sys.argv[2] in ('engh07part','engh07drawing')
-    if h07:
-        expected=dict(stage='passed',entryPoint='SLDPRT',h07Bound='H07',h07Reopened='3',
-                      h07Source='unchanged',draftPair='saved',h07ReviewButton='available',h07Formats='default',h07Delivery='SLDDRW+PDF',h07Rim='75,45,15')
-        digests=['h07PdfSha256','h07DrawingSha256','partHash']
-        if trial.get('h07SheetMm') not in ('210x297','420x297'):
+    if site!='h13':
+        x,y,rim,marks,remaining,segments={
+            'h07':('0,75','0,45,90','75,45,15','D6:THRU,D10:Z10,D15:Z4','0','3'),
+            'h08':('0,105','0,45,90','105,45,10','D10/D8:THRU,TAPER1:10','0','1'),
+            'h12':('0,105','0,15,90','105,15,14','D8:Z14,D14:Z4,SHOULDER90,TIP118','3.596558','4')
+        }[site]
+        expected=dict(stage='passed',entryPoint='SLDPRT',draftPair='saved')
+        fields=dict(Bound=site.upper(),Reopened='3',Source='unchanged',ReviewButton='available',
+                    Formats='default',Delivery='SLDDRW+PDF',Rim=rim)
+        digests=[site+'PdfSha256',site+'DrawingSha256','partHash']
+        if trial.get(site+'SheetMm') not in ('210x297','420x297'):
             return False
-        for prefix in ('h07Work','h07Saved'):
-            for suffix,value in dict(X='0,75',Y='0,45,90',Widths='120',XOverrides='0',YOverrides='0',
-                                     Views='3',Sections='0',Face='front',Marks='D6:THRU,D10:Z10,D15:Z4',References='verified').items():
+        for prefix in (site+'Work',site+'Saved'):
+            for suffix,value in dict(X=x,Y=y,Widths='120',XOverrides='0',YOverrides='0',Views='3',
+                                     Sections='0',Face='front',Marks=marks,References='verified',
+                                     Remaining=remaining,Segments=segments).items():
                 expected[prefix+suffix]=value
             for axis,count in (('X',2),('Y',3)):
                 refs=trial.get(prefix+axis+'Refs')
                 if (not isinstance(refs,str) or len(refs.split('/'))!=count or
                         not all(re.fullmatch(r'[ES](?:\+[ES])*',ref) and 'E' in ref for ref in refs.split('/'))):
                     return False
+        forbidden=['Cut','Section','Preview','Auxiliary','Discard','Pilot','Blockers','Check']
+        if sys.argv[2].endswith('drawing'):
+            expected['entryPoint']='SLDDRW'
+            fields.update(Input='unchanged',Initial='3/0/0',KeptX=x,Repeat='unchanged')
+            digests.append(site+'InputSha256')
+        else:
+            forbidden.extend(['Input','Initial','KeptX','Repeat','OpenLock'])
         if sys.argv[2]=='engh07drawing':
-            expected.update(entryPoint='SLDDRW',h07Delivery='SLDDRW+PDF+DWG+DXF',
-                        h07Formats='default/none/DWG/all',h07Input='unchanged',h07Initial='3/0/0',
-                            h07KeptX='0,75',h07Repeat='unchanged')
-            digests.extend(['h07InputSha256','h07DwgSha256','h07DxfSha256'])
-        elif any(k.startswith(('h07Input','h07Initial','h07KeptX','h07Repeat','h07OpenLock','h07Dwg','h07Dxf')) for k in trial):
-            return False
+            fields.update(Delivery='SLDDRW+PDF+DWG+DXF',Formats='default/none/DWG/all')
+            digests.extend(['h07DwgSha256','h07DxfSha256'])
+        else:
+            forbidden.extend(['Dwg','Dxf'])
+        expected.update({site+k:v for k,v in fields.items()})
+        rejected=tuple(site+k for k in forbidden)+('draftDiscard','deliveryBlocked')
         if (data.get('inputPolicy')!='dedicated-win10' or 'inputChanged' in data
-                or data.get('moduleBeforeLoad') is not False or any(k.startswith('h13') for k in data)
-                or any(k.startswith(('h13','h07Cut','h07Section','h07Preview','h07Auxiliary','h07Discard','h07Pilot','h07Blockers','h07Check','draftDiscard','deliveryBlocked')) for k in trial)):
+                or data.get('moduleBeforeLoad') is not False or any(k.startswith(rejected) for k in trial)):
             return False
     elif sys.argv[2]=='engh13change':
         expected=dict(stage='passed',entryPoint='SLDDRW',h13Before='5/5',h13After='6/5',h13Callouts='6/5',
@@ -108,7 +126,7 @@ def installed_delivery(data):
             or not all(valid(data,k,'[A-F0-9]{64}') for k in ('engineerHash','probeHash','templateHash'))
             or data['probeHash']==data['engineerHash']):
         return False
-    if not h07:
+    if site=='h13':
         pin=os.environ.get('SW_H13_PROFILE_SHA256','').upper()
         identity=data.get('h13Template')
         if (not isinstance(identity,dict) or identity.get('source')!=('configured' if pin else 'factory')
@@ -118,7 +136,7 @@ def installed_delivery(data):
             return False
     if not valid(data,'commandIds','[1-9][0-9]{0,4}(,[1-9][0-9]{0,4}){2}'):
         return False
-    files_verified='h07FilesVerified' if h07 else 'h13FilesVerified'
+    files_verified=site+'FilesVerified'
     ids=data['commandIds'].split(',')
     return (len(set(ids))==3 and all(int(n)<=65535 for n in ids)
             and trial.get('commandIds')==data['commandIds']
@@ -151,7 +169,7 @@ if (result.get('runId')!=sys.argv[3] or result.get('mode')!=sys.argv[2]
                 ('assemblySelected','1/2'),('assemblyUnique','1'),('assemblyCancel','clean'),('assemblyReturn','active')])))
         or (sys.argv[2]=='h13' and (not isinstance(result.get('trial'),dict)
             or result['trial'].get('stage')!='passed' or result['trial'].get('h13Bound')!='12'))
-        or (sys.argv[2] in ('engh07part','engh07drawing','engh13part','engh13drawing','engh13change') and not installed_delivery(result))
+        or (installed_mode and not installed_delivery(result))
         or (sys.argv[2]=='a4auto' and (not isinstance(result.get('trial'),dict) or any(
             result['trial'].get(k)!=v for k,v in [('stage','passed'),('entryPoint','SLDPRT'),
             ('paperChoice','factory-A4'),('sheetMm','210x297'),('holeScales','1/1/0.8'),
@@ -204,11 +222,11 @@ case "$1" in
    fi ;;
 
 
- engmenu|engassembly|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engh07part|engh07drawing|engh13part|engh13drawing|engh13change|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test)
+ engmenu|engassembly|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engh07part|engh07drawing|engh08part|engh08drawing|engh12part|engh12drawing|engh13part|engh13drawing|engh13change|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test)
    capture_trial "$1" ;;
  status|remove)
    sshcmd "powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\\Local\\SWOffline\\task.ps1 $1" | tee "reports/$1.log" ;;
- *) echo "usage: ./sw.sh build|engineer|engmenu|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engh07part|engh07drawing|engh13part|engh13drawing|engh13change|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test|status|remove"; exit 2;;
+ *) echo "usage: ./sw.sh build|engineer|engmenu|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engh07part|engh07drawing|engh08part|engh08drawing|engh12part|engh12drawing|engh13part|engh13drawing|engh13change|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test|status|remove"; exit 2;;
 esac
 exit $?
 }

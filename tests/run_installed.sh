@@ -18,7 +18,7 @@ elif (( $# == 1 )) && [[ $1 == restart ]]; then
     set -- engsave engload
 else
     for mode in "$@"; do
-        case "$mode" in engassembly|engmenu|engcoordgap|engrepeat|engbundle|engholes|engh07part|engh07drawing|engh13part|engh13drawing|engtemplate|engclose|engslots|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel) ;; *) exit 2;; esac
+        case "$mode" in engassembly|engmenu|engcoordgap|engrepeat|engbundle|engholes|engh07part|engh07drawing|engh08part|engh08drawing|engh12part|engh12drawing|engh13part|engh13drawing|engtemplate|engclose|engslots|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel) ;; *) exit 2;; esac
     done
 fi
 out=$(mktemp -d "$stage/acceptance-XXXXXXXX")
@@ -43,7 +43,7 @@ for mode in "$@"; do
         engassembly)
             python3 -B tests/check_assembly.py "$out/$mode"
             continue ;;
-        engh07part|engh07drawing)
+        engh07part|engh07drawing|engh08part|engh08drawing|engh12part|engh12drawing)
             python3 -B tests/check_installed_h07.py "$stage" "$out/$mode" --fetch
             continue ;;
         engh13change)

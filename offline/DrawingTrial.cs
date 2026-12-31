@@ -14,6 +14,14 @@ namespace SWOffline {
         readonly Dictionary<string,string> facts=new Dictionary<string,string>();
         public DrawingTrial(ISldWorks sw) { app=sw; }
         string h13Trace;
+        static int SingleBoreIndex(string mode){
+            switch(mode){
+                case "engh07part":case "engh07drawing":return 7;
+                case "engh08part":case "engh08drawing":return 8;
+                case "engh12part":case "engh12drawing":return 12;
+                default:return 0;
+            }
+        }
         void Check(bool ok,string stage) {
             facts["stage"]=stage;
             if(h13Trace!=null)File.AppendAllText(h13Trace,DateTime.UtcNow.ToString("O")+" "+stage+" "+ok+"\r\n");
@@ -46,9 +54,11 @@ namespace SWOffline {
             bool installedHoles=mode=="engholes";
             bool h13Drawing=mode=="engh13drawing";
             bool h13Menu=mode=="engh13part" || h13Drawing;
-            bool h07Drawing=mode=="engh07drawing";
-            bool h07=h07Drawing || mode=="engh07part";
-            bool installed=mode=="engassembly" || h07 || h13Menu || mode=="engh13change" || repeat || mode=="engcoordgap" || mode=="engtitlesave" || mode=="engtitleload" || mode=="engbundle" || mode=="engsave" || mode=="engload" || mode=="engtemplate" || mode=="engmenu" || mode=="engholes" || mode=="engxspace" || mode=="engspace" || mode=="engmissingdim" || mode=="engblock" || mode=="engreview" || mode=="engstepped" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
+            int singleIndex=SingleBoreIndex(mode);
+            bool singleBore=singleIndex!=0;
+            bool singleDrawing=singleBore && mode.EndsWith("drawing",StringComparison.Ordinal);
+            string plateId=singleBore?mode.Substring(3,3):"h13";
+            bool installed=mode=="engassembly" || singleBore || h13Menu || mode=="engh13change" || repeat || mode=="engcoordgap" || mode=="engtitlesave" || mode=="engtitleload" || mode=="engbundle" || mode=="engsave" || mode=="engload" || mode=="engtemplate" || mode=="engmenu" || mode=="engholes" || mode=="engxspace" || mode=="engspace" || mode=="engmissingdim" || mode=="engblock" || mode=="engreview" || mode=="engstepped" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
             if(installed){
                 product=((string)CadSession.ReadCommandInfo(app,"CommandIds")).Split(',').Select(int.Parse).ToArray();
                 Check(product.Length==3 && product.Distinct().Count()==3 && product.All(n=>n>0 && n<=65535),"installedIds");
@@ -141,7 +151,7 @@ namespace SWOffline {
                         app.GetDocumentCount()==1 && ReferenceEquals(app.IActiveDoc2,part),"h13PartOpen");
                     try{
                         if(h13Drawing){
-                            PreparePlateInput(ref doc,part,drawingPath,drawing,format,false);
+                            PreparePlateInput(ref doc,part,drawingPath,drawing,format,"h13");
                             DraftTrial(doc,new Layout.PlateViews((IDrawingDoc)doc).Main,drawingPath,folder,true,true,control:mode);
                         }else DraftTrial(part,null,partPath,folder,true,true,control:mode);
                     }
@@ -224,26 +234,27 @@ namespace SWOffline {
                 }
                 part=(IModelDoc2)app.NewDocument(Path.Combine(templates,"gb_part.prtdot"),0,0,0);
                 Check(part!=null,"part");
-                if(h07){
-                    Check(product!=null,"h07Installed");
-                    facts["entryPoint"]=h07Drawing?"SLDDRW":"SLDPRT";
-                    MakeH07(part,partPath);
+                if(singleBore){
+                    Check(product!=null,plateId+"Installed");
+                    facts["entryPoint"]=singleDrawing?"SLDDRW":"SLDPRT";
+                    if(singleIndex==7)MakeH07(part,partPath);
+                    else MakeSingleBore(part,partPath,singleIndex);
                     try{
-                        if(h07Drawing){
-                            PreparePlateInput(ref doc,part,drawingPath,drawing,format,true);
+                        if(singleDrawing){
+                            PreparePlateInput(ref doc,part,drawingPath,drawing,format,plateId);
                             DraftTrial(doc,new Layout.PlateViews((IDrawingDoc)doc).Main,drawingPath,folder,true,true,control:mode);
                         }else DraftTrial(part,null,partPath,folder,true,true,control:mode);
                     }
                     finally{
                         bool intact=part.GetPathName()==partPath && !part.GetSaveFlag() &&
                             LayeredHash(partPath)==facts["partHash"];
-                        facts["h07Source"]=intact?"unchanged":"changed";
-                        if(!intact)Check(false,"h07OriginalHash");
-                        if(h07Drawing && facts.TryGetValue("h07InputSha256",out string initial)){
+                        facts[plateId+"Source"]=intact?"unchanged":"changed";
+                        if(!intact)Check(false,plateId+"OriginalHash");
+                        if(singleDrawing && facts.TryGetValue(plateId+"InputSha256",out string initial)){
                             bool kept=doc!=null && doc.GetPathName()==drawingPath && !doc.GetSaveFlag() &&
                                 LayeredHash(drawingPath)==initial;
-                            facts["h07Input"]=kept?"unchanged":"changed";
-                            if(!kept)Check(false,"h07InputHash");
+                            facts[plateId+"Input"]=kept?"unchanged":"changed";
+                            if(!kept)Check(false,plateId+"InputHash");
                         }
                     }
                     facts["stage"]="passed";
@@ -514,23 +525,23 @@ namespace SWOffline {
                 app.CloseDoc(doc.GetTitle());doc=null;
                 Advanced(ref doc,part,partPath,drawing,folder,names[1],x,y,format);
                 facts["stage"]="passed";
-            } catch(Exception ex){if((mode=="engassembly" || mode=="h13" || h07 || h13Menu || mode=="bores" || stepMenu || mode=="views" || dual || mode=="slots" || mode=="slotmix" || window) && ex is InvalidDataException)facts["detail"]=ex.Message.Split(' ')[0];facts["error"]=ex.GetType().Name;facts["hr"]=ex.HResult.ToString();}
+            } catch(Exception ex){if((mode=="engassembly" || mode=="h13" || singleBore || h13Menu || mode=="bores" || stepMenu || mode=="views" || dual || mode=="slots" || mode=="slotmix" || window) && ex is InvalidDataException)facts["detail"]=ex.Message.Split(' ')[0];facts["error"]=ex.GetType().Name;facts["hr"]=ex.HResult.ToString();}
             finally {
-                if(doc!=null && (h07Drawing || h13Drawing)){
+                if(doc!=null && (singleDrawing || h13Drawing)){
                     if(app.GetDocumentCount()==2 && ReferenceEquals(app.IActiveDoc2,doc) &&
                         doc.GetPathName()==drawingPath && !doc.GetSaveFlag() &&
-                        facts.TryGetValue(h07?"h07InputSha256":"h13InputSha256",out var digest) && LayeredHash(drawingPath)==digest)
+                        facts.TryGetValue(plateId+"InputSha256",out var digest) && LayeredHash(drawingPath)==digest)
                         app.CloseDoc(doc.GetTitle());
-                    else facts[h07?"h07Retained":"h13Retained"]="unconfirmed-drawing-state";
+                    else facts[plateId+"Retained"]="unconfirmed-drawing-state";
                 }else if(doc!=null) app.CloseDoc(doc.GetTitle());
-                if(part!=null && (h07 || h13Menu)){
+                if(part!=null && (singleBore || h13Menu)){
                     // The only model we own is the untouched copy in this run's fixture.
                     if(app.GetDocumentCount()==1 && ReferenceEquals(app.IActiveDoc2,part) &&
                         part.GetPathName()==partPath && !part.GetSaveFlag() &&
                         facts.TryGetValue("partHash",out var expectedPart) && LayeredHash(partPath)==expectedPart)
                         app.CloseDoc(part.GetTitle());
-                    else facts[h07?"h07Retained":"h13Retained"]="unconfirmed-document-state";
-                    if(app.GetDocumentCount()!=0 && facts["stage"]=="passed")facts["stage"]=h07?"h07Close":"h13Close";
+                    else facts[plateId+"Retained"]="unconfirmed-document-state";
+                    if(app.GetDocumentCount()!=0 && facts["stage"]=="passed")facts["stage"]=plateId+"Close";
                 }else if(part!=null) app.CloseDoc(part.GetTitle());
                 if(titlePath!=null){
                     if(!File.ReadAllBytes(titlePath).SequenceEqual(titleBytes))facts["stage"]="profileModified";

@@ -13,7 +13,7 @@ namespace SWOffline {
 
         // Use the actual installed dialog and its system-style check boxes.
         // Do not set state directly or change export preferences.
-        void CheckH07Formats(int pid,string title,IntPtr dialog,IntPtr save,bool all){
+        void CheckH07Formats(int pid,string title,IntPtr dialog,IntPtr save,bool all,string prefix="h07"){
             var labels=new[]{PlatePrompts.SwFile,PlatePrompts.PdfFile,PlatePrompts.DwgFile,PlatePrompts.DxfFile};
             var boxes=new IntPtr[labels.Length];
             var matches=new int[labels.Length];
@@ -52,15 +52,16 @@ namespace SWOffline {
                 Toggle(2,4);             // DWG alone must enable saving.
                 Toggle(3,12);Toggle(1,14);Toggle(0,15);
             }
-            facts["h07Formats"]=all?"default/none/DWG/all":"default";
+            facts[prefix+"Formats"]=all?"default/none/DWG/all":"default";
         }
 
         void DraftTrial(IModelDoc2 original,IView view,string source,string folder,bool withNotes,bool multiple,bool stepped=false,bool slot=false,bool previewOnly=false,string control=null){
-            bool existingPlate=control=="engh13drawing" || control=="engh07drawing";
-            bool h07=control=="engh07part" || control=="engh07drawing";
+            int singleIndex=SingleBoreIndex(control);
+            bool singleBore=singleIndex!=0;
+            bool existingPlate=control=="engh13drawing" || (singleBore && control.EndsWith("drawing",StringComparison.Ordinal));
             bool exportAll=control=="engh07drawing";
-            string plateId=h07?"h07":"h13";
-            bool installedPlate=h07 || existingPlate || control=="engh13part";
+            string plateId=singleBore?control.Substring(3,3):"h13";
+            bool installedPlate=singleBore || existingPlate || control=="engh13part";
             const string title="安装板助手 · 出图、补标与另存";
             var root=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline");
             var pid=app.GetProcessID();
@@ -130,7 +131,7 @@ namespace SWOffline {
                         }
                         expectDelivery=null;
                     }
-                    if(h07 && button!=IntPtr.Zero && (caption=="标尺寸和孔注" || caption==PlatePrompts.Save)){
+                    if(singleBore && button!=IntPtr.Zero && (caption=="标尺寸和孔注" || caption==PlatePrompts.Save)){
                         bool saving=caption==PlatePrompts.Save;
                         string[] required=saving?new[]{"原文件","保存位置"}:
                             new[]{"左边为 X 零点","下边为 Y 零点","不能用插件另存","出图、补标与另存"};
@@ -142,8 +143,8 @@ namespace SWOffline {
                             return true;
                         },IntPtr.Zero);
                         Check(readable && FindButton(dialog,saving?"继续调整":"预览尺寸")!=IntPtr.Zero,"h07DialogContent");
-                        if(saving)CheckH07Formats(pid,title,dialog,button,exportAll);
-                        facts[saving?"h07SavePrompt":"h07DatumPrompt"]="verified";
+                        if(saving)CheckH07Formats(pid,title,dialog,button,exportAll,plateId);
+                        facts[plateId+(saving?"SavePrompt":"DatumPrompt")]="verified";
                         // Allow the interactive desktop to finish painting the modeless children.
                         Thread.Sleep(1200);
                         Check(FindReview(pid,title)==dialog && FindButton(dialog,caption)==button,"h07DialogChanged");
@@ -214,12 +215,13 @@ namespace SWOffline {
             if(installedPlate){
                 int sourceCount=existingPlate?2:1;
                 var model13=existingPlate?(IModelDoc2)view.ReferencedDocument:original;
-                string[] InspectPlate(IModelDoc2 document,bool delivered)=>h07?
-                    InspectH07(document,model13,delivered):InspectH13(document,model13,delivered);
-                var anchors13=existingPlate?PlateAnchors(original,h07):null;
+                string[] InspectPlate(IModelDoc2 document,bool delivered)=>singleIndex==7?
+                    InspectH07(document,model13,delivered):singleBore?
+                    InspectSingleBore(document,model13,delivered,singleIndex):InspectH13(document,model13,delivered);
+                var anchors13=existingPlate?PlateAnchors(original,plateId):null;
                 void CheckAnchors(IModelDoc2 drawing){
                     if(!existingPlate)return;
-                    Check(anchors13.SequenceEqual(PlateAnchors(drawing,h07)),plateId+"XMoved");
+                    Check(anchors13.SequenceEqual(PlateAnchors(drawing,plateId)),plateId+"XMoved");
                 }
                 Check(product!=null && app.GetDocumentCount()==sourceCount && ReferenceEquals(app.IActiveDoc2,original),plateId+"InstalledSource");
                 Run("标尺寸和孔注");WaitDone();
@@ -325,11 +327,11 @@ namespace SWOffline {
                     SameFiles(),plateId+"PairClose");
                 if(existingPlate){
                     CheckAnchors(original);
-                    facts[plateId+"KeptX"]=h07?"0,75":"0,15,45,75,105,120";
+                    facts[plateId+"KeptX"]=singleBore?(singleIndex==7?"0,75":"0,105"):"0,15,45,75,105,120";
                 }
                 facts["draftPair"]="saved";
                 facts[plateId+"Delivery"]=exportAll?"SLDDRW+PDF+DWG+DXF":"SLDDRW+PDF";
-                facts[plateId+"Reopened"]=h07?facts["h07SavedViews"]:"3";
+                facts[plateId+"Reopened"]=singleBore?facts[plateId+"SavedViews"]:"3";
                 facts[plateId+"PdfSha256"]=hashes[1];
                 facts[plateId+"DrawingSha256"]=hashes[0];
                 if(exportAll){

@@ -121,31 +121,78 @@ print(json.dumps(r))
                     self.assertNotIn("'engh13drawing'",line)
                 self.assertNotIn('SWPLATE_H13_TRACE=',line)
 
-    def test_installed_h07_rejects_unrelated_or_incomplete_run(self):
-        from unittest.mock import patch
-        mode='engh07part'
-        trial=dict(stage='passed',entryPoint='SLDPRT',h07Bound='H07',draftPair='saved',
-                   h07Reopened='3',h07Source='unchanged',partHash='c'*64,
-                   h07ReviewButton='available',h07Formats='default',h07Delivery='SLDDRW+PDF',
-                   h07Rim='75,45,15',h07SheetMm='420x297',h07PdfSha256='a'*64,
-                   h07DrawingSha256='b'*64,commandIds='1,2,3',fixtureId='a'*32)
-        for prefix in ('h07Work','h07Saved'):
-            trial.update({prefix+k:v for k,v in dict(X='0,75',Y='0,45,90',Widths='120',
+    def single_bore_report(self,site,drawing=False):
+        x,y,rim,marks,remaining,segments={
+            'h07':('0,75','0,45,90','75,45,15','D6:THRU,D10:Z10,D15:Z4','0','3'),
+            'h08':('0,105','0,45,90','105,45,10','D10/D8:THRU,TAPER1:10','0','1'),
+            'h12':('0,105','0,15,90','105,15,14','D8:Z14,D14:Z4,SHOULDER90,TIP118','3.596558','4')
+        }[site]
+        mode='eng'+site+('drawing' if drawing else 'part')
+        trial=dict(stage='passed',entryPoint='SLDDRW' if drawing else 'SLDPRT',draftPair='saved',
+                   partHash='c'*64,commandIds='1,2,3',fixtureId='a'*32)
+        fields=dict(Bound=site.upper(),Reopened='3',Source='unchanged',ReviewButton='available',
+                    Formats='default',Delivery='SLDDRW+PDF',Rim=rim,SheetMm='420x297',
+                    PdfSha256='a'*64,DrawingSha256='b'*64)
+        if drawing:
+            fields.update(Input='unchanged',InputSha256='d'*64,Initial='3/0/0',KeptX=x,Repeat='unchanged')
+            if site=='h07':
+                fields.update(Formats='default/none/DWG/all',Delivery='SLDDRW+PDF+DWG+DXF',
+                              DwgSha256='e'*64,DxfSha256='f'*64)
+        trial.update({site+k:v for k,v in fields.items()})
+        for prefix in (site+'Work',site+'Saved'):
+            trial.update({prefix+k:v for k,v in dict(X=x,Y=y,Widths='120',
                 XOverrides='0',YOverrides='0',XRefs='E/E+E',YRefs='E/E+S/E+E',
-                Views='3',Sections='0',Face='front',
-                Marks='D6:THRU,D10:Z10,D15:Z4',References='verified').items()})
+                Views='3',Sections='0',Face='front',Remaining=remaining,Segments=segments,
+                Marks=marks,References='verified').items()})
         report=dict(mode=mode,trial=trial,revision='29.5.1',closeMethod='WM_CLOSE',commandIds='1,2,3',
                     preloaded=False,loaded=True,unloaded=True,installModule=True,engineerHash='A'*64,
-                    templateHash='B'*64,probeHash='C'*64,h07FilesVerified=True,loadCode=0,unloadCode=0,
+                    templateHash='B'*64,probeHash='C'*64,loadCode=0,unloadCode=0,
                     beforeUnload=0,beforeClose=0,detachedAt='2026-12-31T00:01:00Z',
                     inputPolicy='dedicated-win10',moduleBeforeLoad=False)
+        report[site+'FilesVerified']=True
+        return report
+
+    def test_installed_h08_h12_single_bore_modes(self):
+        from unittest.mock import patch
+        for site,other in [('h08','h12'),('h12','h08')]:
+            for drawing in (False,True):
+                report=self.single_bore_report(site,drawing)
+                mode=report['mode']
+                trial=report['trial']
+                def run(**change):
+                    return self.sample(json.dumps(dict(report,**change)),mode).returncode
+                with self.subTest(mode=mode), patch.dict(os.environ,SW_TEST_HOST='win10',SW_H13_PROFILE_SHA256=''):
+                    self.assertEqual(run(),0)
+                    self.assertNotEqual(run(**{other+'FilesVerified':True}),0)
+                    self.assertNotEqual(run(**{site+'FilesVerified':False}),0)
+                    self.assertNotEqual(run(trial=self.single_bore_report(site,not drawing)['trial']),0)
+                    changes={site+'Bound':other.upper(),other+'Views':'3','h07Source':'unchanged',
+                             site+'WorkRemaining':'1',site+'SavedSegments':'0',site+'WorkSegments':None,
+                             site+'SavedRemaining':None,site+'WorkXRefs':'S/E',site+'SavedSections':'1',
+                             site+'SavedMarks':'wrong',site+'Rim':'75,45,15',site+'DwgSha256':'e'*64,
+                             site+'DxfSha256':'f'*64,site+'Delivery':'SLDDRW+PDF+DWG+DXF',
+                             site+'Formats':'default/none/DWG/all',site+'KeptX':'0,75',site+'InputSha256':'a'*64}
+                    for key,value in changes.items():
+                        bad={**trial,key:value}
+                        if value is None:
+                            del bad[key]
+                        self.assertNotEqual(run(trial=bad),0,key)
+                        self.assertFalse((self.reports/(mode+'.log')).exists())
+                    with patch.dict(os.environ,SW_TEST_HOST='other'):
+                        self.assertEqual(run(),2)
+                    with patch.dict(os.environ,SW_H13_PROFILE_SHA256='A'*64):
+                        self.assertEqual(run(),2)
+
+    def test_installed_h07_rejects_unrelated_or_incomplete_run(self):
+        from unittest.mock import patch
+        report=self.single_bore_report('h07')
+        mode=report['mode']
+        trial=report['trial']
         with patch.dict(os.environ,SW_TEST_HOST='win10',SW_H13_PROFILE_SHA256=''):
             def run(**change):
                 return self.sample(json.dumps(dict(report,**change)),mode).returncode
             self.assertEqual(run(),0)
-            drawing=dict(entryPoint='SLDDRW',h07Formats='default/none/DWG/all',h07Delivery='SLDDRW+PDF+DWG+DXF',
-                         h07DwgSha256='e'*64,h07DxfSha256='f'*64,h07InputSha256='d'*64,h07Input='unchanged',
-                         h07Initial='3/0/0',h07KeptX='0,75',h07Repeat='unchanged')
+            drawing={k:v for k,v in self.single_bore_report('h07',True)['trial'].items() if trial.get(k)!=v}
             def supplement(row):
                 return self.sample(json.dumps(dict(report,mode='engh07drawing',trial=row)),'engh07drawing').returncode
             self.assertEqual(supplement({**trial,**drawing}),0)
@@ -159,6 +206,7 @@ print(json.dumps(r))
                          dict(moduleBeforeLoad=True),dict(inputChanged=False),dict(beforeClose=1)):
                 self.assertNotEqual(run(**diff),0,diff)
             for diff in (dict(h07Reopened='4'),dict(h13Views='3'),dict(h07Discard='clean'),
+                         dict(h12SavedSegments='4'),dict(h07WorkSegments='4'),dict(h07SavedRemaining='1'),
                          dict(h07WorkViews='4'),dict(h07SavedSections='1'),dict(h07CutMm='4,6,10,10,15'),
                          dict(h07WorkFace='rear'),dict(h07SavedMarks='D6:THRU,D10:Z4,D15:Z10'),
                          dict(h07SavedXRefs='E/S'),dict(h07ReviewButton='blocked'),
@@ -209,6 +257,7 @@ print(json.dumps(r))
                     *(dict(h13InputSha256=sha) for sha in ('a'*64,'b'*64,'c'*64,'-'*64))])
             else:
                 changes.extend((dict(trial=dict(trial,entryPoint='SLDDRW')),dict(trial=dict(trial,**drawing))))
+            changes.extend([dict(h08FilesVerified=True),dict(trial=dict(trial,h12Bound='H12'))])
             changes.extend({key:None} for key in report)
             changes.extend(dict(trial=dict(trial,**{key:None})) for key in trial)
             for change in changes:
