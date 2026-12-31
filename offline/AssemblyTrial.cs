@@ -124,6 +124,19 @@ namespace SWOffline {
                 Check(components[0].Name2!=components[1].Name2 && model.GetComponentCount(true)==2 &&
                     !File.Exists(path) && ReferenceEquals(app.IActiveDoc2,assembly),"assemblyInstances");
                 Save(assembly,path);
+                // Inserting the second instance can mark the synthetic part
+                // dirty. Finish fixture authoring before recording menu inputs.
+                Check(!dispatched && app.GetDocumentCount()==2 && assembly.GetPathName()==path &&
+                    part.GetPathName()==source && ReferenceEquals(app.IActiveDoc2,assembly) &&
+                    part.ConfigurationManager.ActiveConfiguration.Name==config &&
+                    LayeredHash(source)==facts["partHash"],"assemblySetupSource");
+                if(part.GetSaveFlag()){
+                    int errors=0,warnings=0;
+                    Check(part.Save3(1,ref errors,ref warnings) && errors==0 && warnings==0 &&
+                        !part.GetSaveFlag(),"assemblySetupSave");
+                    facts["assemblySetupSaved"]="yes";
+                }
+                facts["partHash"]=LayeredHash(source);
                 facts["assemblyHash"]=LayeredHash(path);
                 void SelectAndPlan(int count){
                     Check(Original() && NoDraft(),"assemblyBeforeSelection");
