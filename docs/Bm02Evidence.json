@@ -1138,6 +1138,31 @@
         "demo-复核/demo-复核.pdf": "d0a9fa6e20102ce13866010a645e4375edc498e7efc66e7777862bdfdebbd52d",
         "demo.SLDPRT": "c042489c0c2a1fe5eabae223927753abc26f491328ab05741b819a8fc9546b5d"
       }
+    },
+    {
+      "round": 117,
+      "mode": "engbm02compoundpart",
+      "result": "failed-compound-layout",
+      "productCommit": "1699ead3f1986740bcf7e9104760f573c02dda19",
+      "controllerCommit": "1699ead3f1986740bcf7e9104760f573c02dda19",
+      "runId": "e8511f187d454ba89d0dcc04851acac9",
+      "fixtureId": "53938d5689d9477eacb177b08af06e62",
+      "sha256": {
+        "receipt": "241fbedb36fbe877d9849dc0f40892692fd800296d34ed4478f7ab1176282331",
+        "package": "b7be7511ae9a39dddca0c851b3134b6df2121dcf7c1ae6f5bc76e461433ca03c",
+        "plugin": "881c7213cf3a80da5af0eba45b9f9eee6ddc6d3421d7e214589a1742167c3a06",
+        "probe": "4afd5e4c59c7579356142ed9641c9bd8976c278ffe10b63cd3f4934c9862f6ad",
+        "template": "d9a98e78c5c3eb0a2b9e158db307437973f5270391da3b5808b99a1332234572",
+        "demo.SLDPRT": "b85762999aed710ff289fb87c6ab304f66930686cf461b52c5e1dc6e6e3cb622"
+      },
+      "stage": "bm02CommandError",
+      "bm02Bound": "tap-compound-2",
+      "bm02Blockers": "B18",
+      "bm02DatumPrompt": "verified",
+      "bm02Source": "unchanged",
+      "entryPoint": "SLDPRT",
+      "bm02RejectedSite": "T01",
+      "bm02Rejection": "Rim-39/neighbor-0/below-39/aim-0"
     }
   ]
 }
