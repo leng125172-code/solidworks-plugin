@@ -158,6 +158,41 @@ def _termination(lines):
     require(abs(limit-94)<.14,'TC-TAP-02 missing or incomplete M8 thread termination at 16 mm')
 
 
+def _web_reference(lines,words,local,scale):
+    # In the factory PDF only the digits are searchable. The two parentheses
+    # are polylines above and below the rotated number, in paper mm.
+    boxes = [box for t,box in words if t==f'{25-TIP:.2f}']
+    require(len(boxes)==1,'TC-TAP-02 expected one 2.96 apex-to-back reference')
+    box = boxes[0]
+    x,y = _mid(box)
+    u,z = local((x,y))
+    require(-22<u*scale<-3 and abs(z-(25+TIP)/2)*scale<.15 and
+            abs(box[2]-box[0]-5.1)<.2 and abs(box[3]-box[1]-7)<.2,
+            'TC-TAP-02 displaced or unrotated 2.96 reference')
+    for direction in (-1,1):
+        def inside(p):
+            return abs(p[0]-x)<2.8 and 3.1<(p[1]-y)*direction<4.5
+        arcs = sorted(sorted((a,b)) for a,b in lines if inside(a) and inside(b))
+        require(len(arcs)>=6 and abs(arcs[0][0][0]-x+2.5)<.15 and abs(arcs[-1][1][0]-x-2.5)<.15
+                and abs(arcs[-1][1][0]-arcs[0][0][0]-5)<.1
+                and all(a[1]==b[0] for a,b in zip(arcs,arcs[1:]))
+                and all(a[0]<b[0] and dist(a,b)<.85 for a,b in arcs)
+                and all(abs((v-y)*direction-(4.1-.6*((r-x)/2.5)**2))<.14
+                        for arc in arcs for r,v in arc),
+                'TC-TAP-02 missing or broken 2.96 reference parenthesis')
+    # Both extension lines must terminate at their own model feature and
+    # meet the same short dimension line just to the right of the digits.
+    rail = x+2.5
+    levels = {}
+    for name,depth,target in (('apex',TIP,90),('rear face',25,0)):
+        hits = [a[1] for p,q in lines for a,b in [sorted((p,q))]
+                if abs(a[1]-b[1])<.05 and a[0]<rail<b[0] and
+                dist(local(b),(target,depth))<.14]
+        require(len(hits)==1,'TC-TAP-02 2.96 witness missing or repeated at '+name)
+        levels[name] = hits[0]
+    _one(lines,(rail,levels['apex']),(rail,levels['rear face']),'2.96 dimension line',.16)
+
+
 def _axial_section(lines, words):
     cut,local,scale = _section_frame(lines)
     # Local coordinates in model mm start on the opening face. The 20 mm
@@ -175,9 +210,7 @@ def _axial_section(lines, words):
         hatch = [(p,q) for p,q in cut if all(low-.1<=x<=high+.1 and -.1<=z<=25.1 for x,z in (p,q))
                  and dist(p,q)>4 and abs(abs(p[0]-q[0])-abs(p[1]-q[1]))<.15]
         require(len(hatch)>=2, f'TC-TAP-02 missing section hatching near X{low}')
-    web = [t for t,box in words for x,z in [local(_mid(box))]
-           if -22<x*scale<0 and -14<(z-25)*scale<18]
-    require(''.join(web).count(f'({25-TIP:.2f})')==1,'TC-TAP-02 expected (2.96) apex-to-back reference')
+    _web_reference(lines,words,local,scale)
 
 
 def check_vectors(lines, words):

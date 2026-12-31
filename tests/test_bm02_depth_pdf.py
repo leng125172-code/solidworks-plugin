@@ -1,5 +1,9 @@
 """No SOLIDWORKS or network needed. Synthetic paper coordinates in mm."""
+from hashlib import sha256
+from io import BytesIO
 from math import cos, dist, sin, tau
+from pathlib import Path
+import subprocess
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -29,13 +33,25 @@ def _cut(scale=.5, direction=1):
     return [(point(a),point(b)) for a,b in lines]
 
 
+def _reference(scale,direction):
+    apex = 220+22.042926*scale*direction
+    rear = 220+25*scale*direction
+    y = (apex+rear)/2
+    edges = [((42,apex),(50+90*scale,apex)),((42,rear),(50,rear)),((44,apex),(44,rear))]
+    for sign in (-1,1):
+        points = [(41.5+2.5*i/8,y+sign*(4.1-.6*(i/8)**2)) for i in range(-8,9)]
+        edges.extend(zip(points,points[1:]))
+    return edges, ('2.96',(38.95,y-3.5,44.05,y+3.5))
+
+
 def _sheet(scale=.5,direction=1):
     lines = []
     for left,right in ((100,225),(340,352.5)):
         corners = [(left,65),(right,65),(right,140),(left,140)]
         lines.extend(zip(corners,corners[1:]+corners[:1]))
+    reference,digits = _reference(scale,direction)
     words = [word(161,40,'250'),word(345,40,'25'),word(352,264,'1:2'),
-             word(80,208,'A-A'),word(42,220+24*scale*direction,'(2.96)')]
+             word(80,208,'A-A'),digits]
     words.extend(word(320+i*12,244,t) for i,t in enumerate(('材质','重量','比例','“图样名称”','“图样代号”')))
     for x in (0,35,90):
         px = 100+x/2
@@ -50,10 +66,34 @@ def _sheet(scale=.5,direction=1):
     lines.extend(depth(42,87.5)+dia(30,92.5)+depth(46,92.5))
     words.extend([word(71,109.5,'M8'),word(35,87.5,'M8'),word(46,87.5,'16'),
                   word(21,92.5,'底孔'),word(33,92.5,'6.80'),word(49,92.5,'20钻尖118°')])
-    return lines+_cut(scale,direction),words
+    return lines+reference+_cut(scale,direction),words
 
 
 class DepthPDF(TestCase):
+    def test_reference_requires_the_two_vector_arcs_and_both_witnesses(self):
+        lines,words = _sheet()
+        edges,digits = _reference(.5,1)
+        for i in (0,1,2,3,10,22,-1):
+            for bad in (lines+[edges[i]],[e for e in lines if e!=edges[i]]):
+                with self.subTest(edge=i),self.assertRaisesRegex(ValueError,'2.96'):
+                    pdf._axial_section(bad,words)
+        for bad in (words+[digits],words[:4]+[word(39,232,'2.96')]+words[5:],
+                    words[:4]+[('(2.96)',digits[1])]+words[5:]):
+            with self.assertRaisesRegex(ValueError,'2.96'):
+                pdf._axial_section(lines,bad)
+
+    def test_native_93_valid_section_but_crossed_ordinate(self):
+        archive = Path(__file__).resolve().parents[1]/'reports/engineer-dVpGjUe1/acceptance-UXnioyOz'
+        path = archive/'engbm02depthpart/02c9c738642b4d22a867008d2a78adac/demo-复核/demo-复核.pdf'
+        if not path.exists():
+            self.skipTest('local round 93 archive not present')
+        raw = path.read_bytes()
+        self.assertEqual(sha256(raw).hexdigest(),'871dffd20dec0f438c88a7b3f9f5951ad41b105f36886d4996450ffea262fad7')
+        svg = subprocess.check_output(['pdftocairo','-svg','-','-'],input=raw,timeout=30)
+        pdf._axial_section(list(pdf.segments(BytesIO(svg))),pdf.pdf_words(raw))
+        with self.assertRaisesRegex(ValueError,'crosses X0 witness'):
+            pdf.check_depth_pdf(raw)
+
     def test_both_section_scales_and_opening_directions(self):
         for scale in (.5,1):
             for direction in (-1,1):

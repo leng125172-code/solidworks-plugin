@@ -418,6 +418,26 @@
         "demo.SLDDRW": "2644ce972a48bd37442abaf05379fd1501f0c2190c4db8473e0c0c93b22f5750",
         "demo.SLDPRT": "33d49ca1d14359b35dce5894abf4e3f7437c0a1f86b0943e767426692efc2ddf"
       }
+    },
+    {
+      "round": 93,
+      "mode": "engbm02depthpart",
+      "result": "failed-pdf-witness-crossing",
+      "productCommit": "1bba006322f625823033a9faff115c8374f40c84",
+      "controllerCommit": "4595e370939adc87de784dabe4fe61e3804b750c",
+      "runId": "75ca5502b4184793b8c8408a39db9202",
+      "fixtureId": "02c9c738642b4d22a867008d2a78adac",
+      "sha256": {
+        "receipt": "21718d16b65202c9e1610449be3ba84da6fbfac8353048d788141d16494ebf02",
+        "package": "7884f1c5ad8fc598589299ab69de68c30443e695ef5876908cb3b897fb9080ba",
+        "plugin": "bb5c7b3b922a6002af7474e5610853b1936be63442fa0050a55edafd40ac1860",
+        "template": "d9a98e78c5c3eb0a2b9e158db307437973f5270391da3b5808b99a1332234572",
+        "probe": "e7af7d88b92eb3c6bf98365ed36efd2127b25df7b4bcd806e45dd6989183205e",
+        "pageGray300dpi": "66dacd3439cccf7abcb75958274dffcfb05fdb2602f2611adb74eb93f5c35526",
+        "demo-复核/demo-复核.SLDDRW": "0c3839bce6e12af6c62c5fde7727b33508de15a68d93f0d7729a145dd5dd669d",
+        "demo-复核/demo-复核.pdf": "871dffd20dec0f438c88a7b3f9f5951ad41b105f36886d4996450ffea262fad7",
+        "demo.SLDPRT": "2b780f8af475367343d876aea3cff568b98a556651466a333d0e6f8134c97538"
+      }
     }
   ]
 }

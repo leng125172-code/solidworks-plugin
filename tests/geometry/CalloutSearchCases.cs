@@ -29,6 +29,20 @@ internal static class CalloutSearchCases {
         var left=Axis(35,30,8.5);
         var right=Axis(90,30,6.8);
         assert(Lift(left,right) && Lift(right,left) && !Lift(left,right,.2),"scale-aware left margin");
+        BoreGeometry M8(double x,bool blind,bool rear=false,bool bound=true){
+            var p=new HoleProfile(25,new[]{new HoleProfile.Section(rear?5:0,blind && !rear?20:25,6.8,6.8)});
+            var site=new HoleDesign.Site("T",x,30,p);
+            var raw=new BoreGeometry.Spec(blind?BoreGeometry.Kind.Blind:BoreGeometry.Kind.Through,
+                rear?BoreGeometry.Side.Rear:blind?BoreGeometry.Side.Front:BoreGeometry.Side.Both,6.8,0,blind?20:0);
+            var design=new HoleDesign.Record(site,"Plate","R1",HoleDesign.Use.Thread,"D","6H",8,1.25,blind?16:25);
+            return new BoreGeometry{X=x,Y=30,Size=bound?new BoreGeometry.Spec(raw,design):raw};
+        }
+        var thru=M8(35,false);
+        var blindTap=M8(90,true);
+        assert(Lift(thru,blindTap) && Lift(blindTap,thru) && Lift(M8(35,true),M8(90,false)),
+            "TC-TAP-02 lift the complete row including the two-line blind tap");
+        assert(!Lift(thru,blindTap,.2) && !Lift(thru,M8(90,true,rear:true)) &&
+            !Lift(thru,M8(90,true,bound:false)),"blind tap lift respects space, face and binding");
         assert(!Lift(left,Axis(90,30,8.5)) && !Lift(left,Axis(90,50,6.8)) &&
             !Lift(left,Axis(135,30,6.8)) && !Lift(Axis(35,90,8.5),Axis(90,90,6.8)),"preserve other rows");
         assert(CalloutSearch.LeftLiftMm(0)==12 && CalloutSearch.LeftLiftMm(1)==24 &&

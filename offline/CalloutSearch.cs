@@ -47,9 +47,16 @@ namespace SWOffline.Layout {
             if(groups.Length<2 || !(scale>0))return false;
             var first=groups[0].First();
             if(first.Y>=midY || (top-first.Y)*scale<LeftLiftMm(groups.Length-1)+6)return false;
-            return groups.All(g=>g.Count()==1 && g.Key.Type==BoreGeometry.Kind.Through &&
-                g.Key.Face==BoreGeometry.Side.Both && (g.Key.Purpose==HoleDesign.Use.Plain ||
-                BoreGeometry.BoundTap(g.Key)) && g.First().Y==first.Y && g.First().X<midX);
+            bool CanLift(BoreGeometry.Spec s){
+                // A two-line blind tap still shares the X witnesses with its
+                // through neighbours. Keep its shelf above the axis as well.
+                if(s.Type==BoreGeometry.Kind.Blind)
+                    return s.Face==BoreGeometry.Side.Front && BoreGeometry.BoundTap(s);
+                return s.Type==BoreGeometry.Kind.Through && s.Face==BoreGeometry.Side.Both &&
+                    (s.Purpose==HoleDesign.Use.Plain || BoreGeometry.BoundTap(s));
+            }
+            return groups.All(g=>g.Count()==1 && CanLift(g.Key) &&
+                g.First().Y==first.Y && g.First().X<midX);
         }
         internal static double LeftLiftMm(int rank)=>12*(rank+1);
 
