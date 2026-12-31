@@ -23,7 +23,9 @@ namespace SWOffline.Profiles {
         readonly NumericUpDown frame=Number(0,5000);
         readonly DataGridView zones=new DataGridView{Dock=DockStyle.Fill,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,
             AllowUserToAddRows=true,AllowUserToDeleteRows=true,RowHeadersWidth=30};
-        readonly Button formatLock,formatBrowse;
+        readonly Button formatLock,formatBrowse,numberSpec;
+        readonly ComboBox propertyName=new ComboBox{DropDownStyle=ComboBoxStyle.DropDown,Width=125,
+            AccessibleName="零件自定义属性名",MaxDropDownItems=11,IntegralHeight=false,DropDownHeight=210};
         DrawingProfile current,preferred;
         void ShowFormatLock(){
             bool locked=current.formatSha256!=null;
@@ -97,6 +99,7 @@ namespace SWOffline.Profiles {
                 foreach(var p in data.profiles)names.Items.Add((p==preferred?"★  ":"    ")+p.name);
                 names.SelectedIndex=data.profiles.IndexOf(profile);
                 name.Text=profile.name;drawing.Text=profile.drawing;format.Text=profile.format;ShowFormatLock();
+                numberSpec.Enabled=profile.fourCorners;
                 w.Value=(decimal)profile.widthMm;h.Value=(decimal)profile.heightMm;
                 automatic.Checked=profile.autoScale;
                 num.Value=(decimal)profile.scaleNumerator;den.Value=(decimal)profile.scaleDenominator;
@@ -137,6 +140,34 @@ namespace SWOffline.Profiles {
                 data.profiles.Add(copy);
                 ShowProfile(copy);
                 status.Text="请选择图纸格式，按实际图框调整四个区域。\r\n两处图号用同一零件属性，位置分别填“左上”和“底部”。";
+            }catch(InvalidDataException ex){status.Text=ex.Message;}
+        }
+        void FillProperty(){
+            if(map.IsCurrentCellInEditMode && !map.EndEdit())return;
+            var row=map.CurrentRow;
+            if(row==null || row.IsNewRow || String.IsNullOrWhiteSpace(Convert.ToString(row.Cells[0].Value))){
+                if(row!=null)map.CurrentCell=row.Cells[0];
+                map.Focus();
+                status.Text="请先在表格第一列填写图框注释名，再将零件属性填入这一行。";
+                return;
+            }
+            var key=propertyName.Text.Trim();
+            if(key.Length==0){
+                propertyName.Focus();
+                status.Text="请选择或输入零件属性名。";
+                return;
+            }
+            map.CurrentCell=row.Cells[1];
+            row.Cells[1].Value=key;
+            status.Text="已填入当前行。出图时先查零件配置，找不到再查“摘要信息 → 自定义”。";
+        }
+        void FillBothNumbers(){
+            if(map.IsCurrentCellInEditMode && !map.EndEdit())return;
+            try{
+                CaptureFields();
+                foreach(int i in CornerProfile.UseNumberSpec(current))
+                    map.Rows[i].Cells[1].Value=current.fields[i].property;
+                status.Text="左上和底部图号都已改用“图号/规格”。点“保存配置”后生效。";
             }catch(InvalidDataException ex){status.Text=ex.Message;}
         }
         void Remove(){
@@ -191,8 +222,8 @@ namespace SWOffline.Profiles {
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,86));
             int line=0;
-            void Field(string title,Control control,Button browse=null){
-                grid.RowStyles.Add(new RowStyle(SizeType.Absolute,42));
+            void Field(string title,Control control,Button browse=null,int height=36){
+                grid.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
                 grid.Controls.Add(Caption(title),0,line);
                 if(control is TextBox)control.Anchor=AnchorStyles.Left|AnchorStyles.Right;
                 grid.Controls.Add(control,1,line);
@@ -210,9 +241,10 @@ namespace SWOffline.Profiles {
             places.Width=56;
             Field("标注样式",Row(Caption("字高 mm"),text,Caption("最小间距 mm"),gap,Caption("小数位数"),places));
             Field("标注字体",font);
-            Field("图框边距 mm",Row(frame,Caption("下表坐标从纸张左下角量起，单位 mm。\r\n标题栏的坐标和宽高全留空时，请手动核对位置。")));
+            Field("图框边距 mm",Row(frame,Caption("下表坐标从纸张左下角量起，单位 mm。\r\n标题栏的坐标和宽高全留空时，请手动核对位置。")),height:42);
             grid.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             map.Columns.Add("field","图框注释名");map.Columns.Add("property","零件属性名");
+            map.Columns[1].ToolTipText="可选上方属性或直接输入。先读零件配置，再查“摘要信息 → 自定义”，取评估值。";
             foreach(var key in new[]{"左下 X","左下 Y","宽度","高度"})map.Columns.Add(key,key);
             map.Columns.Add("numberPosition","图号位置");
             map.Columns[0].FillWeight=map.Columns[1].FillWeight=210;
@@ -220,7 +252,17 @@ namespace SWOffline.Profiles {
             var tabs=new TabControl{Dock=DockStyle.Fill};
             foreach(var key in new[]{"区域名称","左下 X","左下 Y","宽度","高度"})zones.Columns.Add(key,key);
             foreach(DataGridViewColumn col in zones.Columns)col.SortMode=DataGridViewColumnSortMode.NotSortable;
-            var fieldsTab=new TabPage("标题栏映射");fieldsTab.Controls.Add(map);tabs.TabPages.Add(fieldsTab);
+            var fieldsTab=new TabPage("标题栏映射");
+            propertyName.Items.AddRange(CornerProfile.PropertyChoices());
+            propertyName.SelectedIndex=0;
+            numberSpec=ActionButton("两处图号用“图号/规格”",FillBothNumbers,166);
+            var choices=Row(Caption("自定义属性"),propertyName,ActionButton("填入当前行",FillProperty,88),
+                numberSpec,Caption("出图取评估值"));
+            choices.Dock=DockStyle.Top;
+            choices.Height=36;
+            fieldsTab.Controls.Add(map);
+            fieldsTab.Controls.Add(choices);
+            tabs.TabPages.Add(fieldsTab);
             var zonesTab=new TabPage("文字禁放区");zonesTab.Controls.Add(zones);tabs.TabPages.Add(zonesTab);
             grid.Controls.Add(tabs,0,9);grid.SetColumnSpan(tabs,3);
             root.Controls.Add(grid,1,0);

@@ -1,4 +1,4 @@
-param([ValidateSet('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engh07part','engh07drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing','baseline','sysclose','syscom','systest','com','test','status','remove')]$Action,[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')),[switch]$DedicatedDesktop,[ValidatePattern('^[A-Fa-f0-9]{64}$')][string]$H13ProfileHash)
+param([ValidateSet('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engh07part','engh07drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing','baseline','sysclose','syscom','systest','com','test','status','remove')]$Action,[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')),[switch]$DedicatedDesktop,[ValidatePattern('^[A-Fa-f0-9]{64}$')][string]$H13ProfileHash)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 . "$PSScriptRoot\TrialState.ps1"
@@ -26,11 +26,11 @@ if(!(Get-Process explorer -ea 0)){throw 'No interactive session'}
 if((Test-Path $startup) -or (Test-Path 'Registry::HKEY_CLASSES_ROOT\SWOffline.Probe') -or (Test-Path "Registry::HKEY_CLASSES_ROOT\CLSID\$id") -or (Test-Path $cls) -or (Test-Path $addin)){throw 'Probe registration collision'}
 $installedH07=$Action -in 'engh07part','engh07drawing'
 $installedH13=$Action -in 'engh13part','engh13drawing','engh13change'
-$engineer=$Action -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engh07part','engh07drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload'
+$engineer=$Action -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engh07part','engh07drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload'
 $productExit=$Action -in 'engsave','engload'
 $productSettings="$env:LOCALAPPDATA\SWPlateAssistant\profiles.json"
 if($Action -eq 'engh13change' -and !$DedicatedDesktop){throw 'H13 model change requires the dedicated desktop'}
-if($installedH07 -and !$DedicatedDesktop){throw 'H07 requires the dedicated desktop'}
+if(($installedH07 -or $Action -eq 'engassembly') -and !$DedicatedDesktop){throw 'H07 requires the dedicated desktop'}
 if($H13ProfileHash -and !$installedH13){throw 'Invalid profile pin mode'}
 if($installedH13){
     . "$PSScriptRoot\Templates.ps1"
@@ -128,7 +128,7 @@ try {
     }
     if($installedH07 -and ($r.h07FilesVerified -ne $true -or $r.moduleBeforeLoad -ne $false -or
         $r.inputPolicy -cne 'dedicated-win10')){throw 'Installed H07 checks failed'}
-    if(($installedH13 -or $installedH07) -and ($attempted -or ($installedH13 -and $r.h13FilesVerified -ne $true) -or
+    if(($installedH13 -or $installedH07 -or $Action -eq 'engassembly') -and ($attempted -or ($installedH13 -and $r.h13FilesVerified -ne $true) -or
         $r.templateHash -ne $templateHash -or $templateHash -ne (Get-FileHash (Join-Path $productRoot 'templates.json')).Hash -or
         $r.preloaded -ne $false -or $r.loadCode -ne 0 -or !$r.installModule -or !$r.commandIds -or
         $r.closeMethod -ne 'WM_CLOSE' -or $r.unloadCode -ne 0 -or $r.probeHash -eq $productHash)){

@@ -10,11 +10,11 @@ using Environment=System.Environment;
 namespace SWOffline {
     public sealed partial class Probe {
         public int CanDraft(){
-            try{return !reviewing && (application?.IActiveDoc2 is IPartDoc || application?.IActiveDoc2 is IDrawingDoc)?1:0;}
+            try{return !reviewing && (application?.IActiveDoc2 is IAssemblyDoc || application?.IActiveDoc2 is IPartDoc || application?.IActiveDoc2 is IDrawingDoc)?1:0;}
             catch{return 0;}
         }
 
-        void BeginPart(IModelDoc2 part){
+        void BeginPart(IModelDoc2 part,SelectedParts batch=null){
             var source=part.GetPathName();
             Require(!part.GetSaveFlag() && File.Exists(source) &&
                 string.Equals(Path.GetExtension(source),".SLDPRT",StringComparison.OrdinalIgnoreCase),
@@ -86,7 +86,7 @@ namespace SWOffline {
             DialogResult ConfirmPlate(){
                 string ratioText=SheetPlan.Ratio(plan.Scale);
                 var titleCheck=p.fields.Any(m=>m.cell==null)?"部分标题栏字段未设文字区，请人工检查越界。":"请核对标题栏。";
-                return Ask(PlatePrompts.NewPart(Path.GetFileName(source),p.name,ratioText,p.textHeightMm,
+                return Ask(TitleFields.Identity(part,config,p)+PlatePrompts.NewPart(batch?.Progress??Path.GetFileName(source),p.name,ratioText,p.textHeightMm,
                     p.decimals,paperReason,titleCheck),PlatePrompts.Preview,offerNotes:true,offerA3:offerA3);
             }
             void ValidateProfile(){
@@ -154,7 +154,7 @@ namespace SWOffline {
                         doc.Extension.SaveAs(work,0,1,null,ref saveError,ref saveWarning) &&
                         saveError==0 && saveWarning==0 && doc.GetPathName()==work,"C38 临时图保存失败。");
                     var preview=pending=new Draft{Axial=axial,Shaft=shaft,Document=doc,Work=work,Profile=p,
-                        Output=Path.Combine(dir,Path.GetFileNameWithoutExtension(source)+"-复核"),ChannelPreview=channel!=null,Groove=groove,GrooveRecord=grooveRecord,Layers=layers,HoleStamp=layerDesign?.Stamp,
+                        Batch=batch,Output=batch==null?Path.Combine(dir,Path.GetFileNameWithoutExtension(source)+"-复核"):AssemblyBatch.Output(batch.Current),ChannelPreview=channel!=null,Groove=groove,GrooveRecord=grooveRecord,Layers=layers,HoleStamp=layerDesign?.Stamp,
                         Positions=views.Positions(),Protected=AllSignatures(views,work)};
                     if(axial!=null)PopulateAxial(preview,views,axialPlan,zones);
                     else if(shaft!=null)PopulateShaft(preview,views,zones);
@@ -179,7 +179,7 @@ namespace SWOffline {
                     doc.Extension.SaveAs(work,0,1,null,ref err,ref warn) && err==0 && warn==0 && doc.GetPathName()==work,
                     "临时工程图保存失败或存在警告。");
                 var draft=new Draft{HoleStamp=pattern.HoleStamp,Document=doc,Work=work,Profile=p,PartSource=source,PartConfiguration=config,
-                    Output=Path.Combine(dir,Path.GetFileNameWithoutExtension(source)+"-复核"),
+                    Batch=batch,Output=batch==null?Path.Combine(dir,Path.GetFileNameWithoutExtension(source)+"-复核"):AssemblyBatch.Output(batch.Current),
                     Positions=views.Positions(),Protected=AllSignatures(views,work),IsoMode=iso.GetDisplayMode2(),
                     OpeningCount=pattern.Slot?.Count??0,HasWindow=pattern.Slot?.IsWindow==true,
                     Consent=new PlateConsent(source,config,pattern.Holes.Length,answer==DialogResult.Yes)};

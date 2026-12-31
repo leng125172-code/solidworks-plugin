@@ -6,6 +6,10 @@ using SWOffline.Layout;
 
 namespace SWOffline.Profiles {
     internal static class CornerProfile {
+        internal const string NumberSpec="图号/规格";
+        // Suggestions only. Loading a profile never adds or renames a mapping.
+        internal static string[] PropertyChoices()=>new[]{NumberSpec,"名称","材料","设计者","日期","数量",
+            "项目","零件等级","固定资产编号","ERP代码","Description"};
         static readonly string[] names={"右上偏差与粗糙度","左下技术要求","左上倒置图号","底部标题栏"};
         internal static int Role(ReservedArea area)=>Array.IndexOf(names,area.name.Trim());
 
@@ -40,14 +44,23 @@ namespace SWOffline.Profiles {
             return p;
         }
 
-        internal static void Check(DrawingProfile p){
-            if(!p.fourCorners && p.fields.All(f=>string.IsNullOrWhiteSpace(f.numberPosition)))return;
+        static Mapping[] NumberFields(DrawingProfile p){
             if(!p.fourCorners || p.fields.Count(f=>!string.IsNullOrWhiteSpace(f.numberPosition))!=2 ||
                 p.fields.Count(f=>f.numberPosition=="左上")!=1 || p.fields.Count(f=>f.numberPosition=="底部")!=1)
                 throw new InvalidDataException("四角模板的图号位置须各有一个左上、底部，其余留空。");
-            var upper=p.fields.Single(f=>f.numberPosition=="左上");
-            var lower=p.fields.Single(f=>f.numberPosition=="底部");
-            if(upper.property.Trim()!=lower.property.Trim())
+            return new[]{p.fields.Single(f=>f.numberPosition=="左上"),p.fields.Single(f=>f.numberPosition=="底部")};
+        }
+
+        internal static int[] UseNumberSpec(DrawingProfile p){
+            var pair=NumberFields(p);
+            foreach(var field in pair)field.property=NumberSpec;
+            return pair.Select(f=>p.fields.IndexOf(f)).ToArray();
+        }
+
+        internal static void Check(DrawingProfile p){
+            if(!p.fourCorners && p.fields.All(f=>string.IsNullOrWhiteSpace(f.numberPosition)))return;
+            var pair=NumberFields(p);
+            if(pair[0].property.Trim()!=pair[1].property.Trim())
                 throw new InvalidDataException("左上和底部图号必须使用同一个零件属性。");
             var regions=names.Select(n=>p.reserved.SingleOrDefault(r=>r.name.Trim()==n)).ToArray();
             for(int i=0;i<regions.Length;i++){

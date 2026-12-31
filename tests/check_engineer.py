@@ -9,7 +9,7 @@ from check_drawing import require
 
 def verify_product(data,mode,digest):
     direct=mode in ('engsave','engload')
-    require((direct or mode in ('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engh07part','engh07drawing','engh13part','engh13drawing','engh13change','engclose','engslots','engtemplate','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel')) and data['mode']==mode and
+    require((direct or mode in ('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engh07part','engh07drawing','engh13part','engh13drawing','engh13change','engclose','engslots','engtemplate','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel')) and data['mode']==mode and
             data['status']=='passed' and data['phase']=='done' and data['revision']=='29.5.1','product session')
     require(re.fullmatch('[A-F0-9]{64}',digest) and data['engineerHash']==digest and
             digest!=data['probeHash'],'installed assembly')
@@ -115,6 +115,17 @@ def verify_product(data,mode,digest):
                               drawingBytes='unchanged',noExport='true').items():
             require(trial.get(key)==value,key)
         require(re.fullmatch('[0-9a-f]{32}',trial.get('fixtureId','')),'review fixture')
+    elif mode=='engassembly':
+        require(data.get('inputPolicy')=='dedicated-win10' and data.get('moduleBeforeLoad') is False
+                and data.get('closeMethod')=='WM_CLOSE','assembly desktop')
+        for key,value in dict(entryPoint='SLDASM',assemblyCancel='clean',assemblySelected='1/2',
+                              assemblyUnique='1',assemblyExport='PDF',assemblyReturn='active',
+                              assemblyProperties='verified',assemblySource='unchanged',
+                              assemblyLeaf='demo-Plate-复核',h07WorkSections='0',h07WorkViews='3').items():
+            require(trial.get(key)==value,key)
+        require(re.fullmatch('[a-f0-9]{32}',trial.get('fixtureId','')),'assembly fixture')
+        hashes=[trial.get(k,'') for k in ('partHash','assemblyHash','assemblyPdfSha256')]
+        require(len(set(hashes))==3 and all(re.fullmatch('[a-f0-9]{64}',v) for v in hashes),'assembly files')
     elif mode in ('engh07part','engh07drawing'):
         from check_installed_h07 import verify_delivery
         verify_delivery(data,mode)

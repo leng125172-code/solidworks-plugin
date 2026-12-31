@@ -15,6 +15,7 @@ namespace SWOffline {
         sealed class Draft {
             internal string Work,Output,PartSource,PartConfiguration;
             internal IModelDoc2 Document;
+            internal SelectedParts Batch;
             internal DrawingProfile Profile;
             internal DrawingFormats Formats=DrawingFormats.Default;
             internal bool Ready,ChannelPreview;
@@ -38,8 +39,10 @@ namespace SWOffline {
         }
         DialogResult Ask(string message,string action,string cancel="返回",bool discard=false,bool offerNotes=false,bool offerA3=false,Draft delivery=null){
             bool choose=action==PlatePrompts.Save;
+            if(delivery?.Batch!=null)message=delivery.Batch.Progress+"\r\n"+message;
             Require(!choose || delivery!=null,"请重新核对另存文件。");
             string heading=discard?(action==null?"暂时不能另存":"请核对图纸，确认后另存"):
+                action=="开始出图"?"确认所选零件和配置":action=="下一份"?"继续出下一份工程图":
                 offerNotes?"请确认加工面和坐标原点":action=="确认删除"?"删除后无法恢复副本中的修改":
                 action==null?"请检查当前图纸":"请确认加工要求";
             using(var font=new System.Drawing.Font("Microsoft YaHei UI",10f))
@@ -292,7 +295,7 @@ namespace SWOffline {
                 sideInfo+=profile.isoHiddenLines?"副本轴测图将显示隐藏线。":"副本轴测图将移除隐藏线。";
             var originalPath=model.GetPathName();
             var originalConfig=view.ReferencedConfiguration;
-            var answer=Ask(PlatePrompts.Existing(view.Name,pattern.Holes.Length,pattern.Slot?.Count??0,
+            var answer=Ask(TitleFields.Identity(model,originalConfig,profile)+PlatePrompts.Existing(view.Name,pattern.Holes.Length,pattern.Slot?.Count??0,
                 pattern.Slot?.IsWindow==true,pattern.Scheduled!=null,profile.name,gap,sideInfo),
                 PlatePrompts.Preview,offerNotes:pattern.Holes.Length>0);
             if(answer!=DialogResult.OK && answer!=DialogResult.Yes)return;
@@ -438,7 +441,8 @@ namespace SWOffline {
             application.CloseDoc(d.Document.GetTitle());
             Require(application.GetOpenDocumentByName(d.Work)==null,"临时副本仍在使用。");
             pending=null;
-            File.Delete(d.Work);
+            try{File.Delete(d.Work);}
+            finally{if(d.Batch!=null)ReturnToAssembly(d.Batch);}
         }
         // The old RCW can be disconnected after a manual close or Save As.
         // Compare identities without calling into the old document.
@@ -463,6 +467,7 @@ namespace SWOffline {
                 return;
             }
             pending=null;
+            if(d.Batch!=null)ReturnToAssembly(d.Batch);
             Ask("原预览已关闭、更名或重新打开。本次复核已失效，没有交付文件。请自行核对保留的文件，再从原图重新开始。\r\n"+d.Work,null,"知道了");
         }
         void FinishDraft(Draft d){
@@ -574,6 +579,7 @@ namespace SWOffline {
         }
         void SaveFiles(Draft d,Action verify){
             Require(IsCurrent(d),"请先切换到本次预览副本。");
+            ValidateSelected(d);
             DraftPair.Publish(d.Output,d.Formats,name=>{
                 d.Document.ClearSelection2(true);
                 ModelHoleSchedule.SealCopy(d.Document,d.HoleStamp,true);
@@ -594,11 +600,13 @@ namespace SWOffline {
                 Export(DrawingFormats.Dwg,"dwg");
                 Export(DrawingFormats.Dxf,"dxf");
             },()=>{
+                ValidateSelected(d);
                 verify();
                 ModelHoleSchedule.SealCopy(d.Document,d.HoleStamp,false);
                 Require(IsCurrent(d) && !d.Document.GetSaveFlag(),"交付副本已变化，请重新复核。");
             });
             CloseDraft(d);
+            ContinueSelected(d.Batch);
         }
         static partial void TestState(string state);
 #if !ENGINEER_BUILD
@@ -619,6 +627,7 @@ namespace SWOffline {
             TestState("busy");
             try{
                 if(pending==null && application.IActiveDoc2 is IPartDoc)BeginPart(application.IActiveDoc2);
+                else if(pending==null && application.IActiveDoc2 is IAssemblyDoc)StartSelectedParts(application.IActiveDoc2);
                 else if(pending==null)BeginDraft(application.IActiveDoc2);
                 else ResumeDraft(pending);
             }catch(Exception ex){

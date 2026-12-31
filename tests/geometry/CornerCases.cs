@@ -1,10 +1,16 @@
 using System;
 using System.IO;
+using System.Linq;
 using SWOffline.Layout;
 using SWOffline.Profiles;
 
 internal static class CornerCases {
     internal static void Run(Action<bool,string> assert){
+        var choices=CornerProfile.PropertyChoices();
+        assert(choices.SequenceEqual(new[]{"图号/规格","名称","材料","设计者","日期","数量",
+            "项目","零件等级","固定资产编号","ERP代码","Description"}),"property choices preserve names and casing");
+        choices[0]="custom";
+        assert(CornerProfile.PropertyChoices()[0]=="图号/规格","property suggestions are isolated");
         var seed=Path.Combine(AppContext.BaseDirectory,"../../../../../offline/templates.json");
         var set=new ProfileStore(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString())).Load(seed);
         foreach(var source in set.profiles){
@@ -79,6 +85,40 @@ internal static class CornerCases {
             copy.fields[0].property=copy.fields[1].property="Code";
             copy.CheckEditable();
             assert(p.fields[0].property=="图号" && !source.fourCorners && source.fields.Count==0,"profile isolation");
+            var custom=copy.Copy("edit");
+            custom.fields.Insert(0,new Mapping{target="图名",property="ManualName"});
+            custom.fields.Reverse();
+            assert(custom.fields.Count==3 && custom.fields[0].property=="Code" && custom.fields[1].property=="Code",
+                "opening or copying an old profile does not replace existing attributes");
+            var indexes=CornerProfile.UseNumberSpec(custom);
+            custom.CheckEditable();
+            assert(indexes.SequenceEqual(new[]{1,0}) && custom.fields.Count==3 && custom.fields[2].property=="ManualName" &&
+                custom.fields[0].property=="图号/规格" && custom.fields[1].property=="图号/规格" &&
+                copy.fields[0].property=="Code" && p.fields[0].property=="图号","explicit number action changes only the two position rows");
+            using(var stream=new MemoryStream()){
+                var codec=new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(DrawingProfile));
+                codec.WriteObject(stream,custom);
+                stream.Position=0;
+                var restored=(DrawingProfile)codec.ReadObject(stream);
+                restored.CheckEditable();
+                assert(restored.fields.Select(f=>f.property).SequenceEqual(new[]{"图号/规格","图号/规格","ManualName"}),
+                    "number action and manual entry round-trip without new mandatory fields");
+            }
+            void RefuseNumberChange(DrawingProfile bad){
+                var old=bad.fields.Select(f=>f.property).ToArray();
+                try{CornerProfile.UseNumberSpec(bad);}
+                catch(InvalidDataException){
+                    assert(bad.fields.Select(f=>f.property).SequenceEqual(old),"invalid pair keeps previously mapped attributes");
+                    return;
+                }
+                throw new Exception("invalid number positions accepted");
+            }
+            RefuseNumberChange(source);
+            var missingPosition=copy.Copy("missing");
+            missingPosition.fields[0].numberPosition="";
+            RefuseNumberChange(missingPosition);
+            missingPosition.fields[0].numberPosition="底部";
+            RefuseNumberChange(missingPosition);
             void Reject(Action<DrawingProfile> modify){
                 var bad=p.Copy("bad");
                 modify(bad);

@@ -8,7 +8,7 @@ host=${SW_TEST_HOST:-win10}
 if [[ ("$1" == engh13part || "$1" == engh13drawing || "$1" == engh13change) && "$host" != win10 ]]; then
    echo 'Installed H13 requires the dedicated Win10 desktop' >&2; exit 2
 fi
-if [[ ("$1" == engh07part || "$1" == engh07drawing) && ( "$host" != win10 || -n ${SW_H13_PROFILE_SHA256:-} ) ]]; then
+if [[ ("$1" == engassembly || "$1" == engh07part || "$1" == engh07drawing) && ( "$host" != win10 || -n ${SW_H13_PROFILE_SHA256:-} ) ]]; then
    echo 'Installed H07 requires dedicated Win10 and factory defaults' >&2; exit 2
 fi
 cd "$(dirname "$0")"
@@ -143,6 +143,12 @@ if (result.get('runId')!=sys.argv[3] or result.get('mode')!=sys.argv[2]
             or result.get('unloaded') is not (sys.argv[2]!='syscom')))
         or (sys.argv[2] in ('systest','a4auto','bores','h13') and any(type(result.get(k)) is not int or result[k]!=0
             for k in ('beforeRegister','loadCode','beforeUnload','unloadCode')))
+        or (sys.argv[2]=='engassembly' and (result.get('inputPolicy')!='dedicated-win10'
+            or result.get('moduleBeforeLoad') is not False or result.get('preloaded') is not False
+            or result.get('closeMethod')!='WM_CLOSE' or not isinstance(result.get('trial'),dict)
+            or any(result['trial'].get(k)!=v for k,v in [('entryPoint','SLDASM'),('stage','passed'),
+                ('assemblySource','unchanged'),('assemblyProperties','verified'),('assemblyExport','PDF'),
+                ('assemblySelected','1/2'),('assemblyUnique','1'),('assemblyCancel','clean'),('assemblyReturn','active')])))
         or (sys.argv[2]=='h13' and (not isinstance(result.get('trial'),dict)
             or result['trial'].get('stage')!='passed' or result['trial'].get('h13Bound')!='12'))
         or (sys.argv[2] in ('engh07part','engh07drawing','engh13part','engh13drawing','engh13change') and not installed_delivery(result))
@@ -198,7 +204,7 @@ case "$1" in
    fi ;;
 
 
- engmenu|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engh07part|engh07drawing|engh13part|engh13drawing|engh13change|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test)
+ engmenu|engassembly|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engh07part|engh07drawing|engh13part|engh13drawing|engh13change|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test)
    capture_trial "$1" ;;
  status|remove)
    sshcmd "powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\\Local\\SWOffline\\task.ps1 $1" | tee "reports/$1.log" ;;

@@ -8,7 +8,7 @@ using SolidWorks.Interop.swconst;
 
 namespace SWOffline.Profiles {
     internal static class TitleFields {
-        static string Value(IModelDoc2 part,string config,string property){
+        static string Value(IModelDoc2 part,string config,string property,bool optional=false){
             foreach(var name in new[]{config,""}){
                 string raw,value;
                 bool resolved,linked;
@@ -18,7 +18,25 @@ namespace SWOffline.Profiles {
                    !string.IsNullOrWhiteSpace(value) && !value.Any(char.IsControl))return value;
                 throw new InvalidDataException("标题栏属性为空或未解析，请检查 "+property);
             }
+            if(optional)return null;
             throw new InvalidDataException("零件缺少标题栏属性 "+property);
+        }
+
+        // Only show the fields needed to identify the current part. Existing
+        // template bindings remain authoritative and are verified again at save.
+        internal static string Identity(IModelDoc2 part,string config,DrawingProfile profile){
+            if(!string.Equals(part.ConfigurationManager.ActiveConfiguration.Name,config,StringComparison.Ordinal))
+                return "";
+            var number=profile.fields.FirstOrDefault(f=>f.numberPosition=="底部" || f.target.Trim()=="图号");
+            var name=profile.fields.FirstOrDefault(f=>f.target.Trim()=="名称");
+            var rows=new List<string>();
+            foreach(var key in new[]{number?.property.Trim()??"图号/规格",name?.property.Trim()??"名称"}.Distinct()){
+                try{
+                    var value=Value(part,config,key,true);
+                    if(value!=null)rows.Add(key+"　"+value);
+                }catch(InvalidDataException){rows.Add(key+"　请核对未解析的属性");}
+            }
+            return rows.Count==0?"":"零件属性　"+string.Join("　",rows)+"\r\n";
         }
 
         static bool Matches(INote note,string target){
