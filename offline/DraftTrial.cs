@@ -196,9 +196,17 @@ namespace SWOffline {
                 var stem13=Path.Combine(output13,"demo-复核");
                 var drawing13=stem13+".SLDDRW";
                 var pdf13=stem13+".pdf";
-                bool RealPair()=>Directory.Exists(output13) && Directory.GetDirectories(folder).SequenceEqual(new[]{output13}) &&
+                var lock13=Path.Combine(output13,"~$"+Path.GetFileName(drawing13));
+                bool DeliveryFiles(bool opened){
+                    var entries=Directory.GetFileSystemEntries(output13);
+                    if(entries.Length==2)return true;
+                    // Only the open delivery can own this temporary SOLIDWORKS lock.
+                    return opened && entries.Length==3 && entries.Contains(lock13,StringComparer.OrdinalIgnoreCase) &&
+                        File.Exists(lock13) && (File.GetAttributes(lock13)&(FileAttributes.Directory|FileAttributes.ReparsePoint))==0;
+                }
+                bool RealPair(bool opened=false)=>Directory.Exists(output13) && Directory.GetDirectories(folder).SequenceEqual(new[]{output13}) &&
                     (File.GetAttributes(output13)&FileAttributes.ReparsePoint)==0 &&
-                    Directory.GetFileSystemEntries(output13).Length==2 &&
+                    DeliveryFiles(opened) &&
                     new[]{drawing13,pdf13}.All(path=>File.Exists(path) &&
                         (File.GetAttributes(path)&FileAttributes.ReparsePoint)==0 && new FileInfo(path).Length>0);
                 Check(RealPair() && app.GetOpenDocumentByName(drawing13)==null,"h13Pair");
@@ -214,7 +222,9 @@ namespace SWOffline {
                     CheckAnchors(saved13);
                     Check(positions13.SequenceEqual(InspectH13(saved13,model13,true)),"h13PairChanged");
                     if(h13Drawing){
-                        Check(OwnDelivery() && !saved13.GetSaveFlag() && RealPair(),"h13RepeatStart");
+                        Check(OwnDelivery() && !saved13.GetSaveFlag(),"h13RepeatOwner");
+                        facts["h13OpenLock"]=File.Exists(lock13)?"present":"absent";
+                        Check(RealPair(true),"h13RepeatFiles");
                         Run("确认基准并补孔注");WaitDone();
                         var again13=app.IActiveDoc2;
                         var repeatPath13=Directory.GetFiles(output13,"SWDraft-*.SLDDRW").Single();
@@ -230,8 +240,9 @@ namespace SWOffline {
                                 Run("放弃并删除副本");Click("确认放弃");WaitDone();
                             }
                         }
-                        Check(same && OwnDelivery() && !saved13.GetSaveFlag() && RealPair() &&
-                            drawingHash==LayeredHash(drawing13) && pdfHash==LayeredHash(pdf13),"h13RepeatChanged");
+                        Check(same,"h13RepeatChanged");
+                        Check(OwnDelivery() && !saved13.GetSaveFlag() && RealPair(true),"h13RepeatCleanup");
+                        Check(drawingHash==LayeredHash(drawing13) && pdfHash==LayeredHash(pdf13),"h13RepeatHashes");
                         facts["h13Repeat"]="unchanged";
                     }
                 }finally{
