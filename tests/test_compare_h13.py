@@ -99,14 +99,11 @@ class TestH13Comparison(unittest.TestCase):
         with self.assertRaises(ValueError):
             h13.check_review(trace,self.trial)
 
-    def test_split_sheet_and_section_log(self):
+    def split_sheet(self):
         self.trial.update(h13Views="3",h13Dimensions="24/1/0",h13Auxiliary="rear+ABC-discarded")
         trace=self.run/h13.TRACE
         trace.write_text("approved=False count=25 issues=1 marks=0 warnings=0\nH31\n")
         self.trial["h13ReviewSha256"]=sha256(trace.read_bytes()).hexdigest()
-        h13.check_review(trace,self.trial)
-        with self.assertRaises(ValueError):
-            h13.check_review(trace,dict(self.trial,h13Dimensions="24/1/0/0/8/8/1"))
         sections=self.run/h13.SECTION_LOG
         original=dict(self.trial)
         for key,values in (
@@ -123,6 +120,13 @@ class TestH13Comparison(unittest.TestCase):
         raw="\n".join(k+"="+original["h13Section"+k] for k in "CAB")
         sections.write_text(raw)
         self.trial["h13AxesSha256"]=sha256(sections.read_bytes()).hexdigest()
+        return trace,sections,raw
+
+    def test_split_sheet_and_section_log(self):
+        trace,sections,raw=self.split_sheet()
+        h13.check_review(trace,self.trial)
+        with self.assertRaises(ValueError):
+            h13.check_review(trace,dict(self.trial,h13Dimensions="24/1/0/0/8/8/1"))
         h13.check_section_log(sections,self.trial)
         with self.assertRaises(ValueError):
             h13.check_section_log(sections,dict(self.trial,h13SectionB="wrong"))
@@ -133,6 +137,53 @@ class TestH13Comparison(unittest.TestCase):
         sections.write_text("")
         with self.assertRaises(ValueError):
             h13.check_section_log(sections,self.trial)
+
+    @patch("compare_h13.preview")
+    def test_bind_reopened_section_log(self,preview):
+        _,sections,raw=self.split_sheet()
+        def bind(fetch=False):
+            report=json.dumps(dict(trial=self.trial)).encode()
+            (self.run/"output.log").write_bytes(report)
+            preview.return_value=dict(log=sha256(report).hexdigest())
+            return h13.bind(None,self.run,"a"*64,fetch)
+        bind()  # Prior three-view probes had no auxiliary reopen.
+        original=raw.replace("RD1:","尺寸1:")
+        for letter in "ABC":
+            key="h13Section"+letter
+            self.trial[key]=self.trial[key].replace("RD1:","??1:")
+        sections.write_text(original)
+        reopened=self.run/h13.REOPENED_LOG
+        data="\r\n".join(sorted(original.splitlines())).encode()
+        self.trial.update(h13AuxiliaryReopen="rear+ABC-17",h13AxesSha256=sha256(sections.read_bytes()).hexdigest(),
+                          h13ReopenedSha256=sha256(data).hexdigest())
+        with self.assertRaisesRegex(ValueError,"missing section"):
+            bind()
+        with patch("compare_h13.check_file"), patch("compare_h13.subprocess.run") as remote:
+            reopened.symlink_to(self.run/"missing")
+            with self.assertRaisesRegex(ValueError,"linked evidence"):
+                bind(True)
+            remote.assert_not_called()
+            reopened.unlink()
+            def copy(args,check):
+                self.assertTrue(check)
+                self.assertEqual(args[-2],"win10:AppData/Local/SWOffline/fixtures/"+"b"*32+"/H13-reopened-only.txt")
+                args[-1].write_bytes(data)
+            remote.side_effect=copy
+            self.trial["h13ReopenedSha256"]="a"*64
+            with self.assertRaisesRegex(ValueError,"digest mismatch"):
+                bind(True)
+            self.assertFalse(reopened.exists())
+            self.trial["h13ReopenedSha256"]=sha256(data).hexdigest()
+            bind(True)
+            self.assertEqual(reopened.read_bytes(),data)
+        bind()
+        # Identical ASCII evidence and valid measurements can hide a renamed dimension.
+        reopened.write_text(original.replace("尺寸1:","大小1:"))
+        with self.assertRaisesRegex(ValueError,"digest mismatch"):
+            bind()
+        self.trial["h13ReopenedSha256"]=sha256(reopened.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(ValueError,"reopened section records changed"):
+            bind()
 
     def test_run36_cannot_pass_on_binding_or_raw_count(self):
         trial=dict(self.trial,h13HiddenViews="visible/visible/visible",h13Views="7",h13Dimensions="21/1/0/0/8/8/1",

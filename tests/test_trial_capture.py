@@ -113,7 +113,12 @@ print(json.dumps(r))
                     self.assertNotEqual(self.sample(json.dumps(dict(report,trial=trial)),mode).returncode,0)
             if mode=='h13part':
                 report['trial']=dict(stage='passed',h13Bound='12',entryPoint='SLDPRT',h13Views='3',
+                                     h13AxesSha256='1'*64,h13ReopenedSha256='2'*64,
                                      h13Auxiliary='rear+ABC-discarded',h13AuxiliaryReopen='rear+ABC-17',h13Discard='clean')
+                for field in ('h13AxesSha256','h13ReopenedSha256','h13AuxiliaryReopen'):
+                    incomplete=report['trial'].copy()
+                    del incomplete[field]
+                    self.assertNotEqual(self.sample(json.dumps(dict(report,trial=incomplete)),mode).returncode,0)
                 old=dict(report,trial=dict(report['trial'],h13Views='7'))
                 self.assertNotEqual(self.sample(json.dumps(old),mode).returncode,0)
                 for field in report['trial']:

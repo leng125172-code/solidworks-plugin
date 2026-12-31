@@ -18,6 +18,7 @@ MASTER = "58cff143526101e58bd1a23d248bffe6bbf15a1b8894ea661d5c428602860a0a"
 PDF = "H13-preview-only.pdf"
 TRACE = "H13-review-only.txt"
 SECTION_LOG = "H13-axes-only.txt"
+REOPENED_LOG = "H13-reopened-only.txt"
 
 
 def coverage(trial):
@@ -169,6 +170,7 @@ def check_section_log(path,trial):
             expected.remove(match)
         if expected:
             raise ValueError("missing section dimensions "+letter)
+    return records
 
 
 def check_review(path,trial):
@@ -214,8 +216,17 @@ def bind(model, run, probe, fetch):
     files=[(PDF,check_file),(TRACE,check_review)]
     if trial.get("h13Views")=="3":
         files.append((SECTION_LOG,check_section_log))
+        if "h13ReopenedSha256" in trial:
+            def check_reopened(path,trial):
+                after=check_section_log(path,dict(trial,h13AxesSha256=trial["h13ReopenedSha256"]))
+                # Compare sorted Unicode lines, not the lossy ASCII transport.
+                if after!=check_section_log(run/SECTION_LOG,trial):
+                    raise ValueError("reopened section records changed")
+            files.append((REOPENED_LOG,check_reopened))
     for name,validate in files:
         path=run/name
+        if path.is_symlink():
+            raise ValueError("linked evidence")
         if fetch and not path.exists():
             with TemporaryDirectory(dir=run) as tmp:
                 copied=Path(tmp)/name

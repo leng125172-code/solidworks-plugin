@@ -48,6 +48,9 @@ if (result.get('runId')!=sys.argv[3] or result.get('mode')!=sys.argv[2]
         or (sys.argv[2]=='h13part' and any(result['trial'].get(k)!=v for k,v in
             [('entryPoint','SLDPRT'),('h13Views','3'),('h13Auxiliary','rear+ABC-discarded'),
              ('h13AuxiliaryReopen','rear+ABC-17'),('h13Discard','clean')]))
+        or (sys.argv[2]=='h13part' and any(not isinstance(result['trial'].get(k),str)
+            or not re.fullmatch('[0-9a-f]{64}',result['trial'][k])
+            for k in ('h13AxesSha256','h13ReopenedSha256')))
         or (sys.argv[2]=='a4auto' and (not isinstance(result.get('trial'),dict) or any(
             result['trial'].get(k)!=v for k,v in [('stage','passed'),('entryPoint','SLDPRT'),
             ('paperChoice','factory-A4'),('sheetMm','210x297'),('holeScales','1/1/0.8'),

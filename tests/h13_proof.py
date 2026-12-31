@@ -93,8 +93,14 @@ def preview(model, folder, probe):
         raise ValueError("menu preview or discard")
     # Historical diagnostic runs remain readable, but never count as a
     # three-view main sheet. New runs must bind a separate section record.
+    if "h13AuxiliaryReopen" in trial or "h13ReopenedSha256" in trial:
+        if (trial.get("h13Views")!="3" or trial.get("h13AuxiliaryReopen")!="rear+ABC-17" or
+                not isinstance(trial.get("h13ReopenedSha256"),str) or
+                not re.fullmatch("[0-9a-f]{64}",trial["h13ReopenedSha256"])):
+            raise ValueError("incomplete reopened sections")
     if trial.get("h13Views")=="3":
         if (trial.get("h13Auxiliary")!="rear+ABC-discarded" or
+                not isinstance(trial.get("h13AxesSha256"),str) or
                 not re.fullmatch("[0-9a-f]{64}",trial.get("h13AxesSha256","")) or
                 not re.fullmatch(r"[1-9][0-9]*/1/0",trial.get("h13Dimensions","")) or
                 any(not trial.get("h13Section"+k) for k in "ABC")):

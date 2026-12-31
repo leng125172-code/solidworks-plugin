@@ -40,6 +40,16 @@ class NativeH13(unittest.TestCase):
             split=dict(good["trial"],h13Views="3",h13Auxiliary="rear+ABC-discarded",
                        h13AxesSha256="1"*64,h13Dimensions="24/1/0",h13SectionA="a",h13SectionB="b",h13SectionC="c")
             self.assertEqual(verify(dict(good,trial=split))["scope"],"SLDPRT-preview-discard-only")
+            reopened=dict(h13AuxiliaryReopen="rear+ABC-17",h13ReopenedSha256="2"*64)
+            verify(dict(good,trial=dict(split,**reopened)))
+            for bad in (dict(good["trial"],**reopened),dict(split,h13ReopenedSha256="2"*64),
+                        dict(split,h13AuxiliaryReopen="rear+ABC-17"),
+                        dict(split,**reopened,h13AxesSha256=None),
+                        dict(split,**dict(reopened,h13AuxiliaryReopen="rear+ABC-16")),
+                        dict(split,**dict(reopened,h13ReopenedSha256=None)),
+                        dict(split,**dict(reopened,h13ReopenedSha256="z"*64))):
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    verify(dict(good,trial=bad))
             for field,value in (("h13Views","7"),("h13Auxiliary",""),("h13SectionA",""),
                                 ("h13AxesSha256",""),("h13Dimensions","24/1/0/0/8/8/1")):
                 with self.subTest(field=field),self.assertRaises(ValueError):
