@@ -7,6 +7,29 @@ using SolidWorks.Interop.swconst;
 
 namespace SWOffline.Layout {
     internal static class ModelHoleSchedule {
+        // Re-read the solid at each review, after saving, and on reopen.
+        // This route is only for fully scheduled plates with no section views.
+        internal static BoreSectionAudit.Row[] CheckThreeViews(PlateViews views,BoreGeometry[] holes,string stamp){
+            if(!SheetPlan.ThreeViewPlate(holes) || views.All.Count!=3 || views.Side==null || views.Iso==null ||
+                views.Back!=null || views.All.Any(v=>v.GetDisplayMode2()!=(int)swDisplayMode_e.swHIDDEN_GREYED))
+                throw new InvalidDataException("H31 请核对三视图、加工方向及隐藏线。");
+            var front=new ViewEnvelope(views.Main);
+            var side=new ViewEnvelope(views.Side);
+            var iso=new ViewEnvelope(views.Iso);
+            if(side.Left<=front.Right || Math.Abs(side.Top-front.Top)>.1 || Math.Abs(side.Bottom-front.Bottom)>.1 ||
+               iso.Top>=side.Bottom || iso.Right<=side.Left || iso.Left>=side.Right)
+                throw new InvalidDataException("H31 请将侧视图与主视图对齐，轴测图置于侧视图下方。");
+            var part=(IModelDoc2)views.Main.ReferencedDocument;
+            string config=views.Main.ReferencedConfiguration;
+            var bodies=((IPartDoc)part).GetBodies2((int)swBodyType_e.swSolidBody,false) as object[];
+            if(bodies?.Length!=1 || part.ConfigurationManager.ActiveConfiguration.Name!=config)
+                throw new InvalidDataException("H31 无法确认当前配置的单一板件。");
+            var body=(IBody2)bodies[0];
+            var z=((object[])body.GetVertices()).Cast<IVertex>()
+                .Select(v=>BoreGeometry.Mm(((double[])v.GetPoint())[2])).ToArray();
+            return BoreSectionAudit.Check(BoreReader.ReadProfiles(body),holes,stamp,config,z.Max()-z.Min());
+        }
+
         internal static void CheckThreadViews(PlateViews views,BoreGeometry[] holes){
             int declared=holes?.Count(b=>b.Size.Purpose==HoleDesign.Use.Thread)??0;
             foreach(var view in views.All){

@@ -85,6 +85,26 @@ internal static class TapDefinitionCases {
             assert(!wrongCone.Matches(conical,1,coneLabel,head,""),"H06 wrong cone evidence");
         var rearBore=new Spec(new Spec(Kind.Counterbore,Side.Rear,7,13,5),records["H05"]);
         var rearGroups=NoteGroups(new[]{new BoreGeometry{X=15,Y=45,Size=rearBore}});
+        var rearPilot=RearPilotRow(rearBore,records["H05"].Site.Profile);
+        assert(rearPilot=="<MOD-DIAM>7 贯穿","H05 measured through row");
+        foreach(var wrong in new[]{"H01","H02","H04","H06","H07","H08","H10","H12"}){
+            try{RearPilotRow(rearBore,records[wrong].Site.Profile);assert(false,"wrong rear profile "+wrong);}
+            catch(InvalidDataException e){assert(e.Message.StartsWith("H47 "),"reject mismatch "+wrong);}
+        }
+        var full=(15d,45d,0d,13d,Expected(rearBore,1),rearPilot,"",
+            new CutCallout(13,"反面 <HOLE-SPOT> <MOD-DIAM>","<HOLE-DEPTH>5"));
+        assert(MatchNativeNotes(rearGroups,new[]{full},20,0,true).Count==1,"H05 single rear callout");
+        for(int i=0;i<6;i++){
+            var bad=full;
+            if(i==0)bad.Item3=20;
+            if(i==1)bad.Item6="<MOD-DIAM>8 贯穿";
+            if(i==2)bad.Item5=bad.Item5.Replace("反面","");
+            if(i==3)bad.Item8=new CutCallout(13,"反面 <HOLE-SPOT> <MOD-DIAM>","<HOLE-DEPTH>6");
+            if(i==4)bad.Item8=default;
+            if(i==5)bad.Item5=bad.Item5.Replace("贯穿","");
+            try{MatchNativeNotes(rearGroups,new[]{bad},20,0,true);assert(false,"invalid combined rear");}
+            catch(InvalidDataException){assert(true,"reject stale or wrong-face callout");}
+        }
         var rearLabel="反面<MOD-DIAM>13<HOLE-DEPTH>5";
         var incompleteRear=(15d,45d,0d,13d,rearLabel,"","",
             new CutCallout(13,"反面 <MOD-DIAM>","<HOLE-DEPTH>5"));

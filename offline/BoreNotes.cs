@@ -155,10 +155,38 @@ namespace SWOffline.Layout {
 
             return note;
         }
+        // An opposite-face cut can yield just the recess. Keep the driven
+        // outer diameter and native depth suffix. A geometric cut has no
+        // Wizard pilot variable: validate its second row against the actual
+        // coaxial wall both here and during every subsequent inspection.
+        static void CompleteRearCut(IModelDoc2 doc,IView view,BoreGeometry bore,IDisplayDimension note){
+            var target=((IAnnotation)note.GetAnnotation()).GetAttachedEntities3() as object[];
+            if(target?.Length!=1 || !(target[0] is IEdge rim))return;
+            string Above()=>note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition);
+            string Below()=>note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition);
+            var cut=ReadCut(note,rim,Above(),Below());
+            if(!cut.RearMouth(bore.Size,Label(note),Above(),Below()))return;
+            var body=Body(view);
+            var profile=BoreReader.ReadProfiles(body).Single(h=>h.X==bore.X && h.Y==bore.Y).Profile;
+            string row=RearPilotRow(bore.Size,profile);
+            if(!IsOpening(rim,bore,FaceZ(body,bore.Size)))
+                throw new InvalidDataException("H47 反面沉孔未关联到背面孔口。");
+            note.SetText((int)swDimensionTextParts_e.swDimensionTextCalloutAbove,row);
+            note.SetText((int)swDimensionTextParts_e.swDimensionTextPrefix,"反面 <HOLE-SPOT> <MOD-DIAM>");
+            doc.ForceRebuild3(false);
+            var updated=((IAnnotation)note.GetAnnotation()).GetAttachedEntities3() as object[];
+            var rebuilt=Body(view);
+            if(updated?.Length!=1 || !(updated[0] is IEdge current) ||
+               !IsOpening(current,bore,FaceZ(rebuilt,bore.Size)))
+                throw new InvalidDataException("H47 重建后反面沉孔引用发生变化。");
+            var written=ReadCut(note,current,Above(),Below());
+            if(!written.Matches(bore.Size,1,Label(note),Above(),Below()))
+                throw new InvalidDataException($"H47 X={bore.X} Y={bore.Y} 无法核实同一孔注中的贯穿孔与反面沉孔。");
+        }
         static IGrouping<Spec,BoreGeometry>[] Groups(IView view,SlotDimensions opening,BoreGeometry[] scheduled){
             var all=scheduled??opening?.Bores??BoreReader.Read(view);
-            // Only the scheduled path owns creation and verification of the
-            // separate section dimensions for a multi-shoulder bore.
+            // Complex bores always require design binding, including on a
+            // sheet where the full profile is carried by the mouth callout.
             if(scheduled==null && all.Any(b=>b.Size.NeedsSection))
                 throw new InvalidDataException("H37 轴剖孔缺少逐孔设计依据。");
             return scheduled==null?NoteGroups(all):PlateGroups(all);
@@ -222,8 +250,7 @@ namespace SWOffline.Layout {
                     cx=x+rx+.033;
                     cy=y+ry+.011;
                 }
-                // Keep a rear recess and its possible pilot together in
-                // the lateral margin, clear of the crowded upper rail.
+                // Reserve the lateral margin for both rows of the rear callout.
                 if(b.Size.Type==Kind.Counterbore && b.Size.Face==Side.Rear &&
                    left && DrillLayout.NeedsRear(scheduled)){
                     cx=x-rx-.016;
@@ -234,26 +261,14 @@ namespace SWOffline.Layout {
                     cy=y+target.Y*.001;
                 }
                 var note=Add(doc,view,b,group.Count(),cx,cy);
+                if(group.Count()==1 && b.Size.Type==Kind.Counterbore && b.Size.Face==Side.Rear &&
+                    !String.IsNullOrWhiteSpace(b.Size.Basis))
+                    CompleteRearCut(doc,view,b,note);
                 bool HitsRim(IList<Footprint> lines)=>rims?.Hit(b.X,b.Y,lines)!=null;
                 if(CalloutPlacement.TryPlace(doc,note,fixedItems,outline,w*1000,h*1000,gap,out var tries,zones,neighbors,HitsRim)==CalloutPlacement.Result.NeedsReview)
                     throw new InvalidDataException("B18 孔注空间不足，请核对孔中心 X="+Num(b.X)+" Y="+Num(b.Y)+" mm。");
                 fixedItems.Add(note);
                 added++;
-                if(group.Count()==1 && b.Size.Type==Kind.Counterbore && b.Size.Face==Side.Rear &&
-                    !String.IsNullOrWhiteSpace(b.Size.Basis)){
-                    var targets=((IAnnotation)note.GetAnnotation()).GetAttachedEntities3() as object[];
-                    var top=note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition);
-                    var bottom=note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition);
-                    if(targets?.Length==1 && targets[0] is IEdge rim &&
-                        ReadCut(note,rim,top,bottom).RearMouth(b.Size,Label(note),top,bottom)){
-                        var pilot=new BoreGeometry{X=b.X,Y=b.Y,Size=new Spec(Kind.Through,Side.Both,b.Size.Pilot,0,0)};
-                        var extra=Add(doc,view,pilot,1,cx,cy-.012);
-                        if(CalloutPlacement.TryPlace(doc,extra,fixedItems,outline,w*1000,h*1000,gap,out var attempts,zones,neighbors,HitsRim)==CalloutPlacement.Result.NeedsReview)
-                            throw new InvalidDataException($"B18 X={b.X} Y={b.Y} 反面沉孔的贯穿孔标注空间不足。");
-                        fixedItems.Add(extra);
-                        added++;
-                    }
-                }
             }
             Verify(view,true,opening,scheduled);
             return added;

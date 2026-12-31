@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 
 namespace SWOffline.Layout {
@@ -67,6 +68,20 @@ namespace SWOffline.Layout {
             if(s.Type==Kind.Counterbore || s.Type==Kind.Countersink)
                 return MouthRows(count,upper,lower,s.Type==Kind.Countersink);
             return ValidDefinition(s,upper,lower);
+        }
+
+        internal static string RearPilotRow(Spec s,HoleProfile measured){
+            if(s.Type!=Kind.Counterbore || s.Face!=Side.Rear || s.Purpose!=HoleDesign.Use.Plain ||
+               String.IsNullOrWhiteSpace(s.Basis) || measured==null || measured.Type!=HoleProfile.Shape.Counterbore ||
+               !measured.Rear || !measured.Through || measured.Thickness!=s.Stock || measured.Walls.Length!=2 ||
+               !(s.Stock>s.Depth && s.Depth>0 && s.Outer>s.Pilot && s.Pilot>0))
+                throw new InvalidDataException("H47 反面沉孔缺少贯穿孔或加工依据。");
+            var outer=measured.Walls[0];
+            var pilot=measured.Walls[1];
+            if(outer.Start!=0 || outer.End!=s.Depth || outer.A!=s.Outer || outer.B!=s.Outer ||
+               pilot.Start!=s.Depth || pilot.End!=s.Stock || pilot.A!=s.Pilot || pilot.B!=s.Pilot)
+                throw new InvalidDataException("H47 反面沉孔与贯穿孔的孔段不符。");
+            return "<MOD-DIAM>"+Num(pilot.A)+" 贯穿";
         }
 
         // Plain extruded cuts in 2021 expose a native diameter plus affixes.

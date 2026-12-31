@@ -28,7 +28,7 @@ namespace SWOffline {
             internal int OpeningCount,Count,AddedNotes,AddedThickness,AddedSlot,IsoMode;
             internal string HoleStamp,DrillReview,ChannelRecord,GrooveRecord,AxialLabel;
             internal DrillPlan Drills;
-            internal bool HasWindow;
+            internal bool HasWindow,ThreeViewAudit;
             internal PlateConsent Consent;
         }
         Draft pending;
@@ -356,8 +356,9 @@ namespace SWOffline {
                 // create a second drawing, even temporarily, to inspect the bores.
                 if(SheetPlan.ThreeViewPlate(plan.Scheduled) && layout.Back==null &&
                     !layout.All.Any(item=>item.Type==(int)swDrawingViewTypes_e.swDrawingSectionView)){
-                    Require(layout.All.Count==3 && layout.Side!=null && layout.Iso!=null,
-                        "V03 请核对主视、右侧侧视和右下轴测。");
+                    Require(plan.Slot==null,"H31 含槽窗的混合板需要单独核对剖面。");
+                    ModelHoleSchedule.CheckThreeViews(layout,plan.Scheduled,plan.HoleStamp);
+                    draft.ThreeViewAudit=true;
                 }else{
                     layout=AddDrillCuts(draft,layout,plan.Scheduled,w*1000,h*1000,zones);
                 }
@@ -415,13 +416,8 @@ namespace SWOffline {
             }
             var review=SheetReview.Read(drawing,zones,d.Profile.clearanceMm,d.ExpectedLabels,d.Drills!=null,refs,d.Profile.decimals);
             if(drillIssue!=null)review.Add(drillIssue);
-            if(d.DrillReview!=null && d.Drills==null && d.Consent.Notes){
-                review.Add("H31 三视图中的复杂孔还未完成孔段及余厚的交付复核。");
-                try{
-                    var current=new PlateViews(drawing);
-                    CheckPlateNotes(current,new Pattern(current.Main),true);
-                }catch(InvalidDataException ex){review.Add(ex.Message);}
-            }
+            if(d.DrillReview!=null && d.Drills==null && !d.ThreeViewAudit && d.Consent.Notes)
+                review.Add("H31 孔段及余厚尚未核实。");
             if(d.Profile.fourCorners && zones==null)review.Add("四角模板与当前纸幅或图纸格式不匹配。");
             string[] approved=null;
             string viewIssue=null;
@@ -431,7 +427,7 @@ namespace SWOffline {
                     PlateConsent.Side(present.Side!=null,present.Main.Name);
                 }catch(InvalidDataException ex){viewIssue=ex.Message;}
             }
-            if(d.Ready && (d.DrillReview==null || d.Drills!=null) && !d.Consent.CoordinatesOnly && review.Count>=d.Count && review.Findings.Count==0){
+            if(d.Ready && (d.DrillReview==null || d.Drills!=null || d.ThreeViewAudit) && !d.Consent.CoordinatesOnly && review.Count>=d.Count && review.Findings.Count==0){
                 try{approved=VerifyPlate(d,zones);}
                 catch(InvalidDataException ex){review.Add(ex.Message);}
                 catch(Exception){review.Add("无法读取当前标注或模型引用，请核对副本。");}
@@ -501,7 +497,10 @@ namespace SWOffline {
             Require(d.OpeningCount==(plan.Slot?.Count??0) && d.HasWindow==(plan.Slot?.IsWindow==true),"槽特征发生变化，请重新开始。");
             if(plan.Slot!=null)plan.Slot.Width(application,d.Document,false,d.Profile.clearanceMm);
             CheckPlateNotes(layout,plan,true);
-            Require((plan.Scheduled?.Any(b=>b.Size.NeedsSection)==true)==(d.Drills!=null),"H31 轴剖面缺失或已失效。");
+            if(d.ThreeViewAudit){
+                Require(d.Drills==null && plan.Slot==null && d.DrillReview!=null,"H31 孔段检查方式已变化。");
+                ModelHoleSchedule.CheckThreeViews(layout,plan.Scheduled,plan.HoleStamp);
+            }else Require((plan.Scheduled?.Any(b=>b.Size.NeedsSection)==true)==(d.Drills!=null),"H31 轴剖面缺失或已失效。");
             if(d.Drills!=null)CheckDrillCuts(d,layout,plan.Scheduled,zones,false);
             return AllSignatures(layout,d.Work);
         }

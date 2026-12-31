@@ -785,6 +785,9 @@ namespace SWOffline {
             Check(mounted.Length==12 && stamp!=null,"h13Rebind");
             if(delivered)ModelHoleSchedule.SealCopy(document,stamp,false);
             ModelHoleSchedule.CheckThreadViews(views13,mounted);
+            var rows13=ModelHoleSchedule.CheckThreeViews(views13,mounted,stamp);
+            facts["h13Segments"]=String.Join("/",rows13.OrderBy(r=>r.Id,StringComparer.Ordinal).Select(r=>
+                FormattableString.Invariant($"{r.Id},{r.Segments.Length},{(r.Through?"T":"B")},{r.Remaining:0.######}")));
             facts["h13Bound"]="12";
             facts["h13Views"]="3";
             double paperW=0,paperH=0;

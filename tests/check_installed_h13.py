@@ -26,6 +26,11 @@ def verify_delivery(data):
         require(trial.get(key)==value,key)
     require(not any(k.startswith(('h13Preview','h13Auxiliary','h13Discard','h13Pilot','h13Section',
                                   'h13Check','h13Blockers','deliveryBlocked')) for k in trial),'diagnostic or blocked')
+    # Independent expectations from the twelve-hole model, including the
+    # two drill points and conical shoulder. A gage depth is not the apex.
+    expected_segments=('H01,1,T,0/H02,1,B,8/H03,2,B,5.596558/H04,2,T,0/H05,2,T,0/H06,2,T,0/'
+                       'H07,3,T,0/H08,1,T,0/H09,1,T,0/H10,1,T,0/H11,2,B,1.446342/H12,4,B,3.596558')
+    require(trial.get('h13Segments')==expected_segments,'wall segments and remaining material')
     right_column(trial.get('h13ViewBoxesMm'))
     rims=[xy.replace('_',',')+','+profile.split()[1].split('>')[0] for xy,profile in AXES.items()]
     require(sorted(trial.get('h13CalloutRims','').split('/'))==sorted(rims),'one outer rim per hole')

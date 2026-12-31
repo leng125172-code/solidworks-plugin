@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[a-fA-F0-9]{64}$')][string]$CurrentHash,
     [Parameter(Mandatory=$true)][ValidatePattern('^[a-fA-F0-9]{64}$')][string]$PreviousHash,
-    [Parameter(Mandatory=$true)][ValidatePattern('^[a-f0-9]{32}$')][string]$StepRun
+    [Parameter(Mandatory=$true)][ValidatePattern('^[a-f0-9]{32}$')][string]$StepRun,
+    [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$PinnedH13Hash
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
@@ -33,11 +34,28 @@ function Invoke-Package([string]$Version,[string]$Action) {
 }
 Assert-Quiet
 $r=Get-Content "$base\result.json" -Raw | ConvertFrom-Json
-if($r.mode -ne 'bores' -or $r.runId -ne $StepRun -or $r.status -ne 'passed' -or
-   $r.phase -ne 'done' -or $r.exitCode -ne 0 -or $r.eventCheck -ne 'clear' -or
-   $r.trial.fixtureId -notmatch '^[a-f0-9]{32}$'){throw 'Expected a completed seven-hole trial'}
-$fixture=Join-Path "$base\fixtures" $r.trial.fixtureId
-Assert-Plain $fixture
+if($r.runId -ne $StepRun -or $r.phase -ne 'done' -or $r.exitCode -ne 0 -or
+   $r.eventCheck -ne 'clear'){throw 'Previous desktop session not complete'}
+if($PinnedH13Hash){
+    # Only the clean exit of the last session matters for upgrade safety.
+    # A retired menu run is never evidence of a successful H13 delivery.
+    if($r.mode -notin 'h13part','engh13part' -or $r.revision -ne '29.5.1' -or
+       $r.closed -ne $true -or $r.exitOk -ne $true -or $r.errorReport -ne $false -or
+       $r.remaining -ne 0 -or @($r.monitorPids).Count -or @($r.remainingPids).Count -or
+       $r.beforeClose -ne 0 -or $r.trial.partHash -ne $PinnedH13Hash){throw 'Unverified H13 desktop exit'}
+    $pin=Get-Content -LiteralPath "$base\fixtures\H13.source"
+    if($pin.Count -ne 2 -or $pin[0] -cnotmatch '^[a-f0-9]{32}$' -or $pin[1] -ne $PinnedH13Hash){
+        throw 'Unexpected H13 fixture'
+    }
+    $fixture=Join-Path "$base\fixtures" $pin[0]
+    Assert-Plain $fixture
+    if((Digest "$fixture\demo.SLDPRT") -ne $PinnedH13Hash){throw 'Source changed'}
+}else{
+    if($r.mode -ne 'bores' -or $r.status -ne 'passed' -or $r.trial.fixtureId -notmatch '^[a-f0-9]{32}$'){
+        throw 'Expected a completed seven-hole trial'
+    }
+    Assert-Plain (Join-Path "$base\fixtures" $r.trial.fixtureId)
+}
 Assert-Plain (Split-Path $settings)
 foreach($item in @($settings,"$settings.bak","$settings.lock")){
     if(Test-Path -LiteralPath $item){throw 'Personal settings present'}

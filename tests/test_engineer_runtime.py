@@ -17,6 +17,8 @@ class InstalledCommandChecks(unittest.TestCase):
                    h13SheetMm='420x297',h13HiddenViews='visible/visible/visible',h13Dimensions='23/1/0',
                    h13X='0,15,45,75,105,120',h13Y='0,15,45,75,90',h13ReviewButton='available',
                    draftPair='saved',h13Delivery='SLDDRW+PDF',h13Reopened='3',h13Source='unchanged',
+                   h13Segments='H01,1,T,0/H02,1,B,8/H03,2,B,5.596558/H04,2,T,0/H05,2,T,0/H06,2,T,0/'
+                               'H07,3,T,0/H08,1,T,0/H09,1,T,0/H10,1,T,0/H11,2,B,1.446342/H12,4,B,3.596558',
                    h13ViewBoxesMm='110,130,230,220/341,130,361,220/331.2,71.87,370.8,124.13',
                    h13CalloutRims='15,75,8/45,75,10/75,75,8/105,75,13/15,45,13/45,45,14/'
                                   '75,45,15/105,45,10/15,15,8/45,15,8.5/75,15,8.5/105,15,14',
@@ -27,6 +29,7 @@ class InstalledCommandChecks(unittest.TestCase):
             verify_product(data,'engh13part','A'*64)
         verify(row)
         for key,value in dict(h13Views='7',h13Bound='11',h13SheetMm='210x297',h13ViewBoxesMm='',
+                h13Segments=trial['h13Segments'].replace('1.446342','4'),
                 h13Dimensions='24/1/0',h13CalloutRims=trial['h13CalloutRims']+'/15,45,7',
                 h13X='0,120',h13Y='0,90',h13HiddenViews='removed',h13Discard='clean',
                 h13Blockers='H31/H47',h13ReviewButton='blocked',h13PreviewSha256='e'*64,

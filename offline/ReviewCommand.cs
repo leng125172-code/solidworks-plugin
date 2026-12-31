@@ -163,6 +163,12 @@ namespace SWOffline {
                 if(pattern.Rear)PlateViews.CheckRearEdges(views.Main);
                 if(!scheduled)return null;
                 if(pattern.Scheduled.Any(b=>b.Size.NeedsSection)){
+                    if(pattern.Slot==null && SheetPlan.ThreeViewPlate(pattern.Scheduled) && views.All.Count==3){
+                        ModelHoleSchedule.SealCopy(doc,pattern.HoleStamp,false);
+                        ModelHoleSchedule.CheckThreeViews(views,pattern.Scheduled,pattern.HoleStamp);
+                        views.Thickness(doc,false);
+                        return null;
+                    }
                     var reopened=new Draft{Document=doc,Profile=profile,Drills=ExistingDrills(views,pattern.Scheduled)};
                     CheckDrillCuts(reopened,views,pattern.Scheduled,zones,false);
                     return DrillReferences(reopened,views);
