@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using SolidWorks.Interop.sldworks;
 using SolidWorks.Interop.swconst;
 using static SWOffline.Layout.BoreGeometry;
@@ -102,6 +103,30 @@ namespace SWOffline.Layout {
             return expr;
         }
         internal static bool At(Pair pair,BoreGeometry bore,double z)=>BoreNotes.IsOpening(Edge(Ann(pair.Mouth)),bore,z);
+        // Drawing selections can include a view in addition to the note
+        // and the edge. Resolve a unique selected edge in this view rather
+        // than assuming that it occupies the part document's second slot.
+        static void Attach(IModelDoc2 doc,IView view,IAnnotation note,IEdge mouth,BoreGeometry bore,double z){
+            doc.ClearSelection2(true);
+            try{
+                Require(note.Select3(false,null),"合注无法选中");
+                Require(view.SelectEntity(mouth,true),"合注无法增选外圆");
+                var selection=(ISelectionMgr)doc.SelectionManager;
+                IEdge target=null;
+                int count=selection.GetSelectedObjectCount2(-1);
+                for(int i=1;i<=count;i++){
+                    if(!(selection.GetSelectedObject6(i,-1) is IEdge edge))continue;
+                    Require(target==null && (selection.GetSelectedObjectsDrawingView2(i,-1) as IView)?.Name==view.Name,
+                        "引线所选视图不符");
+                    Require(BoreNotes.IsOpening(edge,bore,z) && Same(edge,mouth),"引线所选圆边与入口不符");
+                    target=edge;
+                }
+                Require(target!=null,"合注没有选中外圆");
+                // SetAttachedEntities requires SAFEARRAY(IDispatch), not a
+                // SAFEARRAY(VARIANT). Re-read the actual link after rebuild.
+                Require(note.SetAttachedEntities(new[]{new DispatchWrapper(target)}),"合注未能绑定外圆");
+            }finally{doc.ClearSelection2(true);}
+        }
         internal static void Check(Pair pair,BoreGeometry bore){
             var a=(IAnnotation)pair.Note.GetAnnotation();
             var m=pair.Mouth;var d=pair.Pilot;
@@ -197,7 +222,7 @@ namespace SWOffline.Layout {
                 Require(BoreNotes.IsOpening(target,bore,z),"引线所选圆边与入口不符");
                 Require(annotation.SetLeader3((int)swLeaderStyle_e.swBENT,(int)swLeaderSide_e.swLS_SMART,
                     true,false,false,false)>=0,"合注引线样式未设置");
-                Require(annotation.SetAttachedEntities(new object[]{target}),"合注未能绑定外圆");
+                Attach(doc,view,annotation,target,bore,z);
             }
             Ann(pair.Pilot).Visible=Hidden;
             Ann(pair.Mouth).Visible=Hidden;

@@ -2,10 +2,15 @@
 param(
     [Parameter(Mandatory=$true)][string]$UpgradeScript,
     [Parameter(Mandatory=$true)][ValidatePattern('^[a-f0-9]{32}\z')][string]$StepRun,
-    [Parameter(Mandatory=$true)][ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedBM02Hash
+    [Parameter(Mandatory=$true)][ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedBM02Hash,
+    [ValidateNotNullOrEmpty()][string]$PinnedCompoundReceipt,
+    [ValidateNotNullOrEmpty()][string]$PinnedCompoundFacts
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
+if(($PinnedCompoundReceipt -or $PinnedCompoundFacts) -and !$PinnedBM02Hash){
+    throw 'Compound exit requires a BM02 source hash'
+}
 $base="$env:LOCALAPPDATA\SWOffline"
 $install="$env:ProgramW6432\SWPlateAssistant"
 
@@ -16,7 +21,7 @@ $parseErrors=$null
 $path=(Resolve-Path -LiteralPath $UpgradeScript).ProviderPath
 $ast=[System.Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$parseErrors)
 if($parseErrors.Count){throw 'Upgrade script parse failure'}
-foreach($name in 'Assert-Plain','Digest','Get-BM02CompoundFailurePins','Assert-BM02Session','Assert-BM02Failure','Assert-BM02Delivery'){
+foreach($name in 'Assert-Plain','Digest','Get-BM02CompoundFailurePins','Resolve-BM02CompoundFailurePin','Assert-BM02Session','Assert-BM02Failure','Assert-BM02Delivery'){
     $definitions=@($ast.EndBlock.Statements | Where-Object {
         $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -ceq $name
     })
@@ -31,6 +36,10 @@ function Verify($Report) {
     if($Report.status -ceq 'passed'){Assert-BM02Delivery $Report}else{Assert-BM02Failure $Report}
 }
 Verify $original
+function Reject-CompoundPin([string]$PinnedCompoundReceipt,[string]$PinnedCompoundFacts,[string]$StepRun){
+    try{Verify $original}catch{return}
+    throw 'BM02 upgrade accepted the wrong audit pin'
+}
 function Reject([string]$Key,$Value,[switch]$Trial) {
     $copy=$json | ConvertFrom-Json
     $target=if($Trial){$copy.trial}else{$copy}
@@ -81,8 +90,39 @@ if($original.status -ceq 'failed'){
         Reject bm02Blockers 'H10' -Trial
         $otherSite=if($original.trial.bm02RejectedSite -ceq 'T01'){'T02'}else{'T01'}
         Reject bm02RejectedSite $otherSite -Trial
-        Reject bm02Rejection 'Rim-39/neighbor-0/below-39/aim-1' -Trial
-        Reject bm02Rejection 'pair-check-23' -Trial
+        Reject bm02Rejection ($original.trial.bm02Rejection+'-changed') -Trial
+        Reject bm02Delivery 'saved' -Trial
+        Reject bm02PdfSha256 ('0'*64) -Trial
+        if($PinnedCompoundReceipt){
+            Reject-CompoundPin '' '' $StepRun
+            Reject-CompoundPin '' $PinnedCompoundFacts $StepRun
+            Reject-CompoundPin $PinnedCompoundReceipt '' $StepRun
+            Reject-CompoundPin ('0'*64) $PinnedCompoundFacts $StepRun
+            Reject-CompoundPin $PinnedCompoundReceipt ($PinnedCompoundFacts+':extra') $StepRun
+            foreach($i in 0..5){
+                $bad=$PinnedCompoundFacts.Split(':')
+                $bad[$i]=@(('0'*32),('0'*64),('0'*64),'H10',$otherSite,'pair-check-0')[$i]
+                Reject-CompoundPin $PinnedCompoundReceipt ($bad -join ':') $StepRun
+            }
+            $swapped=$PinnedCompoundFacts.Split(':')
+            $swapped[3]=if($swapped[3] -ceq 'H53'){'B18'}else{'H53'}
+            Reject-CompoundPin $PinnedCompoundReceipt ($swapped -join ':') $StepRun
+            # Exercise the resolver directly so receipt mismatch cannot mask
+            # malformed diagnostics or an attempted override of a fixed run.
+            function Reject-CompoundShape([string]$StepRun,[string]$PinnedCompoundFacts){
+                try{$null=Resolve-BM02CompoundFailurePin}catch{return}
+                throw 'BM02 accepted a malformed or historical compound pin'
+            }
+            foreach($id in @((Get-BM02CompoundFailurePins).Keys)+@('9bb97e2a34b8487abc65fca49afd3f06')){
+                Reject-CompoundShape $id $PinnedCompoundFacts
+            }
+            $prefix=($PinnedCompoundFacts.Split(':')[0..2] -join ':')+':'
+            foreach($badDetail in 'H53:T01:pair-check-0','H53:T01:pair-check-38','H53:T03:pair-check-24',
+                'H53:T01:Rim-1/neighbor-0/below-0/aim-0','B18:T02:pair-check-24',
+                'B18:T01:Rim-2/Rim-3/neighbor-1/below-0/aim-0','B18:T01:View-1/Rim-2/neighbor-0/below-1/aim-0'){
+                Reject-CompoundShape $StepRun ($prefix+$badDetail)
+            }
+        }
         Reject bm02Blockers 'B18/H53' -Trial
         # Another authorized clean exit cannot supply this run's identity.
         $pins=Get-BM02CompoundFailurePins

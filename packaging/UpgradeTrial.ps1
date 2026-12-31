@@ -5,10 +5,15 @@ param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[a-f0-9]{32}$')][string]$StepRun,
     [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$PinnedH13Hash,
     [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedH07Hash,
-    [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedBM02Hash
+    [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedBM02Hash,
+    [ValidateNotNullOrEmpty()][string]$PinnedCompoundReceipt,
+    [ValidateNotNullOrEmpty()][string]$PinnedCompoundFacts
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
+if(($PinnedCompoundReceipt -or $PinnedCompoundFacts) -and !$PinnedBM02Hash){
+    throw 'Compound exit requires a BM02 source hash'
+}
 if(($PinnedH07Hash -and $PinnedH13Hash) -or ($PinnedBM02Hash -and ($PinnedH07Hash -or $PinnedH13Hash))){
     throw 'Only one previous fixture can be pinned'
 }
@@ -190,6 +195,57 @@ function Get-BM02CompoundFailurePins {
         }
     }
 }
+function Resolve-BM02CompoundFailurePin {
+    # Both values must be supplied independently of the guest snapshot. The
+    # caller audits output.log, package and controller results on the host.
+    $pins=Get-BM02CompoundFailurePins
+    if(!$PinnedCompoundReceipt -and !$PinnedCompoundFacts){return $pins[$StepRun]}
+    if(!$PinnedBM02Hash -or $StepRun -cnotmatch '^[a-f0-9]{32}\z' -or
+       $StepRun -ceq '9bb97e2a34b8487abc65fca49afd3f06' -or $pins.ContainsKey($StepRun)){
+        throw 'Invalid compound run or attempt to override a historical pin'
+    }
+    if($PinnedCompoundReceipt -notmatch '^[a-fA-F0-9]{64}\z' -or !$PinnedCompoundFacts -or
+       $PinnedCompoundFacts.Length -gt 640){throw 'Missing or invalid TC-TAP-04 audit parameters'}
+    # fixture:probe DLL:installed DLL:blocker:site:diagnostic
+    $fields=$PinnedCompoundFacts.Split(':')
+    if($fields.Count -ne 6 -or $fields[0] -cnotmatch '^[a-f0-9]{32}\z' -or
+       $fields[0] -ceq $StepRun -or $fields[1] -cnotmatch '^[A-Fa-f0-9]{64}\z' -or
+       $fields[2] -cnotmatch '^[A-Fa-f0-9]{64}\z' -or $fields[1] -eq $fields[2] -or
+       $fields[3] -cnotin 'B18','H53' -or $fields[4] -cnotin 'T01','T02'){
+        throw 'Invalid TC-TAP-04 fixture, module or failure identity'
+    }
+    foreach($old in $pins.Values){
+        if($old.guestReceipt -eq $PinnedCompoundReceipt -or $old.fixtureId -eq $fields[0]){
+            throw 'Historical TC-TAP-04 receipt or fixture reused'
+        }
+    }
+    if($fields[3] -ceq 'H53'){
+        # CapturePlateIssue has 37 known pair checks. Never accept 0 (unknown).
+        if($fields[5] -cnotmatch '^pair-check-(?:[1-9]|[12][0-9]|3[0-7])\z'){
+            throw 'Unknown H53 diagnostic'
+        }
+    }else{
+        $names='Reference','Display','Anchor','Rim','View','Zone','Paper','Outline','Rows',
+               'Text','Dimension','Leader','Cross','Move','Extent','Line'
+        $count='(?:'+($names -join '|')+')-[1-9][0-9]?'
+        $pattern='^('+$count+'(?:/'+$count+'){0,15})/neighbor-[0-9]{1,2}/below-[0-9]{1,2}/aim-[01]'+
+                 '(?:/tip-[0-4]/[0-9](?:/[0-9])?/[0-9]{1,2}/-?[0-9]{1,6}(?:,-?[0-9]{1,6}){0,3}'+
+                 '/-?[0-9]{1,6}(?:,-?[0-9]{1,6})?/-?[0-9]{1,6})?'+
+                 '(?:/refresh-[0-2](?:/-?[0-9]{1,6}(?:,-?[0-9]{1,6})?){2})?\z'
+        $layout=[regex]::Match($fields[5],$pattern)
+        if(!$layout.Success){throw 'Unknown B18 diagnostic'}
+        $last=-1
+        foreach($item in $layout.Groups[1].Value.Split('/')){
+            $index=[Array]::IndexOf($names,$item.Split('-')[0])
+            if($index -le $last){throw 'Repeated or unordered B18 diagnostic'}
+            $last=$index
+        }
+    }
+    return @{guestReceipt=$PinnedCompoundReceipt.ToUpperInvariant()
+             probeHash=$fields[1].ToUpperInvariant();engineerHash=$fields[2].ToUpperInvariant()
+             fixtureId=$fields[0];partHash=$PinnedBM02Hash.ToLowerInvariant()
+             bm02Blockers=$fields[3];bm02RejectedSite=$fields[4];bm02Rejection=$fields[5]}
+}
 function Assert-BM02Session($Report,[bool]$Delivered) {
     $expected=@{runId=$StepRun;phase='done';eventCheck='clear';mode='engbm02part'
                 inputPolicy='dedicated-win10';revision='29.5.1';closeMethod='WM_CLOSE'}
@@ -202,7 +258,7 @@ function Assert-BM02Session($Report,[bool]$Delivered) {
            'observationSeconds','monitorDuringClose','remainingPids','monitorPids'
     # B18 and H53 are eligible only for individually pinned clean exits.
     $round84=$StepRun -ceq '9bb97e2a34b8487abc65fca49afd3f06'
-    $compoundFailure=(Get-BM02CompoundFailurePins)[$StepRun]
+    $compoundFailure=Resolve-BM02CompoundFailurePin
     if($Delivered){
         if($round84){throw 'Round 84 did not deliver'}
         if($compoundFailure){throw 'Pinned TC-TAP-04 run did not deliver'}
@@ -227,6 +283,11 @@ function Assert-BM02Session($Report,[bool]$Delivered) {
                $Report.monitorSamples.Count -ne 7 -or $Report.monitorCorePercent -ne 1.126 -or
                $Report.observationSeconds -ne 10){throw 'Unexpected B18 session'}
         }elseif($compoundFailure){
+            if(($Report.line -isnot [int] -and $Report.line -isnot [long]) -or $Report.line -ne 327 -or
+               ($Report.hresult -isnot [int] -and $Report.hresult -isnot [long]) -or
+               $Report.session -ne 1 -or $Report.observationSeconds -ne 10){
+                throw 'Unexpected TC-TAP-04 desktop failure'
+            }
             $expected.mode='engbm02compoundpart'
             $expected.commandIds='41771,41770,41772'
             $expected.probeHash=$compoundFailure.probeHash
@@ -298,7 +359,7 @@ function Assert-BM02Failure($Report) {
         $facts.fixtureId='9c1475a6bf54482ba2d50262e53f7486'
         $facts.partHash='4a2c58098b756b06315bf6bcde164c2d4b1cdedc0f0057262eb6a45f63d1deb5'
     }elseif($Report.mode -ceq 'engbm02compoundpart'){
-        $pin=(Get-BM02CompoundFailurePins)[$StepRun]
+        $pin=Resolve-BM02CompoundFailurePin
         if(!$pin){throw 'Unknown TC-TAP-04 failure run'}
         $facts.bm02Bound='tap-compound-2'
         $facts.bm02Blockers=$pin.bm02Blockers
