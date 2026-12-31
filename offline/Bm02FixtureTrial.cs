@@ -72,6 +72,7 @@ namespace SWOffline {
                 BoreGeometry.Mm(data.TapDrillDiameter)==6.8,phase+"ThinWizard");
             double thread=BoreGeometry.Mm(data.ThreadDepth),pilot=BoreGeometry.Mm(data.TapDrillDepth);
             facts["bm02ThinWizard"]=FormattableString.Invariant($"M8:blind:{thread:0.######}/{pilot:0.######}");
+            facts["bm02ThinThreadMm"]=(data.ThreadDepth*1000).ToString("R",System.Globalization.CultureInfo.InvariantCulture);
             Check(thread==10 && pilot==15,phase+"ThinDepth");
             var body=((object[])((IPartDoc)part).GetBodies2((int)swBodyType_e.swSolidBody,false)).Cast<IBody2>().Single();
             var axis=BoreReader.ReadProfiles(body).Single(a=>a.X==90 && a.Y==30);
@@ -353,7 +354,19 @@ namespace SWOffline {
             }else{
                 if(fine)CheckBm02Fine(part,"bm02Built");
                 if(thin)CheckBm02Thin(part,"bm02Built");
-                var stamp=ModelHoleSchedule.Bind(part,"Plate",bores,null,out var linked);
+                facts["stage"]="bm02BuiltSchedule";
+                string stamp;
+                HoleDesign.Record[] linked;
+                try{
+                    stamp=ModelHoleSchedule.Bind(part,"Plate",bores,null,out linked);
+                }catch(InvalidDataException ex) when(thin && ex.Message.StartsWith("H43 ",StringComparison.Ordinal)){
+                    // Only expose the synthetic site ID and a fixed reason code.
+                    var site=ex.Message.Split(' ')[1];
+                    if(site=="T01" || site=="T02")facts["bm02RejectedSite"]=site;
+                    facts["bm02Rejection"]=ex.Message.Contains("超出板厚")?"overrun":
+                        ex.Message.Contains("贯穿状态")?"through":ex.Message.Contains("有效螺纹深度")?"thread-depth":"other";
+                    throw;
+                }
                 Check(bores.Length==2 && bores[0].X==35 && bores[0].Size.Pilot==(taps?[0].pilot??5) &&
                     bores[1].X==90 && bores[1].Size.Pilot==(taps?[1].pilot??6.8) &&
                     bores.All(b=>b.Y==30 && b.Size.Type==BoreGeometry.Kind.Through &&
