@@ -8,7 +8,7 @@ host=${SW_TEST_HOST:-win10}
 if [[ ("$1" == engh13part || "$1" == engh13drawing || "$1" == engh13change) && "$host" != win10 ]]; then
    echo 'Installed H13 requires the dedicated Win10 desktop' >&2; exit 2
 fi
-if [[ ("$1" == engassembly || "$1" == engbm02part || "$1" =~ ^engh(07|08|12)(part|drawing)$) && ( "$host" != win10 || -n ${SW_H13_PROFILE_SHA256:-} ) ]]; then
+if [[ ("$1" == engassembly || "$1" =~ ^engbm02(tap)?part$ || "$1" =~ ^engh(07|08|12)(part|drawing)$) && ( "$host" != win10 || -n ${SW_H13_PROFILE_SHA256:-} ) ]]; then
    echo 'Installed trial requires dedicated Win10 and factory defaults' >&2; exit 2
 fi
 cd "$(dirname "$0")"
@@ -44,12 +44,12 @@ capture_trial() {
 import json,sys,re,os
 with open(sys.argv[1],encoding='utf-8-sig') as file:
     result=json.load(file)
-installed_mode=re.fullmatch(r'engh(?:07|08|12|13)(?:part|drawing)|engh13change|engbm02part',sys.argv[2])
+installed_mode=re.fullmatch(r'engh(?:07|08|12|13)(?:part|drawing)|engh13change|engbm02(?:tap)?part',sys.argv[2])
 def installed_delivery(data):
     trial=data.get('trial')
     if not isinstance(trial,dict):
         return False
-    site='bm02' if sys.argv[2]=='engbm02part' else sys.argv[2][3:6]
+    site='bm02' if sys.argv[2].startswith('engbm02') else sys.argv[2][3:6]
     for key in data.keys() | trial.keys():
         match=re.match(r'^(?:h|bm)[0-9]+',key,re.I)
         if match and match[0]!=site:
@@ -59,7 +59,8 @@ def installed_delivery(data):
                   draftPair='saved',h13Delivery='SLDDRW+PDF',h13Reopened='3',h13Source='unchanged')
     digests=['h13PdfSha256','h13DrawingSha256','partHash']
     if site!='h13':
-        plain=site=='bm02'
+        bm02=site=='bm02'
+        tapped=sys.argv[2]=='engbm02tappart'
         x,y,rim,marks,remaining,segments={
             'bm02':('0,35,90','0,30,150','35,30,5/90,30,6.8','D5:THRU,D6.8:THRU','0/0','1/1'),
             'h07':('0,75','0,45,90','75,45,15','D6:THRU,D10:Z10,D15:Z4','0','3'),
@@ -69,26 +70,32 @@ def installed_delivery(data):
         expected=dict(stage='passed',entryPoint='SLDPRT',draftPair='saved')
         fields=dict(Bound=site.upper(),Reopened='3',Source='unchanged',ReviewButton='available',
                     Formats='default',Delivery='SLDDRW+PDF',Rim=rim)
-        if plain:
+        if bm02:
             fields.update(Bound='plain-through-2',DatumPrompt='verified',SavePrompt='verified')
+            if tapped:
+                fields.update(Bound='tap-through-2',TapDesign='M6x1-6H:15/M8x1.25-6H:15')
+                marks='M6,M8'
+            elif 'bm02TapDesign' in trial:
+                return False
         digests=[site+'PdfSha256',site+'DrawingSha256','partHash']
         if trial.get(site+'SheetMm') not in ('210x297','420x297'):
             return False
         for prefix in (site+'Work',site+'Saved'):
-            for suffix,value in dict(X=x,Y=y,Widths='250' if plain else '120',XOverrides='0',YOverrides='0',Views='3',
-                                     Sections='0',Face='both' if plain else 'front',Marks=marks,References='verified',
+            for suffix,value in dict(X=x,Y=y,Widths='250' if bm02 else '120',XOverrides='0',YOverrides='0',Views='3',
+                                     Sections='0',Face='both' if bm02 else 'front',Marks=marks,References='verified',
                                      Remaining=remaining,Segments=segments).items():
                 expected[prefix+suffix]=value
-            if plain:
-                expected[prefix+'Threads']='0'
+            if bm02:
+                expected[prefix+'Threads']='2' if tapped else '0'
                 expected[prefix+'Thickness']='15'
                 for index,diameter in enumerate((r'5(?:\.0+)?',r'6\.80*')):
                     suffix='Printed'+str(index)
                     raw=trial.get(prefix+suffix)
-                    if (not isinstance(raw,str) or not re.fullmatch('<MOD-DIAM>'+diameter+'(?:完全)?贯穿',raw)
+                    pattern=('M6','M8')[index] if tapped else '<MOD-DIAM>'+diameter+'(?:完全)?贯穿'
+                    if (not isinstance(raw,str) or not re.fullmatch(pattern,raw)
                             or raw!=trial.get('bm02Work'+suffix)):
                         return False
-            for axis,count in (('X',3 if plain else 2),('Y',3)):
+            for axis,count in (('X',3 if bm02 else 2),('Y',3)):
                 refs=trial.get(prefix+axis+'Refs')
                 if (not isinstance(refs,str) or len(refs.split('/'))!=count or
                         not all(re.fullmatch(r'[ES](?:\+[ES])*',ref) and 'E' in ref for ref in refs.split('/'))):
@@ -235,11 +242,11 @@ case "$1" in
    fi ;;
 
 
- engmenu|engassembly|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engbm02part|engh07part|engh07drawing|engh08part|engh08drawing|engh12part|engh12drawing|engh13part|engh13drawing|engh13change|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test)
+ engmenu|engassembly|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engbm02part|engbm02tappart|engh07part|engh07drawing|engh08part|engh08drawing|engh12part|engh12drawing|engh13part|engh13drawing|engh13change|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test)
    capture_trial "$1" ;;
  status|remove)
    sshcmd "powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\\Local\\SWOffline\\task.ps1 $1" | tee "reports/$1.log" ;;
- *) echo "usage: ./sw.sh build|engineer|engmenu|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engbm02part|engh07part|engh07drawing|engh08part|engh08drawing|engh12part|engh12drawing|engh13part|engh13drawing|engh13change|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test|status|remove"; exit 2;;
+ *) echo "usage: ./sw.sh build|engineer|engmenu|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engbm02part|engbm02tappart|engh07part|engh07drawing|engh08part|engh08drawing|engh12part|engh12drawing|engh13part|engh13drawing|engh13change|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test|status|remove"; exit 2;;
 esac
 exit $?
 }

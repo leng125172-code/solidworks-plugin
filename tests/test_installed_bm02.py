@@ -13,7 +13,7 @@ from test_h13_callouts import dia, word
 import test_installed_h07 as h07
 
 
-def sheet(scale=.5):
+def sheet(scale=.5,tapped=False):
     left,bottom=48,126
     right,top=left+250*scale,bottom-150*scale
     corners=[(left,top),(right,top),(right,bottom),(left,bottom)]
@@ -23,13 +23,56 @@ def sheet(scale=.5):
         cx,cy=left+x*scale,bottom-30*scale
         px,py=cx-.8*r*scale,cy+.6*r*scale*direction
         x,y=cx-36,cy+27*direction
-        lines.extend([((px,py),(x,y)),((x-22,y),(x,y))])
+        lines.append(((px,py),(x,y)))
+        if tapped:
+            lines.append(((x-5,y),(x,y)))
+            words.append(word(x-4,y-2.5,'M6' if text=='5' else 'M8'))
+            continue
+        lines.append(((x-22,y),(x,y)))
         lines+=dia(x-19,y-2.5)
         words.extend([word(x-15,y-2.5,text),word(x-8,y-2.5,'贯穿')])
     return lines,words
 
 
 class BM02PDF(unittest.TestCase):
+    def test_taps_must_use_own_short_shelves(self):
+        for scale in (.25,.4,.5,1):
+            lines,words=sheet(scale,True)
+            bm.check_callouts(lines,words,bm.TAP_MODE)
+            bm.check_callouts([(b,a) for a,b in lines],list(reversed(words)),bm.TAP_MODE)
+            with self.assertRaises(ValueError):
+                bm.check_callouts(lines,words)
+            with self.assertRaises(ValueError):
+                bm.check_callouts(*sheet(scale),bm.TAP_MODE)
+        for i in range(4,8):
+            with self.subTest(line=i),self.assertRaises(ValueError):
+                bm.check_callouts(lines[:i]+lines[i+1:],words,bm.TAP_MODE)
+            with self.subTest(dup=i),self.assertRaises(ValueError):
+                bm.check_callouts(lines+[lines[i]],words,bm.TAP_MODE)
+
+    def test_tap_labels_swapped_missing_extra_or_obscured(self):
+        lines,words=sheet(tapped=True)
+        x,y=lines[5][1]
+        first,second=words
+        def reject(items,strokes=None):
+            with self.assertRaises(ValueError):
+                bm.check_callouts(lines+(strokes or []),items,bm.TAP_MODE)
+        reject([('M8',first[1]),('M6',second[1])])
+        reject([first])
+        reject([first,second,first])
+        for text in ('M','M6-6H','M6×1','M6贯穿','M60','6','M8','M6底孔','M6 深15'):
+            with self.subTest(text=text):
+                reject([(text,first[1]),second])
+        for text in ('1','底孔','贯穿','5','M6'):
+            reject(words+[word(x-4,y+2.5,text)])
+        reject(words,dia(x-3,y-2.5))
+        reject(words,[((x-3,y-10),(x-3,y+10))])
+        reject(words+[word(x-1,y-3,'8')])
+        reject([word(x-4,y-4,'M6'),second])
+        reject([word(x-4,y-2.5,'M'),word(x-3,y-2.5,'6'),second])
+        bm.check_callouts(lines,[word(x-4,y-2.5,'M'),word(x-2,y-2.5,'6'),second,
+                                  word(120,115,'150')],bm.TAP_MODE)
+
     def test_scaled_front_and_original_glyph_roles(self):
         for scale in (.25,.4,.5,1):
             lines,words=sheet(scale)
@@ -89,6 +132,34 @@ class BM02Receipt(unittest.TestCase):
         del self.row['h07FilesVerified']
         self.row.update(mode='engbm02part',bm02FilesVerified=True,trial=self.trial)
 
+    def tapped(self):
+        self.row['mode']=bm.TAP_MODE
+        self.trial.update(bm02Bound='tap-through-2',bm02TapDesign='M6x1-6H:15/M8x1.25-6H:15')
+        for prefix in ('bm02Work','bm02Saved'):
+            self.trial.update({prefix+k:v for k,v in dict(Threads='2',Marks='M6,M8',
+                                                         Printed0='M6',Printed1='M8').items()})
+
+    def test_tap_uses_verified_design_on_both_reads(self):
+        digest=self.row['engineerHash']
+        with self.assertRaises(ValueError):
+            verify_product(dict(self.row,mode=bm.TAP_MODE),bm.TAP_MODE,digest)
+        with self.assertRaises(ValueError):
+            verify_product(dict(self.row,trial=dict(self.trial,bm02TapDesign='')),bm.MODE,digest)
+        self.tapped()
+        verify_product(self.row,bm.TAP_MODE,digest)
+        with self.assertRaises(ValueError):
+            verify_product(dict(self.row,mode=bm.MODE),bm.MODE,digest)
+        for name in self.trial:
+            with self.subTest(missing=name),self.assertRaises(ValueError):
+                verify_product(dict(self.row,trial={k:v for k,v in self.trial.items() if k!=name}),bm.TAP_MODE,digest)
+        for change in ('','M6x1-6H:15/M8x1-6H:15','M8x1.25-6H:15/M6x1-6H:15','M6x1-6H:12/M8x1.25-6H:15'):
+            with self.subTest(design=change),self.assertRaises(ValueError):
+                verify_product(dict(self.row,trial=dict(self.trial,bm02TapDesign=change)),bm.TAP_MODE,digest)
+        for prefix in ('bm02Work','bm02Saved'):
+            for key,value in dict(Threads='0',Marks='M8,M6',Printed0='M6贯穿',Printed1='M8×1.25').items():
+                with self.subTest(key=prefix+key),self.assertRaises(ValueError):
+                    verify_product(dict(self.row,trial={**self.trial,prefix+key:value}),bm.TAP_MODE,digest)
+
     def test_installed_evidence(self):
         digest=self.row['engineerHash']
         verify_product(self.row,bm.MODE,digest)
@@ -110,18 +181,25 @@ class BM02Receipt(unittest.TestCase):
                 verify_product(dict(self.row,trial={**self.trial,key:value}),bm.MODE,digest)
 
     def test_archive_before_pdf_and_inventory_after_pdf_only(self):
+        for mode in bm.MODES:
+            with self.subTest(mode=mode):
+                if mode==bm.TAP_MODE:
+                    self.tapped()
+                self.check_archive(mode)
+
+    def check_archive(self,mode):
         with TemporaryDirectory() as tmp,patch.object(bm,'ROOT',Path(tmp)),\
                 patch.dict(os.environ,SW_TEST_HOST='win10'),patch.object(bm.subprocess,'run') as scp,\
                 patch.object(bm.subprocess,'check_output',return_value=h07.A4.encode()),\
                 patch.object(bm,'check_pdf',side_effect=ValueError('bad PDF')) as printed:
             stage=Path(tmp)/'stage'
-            out=stage/'acceptance'/bm.MODE
+            out=stage/'acceptance'/mode
             out.mkdir(parents=True)
             (stage/'SWPlateAssistant.dll').write_bytes(b'dll')
             (stage/'templates.json').write_bytes(b'templates')
             raw=json.dumps(self.row).encode()
             (out/'result.json').write_bytes(raw)
-            folder='reports/runs/'+bm.MODE+'-'+self.row['runId']
+            folder='reports/runs/'+mode+'-'+self.row['runId']
             run=Path(tmp)/folder
             run.mkdir(parents=True)
             (run/'output.log').write_bytes(raw)
@@ -135,35 +213,40 @@ class BM02Receipt(unittest.TestCase):
                 self.assertEqual(cmd[-2],f'win10:AppData/Local/SWOffline/fixtures/{fixture}/{name}')
                 cmd[-1].write_bytes(self.files[name])
             scp.side_effect=transfer
+            def audit(fetch=False):
+                return bm.audit(stage,out,fetch=fetch,mode=mode)
             with patch.dict(os.environ,SW_TEST_HOST='win11'),self.assertRaises(ValueError):
-                bm.audit(stage,out,fetch=True)
+                audit(True)
+            with self.assertRaises(ValueError):
+                bm.audit(stage,out,fetch=True,mode=bm.MODE if mode==bm.TAP_MODE else bm.TAP_MODE)
             scp.assert_not_called()
             with self.assertRaisesRegex(ValueError,'bad PDF'):
-                bm.audit(stage,out,fetch=True)
-            printed.assert_called_once_with(b'pdf')
+                audit(True)
+            printed.assert_called_once_with(b'pdf',mode)
             self.assertFalse(manifest.exists())
             self.assertTrue((dest/(bm.STEM+'.pdf')).exists())
             printed.side_effect=None
-            self.assertEqual(bm.audit(stage,out),dest)
+            self.assertEqual(audit(),dest)
             inventory=json.loads(manifest.read_bytes())
             self.assertEqual(inventory['stock'],[250,150,15])
             self.assertEqual(inventory['case'],'TC-ERR-01')
             self.assertEqual(len(inventory['features']),2)
-            for row,x,d in zip(inventory['features'],(35,90),(5,6.8)):
-                self.assertEqual(row,dict(type='through-hole',view='front',semantic='plain',thread=None,
+            for row,x,d,t,p in zip(inventory['features'],(35,90),(5,6.8),('M6','M8'),(1,1.25)):
+                thread=dict(designation=t,pitch=p,tolerance='6H',depth=15) if mode==bm.TAP_MODE else None
+                self.assertEqual(row,dict(type='through-hole',view='front',semantic='thread' if thread else 'plain',thread=thread,
                     geometry=dict(x=x,y=30,diameter=d,depth=15,through=True,remaining=0)))
-            self.assertEqual(bm.audit(stage,out),dest)
+            self.assertEqual(audit(),dest)
             with self.assertRaises(ValueError):
-                bm.audit(stage,out,fetch=True)
+                audit(True)
             self.assertEqual(scp.call_count,3)
             for name,content in self.files.items():
                 (dest/name).write_bytes(b'changed')
                 with self.assertRaises(ValueError):
-                    bm.audit(stage,out)
+                    audit()
                 (dest/name).write_bytes(content)
             manifest.write_bytes(b'changed')
             with self.assertRaisesRegex(ValueError,'inventory'):
-                bm.audit(stage,out)
+                audit()
             (run/'output.log').write_bytes(b'changed')
             with self.assertRaisesRegex(ValueError,'run evidence'):
-                bm.audit(stage,out)
+                audit()

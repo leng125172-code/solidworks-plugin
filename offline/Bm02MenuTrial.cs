@@ -7,11 +7,13 @@ using SWOffline.Layout;
 
 namespace SWOffline {
     public sealed partial class Probe {
-        // Read-only verification through the same plain-hole path used by the menu.
-        internal static void AuditBm02(ISldWorks sw,IDrawingDoc drawing,PlateViews views,IEdge widthEdge){
+        // Read back the production menu's choice of plain or scheduled notes.
+        internal static void AuditBm02(ISldWorks sw,IDrawingDoc drawing,PlateViews views,IEdge widthEdge,string stamp){
             var pattern=new Pattern(views.Main);
-            Require(pattern.Slot==null && !pattern.Stepped && pattern.HoleStamp==null &&
-                pattern.Scheduled==null && pattern.Holes.Length==2 && sw.IsSame(pattern.Far[1],widthEdge)==1,
+            Require(pattern.Slot==null && pattern.HoleStamp==stamp &&
+                (stamp==null?!pattern.Stepped && pattern.Scheduled==null:
+                    pattern.Stepped && pattern.Scheduled?.Length==2) &&
+                pattern.Holes.Length==2 && sw.IsSame(pattern.Far[1],widthEdge)==1,
                 "双孔板的孔壁、设计依据或总宽引用不符。");
             for(int axis=0;axis<2;axis++)
                 Require(PlateCoordinates.MatchesAxis(sw,views.Main,axis,pattern.Datum[axis],
@@ -31,8 +33,8 @@ namespace SWOffline {
     }
 
     public sealed partial class DrawingTrial {
-        // TC-ERR-01, plain-cut control only. Never assign a thread from a pilot diameter.
-        string[] InspectBm02(IModelDoc2 doc,IModelDoc2 part,bool delivered){
+        // TC-ERR-01. The requested trial, never a measured diameter, selects the expectation.
+        string[] InspectBm02(IModelDoc2 doc,IModelDoc2 part,bool delivered,bool tapped=false){
             string phase=delivered?"bm02Saved":"bm02Work";
             var drawing=(IDrawingDoc)doc;
             var all=Views(drawing).ToArray();
@@ -40,8 +42,8 @@ namespace SWOffline {
             facts[phase+"Sections"]=all.Count(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView).ToString();
             Check(all.Length==3 && facts[phase+"Sections"]=="0",phase+"ViewCount");
             var views=new PlateViews(drawing);
-            Check(views.Side!=null && views.Iso!=null && views.Main.ReferencedConfiguration=="Plate" &&
-                ReferenceEquals(views.Main.ReferencedDocument,part) && part.ConfigurationManager.ActiveConfiguration.Name=="Plate",
+            Check(views.Side!=null && views.Iso!=null && views.All.All(v=>v.ReferencedConfiguration=="Plate" &&
+                ReferenceEquals(v.ReferencedDocument,part)) && part.ConfigurationManager.ActiveConfiguration.Name=="Plate",
                 phase+"Model");
             int hidden=(int)swDisplayMode_e.swHIDDEN_GREYED;
             var front=new ViewEnvelope(views.Main);
@@ -66,18 +68,51 @@ namespace SWOffline {
             var bores=axes.Select(a=>BoreGeometry.ForCallout(a)).ToArray();
             Check(bores[0].X==35 && bores[0].Size.Pilot==5 && bores[1].X==90 && bores[1].Size.Pilot==6.8 &&
                 bores.All(b=>b.Y==30 && b.Size.Face==BoreGeometry.Side.Both && b.Size.Type==BoreGeometry.Kind.Through &&
-                    b.Size.Purpose==HoleDesign.Use.Plain && String.IsNullOrEmpty(b.Size.Basis)) &&
-                !ModelHoleSchedule.HasSchedule(part,"Plate"),phase+"Plain");
-            ModelHoleSchedule.SealCopy(doc,null,false);
+                    b.Size.Purpose==HoleDesign.Use.Plain && String.IsNullOrEmpty(b.Size.Basis)),phase+"Geometry");
+            // Bind verifies named front rims against the measured body and reads
+            // the actual Wizard owning each cylinder. Plain cuts have neither.
+            var stamp=ModelHoleSchedule.Bind(part,"Plate",bores,null,out var records);
+            if(tapped){
+                Check(stamp!=null && stamp.Split('\n').Contains("SWP_Holes=7|Plate|R1|2") &&
+                    records?.Length==2,phase+"Schedule");
+                // Both are straight through holes, so no section-only sheet
+                // policy applies. Audit the solid and the view layout separately.
+                var rows=BoreSectionAudit.Check(axes,bores,stamp,"Plate",15).OrderBy(r=>r.X).ToArray();
+                for(int i=0;i<bores.Length;i++){
+                    var spec=bores[i].Size;
+                    var row=rows[i];
+                    Check(row.Id==(i==0?"T01":"T02") && row.X==bores[i].X && row.Y==30 &&
+                        row.Face==BoreGeometry.Side.Both && row.Through && !records[i].Site.Profile.Rear &&
+                        spec.Basis==(i==0?"D01":"D02") && spec.Purpose==HoleDesign.Use.Thread &&
+                        spec.Nominal==(i==0?6:8) && spec.Pitch==(i==0?1:1.25) && spec.Tolerance=="6H" &&
+                        spec.ThreadDepth==15 && spec.Stock==15,phase+"Tap"+i);
+                }
+                facts["bm02TapDesign"]=String.Join("/",bores.Select(b=>FormattableString.Invariant(
+                    $"M{b.Size.Nominal}x{b.Size.Pitch}-{b.Size.Tolerance}:{b.Size.ThreadDepth}")));
+            }else Check(stamp==null && records==null,phase+"Plain");
+            if(delivered || !tapped)ModelHoleSchedule.SealCopy(doc,stamp,false);
             facts[phase+"Face"]=bores[0].Size.Face.ToString().ToLowerInvariant();
             facts[phase+"Remaining"]=String.Join("/",axes.Select(a=>FormattableString.Invariant($"{a.Profile.Remaining:0.######}")));
             facts[phase+"Segments"]=String.Join("/",axes.Select(a=>a.Profile.Walls.Length));
-            facts[phase+"Threads"]=views.All.Sum(v=>v.GetCThreadCount()).ToString();
-            Check(facts[phase+"Threads"]=="0",phase+"CosmeticThreads");
+            // A cosmetic thread may occur in multiple projections. Count
+            // verified model sites once. AuditBm02 checks the arcs per view.
+            facts[phase+"Threads"]=tapped?records.Count(r=>r.Purpose==HoleDesign.Use.Thread).ToString():
+                views.All.Sum(v=>v.GetCThreadCount()).ToString();
+            Check(facts[phase+"Threads"]==(tapped?"2":"0"),phase+"Threads");
 
             var main=PlateCoordinates.All(views.Main);
             var thickness=PlateCoordinates.All(views.Side).Single();
-            var notes=main.Where(d=>d.IsHoleCallout()).OrderBy(d=>d.GetDimension2(0).SystemValue).ToArray();
+            // A thread callout's display dimension need not equal its pilot
+            // diameter. Associate each note with its actual rim, in X order.
+            var notes=main.Where(d=>d.IsHoleCallout()).Select(d=>{
+                var anchor=(IAnnotation)d.GetAnnotation();
+                var refs=anchor.GetAttachedEntities3() as object[];
+                Check(!anchor.IsDangling() && !d.GetOverride() && refs?.Length==1 && refs[0] is IEdge,phase+"Anchor");
+                var edge=(IEdge)refs[0];
+                var curve=(ICurve)edge.GetCurve();
+                Check(curve.IsCircle(),phase+"Circle");
+                return (note:d,edge:edge,circle:(double[])curve.CircleParams);
+            }).OrderBy(a=>a.circle[0]).ToArray();
             Check(main.Count==9 && notes.Length==2 && !views.Thickness(doc,false) && !thickness.ShowParenthesis &&
                 PlateCoordinates.All(views.Iso).Count==0,phase+"Dimensions");
             string Value(IDisplayDimension d)=>FormattableString.Invariant($"{BoreGeometry.Mm(d.GetDimension2(0).SystemValue):0.######}");
@@ -104,29 +139,28 @@ namespace SWOffline {
                 }));
             }
             facts["stage"]=phase+"References";
-            Probe.AuditBm02(app,drawing,views,(IEdge)targets[0]);
+            Probe.AuditBm02(app,drawing,views,(IEdge)targets[0],stamp);
             var rims=new string[notes.Length];
             var marks=new string[notes.Length];
             for(int i=0;i<notes.Length;i++){
-                var note=notes[i];
-                var refEdge=(IEdge)((object[])((IAnnotation)note.GetAnnotation()).GetAttachedEntities3()).Single();
-                Check(BoreNotes.IsOpening(refEdge,bores[i],15),phase+"Rim"+i);
-                var circle=(double[])((ICurve)refEdge.GetCurve()).CircleParams;
+                var note=notes[i].note;
+                Check(BoreNotes.IsOpening(notes[i].edge,bores[i],15),phase+"Rim"+i);
+                var circle=notes[i].circle;
                 rims[i]=FormattableString.Invariant($"{circle[0]*1000:0.######},{circle[1]*1000:0.######},{circle[6]*2000:0.######}");
                 var shot=DisplayReader.Read(note);
                 var raw=String.Concat(shot.Text.Select(t=>t.Text)).Replace(" ","");
                 var exact=i==0?@"\A<MOD-DIAM>5(?:\.0+)?(?:完全)?贯穿\z":@"\A<MOD-DIAM>6\.80*(?:完全)?贯穿\z";
                 Check(shot.Issues.Count==0 && shot.Text.All(t=>Math.Abs(t.RawAngle)<1e-6) &&
-                    System.Text.RegularExpressions.Regex.IsMatch(raw,exact),phase+"Callout"+i);
+                    (tapped?raw==(i==0?"M6":"M8"):System.Text.RegularExpressions.Regex.IsMatch(raw,exact)),phase+"Callout"+i);
                 facts[phase+"Printed"+i]=raw;
-                marks[i]="D"+Value(note)+":THRU";
+                marks[i]=tapped?raw:"D"+Value(note)+":THRU";
             }
             string rim=String.Join("/",rims);
             facts["bm02Rim"]=rim;
             facts[phase+"Marks"]=String.Join(",",marks);
-            Check(rim=="35,30,5/90,30,6.8" && facts[phase+"Marks"]=="D5:THRU,D6.8:THRU",phase+"MarkRoles");
+            Check(rim=="35,30,5/90,30,6.8" && facts[phase+"Marks"]==(tapped?"M6,M8":"D5:THRU,D6.8:THRU"),phase+"MarkRoles");
             facts[phase+"References"]="verified";
-            return views.Positions().Concat(new[]{rim,sheet,facts[phase+"Marks"]})
+            return views.Positions().Concat(new[]{rim,sheet,facts[phase+"Marks"],stamp??""})
                 .Concat(views.All.Select(v=>Signature(v).Replace("@"+Path.GetFileName(doc.GetPathName())+" ","@drawing ")))
                 .ToArray();
         }

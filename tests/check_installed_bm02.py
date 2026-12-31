@@ -19,13 +19,16 @@ from offline_host import host_alias
 
 ROOT=Path(__file__).resolve().parents[1]
 MODE='engbm02part'
+TAP_MODE='engbm02tappart'
+MODES=(MODE,TAP_MODE)
 FILES={'demo.SLDPRT':'partHash',STEM+'.SLDDRW':'bm02DrawingSha256',STEM+'.pdf':'bm02PdfSha256'}
 SITES=((35,30,5),(90,30,6.8))
+TAPS=('M6','M8')
 
 
 def verify_delivery(data,mode=MODE):
     trial=data['trial']
-    require(mode==MODE==data.get('mode') and data.get('bm02FilesVerified') is True and
+    require(mode in MODES and mode==data.get('mode') and data.get('bm02FilesVerified') is True and
             data.get('closeMethod')=='WM_CLOSE' and data.get('moduleBeforeLoad') is False and
             data.get('detachedAt') and data.get('inputPolicy')=='dedicated-win10' and
             not any(k in data for k in ('inputChanged','beforeRegister','registerRequestedAt',
@@ -40,7 +43,12 @@ def verify_delivery(data,mode=MODE):
     for row,key in ((data,'runId'),(trial,'fixtureId')):
         require(isinstance(row.get(key),str) and re.fullmatch('[0-9a-f]{32}',row[key]),key)
     require(data['runId']!=trial['fixtureId'],'run and fixture identity')
-    for key,value in dict(entryPoint='SLDPRT',draftPair='saved',bm02Bound='plain-through-2',
+    tapped=mode==TAP_MODE
+    if tapped:
+        require(trial.get('bm02TapDesign')=='M6x1-6H:15/M8x1.25-6H:15','BM-02 bound tap design')
+    else:
+        require('bm02TapDesign' not in trial,'BM-02 unexpected tap design')
+    for key,value in dict(entryPoint='SLDPRT',draftPair='saved',bm02Bound='tap-through-2' if tapped else 'plain-through-2',
                           bm02Source='unchanged',bm02Reopened='3',bm02ReviewButton='available',
                           bm02DatumPrompt='verified',bm02SavePrompt='verified',bm02Formats='default',
                           bm02Delivery='SLDDRW+PDF',bm02Rim='35,30,5/90,30,6.8').items():
@@ -49,13 +57,14 @@ def verify_delivery(data,mode=MODE):
     for prefix in ('bm02Work','bm02Saved'):
         for key,value in dict(X='0,35,90',Y='0,30,150',Widths='250',Thickness='15',
                               XOverrides='0',YOverrides='0',Views='3',Sections='0',Face='both',
-                              Marks='D5:THRU,D6.8:THRU',References='verified',Remaining='0/0',
-                              Segments='1/1',Threads='0').items():
+                              Marks=','.join(TAPS) if tapped else 'D5:THRU,D6.8:THRU',
+                              References='verified',Remaining='0/0',Segments='1/1',Threads='2' if tapped else '0').items():
             require(trial.get(prefix+key)==value,prefix+key)
         for index,diameter in enumerate((r'5(?:\.0+)?',r'6\.80*')):
             key=prefix+'Printed'+str(index)
             raw=trial.get(key)
-            require(isinstance(raw,str) and re.fullmatch('<MOD-DIAM>'+diameter+'(?:完全)?贯穿',raw)
+            expected=TAPS[index] if tapped else '<MOD-DIAM>'+diameter+'(?:完全)?贯穿'
+            require(isinstance(raw,str) and re.fullmatch(expected,raw)
                     and raw==trial.get('bm02WorkPrinted'+str(index)),key)
         for axis in ('XRefs','YRefs'):
             refs=trial.get(prefix+axis)
@@ -108,14 +117,60 @@ def _plain_row(lines,words,elbow,diameter):
     require(re.fullmatch(number+'贯穿',text),'BM-02 wrong printed diameter or extent')
 
 
-def check_callouts(lines,words):
+def _touches(a,b,left,right,top,bottom):
+    # Separating axes are x, y and the normal to the segment.
+    if (max(a[0],b[0])<left or min(a[0],b[0])>right or
+            max(a[1],b[1])<top or min(a[1],b[1])>bottom):
+        return False
+    signs=[side(a,b,(x,y)) for x in (left,right) for y in (top,bottom)]
+    return min(signs)<=0<=max(signs)
+
+
+def _tap_row(lines,words,leader,designation):
+    # Factory lettering is 4 mm high. M6 and M8 are only two characters
+    # wide, on a shorter shelf than a diameter followed by 贯穿.
+    elbow=leader[1]
+    shelves=[sorted((a,b)) for a,b in lines if abs(a[1]-b[1])<.05 and abs(a[0]-b[0])>3
+             and min(dist(elbow,a),dist(elbow,b))<.1]
+    require(len(shelves)==1,'BM-02 missing or repeated tap shelf')
+    (left,y),(right,_)=shelves[0]
+    tokens=[]
+    for text,(x0,y0,x1,y1) in words:
+        if x1<=left-.3 or x0>=right+.3 or y1<=y-5 or (y0>y and (y0+y1)/2>=y+5):
+            continue
+        require(left-.3<=x0<x1<=right+.3 and abs((y0+y1)/2-y+2.5)<1,
+                'BM-02 tap displaced, obscured or second row')
+        tokens.append((x0,x1,text))
+    tokens.sort()
+    require(''.join(t for _,_,t in tokens)==designation and
+            all(a[1]<=b[0]+.1 for a,b in zip(tokens,tokens[1:])),'BM-02 wrong tap designation')
+    for a,b in lines:
+        if sorted((a,b))==shelves[0] or (a,b)==leader or (b,a)==leader:
+            continue
+        # A stock line below the shelf need not cross the label. Still
+        # reject an unexpected vector symbol in the unused second row.
+        lower=all(left-.15<=x<=right+.15 and y<=v<y+5 for x,v in (a,b))
+        require(not lower and not _touches(a,b,left,right,y-5,y+.1),
+                'BM-02 tap interference or extra symbol')
+
+
+def check_callouts(lines,words,mode=MODE):
+    require(mode in MODES,'BM-02 mode')
     text=''.join(w for w,_ in words)
-    require(text.count('穿')==2 and not re.search(
-        r'[MＭ]\s*\d|螺纹|底孔|攻丝|配合|销孔|盲孔|剖[面视]|([A-Z])\s*[-–—−]\s*\1',text,re.I),
+    # Reading order can put a coordinate immediately after a tap in the
+    # extracted text. Verify the actual digits by position at each shelf.
+    taps=re.findall(r'[MＭ]\s*\d',text,re.I)
+    if mode==TAP_MODE:
+        require(len(re.findall('[MＭ]',text,re.I))==2 and not re.search(r'贯|穿|深|6H|[×xX]\s*\d',text),
+                'BM-02 missing or redundant tap text')
+    else:
+        require(not taps and text.count('穿')==2,'BM-02 unexpected plain hole text')
+    require(not re.search(
+        r'螺纹|底孔|攻丝|配合|销孔|盲孔|剖[面视]|([A-Z])\s*[-–—−]\s*\1',text,re.I),
         'BM-02 incorrect semantics, callout count or section')
     (left,bottom),scale=_front(lines)
     leaders=[]
-    for x,y,d in SITES:
+    for index,(x,y,d) in enumerate(SITES):
         centre=(left+x*scale,bottom-y*scale)
         hits=[]
         for a,b in lines:
@@ -128,16 +183,19 @@ def check_callouts(lines,words):
                     (a[0]-centre[0])*(b[0]-a[0])+(a[1]-centre[1])*(b[1]-a[1])>0):
                 hits.append((a,b))
         require(len(hits)==1,'BM-02 missing or repeated leader at X='+str(x))
-        _plain_row(lines,words,hits[0][1],d)
+        if mode==TAP_MODE:
+            _tap_row(lines,words,hits[0],TAPS[index])
+        else:
+            _plain_row(lines,words,hits[0][1],d)
         leaders.append(hits[0])
     (a,b),(c,d)=leaders
     require(not (side(a,b,c)*side(a,b,d)<0 and side(c,d,a)*side(c,d,b)<0),'BM-02 crossed leaders')
 
 
-def check_pdf(raw):
+def check_pdf(raw,mode=MODE):
     svg=subprocess.run(['pdftocairo','-svg','-','-'],input=raw,stdout=subprocess.PIPE,
                        check=True,timeout=30).stdout
-    check_callouts(list(segments(BytesIO(svg))),pdf_words(raw))
+    check_callouts(list(segments(BytesIO(svg))),pdf_words(raw),mode)
 
 
 def check_files(root,trial):
@@ -162,23 +220,32 @@ def _features(data):
     rows=[]
     for rim,remaining in zip(t['bm02Rim'].split('/'),t['bm02SavedRemaining'].split('/')):
         x,y,d=map(float,rim.split(','))
+        thread=None
+        if data['mode']==TAP_MODE:
+            # Carry the controller's checked design binding into the inventory.
+            # Never look up intent from the measured pilot diameter.
+            size,detail=t['bm02TapDesign'].split('/')[len(rows)].split('x')
+            pitch,spec=detail.split('-')
+            grade,depth=spec.split(':')
+            thread=dict(designation=size,pitch=float(pitch),tolerance=grade,depth=float(depth))
         rows.append(dict(type='through-hole',geometry=dict(x=x,y=y,diameter=d,depth=thickness,
-                         through=True,remaining=float(remaining)),semantic='plain',view='front',thread=None))
+                         through=True,remaining=float(remaining)),semantic='thread' if thread else 'plain',
+                         view='front',thread=thread))
     return dict(case='TC-ERR-01',part='BM-02',units='mm',stock=[width,height,thickness],
                 runId=data['runId'],fixtureId=t['fixtureId'],revision=data['revision'],
                 engineerHash=data['engineerHash'],probeHash=data['probeHash'],templateHash=data['templateHash'],
                 files={name:t[key] for name,key in FILES.items()},features=rows)
 
 
-def audit(stage,out,fetch=False):
+def audit(stage,out,fetch=False,mode=MODE):
     from check_engineer import verify_product
-    require(out.name==MODE and host_alias()=='win10','installed Win10 BM-02 mode')
+    require(mode in MODES and out.name==mode and host_alias()=='win10','installed Win10 BM-02 mode')
     raw=(out/'result.json').read_bytes()
     data=json.loads(raw)
-    verify_product(data,MODE,sha256((stage/'SWPlateAssistant.dll').read_bytes()).hexdigest().upper())
+    verify_product(data,mode,sha256((stage/'SWPlateAssistant.dll').read_bytes()).hexdigest().upper())
     require(data['templateHash']==sha256((stage/'templates.json').read_bytes()).hexdigest().upper(),
             'factory template mismatch')
-    folder=Path('reports/runs')/(MODE+'-'+data['runId'])
+    folder=Path('reports/runs')/(mode+'-'+data['runId'])
     markers=[s for s in (out/'controller.log').read_text().splitlines() if s.startswith('Trial evidence:')]
     require(markers==['Trial evidence: '+str(folder)] and (ROOT/folder/'output.log').read_bytes()==raw,
             'BM-02 run evidence')
@@ -203,7 +270,7 @@ def audit(stage,out,fetch=False):
     require(sha256(pdf).hexdigest()==trial['bm02PdfSha256'],'BM-02 PDF changed')
     check_page(subprocess.check_output(['pdfinfo','-'],input=pdf,env=dict(os.environ,LC_ALL='C'),
                                        timeout=15).decode(errors='replace'),trial['bm02SheetMm'])
-    check_pdf(pdf)
+    check_pdf(pdf,mode)
     expected=(json.dumps(_features(data),ensure_ascii=False,indent=2)+'\n').encode()
     if os.path.lexists(manifest):
         require(not manifest.is_symlink() and manifest.is_file() and manifest.read_bytes()==expected,
@@ -220,7 +287,8 @@ if __name__=='__main__':
     parser.add_argument('stage',type=Path)
     parser.add_argument('out',type=Path)
     parser.add_argument('--fetch',action='store_true')
+    parser.add_argument('--mode',choices=MODES,default=MODE)
     args=parser.parse_args()
-    print('BM-02 TC-ERR-01 original files and printed callouts checked:',audit(args.stage,args.out,args.fetch))
+    print('BM-02 TC-ERR-01 original files and printed callouts checked:',audit(args.stage,args.out,args.fetch,args.mode))
     print('Host inventory:',args.out/'features.json')
     print('Visual review and physical print acceptance pending.')

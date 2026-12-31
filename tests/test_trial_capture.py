@@ -184,6 +184,27 @@ print(json.dumps(r))
             with patch.dict(os.environ,SW_H13_PROFILE_SHA256='A'*64):
                 self.assertEqual(run(),2)
 
+        # Same two bores. Only the independent wizard-backed run may
+        # contain thread design and replace both plain callouts.
+        tap=dict(t,bm02Bound='tap-through-2',bm02TapDesign='M6x1-6H:15/M8x1.25-6H:15')
+        for prefix in ('bm02Work','bm02Saved'):
+            tap.update({prefix+k:v for k,v in dict(Threads='2',Marks='M6,M8',
+                        Printed0='M6',Printed1='M8').items()})
+        with patch.dict(os.environ,SW_TEST_HOST='win10',SW_H13_PROFILE_SHA256=''):
+            self.assertNotEqual(run(trial=tap),0)
+            self.assertNotEqual(run(trial=dict(t,bm02TapDesign=tap['bm02TapDesign'])),0)
+            mode='engbm02tappart'
+            report.update(mode=mode,trial=tap)
+            self.assertEqual(run(),0)
+            self.assertNotEqual(run(trial=t),0)
+            for key,value in dict(bm02WorkPrinted0='M8',bm02SavedPrinted1='M8贯穿',
+                                  bm02SavedThreads='0',bm02WorkMarks='M8,M6',
+                                  bm02Bound='plain-through-2',bm02TapDesign='M6/M8').items():
+                self.assertNotEqual(run(trial={**tap,key:value}),0,key)
+            with patch.dict(os.environ,SW_TEST_HOST='other'):
+                self.assertEqual(run(),2)
+            with patch.dict(os.environ,SW_H13_PROFILE_SHA256='A'*64):
+                self.assertEqual(run(),2)
 
     def test_installed_h08_h12_single_bore_modes(self):
         from unittest.mock import patch

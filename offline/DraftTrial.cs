@@ -60,7 +60,8 @@ namespace SWOffline {
             bool singleBore=singleIndex!=0;
             bool existingPlate=control=="engh13drawing" || (singleBore && control.EndsWith("drawing",StringComparison.Ordinal));
             bool exportAll=control=="engh07drawing";
-            bool bm02=control=="engbm02part";
+            bool tappedControl=control=="engbm02tappart";
+            bool bm02=control=="engbm02part" || tappedControl;
             string plateId=bm02?"bm02":singleBore?control.Substring(3,3):"h13";
             bool installedPlate=singleBore || bm02 || existingPlate || control=="engh13part";
             const string title="安装板助手 · 出图、补标与另存";
@@ -217,7 +218,7 @@ namespace SWOffline {
                 int sourceCount=existingPlate?2:1;
                 var model13=existingPlate?(IModelDoc2)view.ReferencedDocument:original;
                 string[] InspectPlate(IModelDoc2 document,bool delivered)=>bm02?
-                    InspectBm02(document,model13,delivered):singleIndex==7?
+                    InspectBm02(document,model13,delivered,tappedControl):singleIndex==7?
                     InspectH07(document,model13,delivered):singleBore?
                     InspectSingleBore(document,model13,delivered,singleIndex):InspectH13(document,model13,delivered);
                 var anchors13=existingPlate?PlateAnchors(original,plateId):null;

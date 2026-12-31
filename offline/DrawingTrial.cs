@@ -57,7 +57,8 @@ namespace SWOffline {
             int singleIndex=SingleBoreIndex(mode);
             bool singleBore=singleIndex!=0;
             bool singleDrawing=singleBore && mode.EndsWith("drawing",StringComparison.Ordinal);
-            bool bm02=mode=="engbm02part";
+            bool tappedControl=mode=="engbm02tappart";
+            bool bm02=mode=="engbm02part" || tappedControl;
             string plateId=bm02?"bm02":singleBore?mode.Substring(3,3):"h13";
             bool installed=mode=="engassembly" || singleBore || bm02 || h13Menu || mode=="engh13change" || repeat || mode=="engcoordgap" || mode=="engtitlesave" || mode=="engtitleload" || mode=="engbundle" || mode=="engsave" || mode=="engload" || mode=="engtemplate" || mode=="engmenu" || mode=="engholes" || mode=="engxspace" || mode=="engspace" || mode=="engmissingdim" || mode=="engblock" || mode=="engreview" || mode=="engstepped" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
             if(installed){
@@ -238,7 +239,7 @@ namespace SWOffline {
                 if(singleBore || bm02){
                     Check(product!=null,plateId+"Installed");
                     facts["entryPoint"]=singleDrawing?"SLDDRW":"SLDPRT";
-                    if(bm02)MakeBm02(part,partPath);
+                    if(bm02)MakeBm02(part,partPath,tappedControl);
                     else if(singleIndex==7)MakeH07(part,partPath);
                     else MakeSingleBore(part,partPath,singleIndex);
                     try{
