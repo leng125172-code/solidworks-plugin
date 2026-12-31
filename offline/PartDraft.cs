@@ -21,12 +21,9 @@ namespace SWOffline {
                 "请先保存零件，确认当前配置后再出图。");
             var config=part.ConfigurationManager.ActiveConfiguration.Name;
             var seed=TemplateSeed();
-            var set=new ProfileStore(ProfilePath()).Load(seed);
+            var store=new ProfileStore(ProfilePath());
+            var set=store.Load(seed);
             var p=set.profiles.Single(a=>a.name==set.Default);
-            p.Validate();
-            Require(!DimensionStyle.UnsafePdfFace(p.font),DimensionStyle.PdfWarning);
-            var template=DrawingProfile.Resolve(p.drawing,false);
-            var format=DrawingProfile.Resolve(p.format,true);
             var names=(string[])part.GetModelViewNames();
             Require(names.Length>7,"缺少标准模型视图。");
             var bodies=(object[])((IPartDoc)part).GetBodies2(0,false);
@@ -57,36 +54,51 @@ namespace SWOffline {
             var channelRecord=channel==null?null:ReadChannelRecord(part,config,channel);
             var channelPlan=channel==null?null:ChannelSheet.Choose(channel,p.widthMm,p.heightMm,p.Zones(),
                 p.autoScale,p.scaleNumerator/p.scaleDenominator);
-            SheetPlan packed=null;
-            if(axial==null && shaft==null && channel==null && layers==null && groove==null &&
+            BoreGeometry[] cuts=null;
+            bool plate=axial==null && shaft==null && channel==null && layers==null && groove==null;
+            if(plate &&
                 ((object[])body.GetFaces()).Cast<IFace2>().Any(f=>((ISurface)f.GetSurface()).IsCone())){
                 var lower=LayeredReader.Bounds(body,-1);
-                var upper=LayeredReader.Bounds(body,1);
-                double Size(int i)=>BoreGeometry.Mm(upper[i])-BoreGeometry.Mm(lower[i]);
                 var local=BoreReader.ReadProfiles(body).Select(axis=>{
                     var b=BoreGeometry.ForCallout(axis,true);
                     b.X=Math.Round(b.X-BoreGeometry.Mm(lower[0]),6);
                     b.Y=Math.Round(b.Y-BoreGeometry.Mm(lower[1]),6);
                     return b;
                 }).ToArray();
-                if(local.Count(b=>b.Size.NeedsSection)>1)
-                    packed=SheetPlan.WithCuts(Size(0),Size(1),Size(2),p.widthMm,p.heightMm,
-                        p.Zones(),p.autoScale,p.scaleNumerator/p.scaleDenominator,local,p.clearanceMm);
+                if(local.Count(b=>b.Size.NeedsSection)>1)cuts=local;
             }
-            var plan=axialPlan!=null?SheetPlan.FromLayered(axialPlan.Sheet):layerPlan!=null?SheetPlan.FromLayered(layerPlan):
-                channelPlan!=null?SheetPlan.FromChannel(channelPlan):packed??SheetPlan.Choose(Span(0),Span(1),Span(2),p.widthMm,p.heightMm,p.Zones(),
+            string paperReason="";
+            bool offerA3=false;
+            var plan=plate?SheetPlan.Plate(set,store.UsingSeed,Span(0),Span(1),Span(2),cuts,out p,out paperReason,out offerA3):
+                axialPlan!=null?SheetPlan.FromLayered(axialPlan.Sheet):layerPlan!=null?SheetPlan.FromLayered(layerPlan):
+                channelPlan!=null?SheetPlan.FromChannel(channelPlan):SheetPlan.Choose(Span(0),Span(1),Span(2),p.widthMm,p.heightMm,p.Zones(),
                 p.autoScale,p.scaleNumerator/p.scaleDenominator);
-            var scale=plan.Scale;
-            var ratioText=SheetPlan.Ratio(scale);
-            var titleCheck=p.fields.Any(m=>m.cell==null)?"部分标题栏字段未设文字区，请人工检查越界。":"请核对标题栏。";
+            DialogResult ConfirmPlate(){
+                string ratioText=SheetPlan.Ratio(plan.Scale);
+                var titleCheck=p.fields.Any(m=>m.cell==null)?"部分标题栏字段未设文字区，请人工检查越界。":"请核对标题栏。";
+                return Ask($"{paperReason}从当前零件新建 {p.name} 工程图，主视和侧视比例 {ratioText}。请确认标准正视图为加工正面，左边为 X 零点、下边为 Y 零点。\r\n核对孔加工方向、螺纹、配合和特殊公差。如有歧义，请只预览坐标。尺寸字高 {p.textHeightMm} mm，线性精度 {p.decimals} 位。{titleCheck}\r\n生成后再次运行本命令，复核交付或放弃。","确认基准并预览",offerNotes:true,offerA3:offerA3);
+            }
+            void ValidateProfile(){
+                p.Validate();
+                Require(!DimensionStyle.UnsafePdfFace(p.font),DimensionStyle.PdfWarning);
+            }
+            ValidateProfile();
             var answer=axial!=null?(ConfirmAxial(axial)?DialogResult.OK:DialogResult.Cancel):
                 shaft!=null?(ConfirmShaft(shaft)?DialogResult.OK:DialogResult.Cancel):
                 layers!=null?(ConfirmLayers(layers,layerPlan,design:layerDesign)?DialogResult.OK:DialogResult.Cancel):
                 groove!=null?(ConfirmUndercut(groove,config,grooveRecord)?DialogResult.OK:DialogResult.Cancel):
-                channel!=null?(ConfirmChannel(channel,config,channelRecord)?DialogResult.OK:DialogResult.Cancel):Ask($"从当前零件新建 {p.name} 工程图，主视和侧视比例 {ratioText}。请确认标准正视图为加工正面，左边为 X 零点、下边为 Y 零点。\r\n核对孔加工方向、螺纹、配合和特殊公差。如有歧义，请只预览坐标。尺寸字高 {p.textHeightMm} mm，线性精度 {p.decimals} 位。{titleCheck}\r\n生成后再次运行本命令，复核交付或放弃。","确认基准并预览",offerNotes:true);
+                channel!=null?(ConfirmChannel(channel,config,channelRecord)?DialogResult.OK:DialogResult.Cancel):ConfirmPlate();
+            if(offerA3 && answer==DialogResult.Retry){
+                plan=SheetPlan.Plate(set,false,Span(0),Span(1),Span(2),cuts,out p,out paperReason,out offerA3);
+                ValidateProfile();
+                answer=ConfirmPlate();
+            }
             if(answer!=DialogResult.OK && answer!=DialogResult.Yes)return;
             Require(ReferenceEquals(part,application.IActiveDoc2) && !part.GetSaveFlag() &&
                 part.GetPathName()==source && part.ConfigurationManager.ActiveConfiguration.Name==config,"零件已变化。");
+            var template=DrawingProfile.Resolve(p.drawing,false);
+            var format=DrawingProfile.Resolve(p.format,true);
+            var scale=plan.Scale;
             var dir=Path.GetDirectoryName(source);
             var work=Path.Combine(dir,"SWDraft-"+Guid.NewGuid().ToString("N")+".SLDDRW");
             Require(!File.Exists(work),"临时文件名冲突。");

@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using SWOffline.Profiles;
 
 namespace SWOffline.Layout {
     // Sheet millimetres measured from bottom left. Reserve witness rails,
@@ -22,6 +23,50 @@ namespace SWOffline.Layout {
             new SheetPlan(s.Main.X,s.Main.Y,s.Side.X,s.Iso.X,s.Iso.Y,s.Scale,s.IsoScale);
         internal static SheetPlan FromChannel(ChannelSheet s)=>
             new SheetPlan(s.Main.X,s.Main.Y,s.Side.X,s.Iso.X,s.Iso.Y,s.Scale,s.IsoScale);
+        // Only new, factory-configured plates may switch paper automatically.
+        // A saved selection (even one named GB-A3) is an explicit instruction.
+        internal static SheetPlan Plate(ProfileSet set,bool factory,double width,double height,double thickness,
+            BoreGeometry[] cuts,out DrawingProfile selected,out string reason,out bool offerA3){
+            var configured=set.profiles.Single(a=>a.name==set.Default);
+            selected=configured;
+            reason="";
+            offerA3=false;
+            SheetPlan Fit(DrawingProfile p){
+                p.CheckEditable();
+                var zones=p.Zones();
+                double scale=p.scaleNumerator/p.scaleDenominator;
+                if(cuts==null)return Choose(width,height,thickness,p.widthMm,p.heightMm,zones,p.autoScale,scale);
+                return WithCuts(width,height,thickness,p.widthMm,p.heightMm,zones,p.autoScale,scale,cuts,p.clearanceMm)
+                    ??throw new InvalidDataException("P02 无法同时布置主、侧、轴测及必要的背视和剖面。");
+            }
+            var a4=set.profiles.SingleOrDefault(a=>a.name=="GB-A4");
+            if(!factory || configured.name!="GB-A3" || !configured.autoScale ||
+                configured.widthMm!=420 || configured.heightMm!=297 || a4==null ||
+                !a4.autoScale || a4.widthMm!=210 || a4.heightMm!=297)return Fit(configured);
+            SheetPlan small=null;
+            try{small=Fit(a4);}
+            catch(InvalidDataException ex) when(ex.Message.StartsWith("P02 ")){
+                reason="A4 试排未通过，"+ex.Message.Substring(4);
+            }
+            if(small!=null && small.Scale>=.5){
+                selected=a4;
+                offerA3=true;
+                return small;
+            }
+            // A very small projection is only a reason to switch if A3 improves it.
+            SheetPlan large;
+            try{large=Fit(configured);}
+            catch(InvalidDataException ex) when(ex.Message.StartsWith("P02 ")){
+                if(small==null)throw new InvalidDataException("P02 "+reason+"A3 试排未通过，"+ex.Message.Substring(4));
+                selected=a4;
+                return small;
+            }
+            if(small!=null){
+                if(large.Scale<=small.Scale){selected=a4;return small;}
+                reason=$"A4 主视仅能按 {Ratio(small.Scale)} 排布，改用 A3 可放大。";
+            }
+            return large;
+        }
         // Try compact aligned layouts before creating any drawing. Real views
         // and annotations are measured again by AddDrillCuts after insertion.
         internal static SheetPlan WithCuts(double width,double height,double thickness,double w,double h,

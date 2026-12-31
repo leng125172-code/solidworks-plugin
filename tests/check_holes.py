@@ -40,7 +40,7 @@ def check_restart(saved,loaded,*,titles=False,installed=False):
 
 
 def check(report,mode='holes',*,installed_hash=None):
-    require(mode in ('holes','engholes','engtitlesave','titlesave','frompart','largepart','precision','profileload','a4part','engload') and report['mode']==mode and report['status']=='passed' and report['phase']=='done'
+    require(mode in ('holes','engholes','engtitlesave','titlesave','frompart','largepart','precision','profileload','a4auto','a4part','engload') and report['mode']==mode and report['status']=='passed' and report['phase']=='done'
             and report['revision']=='29.5.1','session')
     if mode=='engload':
         from check_engineer import verify_product
@@ -78,11 +78,15 @@ def check(report,mode='holes',*,installed_hash=None):
     if mode in ('precision','profileload'):
         expected.update(sideThicknessMm='8.125',fractionalText='8.125/30.125/30.375',roundedCount='3')
         require(re.fullmatch(r'8[.]1[23]/30[.]1[23]/30[.]3[78]',t['reducedText']),'reduced precision')
+    if mode=='a4auto':
+        expected.update(paperChoice='factory-A4',sheetMm='210x297',holeScales='1/1/0.8')
+        require('savedDefault' not in t and report.get('closeMethod')=='SC_CLOSE' and
+                report.get('beforeClose')==0 and report.get('detachedAt'),'automatic paper session')
     if mode in ('a4part','engload'):
         expected.update(savedDefault='GB-A4',sheetMm='210x297',holeScales='1/1/0.8')
     if mode=='largepart':
         expected.update(sideThicknessMm='32',holeScales='0.5/0.5/0.2')
-    if mode in ('engtitlesave','titlesave','frompart','largepart','precision','profileload','a4part','engload'):
+    if mode in ('engtitlesave','titlesave','frompart','largepart','precision','profileload','a4auto','a4part','engload'):
         expected.update(entryPoint='SLDPRT',draftDiscard='clean',styleHeights='4',styleDimensions='19')
         require(report.get('probeCleanup') is True and report.get('eventCheck')=='clear' and
                 report.get('remainingPids')==[] and report.get('monitorPids')==[],'cleanup')
@@ -180,7 +184,7 @@ def check_a4(path):
 if __name__=='__main__':
     import argparse
     parser=argparse.ArgumentParser()
-    parser.add_argument('mode',choices=('holes','engholes','frompart','largepart','precision','profileload','a4part','engload'),nargs='?',default='holes')
+    parser.add_argument('mode',choices=('holes','engholes','frompart','largepart','precision','profileload','a4auto','a4part','engload'),nargs='?',default='holes')
     mode=parser.parse_args().mode
     folder=Path(__file__).resolve().parents[1]/'reports'
     report=json.loads((folder/f'{mode}.log').read_text(encoding='utf-8-sig'))
@@ -197,7 +201,7 @@ if __name__=='__main__':
         dest=Path(tmp)/'holes.pdf'
         source=f'{host_alias()}:AppData/Local/SWOffline/fixtures/{fixture}/demo-复核/demo-复核.pdf'
         subprocess.run(['scp','-q','-o','BatchMode=yes',source,str(dest)],check=True)
-        if mode in ('a4part','engload'):check_a4(dest)
+        if mode in ('a4auto','a4part','engload'):check_a4(dest)
         else:check_sheet(dest,mode=='largepart',existing=mode in ('holes','engholes'),precise=mode in ('precision','profileload'))
         dest.replace(folder/f'{mode}.pdf')
     print('PASS',mode,'menu delivery, projections, hole groups and reopen')

@@ -35,17 +35,18 @@ namespace SWOffline {
         static void Require(bool condition,string reason){
             if(!condition)throw new InvalidDataException(reason);
         }
-        DialogResult Ask(string message,string action,string cancel="返回",bool discard=false,bool offerNotes=false){
+        DialogResult Ask(string message,string action,string cancel="返回",bool discard=false,bool offerNotes=false,bool offerA3=false){
             using(var form=new Form{Text=DraftTitle,Width=640,Height=discard?390:310,StartPosition=FormStartPosition.CenterParent,
                 MinimizeBox=false,MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog}){
                 var footer=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=56,Padding=new Padding(8),FlowDirection=FlowDirection.RightToLeft};
                 Button Add(string text,DialogResult result){
-                    var b=new Button{Text=text,Width=160,Height=32,DialogResult=result};
+                    var b=new Button{Text=text,Width=offerA3?142:160,Height=32,DialogResult=result};
                     footer.Controls.Add(b);return b;
                 }
                 form.CancelButton=Add(cancel,DialogResult.Cancel);
                 if(action!=null)Add(action,DialogResult.OK);
                 if(offerNotes)Add("确认基准并补孔注",DialogResult.Yes);
+                if(offerA3)Add("改用 GB-A3",DialogResult.Retry);
                 if(discard)Add("放弃并删除副本",DialogResult.Abort);
                 if(message.Length>170 || message.Count(ch=>ch=='\n')>3){
                     form.Height=Math.Min(560,Screen.FromControl(form).WorkingArea.Height-32);

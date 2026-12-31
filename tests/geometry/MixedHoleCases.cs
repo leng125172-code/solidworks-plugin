@@ -77,8 +77,23 @@ internal static class MixedHoleCases {
         assert(together.Length==1 && MatchNotes(together,new[]{Mark(1,text:"2X"+label)},20,0,true).Count==1,
             "same design group accepts either physical opening");
         Reject("B14",()=>MatchNotes(together,new[]{Mark(1)},20,0,true));
-        var seed=new ProfileStore(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString())).Load(
-            FilePath("../../../../../offline/templates.json")).profiles.First(a=>a.name=="GB-A3");
+        var store=new ProfileStore(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString()));
+        var factory=store.Load(FilePath("../../../../../offline/templates.json"));
+        var seed=factory.profiles.Single(a=>a.name=="GB-A3");
+        var portrait=factory.profiles.Single(a=>a.name=="GB-A4");
+        var normal=SheetPlan.Plate(factory,store.UsingSeed,80,50,8,null,out var paper,out var reason,out var offer);
+        assert(paper==portrait && normal.Scale==1 && normal.IsoScale==.8 && reason=="" && offer,"R1 A4 default");
+        var manual=SheetPlan.Plate(factory,false,80,50,8,null,out paper,out reason,out offer);
+        assert(paper==seed && manual.Scale==2 && !offer && reason=="","saved A3 respected");
+        var big=SheetPlan.Plate(factory,true,320,200,32,null,out paper,out reason,out offer);
+        assert(paper==seed && big.Scale==.5 && reason.Contains("A4") && !offer,"larger plate A3 explanation");
+        var mixed=SheetPlan.Plate(factory,true,120,90,20,bores,out paper,out reason,out offer);
+        assert(paper==seed && mixed.Scale>=.5 && !offer && reason.Contains("剖面"),"H13 A4 cuts fail then A3");
+        assert(factory.Default=="GB-A3" && factory.profiles.Count==2,"automatic selection does not write defaults");
+        factory.Default="GB-A4";
+        Reject("P02",()=>SheetPlan.Plate(factory,false,120,90,20,bores,out _,out _,out _));
+        factory.Default="GB-A3";
+        Reject("P02",()=>SheetPlan.Plate(factory,true,80000,50000,8000,null,out _,out _,out _));
         var standard=SheetPlan.WithCuts(120,90,20,420,297,seed.Zones(),true,1,bores,.75);
         assert(!seed.fourCorners && standard!=null && standard.Scale>=.5,"H13 standard GB-A3 preplan");
         var zones=CornerProfile.Create(seed,"H13").Zones();

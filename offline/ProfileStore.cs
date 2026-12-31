@@ -127,6 +127,7 @@ namespace SWOffline.Profiles {
         ProfileSet editable;
         bool upgrade;
         internal bool UpgradePending=>upgrade;
+        internal bool UsingSeed=>editable!=null && previous==null && backup==null;
         internal bool Restoring=>backup!=null;
         readonly DataContractJsonSerializer codec=new DataContractJsonSerializer(typeof(ProfileSet));
         public ProfileStore(string file){path=file;}

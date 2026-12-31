@@ -214,7 +214,7 @@ namespace SWOffline {
                 facts["delivery"]="blocked";
                 return;
             }
-            bool precise=control=="precision" || control=="profileload",large=control=="largepart",a4=control=="a4part",fromPart=control=="bundlepart" || control=="engtemplate" || control=="titleblock" || a4 || control=="partwindow" || control=="partpanel" || control=="partslots" || precise || large || control=="frompart";
+            bool precise=control=="precision" || control=="profileload",large=control=="largepart",a4=control=="a4part" || control=="a4auto",fromPart=control=="bundlepart" || control=="engtemplate" || control=="titleblock" || a4 || control=="partwindow" || control=="partpanel" || control=="partslots" || precise || large || control=="frompart";
             double factor=large?4:1;
             var signature=fromPart?"":Signature(view);
             var originalViews=fromPart?null:new PlateViews((IDrawingDoc)original).Positions();
@@ -393,7 +393,14 @@ namespace SWOffline {
             }
             int expected=tripleSlot?14:control=="dualslot" || control=="partslots"?12:(control=="panel" || control=="partpanel")?17:(control=="window" || control=="partwindow")?13:slot?(withNotes?11:8):stepped?(withNotes?16:11):withNotes?18:16;
             for(int step=fromPart || control=="dualslot" || control=="panel" || control=="window"?1:withNotes || previewOnly || control=="installedCoordinates"?2:slot?1:0;step<3;step++){
-                Run(withNotes?"确认基准并补孔注":"确认基准并预览");
+                // These historical A3 comparisons must exercise the explicit
+                // one-drawing override. They never count towards default A4.
+                var caption=withNotes?"确认基准并补孔注":"确认基准并预览";
+                if(control=="partslots" || control=="partwindow" || control=="partpanel" || control=="bundlepart"){
+                    Run("改用 GB-A3");
+                    Click(caption);
+                    facts["paperChoice"]="explicit-A3";
+                }else Run(caption);
                 WaitDone();
                 string originalNames;
                 if(control=="stepdrain" || control=="steppreview" || (stepped && !previewOnly)){
