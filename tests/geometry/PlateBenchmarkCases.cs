@@ -29,6 +29,49 @@ internal static class PlateBenchmarkCases {
         var tap=new Spec(Classify(0,10,new[]{new Wall(20,20,6.8,0,10)}).Single().Size,throughTap);
         assert(tap.Type==Kind.Through && tap.ThreadDepth==10 && !Expected(tap,1).Contains("<HOLE-DEPTH>"),
             "TC-TAP-03 no blind depth on through tap");
+        const string pilotRow="<MOD-DIAM> <hw-thrutapdrldia> <hw-thru>";
+        const string threadRow="<hw-threaddesc> - 6H <hw-thru>";
+        foreach(var (n,p,designation) in new[]{
+                (2d,.4,"M2"),(2.5,.45,"M2.5"),(3,.5,"M3"),(4,.7,"M4"),(5,.8,"M5"),(6,1,"M6"),
+                (8,1.25,"M8"),(10,1.5,"M10"),(12,1.75,"M12"),(16,2,"M16"),(20,2.5,"M20"),(24,3,"M24"),
+                (10,1.25,"M10X1.25"),(12,1.5,"M12X1.5")}){
+            // Synthetic pilot, deliberately independent of the thread lookup.
+            double d=n*.8;
+            var site=new HoleDesign.Site("T",20,20,new HoleProfile(15,new[]{new Section(0,15,d,d)}));
+            var record=new HoleDesign.Record(site,"Plate","R1",HoleDesign.Use.Thread,"T","6H",n,p,15);
+            HoleDesign.Group(new[]{site},new[]{record},"Plate","R1");
+            var size=new Spec(new Spec(Kind.Through,Side.Both,d,0,0),record);
+            string nominal=designation.Split('X')[0];
+            var (a,b)=PlateTapRows(size,4,pilotRow,threadRow,nominal+" - 6H 完全贯穿");
+            assert(a=="" && b.Contains("<hw-threaddesc>") &&
+                Expected(size,4)=="4X"+designation && LabelMatches(size,4,"4X"+designation,a,b),"TC-TAP-01 "+designation);
+            foreach(string wrong in new[]{designation,"4X"+designation+"贯穿","4X"+designation+"-6H",
+                    "4X"+designation+"<HOLE-DEPTH>15","4X"+designation+"X1.5","4X"+designation+"-LH"})
+                assert(!LabelMatches(size,4,wrong,a,b),"TC-TAP-01 reject "+wrong);
+            assert(!LabelMatches(size,4,"4X"+designation,a,b.Replace("<hw-threaddesc>",nominal)) &&
+                !LabelMatches(size,4,"4X"+designation,"<hw-threaddesc>",b),"TC-TAP-01 reject overrides");
+            if(designation!=nominal){
+                var fine=PlateTapRows(size,1,pilotRow,threadRow,designation+" - 6H 贯穿");
+                assert(fine.center=="<hw-threaddesc>" && LabelMatches(size,1,designation,"",fine.center) &&
+                    !LabelMatches(size,1,nominal,"",fine.center),"TC-TAP-05 linked fine pitch");
+            }
+        }
+        var tappedSite=new HoleDesign.Site("B",20,20,new HoleProfile(25,new[]{new Section(0,20,6.8,6.8)}));
+        var blindTap=new Spec(new Spec(Kind.Blind,Side.Front,6.8,0,20),
+            new HoleDesign.Record(tappedSite,"Plate","R1",HoleDesign.Use.Thread,"B","6H",8,1.25,16));
+        var rows=PlateTapRows(blindTap,1,"<MOD-DIAM><hw-tapdrldia><HOLE-DEPTH><hw-tapdrldepth>",
+            "<hw-threaddesc>-6H<HOLE-DEPTH><hw-threaddepth>","M8-6H<HOLE-DEPTH>16.00");
+        string blindLabel="M8<HOLE-DEPTH>16底孔<MOD-DIAM>6.80<HOLE-DEPTH>20";
+        assert(LabelMatches(blindTap,1,blindLabel,rows.above,rows.center) &&
+            !LabelMatches(blindTap,1,blindLabel.Replace("16","20"),rows.above,rows.center) &&
+            !LabelMatches(blindTap,1,blindLabel,rows.above.Replace("<hw-threaddepth>","16"),rows.center) &&
+            !LabelMatches(blindTap,1,blindLabel,rows.above,rows.center.Replace("<hw-tapdrldepth>","20")),
+            "TC-TAP-02 linked thread and drill depth");
+        foreach(string wrong in new[]{"M8X1.25-6H贯穿","M8-6H-LH贯穿","M8-5H贯穿","M8-6H深15","M8X1-6H贯穿"}){
+            bool blocked=false;
+            try{PlateTapRows(tap,1,pilotRow,threadRow,wrong);}catch(InvalidDataException){blocked=true;}
+            assert(blocked,"TC-TAP-03 ambiguous descriptor "+wrong);
+        }
         // BM-02 / TC-ERR-01: no Wizard, specified tolerance or design record.
         // The same pilot diameter must not determine the use of a hole.
         var plain=Classify(0,15,new[]{new Wall(35,30,5,0,15),new Wall(90,30,6.8,15,0)});

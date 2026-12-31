@@ -202,6 +202,11 @@ namespace SWOffline.Layout {
             var fit=Supplement(s);
             var side=s.Face==Side.Rear?"反面":"";
             if(s.Purpose==HoleDesign.Use.Thread){
+                if(BoundTap(s)){
+                    string spec="M"+Num(s.Nominal)+(DefaultPitch(s)?"":"X"+Num(s.Pitch));
+                    return (count>1?count+"X":"")+side+spec+(s.Type==Kind.Through?"":
+                        "<HOLE-DEPTH>"+Num(s.ThreadDepth)+"底孔<MOD-DIAM>"+Num(s.Pilot)+"<HOLE-DEPTH>"+Num(s.Depth)+fit);
+                }
                 // Require the native callout to carry the actual thread. Never
                 // replace a pilot diameter with a literal thread designation.
                 return (count>1?count+"X":"")+side+"M"+Num(s.Nominal)+"X"+Num(s.Pitch)+"-"+s.Tolerance+

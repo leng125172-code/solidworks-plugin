@@ -19,10 +19,28 @@ ROWS = {
     'H07': ('D6贯穿','D10Z10','UD15Z4'),
     'H08': ('锥孔D10/D8贯穿','锥度1:10'),
     'H09': ('D8贯穿销孔配合H7',),
-    'H10': ('M10X1.5-6H贯穿','底孔D8.50贯穿'),
-    'H11': ('M10X1.5-6HZ12','底孔D8.50Z16钻尖118°'),
+    'H10': ('M10',),
+    'H11': ('M10Z12','底孔D8.50Z16钻尖118°'),
     'H12': ('D8Z14','UD14Z4锥肩90°钻尖118°'),
 }
+
+# Only for explicitly requested, archived pre-P0 drawings. Never infer the
+# expected rule from the PDF being checked, or retry a P0 failure as legacy.
+LEGACY_THREADS = {
+    'H10': ('M10X1.5-6H贯穿','底孔D8.50贯穿'),
+    'H11': ('M10X1.5-6HZ12','底孔D8.50Z16钻尖118°'),
+}
+
+
+def shelf(site, elbow, lines, thread_format):
+    require(thread_format in ('p0','legacy'),'unknown H13 thread format')
+    # With 4 mm lettering the three characters M10 span about 5.3 mm.
+    # Retain the original minimum for all other notes and archived sheets.
+    minimum=5 if site=='H10' and thread_format=='p0' else 10
+    shelves=[(min(a[0],b[0]),max(a[0],b[0])) for a,b in lines
+             if abs(a[1]-b[1])<.05 and abs(a[0]-b[0])>minimum and min(dist(elbow,a),dist(elbow,b))<.1]
+    require(len(shelves)==1,site+' missing or ambiguous shelf')
+    return shelves[0]
 
 
 def consume_ring(arcs, centre, site):
@@ -90,12 +108,9 @@ def glyphs(strokes, site):
     return tokens
 
 
-def check_rows(site, elbow, lines, words):
-    shelves=[(min(a[0],b[0]),max(a[0],b[0])) for a,b in lines
-             if abs(a[1]-b[1])<.05 and abs(a[0]-b[0])>10 and min(dist(elbow,a),dist(elbow,b))<.1]
-    require(len(shelves)==1,site+' missing or ambiguous shelf')
-    left,right=shelves[0]
-    expected=ROWS[site]
+def check_rows(site, elbow, lines, words, *, thread_format='p0'):
+    left,right=shelf(site,elbow,lines,thread_format)
+    expected=LEGACY_THREADS[site] if thread_format=='legacy' and site in LEGACY_THREADS else ROWS[site]
     rows=[[] for _ in range(max(2,len(expected)))]
     for word,(x0,y0,x1,y1) in words:
         if not left<=(x0+x1)/2<=right:
@@ -114,7 +129,7 @@ def check_rows(site, elbow, lines, words):
         require(value==(expected[i] if i<len(expected) else ''),f'{site} wrong printed row {i+1}: {value}')
 
 
-def check_all(leaders, lines, words):
+def check_all(leaders, lines, words, *, thread_format='p0'):
     require(set(leaders)==set(ROWS),'missing H13 leader')
     for site,(_,elbow) in leaders.items():
-        check_rows(site,elbow,lines,words)
+        check_rows(site,elbow,lines,words,thread_format=thread_format)

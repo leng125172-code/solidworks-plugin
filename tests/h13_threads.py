@@ -1,10 +1,10 @@
 """Check the actual two tap callouts at their native leader shelves on H13."""
 import re
-from math import dist
 from xml.etree import ElementTree as ET
 import subprocess
 
 from check_drawing import require
+from h13_callouts import check_rows, shelf
 
 
 def pdf_words(raw):
@@ -18,19 +18,22 @@ def pdf_words(raw):
             for node in page.findall('.//{*}word')]
 
 
-def check_threads(leaders, lines, words):
-    # Poppler reports the diameter and depth glyphs as vectors on this
-    # installation. Check text order here, and linked dimensions in CAD.
+def check_threads(leaders, lines, words, *, thread_format='p0'):
+    # P0 requires actual vector depth and diameter symbols even for a
+    # threads-only audit. The two depths cannot be verified from text alone.
+    if thread_format=='p0':
+        for site in ('H10','H11'):
+            check_rows(site,leaders[site][1],lines,words)
+        return
+    require(thread_format=='legacy','unknown H13 thread format')
+    # Preserve the text-only audit for archived pre-P0 evidence. The full
+    # historical audit additionally calls check_all(...,thread_format='legacy').
     for site, extent, drill in (
         ('H10', '贯穿', '贯穿'),
         ('H11', '12', '16钻尖118°'),
     ):
         _, elbow = leaders[site]
-        shelves = [(min(a[0], b[0]), max(a[0], b[0])) for a,b in lines
-                   if abs(a[1]-b[1]) < .05 and abs(a[0]-b[0]) > 10
-                   and min(dist(elbow,a),dist(elbow,b)) < .1]
-        require(len(shelves)==1, site+' missing or ambiguous shelf')
-        left, right = shelves[0]
+        left, right = shelf(site,elbow,lines,thread_format)
         rows = [[], []]
         for text,(x0,y0,x1,y1) in words:
             if not left <= (x0+x1)/2 <= right:

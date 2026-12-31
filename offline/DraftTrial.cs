@@ -984,8 +984,10 @@ namespace SWOffline {
                         var shot=DisplayReader.Read(d13);
                         var tap=shot.Text.Where(t=>t.Text.Contains("M10")).ToArray();
                         var pilot=shot.Text.Where(t=>t.Text.Contains("底孔")).ToArray();
-                        Check(shot.Issues.Count==0 && tap.Length==1 && pilot.Length==1 &&
-                            tap[0].RawPosition[1]>pilot[0].RawPosition[1],site+"ThreadAbovePilot");
+                        Check(shot.Issues.Count==0 && tap.Length==1 && (site=="H10"?
+                            pilot.Length==0 && BoreNotes.Label(d13)=="M10":
+                            pilot.Length==1 && tap[0].RawPosition[1]>pilot[0].RawPosition[1] &&
+                            !tap[0].Text.Contains("1.5") && !tap[0].Text.Contains("6H")),site+"ThreadDisplay");
                         threadSites.Add(site);
                     }
                     return FormattableString.Invariant($"{circle13[0]*1000:0.###},{circle13[1]*1000:0.###},{circle13[6]*2000:0.###}");

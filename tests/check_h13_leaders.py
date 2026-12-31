@@ -81,11 +81,11 @@ if __name__=='__main__':
     import argparse
     args=argparse.ArgumentParser(description=__doc__)
     args.add_argument('directory',type=Path)
-    args.add_argument('--threads',action='store_true',help='check H10/H11 text above and below each shelf')
+    args.add_argument('--threads',action='store_true',help='check H10 single thread row and H11 thread and pilot rows')
     args.add_argument('--callouts',action='store_true',help='check all twelve H13 callouts including vector symbols')
     options=args.parse_args()
     print(verify_run(options.directory,threads=options.threads,callouts=options.callouts), 'exterior leaders checked')
     if options.callouts:
         print('H01-H12 printed symbols, wording and row order checked')
     if options.threads:
-        print('H10/H11 thread above pilot checked in delivered PDF')
+        print('H10 through and H11 blind thread callouts checked in delivered PDF')

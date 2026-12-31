@@ -350,8 +350,8 @@ RejectProfile(new Cut(0,12,10,10),new Cut(12,20,10,0));
     Assert(labels.GroupBy(x=>x).Count()==4,"native bore grouping preserves fit");
     Assert(BoreGeometry.Expected(labels[0],2)=="2X<MOD-DIAM>8贯穿","plain quantity");
     Assert(BoreGeometry.Expected(labels[1],1)=="<MOD-DIAM>8贯穿销孔配合H7","pin fit");
-    Assert(BoreGeometry.Expected(labels[2],1)=="反面M10X1.5-6H<HOLE-DEPTH>12<MOD-DIAM>8.5<HOLE-DEPTH>16","rear tap and pilot");
-    Assert(BoreGeometry.Expected(labels[3],1)=="M10X1.5-6H贯穿","through tap");
+    Assert(BoreGeometry.Expected(labels[2],1)=="反面M10<HOLE-DEPTH>12底孔<MOD-DIAM>8.5<HOLE-DEPTH>16","rear tap and pilot");
+    Assert(BoreGeometry.Expected(labels[3],1)=="M10","through tap");
     RejectRow("SWP_Hole_4",Get("SWP_Hole_4").Replace("6H","6h"));
     void RejectRow(string key,string replacement){
         try{HoleSchedule.Read(k=>k==key?replacement:Get(k),cfg,4);Assert(false,"accepted schedule "+key+" "+replacement);}

@@ -4,6 +4,79 @@ using System.Linq;
 
 namespace SWOffline.Layout {
     internal sealed partial class BoreGeometry {
+        // Only compare against a pitch already bound to this hole. No lookup
+        // from drill diameter, nominal alone, a feature name, or a file name.
+        static bool DefaultPitch(Spec s){
+            switch(s.Nominal){
+                case 2: return s.Pitch==.4;
+                case 2.5: return s.Pitch==.45;
+                case 3: return s.Pitch==.5;
+                case 4: return s.Pitch==.7;
+                case 5: return s.Pitch==.8;
+                case 6: return s.Pitch==1;
+                case 8: return s.Pitch==1.25;
+                case 10: return s.Pitch==1.5;
+                case 12: return s.Pitch==1.75;
+                case 16: return s.Pitch==2;
+                case 20: return s.Pitch==2.5;
+                case 24: return s.Pitch==3;
+                default: return false;
+            }
+        }
+
+        internal static bool BoundTap(Spec s)=>s.Purpose==HoleDesign.Use.Thread &&
+            !String.IsNullOrWhiteSpace(s.Basis) && s.Tolerance=="6H" &&
+            s.Nominal>s.Pilot && s.Pilot>0 && s.Pitch>0 && s.Pitch<s.Nominal &&
+            s.ThreadDepth>0 && (s.Type==Kind.Through?s.ThreadDepth==s.Stock:
+                s.Type==Kind.Blind && s.ThreadDepth<=s.Depth && s.Depth<s.Stock);
+
+        // The descriptor must remain live. A descriptor which SOLIDWORKS
+        // renders with an explicit coarse pitch cannot safely be shortened
+        // using static text. Fail instead of hiding a stale value.
+        internal static (string above,string center) PlateTapRows(Spec s,int count,
+            string drill,string tap,string displayed){
+            if(count<1 || !BoundTap(s) || Definition(s,drill,tap+Supplement(s))!=Rows.PilotFirst)
+                throw new InvalidDataException("H41 缺少螺纹设计依据或关联变量。");
+            var text=NormalizeTap(Compact(displayed).Replace("×","X").Replace("x","X"));
+            var nominal="M"+Num(s.Nominal);
+            var pitch="X"+Num(s.Pitch);
+            var descriptor="<hw-threaddesc>";
+            bool Renders(string size){
+                string stem=size+"-6H";
+                if(!text.StartsWith(stem,StringComparison.Ordinal))return false;
+                string rest=text.Substring(stem.Length);
+                return s.Type==Kind.Through?rest=="贯穿" || rest=="完全贯穿":
+                    rest=="<HOLE-DEPTH>"+Num(s.ThreadDepth);
+            }
+            if(Renders(nominal)){
+                if(!DefaultPitch(s))descriptor+=pitch;
+            }else if(DefaultPitch(s) || !Renders(nominal+pitch)){
+                throw new InvalidDataException("H41 螺纹规格与设计或模板不符，请核对螺距、旋向及等级。");
+            }
+            var prefix=(count>1?count+" x ":"")+(s.Face==Side.Rear?"反面 ":"");
+            if(s.Type==Kind.Through)return ("",prefix+descriptor);
+            return (prefix+descriptor+" <HOLE-DEPTH> <hw-threaddepth>",
+                "底孔 "+drill+(Supplement(s).Length==0?"":" "+Supplement(s)));
+        }
+
+        internal static string NormalizeTap(string label){
+            return System.Text.RegularExpressions.Regex.Replace(label.Replace("完全贯穿","贯穿"),
+                @"(?<![0-9.])([0-9]+)\.([0-9]*?)0+(?![0-9.])",m=>m.Groups[1].Value+
+                (m.Groups[2].Length==0?"":"."+m.Groups[2].Value));
+        }
+        internal static bool PlateTapMatches(Spec s,int count,string label,string upper,string lower){
+            if(!BoundTap(s) || label!=Expected(s,count))return false;
+            var prefix=(count>1?count+"X":"")+(s.Face==Side.Rear?"反面":"");
+            var a=Compact(upper);
+            var b=Compact(lower);
+            var row=(s.Type==Kind.Through?b:a).Replace("×","X").Replace("x","X");
+            var tail=s.Type==Kind.Through?"":"<HOLE-DEPTH><hw-threaddepth>";
+            var descriptor=prefix+"<hw-threaddesc>";
+            if(row!=descriptor+tail && (DefaultPitch(s) || row!=descriptor+"X"+Num(s.Pitch)+tail))
+                return false;
+            return s.Type==Kind.Through?a=="":b=="底孔<MOD-DIAM><hw-tapdrldia><HOLE-DEPTH><hw-tapdrldepth>"+Supplement(s);
+        }
+
         // Strictly match the definition, not just the current rendered numbers.
         // A GB thread may precede its pilot, while ISO presents the pilot first.
         enum Rows { Invalid, Pin, Straight, Thread, ThreadFirst, PilotFirst }
@@ -239,13 +312,13 @@ namespace SWOffline.Layout {
             if(count<1 || String.IsNullOrEmpty(label))return false;
             if(s.Purpose==HoleDesign.Use.Plain)
                 return label==Expected(s,count) && PlainVariablesMatch(s,count,upper,lower);
+            if(s.Purpose==HoleDesign.Use.Thread)label=NormalizeTap(label);
+            if(PlateTapMatches(s,count,label,upper,lower))return true;
+            // Existing drawings may retain the full native Wizard layout.
             var order=Definition(s,upper,lower);
             if(order==Rows.Invalid)return false;
             if(order==Rows.Pin)return label==Expected(s,count);
             string prefix=(count>1?count+"X":"")+(s.Face==Side.Rear?"反面":"");
-            label=System.Text.RegularExpressions.Regex.Replace(label.Replace("完全贯穿","贯穿"),
-                @"(?<![0-9.])([0-9]+)\.([0-9]*?)0+(?![0-9.])",m=>m.Groups[1].Value+
-                (m.Groups[2].Length==0?"":"."+m.Groups[2].Value));
             string thread="M"+Num(s.Nominal)+"X"+Num(s.Pitch);
             string end=s.Type==Kind.Through?"贯穿":"<HOLE-DEPTH>"+Num(s.ThreadDepth);
             string pilot="<MOD-DIAM>"+Num(s.Pilot)+(s.Type==Kind.Through?"贯穿":"<HOLE-DEPTH>"+Num(s.Depth));

@@ -83,3 +83,37 @@ class PrintedHoles(unittest.TestCase):
             check_rows('H09',(0,0),shelf+top,[word(9,-2.5,'8贯穿')])
         with self.assertRaises(ValueError):
             check_rows('H01',(0,0),shelf,[word(1,-2.5,'D8贯穿')])
+
+    def test_through_tap_has_only_the_designation(self):
+        shelf=[((0,0),(38,0))]
+        designation=[word(2,-2.5,'M10')]
+        check_rows('H10',(0,0),shelf,designation)
+        for extras in (depth(9,-2.5),dia(13,2.5),depth(9,2.5)):
+            with self.assertRaises(ValueError):
+                check_rows('H10',(0,0),shelf+extras,designation)
+        for extra in (word(1,2.5,'底孔8.50贯穿'),word(8,-2.5,'×1.5'),word(8,-2.5,'-6H')):
+            with self.assertRaises(ValueError):
+                check_rows('H10',(0,0),shelf,designation+[extra])
+        archived=[word(2,-2.5,'M10×1.5–6H完全贯穿'),word(1,2.5,'底孔'),word(14,2.5,'8.50贯穿')]
+        lines=shelf+dia(10,2.5)
+        check_rows('H10',(0,0),lines,archived,thread_format='legacy')
+        with self.assertRaises(ValueError):
+            check_rows('H10',(0,0),lines,archived)
+
+    def test_blind_tap_native_depth_diameter_and_legacy_are_distinct(self):
+        shelf=[((0,0),(52,0))]
+        words=[word(2,-2.5,'M10'),word(26,-2.5,'12'),word(2,2.5,'底孔'),
+               word(14,2.5,'8.50'),word(27,2.5,'16钻尖118°')]
+        lines=shelf+depth(23,-2.5)+dia(10,2.5)+depth(24,2.5)
+        check_rows('H11',(0,0),lines,words)
+        archived=[word(2,-2.5,'M10X1.5-6H')]+words[1:]
+        check_rows('H11',(0,0),lines,archived,thread_format='legacy')
+        for fmt,labels in [('p0',archived),('legacy',words),('auto',words)]:
+            with self.assertRaises(ValueError):
+                check_rows('H11',(0,0),lines,labels,thread_format=fmt)
+        for bad in (lines[0:1]+lines[5:],shelf+depth(23,-2.5)+depth(24,2.5),
+                    lines[:-4],lines+depth(30,2.5)):
+            with self.assertRaises(ValueError):
+                check_rows('H11',(0,0),bad,words)
+        with self.assertRaisesRegex(ValueError,'vector'):
+            check_rows('H11',(0,0),shelf,[word(2,-2.5,'M10Z12'),word(2,2.5,'底孔D8.50Z16钻尖118°')])

@@ -106,7 +106,7 @@ internal static class AxialCases {
             var review=new BoreGeometry{X=axis.X,Y=axis.Y,Size=scheduled}.TipReview();
             assert(review.Contains("螺纹有效深 12，直壁深 16，钻尖 118°，总深 18.553658，余厚 1.446342 mm"),"H11 review");
             assert(BoreGeometry.Expected(scheduled,1)==(sign<0?"":"反面")+
-                "M10X1.5-6H<HOLE-DEPTH>12<MOD-DIAM>8.5<HOLE-DEPTH>16钻尖118°","scheduled drill tap");
+                "M10<HOLE-DEPTH>12底孔<MOD-DIAM>8.5<HOLE-DEPTH>16钻尖118°","scheduled drill tap");
         }
         Ring End(double z,double d)=>new Ring(-7.5,19.25,z,d);
         var entry=new Wall(End(13.7,10.5),End(10.123456,10.5));

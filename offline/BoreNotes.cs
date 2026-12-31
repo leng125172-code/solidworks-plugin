@@ -129,6 +129,26 @@ namespace SWOffline.Layout {
                 var above=note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition);
                 int central=(int)swDimensionTextParts_e.swDimensionTextPrefix;
                 var native=note.GetText((int)swDimensionTextParts_e.swDimensionTextPrefixDefinition);
+                if(BoundTap(bore.Size)){
+                    if(!String.IsNullOrWhiteSpace(note.GetText(belowDef)) ||
+                       !String.IsNullOrWhiteSpace(note.GetText(below)))
+                        throw new InvalidDataException($"H41 X={bore.X} Y={bore.Y} 原生孔注下行已有内容。");
+                    (string above,string center) compact;
+                    try{compact=PlateTapRows(bore.Size,count,above,native,note.GetText(central));}
+                    catch(InvalidDataException ex){
+                        throw new InvalidDataException($"H41 X={bore.X} Y={bore.Y} "+ex.Message.Substring(4),ex);
+                    }
+                    note.SetText((int)swDimensionTextParts_e.swDimensionTextCalloutAbove,compact.above);
+                    note.SetText(central,compact.center);
+                    doc.ForceRebuild3(false);
+                    var head=note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition);
+                    var centerDefinition=note.GetText((int)swDimensionTextParts_e.swDimensionTextPrefixDefinition);
+                    var tail=note.GetText(belowDef);
+                    if(!String.IsNullOrWhiteSpace(tail) || !PlateTapMatches(bore.Size,count,
+                       NormalizeTap(Label(note)),head,LowerDefinition(head,centerDefinition,tail)))
+                        throw new InvalidDataException($"H41 X={bore.X} Y={bore.Y} 螺纹规格或深度与关联定义不符。");
+                    return note;
+                }
                 if(!String.IsNullOrWhiteSpace(native) && String.IsNullOrWhiteSpace(note.GetText(belowDef)) &&
                     String.IsNullOrWhiteSpace(note.GetText(below)) && ValidDefinition(bore.Size,above,native+supplement)){
                     bool swap=count==1 && bore.Size.Face!=Side.Rear && native.Contains("<hw-threaddesc>");
