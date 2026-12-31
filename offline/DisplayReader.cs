@@ -15,7 +15,7 @@ namespace SWOffline {
         }
         public sealed class Snapshot {
             public int BlankSlots;
-            internal double[] NoteExtent;
+            internal double[] NoteExtent,NoteLeader;
             public readonly List<Fragment> Text = new List<Fragment>();
             public readonly List<double[]> Lines = new List<double[]>();
             public readonly List<string> Issues = new List<string>();
@@ -33,6 +33,8 @@ namespace SWOffline {
                 if(note!=null){
                     data.NoteExtent=note.GetExtent() as double[];
                     if(data.NoteExtent==null)data.Issues.Add("missing-note-extent");
+                    var ann=(IAnnotation)note.GetAnnotation();
+                    if(ann.GetLeaderCount()==1)data.NoteLeader=ann.GetLeaderPointsAtIndex(0) as double[];
                 }
                 int textCount = api.GetTextCount(), lineCount = api.GetLineCount();
                 if (textCount <= 0) data.Issues.Add("missing-text");

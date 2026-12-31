@@ -78,8 +78,8 @@ namespace SWOffline.Layout {
     // Only predict the translation of the text. SOLIDWORKS can change the
     // leader and flip the text, so every shortlisted move still needs a rebuild.
     internal static class CalloutSearch {
-        // INote.GetExtent returns two corners in sheet metres. Preserve the
-        // complete text block, including whitespace between the two rows.
+        // INote.GetExtent can include the diagonal leader. Keep the full
+        // envelope unless its lower right corner is verified as the arrow.
         internal static Footprint NoteBounds(double[] box){
             if(box==null || box.Length!=6 || !box.All(Point.Finite))return null;
             var w=(box[3]-box[0])*1000;
@@ -89,6 +89,35 @@ namespace SWOffline.Layout {
             if(w<=0 || h<=0 || !Point.Finite(w) || !Point.Finite(h) ||
                 !Point.Finite(x) || !Point.Finite(y))return null;
             return new Footprint(new Point(x,y),w,h,0);
+        }
+
+        internal static Footprint LinkedText(Footprint box,double[] leader,
+            (Point Origin,double Height)[] text,out Footprint diagonal){
+            diagonal=null;
+            if(box==null || leader==null || leader.Length<6 || leader.Length%3!=0 ||
+                !leader.All(Point.Finite) || text==null || text.Length<2 ||
+                text.Any(t=>!Point.Finite(t.Height) || t.Height<=0))return box;
+            double left=box.Low(true),right=box.High(true),bottom=box.Low(false),top=box.High(false);
+            double h=text.Max(t=>t.Height);
+            Point At(int k)=>new Point(leader[k]*1000,leader[k+1]*1000);
+            bool Arrow(Point p)=>Math.Abs(p.X-right)<.5 && Math.Abs(p.Y-bottom)<.5;
+            int end=leader.Length-3;
+            if(Arrow(At(0))==Arrow(At(end)))return box;
+            int tip=Arrow(At(0))?0:end;
+            var head=At(tip);
+            var bend=At(tip==0?3:end-3);
+            // Only a left-hand, two-row shelf with text on both sides of
+            // the bend height. No part of the shelf can point back at the tip.
+            if(bend.X<=left || bend.X+2*h>=right || bend.Y<=bottom+h || bend.Y>=top ||
+                text.Any(t=>t.Origin.X<left-.5 || t.Origin.X>bend.X || t.Origin.Y<bottom-.5 || t.Origin.Y>top+.5) ||
+                !text.Any(t=>t.Origin.Y>bend.Y) || !text.Any(t=>t.Origin.Y<bend.Y))return box;
+            for(int k=0;k<=end;k+=3)if(k!=tip && At(k).X>bend.X+.01)return box;
+            // Retain both rows, their gap, a full character beyond the
+            // shoulder and at least the reflected upper half of the block.
+            double low=Math.Max(bottom,Math.Min(2*bend.Y-top,text.Min(t=>t.Origin.Y-t.Height)));
+            double high=bend.X+h;
+            diagonal=Footprint.Segment(head,bend);
+            return new Footprint(new Point((left+high)/2,(low+top)/2),high-left,top-low,0);
         }
 
         // Seed a small number of separate rows in paper millimeters. For

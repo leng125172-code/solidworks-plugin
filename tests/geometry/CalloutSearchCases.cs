@@ -15,6 +15,24 @@ internal static class CalloutSearchCases {
             CalloutSearch.NoteBounds(new[]{.3,0,0,.2,.2,0})==null &&
             CalloutSearch.NoteBounds(new[]{0d,0,0,double.MaxValue,.2,0})==null,
             "invalid note envelopes cannot grant clearance");
+        var all=CalloutSearch.NoteBounds(new[]{.05845,.17035,0,.11930,.19381,0});
+        var leader127=new[]{.11937,.17013,0,.07427,.18697,0};
+        var rows127=new[]{(new Point(58.5,190),3.5),(new Point(58.5,183.5),3.5)};
+        var block=CalloutSearch.LinkedText(all,leader127,rows127,out var diag);
+        assert(block.High(true)<85 && block.Low(false)<=180 && block.High(false)>=193.8 &&
+            block.Conflicts(Box(65,187,1,1),.25) && !block.Conflicts(Box(110,174,2,2),.25) &&
+            diag.Conflicts(Box(110,174,2,2),.25),"R127 text clears the plate while the diagonal remains protected");
+        var backwards=leader127.Skip(3).Concat(leader127.Take(3)).ToArray();
+        assert(CalloutSearch.LinkedText(all,backwards,rows127,out var backLine).High(true)==block.High(true) &&
+            backLine!=null,"either order of linked note leader endpoints");
+        foreach(var points in new[]{null,new double[3],new double[6],new[]{.11,.17,0,.074,.19,0},
+            new[]{.11937,.17013,0,.07427,.18697,0,.099,.18697,0},new[]{double.NaN,.1,0,.15,.2,0}})
+            assert(CalloutSearch.LinkedText(all,points,rows127,out var line127)==all && line127==null,
+                "unverified or folded leader keeps the full envelope");
+        assert(CalloutSearch.LinkedText(all,leader127,rows127.Take(1).ToArray(),out _)==all &&
+            CalloutSearch.LinkedText(all,leader127,new[]{rows127[0],(new Point(80,182),3.5)},out _)==all &&
+            CalloutSearch.LinkedText(all,leader127,new[]{rows127[0],rows127[0]},out _)==all,
+            "one row or text beyond the shoulder cannot reduce the protected area");
         var upper=new[]{Box(68,80.40,22,4)};
         bool Crowded(double x,double y,double h=4,double gap=.75)=>
             CalloutSearch.CrowdedRows(upper,new[]{Box(x,y,17,h)},gap);

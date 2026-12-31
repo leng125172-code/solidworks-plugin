@@ -37,7 +37,12 @@ namespace SWOffline.Layout {
                 if(box==null || data.Text.Count==0 ||
                     data.Text.Any(t=>!Point.Finite(t.RawAngle) || Math.Abs(t.RawAngle)>1e-6 || t.Inverted!=0))
                     Review.Add("unsupported-note-extent");
-                else Text.Add(box);
+                else {
+                    Text.Add(CalloutSearch.LinkedText(box,data.NoteLeader,
+                        data.Text.Select(f=>(new Point(f.RawPosition[0]*1000,f.RawPosition[1]*1000),f.RawHeight*1000))
+                            .ToArray(),out var diagonal));
+                    if(diagonal!=null)Lines.Add(diagonal);
+                }
             }else foreach(var f in data.Text){
                 if(f.ReferencePosition!=1 || f.Inverted!=0 || !Point.Finite(f.RawWidth) || f.RawWidth<=0){
                     Review.Add("unsupported-anchor-or-width");continue;
