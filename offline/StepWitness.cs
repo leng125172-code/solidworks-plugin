@@ -132,6 +132,22 @@ namespace SWOffline.Layout {
             }
             return items.ToArray();
         }
+        // Small through diameters have long labels. SW may centre the text
+        // across its own extension lines even when other labels are clear.
+        // Keep every fragment together, either between or beyond both lines.
+        internal static bool ClearDiameter(IReadOnlyList<Footprint> text,bool horizontal,
+            double center,double paperDiameter,double gap){
+            if(text.Count==0 || !(paperDiameter>0) || !(gap>=0))return false;
+            double lo=text.Min(f=>f.Low(horizontal)),hi=text.Max(f=>f.High(horizontal));
+            double left=center-paperDiameter/2,right=center+paperDiameter/2;
+            return hi<left-gap || lo>right+gap || lo>left+gap && hi<right-gap;
+        }
+        internal static Point[] OuterPositions(Point origin,bool horizontal,double paperDiameter){
+            var along=horizontal?new Point(1,0):new Point(0,1);
+            // The section label normally occupies the negative end of the line.
+            return new[]{12d,16,20}.SelectMany(extra=>new[]{1,-1}.Select(sign=>
+                origin+along*(sign*(paperDiameter/2+extra)))).ToArray();
+        }
         internal static bool DiameterText(string[] fragments,double metres,bool through){
             if(fragments==null || fragments.Length==0 || fragments.Any(string.IsNullOrWhiteSpace) ||
                 fragments.Count(s=>s.Any(char.IsDigit))!=1)return false;

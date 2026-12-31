@@ -80,6 +80,19 @@ internal static class StepWitnessCases {
             assert(target.Scale==1 && target.Box.Inside(target.Center,180,80,0) &&
                 !target.Box.Inside(target.Center,179,80,0),"section reserves H07 dimension rails");
         }
+        foreach(bool horizontal in new[]{true,false}){
+            var start=new Point(90,120);
+            double midpoint=horizontal?start.X:start.Y;
+            Footprint Label(Point p,double span)=>new Footprint(p,span,4,horizontal?0:Math.PI/2);
+            bool Fits(params Footprint[] labels)=>StepWitness.ClearDiameter(labels,horizontal,midpoint,6,.75);
+            assert(!Fits() && !Fits(Label(start,14)) && !Fits(Label(start,4.6)) &&
+                Fits(Label(start,4.4)),"through text must clear both lines and configured margin");
+            var choices=StepWitness.OuterPositions(start,horizontal,6);
+            assert(choices.Length==6 && choices.All(p=>Fits(Label(p,15))) &&
+                choices.All(p=>horizontal?p.Y==start.Y:p.X==start.X),"outside candidates stay on native dimension line");
+            assert(!Fits(Label(choices[0],3),Label(choices[1],3)),"split fragments cannot straddle extension lines");
+            assert(!Fits(Label(start,3),Label(choices[1],3)),"suffix not checked in isolation");
+        }
         assert(StepWitness.DiameterText(new[]{"<MOD-DIAM>","6","贯穿"},.006,true),"linked through display");
         foreach(var text in new[]{"6贯穿","<MOD-DIAM>6","<MOD-DIAM>60贯穿","<MOD-DIAM>6贯穿贯穿"})
             assert(!StepWitness.DiameterText(new[]{text},.006,true),"incorrect step text "+text);

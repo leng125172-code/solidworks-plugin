@@ -64,8 +64,15 @@ namespace SWOffline {
                 facts["stage"]=key+"Read";
                 var dims=PlateCoordinates.Axis(views.Main,axis);
                 facts[key]=string.Join(",",dims.Select(d=>BoreGeometry.Mm(d.GetDimension2(0).SystemValue)));
-                facts[key+"Refs"]=string.Join("/",dims.Select(d=>
-                    string.Join("+",((IAnnotation)d.GetAnnotation()).GetAttachedEntityTypes() as int[] ?? Array.Empty<int>())));
+                // SW 2021 may return an empty type list on an ordinate. Inspect
+                // the actual entities that MatchesAxis subsequently verifies.
+                facts[key+"Refs"]=string.Join("/",dims.Select(d=>{
+                    var refs=((IAnnotation)d.GetAnnotation()).GetAttachedEntities3() as object[];
+                    Check(refs!=null && refs.Length>0 && refs.All(e=>e is IEdge || e is ISketchSegment),
+                        key+"RefType");
+                    return string.Join("+",refs.Select(e=>e is IEdge?(int)swSelectType_e.swSelEDGES:
+                        (int)swSelectType_e.swSelSKETCHSEGS));
+                }));
                 facts[key+"Overrides"]=dims.Count(d=>d.GetOverride()).ToString();
                 return facts[key];
             }

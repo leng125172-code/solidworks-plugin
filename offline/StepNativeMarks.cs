@@ -162,8 +162,16 @@ namespace SWOffline.Layout {
                     return item.Diameter?StepWitness.DiameterText(parts,dim.SystemValue,item.Through):
                         parts.Length==1 && NominalText.Matches(parts[0],dim.SystemValue);
                 }
+                bool throughLabel=item.Diameter && item.Through;
+                var midpoint=axis.Paper(item.Center*layout.Scale,0);
+                bool ClearLabel(Mark mark)=>!throughLabel || StepWitness.ClearDiameter(mark.Text,horizontal,
+                    horizontal?midpoint.X:midpoint.Y,item.Value*layout.Scale,gap);
                 var existing=PlateCoordinates.All(v).Where(Attached).ToArray();
-                if(existing.Length==1 && Correct(existing[0]))continue;
+                if(existing.Length==1 && Correct(existing[0])){
+                    if(throughLabel)Check(ClearLabel(new Mark(existing[0],DisplayReader.Read(existing[0]))),
+                        "贯穿孔直径文字与自身尺寸界线冲突，请将文字移至界线外。");
+                    continue;
+                }
                 Check(create && existing.Length==0,"已有剖面深度或直径缺失、重复、被覆盖或引用不符。");
                 double scale=layout.Scale;
                 bool mixedDepth=cut.MixedAxialBores.Contains(id) && !item.Diameter && !item.Angular;
@@ -206,10 +214,11 @@ namespace SWOffline.Layout {
                     }
                     doc.ForceRebuild3(false);
                     Check(Attached(mark) && Correct(mark),"剖面尺寸、直径符号或贯穿状态不符，请检查模板精度。");
-                    var endsOutside=item.Diameter || item.Angular || mixedDepth?null:
+                    var endsOutside=throughLabel?StepWitness.OuterPositions(pos,horizontal,item.Value*scale):
+                        item.Diameter || item.Angular || mixedDepth?null:
                         DrillLayout.EndLabels(cut,id,axis,DrillLayout.Rail(cut,id,item.Index+(shoulder?1:0),scale),thickness,scale,item.Rear);
                     if(!LayeredMarks.Arrange(doc,mark,fixedMarks,others,zones,gap,Position(1)-pos,
-                        mixedDepth?lanes.Skip(1).Select(t=>t-lanes[0]).ToArray():new[]{2d,4,-2},owner,endLabels:endsOutside))warnings++;
+                        mixedDepth?lanes.Skip(1).Select(t=>t-lanes[0]).ToArray():new[]{2d,4,-2},owner,inside:ClearLabel,endLabels:endsOutside))warnings++;
                     Check(Attached(mark) && Correct(mark),"移动后尺寸或实体引用已变化。");
                 }finally{
                     doc.ClearSelection2(true);
