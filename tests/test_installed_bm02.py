@@ -86,6 +86,16 @@ def compound_sheet(cross=False):
 
 
 class BM02PDF(unittest.TestCase):
+    def test_linked_notes_without_shelves_report_both_sites_in_one_pass(self):
+        lines,words=compound_sheet()
+        for mode in bm.COMPOUND:
+            for missing in [(35,), (90,), (35,90)]:
+                omitted={((36,y),(60,y)) for x,y in [(35,116),(90,104)] if x in missing}
+                with self.assertRaises(ValueError) as failure:
+                    bm.check_callouts([line for line in lines if line not in omitted],words,mode)
+                self.assertEqual(str(failure.exception).splitlines(),
+                    [f'Unverified drawing trial: TC-TAP-04 X{x} missing or repeated shelf' for x in missing])
+
     def test_compound_requires_both_pilots_rims_and_thread_arcs(self):
         lines,words=compound_sheet()
         for mode in bm.COMPOUND:

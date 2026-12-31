@@ -1436,6 +1436,33 @@
       "bm02DatumPrompt": "verified",
       "bm02Source": "unchanged",
       "entryPoint": "SLDPRT"
+    },
+    {
+      "round": 129,
+      "mode": "engbm02compoundpart",
+      "result": "failed-compound-pdf",
+      "productCommit": "8f9c5e340a48210a8f05e2b3964659f4f005a283",
+      "controllerCommit": "8f9c5e340a48210a8f05e2b3964659f4f005a283",
+      "runId": "f5ac4145850546b69d0389ccbe916dab",
+      "fixtureId": "fb6d65413ddc4e74bac9ca27f67505f4",
+      "sha256": {
+        "receipt": "5f96800274eb217ac816e6bd805c02c6725db7bdc80e99d923bc222789dce8eb",
+        "package": "4e1622b803ba9e6a62837274aab90d9e29c748d205a770bf88b84bf041e6048b",
+        "plugin": "6f9b272613b0b681a0a8093610a2279d9f0167aa50f44d89c11a0b1275633552",
+        "template": "d9a98e78c5c3eb0a2b9e158db307437973f5270391da3b5808b99a1332234572",
+        "probe": "bce5d93513705edaa3390b347212948b5bb5e5bae20357d3ea5ca8bf88634185",
+        "demo-复核/demo-复核.SLDDRW": "09466174c40d26e47457a1946dd5101ebad9fc56a17af59f47783a6b0fc7330f",
+        "demo-复核/demo-复核.pdf": "fb147bede04d78ab1fd6b09b81a851139fa49cb56dcd94f4811c57d0e4bf8618",
+        "demo.SLDPRT": "d045c7e5f2ed47df4e82850a933c6bb261e9082b8017f2cdd30e6ca082862666"
+      },
+      "guestStatus": "passed",
+      "stage": "passed",
+      "entryPoint": "SLDPRT",
+      "bm02Bound": "tap-compound-2",
+      "bm02Source": "unchanged",
+      "bm02WorkMarks": "M6:C1X45,M6:CB10Z5",
+      "bm02SavedMarks": "M6:C1X45,M6:CB10Z5",
+      "pdfFailure": "missing-shelf-X35-X90"
     }
   ]
 }

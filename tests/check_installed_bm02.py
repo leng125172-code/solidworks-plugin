@@ -290,6 +290,7 @@ def check_callouts(lines,words,mode=MODE):
     (left,bottom),scale=_front(lines)
     leaders=[]
     tap_words=set()
+    compound_errors=[]
     for index,(x,y,d) in enumerate(sites(mode)):
         centre=(left+x*scale,bottom-y*scale)
         hits=[]
@@ -310,12 +311,19 @@ def check_callouts(lines,words,mode=MODE):
                     'BM-02 wrong fine tap rim at X='+str(x))
         if mode in COMPOUND:
             from compound_pdf import check_site
-            tap_words.update(check_site(lines,words,hits[0],centre,scale,x,d))
+            try:
+                tap_words.update(check_site(lines,words,hits[0],centre,scale,x,d))
+            except ValueError as exc:
+                # Collect both sites for a single review of the exported file.
+                # Never continue into sheet acceptance with a partial inventory.
+                compound_errors.append(str(exc))
         elif mode in TAPPED:
             tap_words.update(_tap_row(lines,words,hits[0],designations(mode)[index]))
         else:
             _plain_row(lines,words,hits[0][1],d)
         leaders.append(hits[0])
+    if compound_errors:
+        raise ValueError('\n'.join(compound_errors))
     if mode in FINE:
         # A detached pitch or pilot elsewhere on the page is still an
         # extra annotation. Ignore the two already verified shelves.
