@@ -178,6 +178,23 @@ internal static class TapDefinitionCases {
         assert(CenterTap(through,pilot,tap,"M10X1.5-6H贯穿")==null,"no double pitch");
         assert(CenterTap(pin,pilot,tap,"M10-6H贯穿")==null,"no pin substitution");
         assert(CenterTap(through,pilotLabel,tap,"M10-6H贯穿")==null,"reject literal pilot");
+        foreach(var item in new[]{(through,pilot,tap,pilotLabel,tapLabel,""),
+                                   (blind,bottomPilot,bottomTap,bottomPilotLabel,bottomTapLabel,tip)}){
+            var (size,drillRow,tapRow,drillText,tapText,suffix)=item;
+            var rows=ThreadRows(size,drillRow,tapRow,"M10 - 6H");
+            var lower=LowerDefinition(rows.thread,rows.pilot,"");
+            var display=tapText+"底孔"+drillText+suffix;
+            assert(rows.thread==tapRow.Replace("desc>","desc>X1.5") && lower==rows.pilot &&
+                   lower.Contains(drillRow) && LabelMatches(size,1,display,rows.thread,lower),"native thread above linked pilot");
+            assert(!LabelMatches(size,1,display.Replace("底孔",""),rows.thread,lower) &&
+                   !LabelMatches(size,1,display,rows.thread,lower.Replace("底孔","")) &&
+                   !LabelMatches(size,1,display,rows.thread,lower.Replace("8.5","8").Replace("<MOD-DIAM>","")) &&
+                   !LabelMatches(size,1,drillText+tapText+suffix,rows.thread,lower),"reject wrong row or pilot definition");
+            assert(LowerDefinition(drillRow,tapRow,suffix)==tapRow+suffix,"retain existing pilot-first definitions");
+            bool rejected=false;
+            try{ThreadRows(size,drillText,tapRow,"M10 - 6H");}catch(InvalidDataException){rejected=true;}
+            assert(rejected,"cannot swap unlinked pilot");
+        }
         var drilled=new Spec(new Spec(Kind.Blind,Side.Front,8,0,12,2.403442),records["H03"]);
         const string drill="<MOD-DIAM> <hw-diam> <HOLE-DEPTH> <hw-depth>";
         const string printed="<MOD-DIAM>8<HOLE-DEPTH>12钻尖118°";

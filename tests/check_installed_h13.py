@@ -28,6 +28,7 @@ def verify_delivery(data):
             'actual template and reopened sheet')
     expected=dict(entryPoint='SLDPRT',h13Views='3',h13Bound='12',h13SheetMm='420x297',
                   h13HiddenViews='visible/visible/visible',h13Dimensions='23/1/0',
+                  h13ThreadFirst='H10/H11',h13ReopenedThreadFirst='H10/H11',
                   h13X='0,15,45,75,105,120',h13Y='0,15,45,75,90',h13ReviewButton='available',
                   draftPair='saved',h13Delivery='SLDDRW+PDF',h13Reopened='3',h13Source='unchanged')
     for key,value in expected.items():

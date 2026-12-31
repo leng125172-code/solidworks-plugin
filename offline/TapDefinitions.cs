@@ -33,7 +33,7 @@ namespace SWOffline.Layout {
                     row=="<hw-threaddesc><hw-threadclass>"+tail ||
                     (s.Tolerance=="6H" && row=="<hw-threaddesc>-6H"+tail);
             }
-            if(Thread(a) && b==pilot)return Rows.ThreadFirst;
+            if(Thread(a) && (b==pilot || b=="底孔"+pilot))return Rows.ThreadFirst;
             if(Thread(b) && a==pilot)return Rows.PilotFirst;
             if(through && Thread(a) && b=="")return Rows.Thread;
             return Rows.Invalid;
@@ -50,6 +50,27 @@ namespace SWOffline.Layout {
         }
         internal static bool ValidDefinition(Spec s,string upper,string lower)=>
             Definition(s,upper,lower)!=Rows.Invalid;
+
+        // Keep the Wizard variables in both rows. The drill point belongs to
+        // the pilot, and must never be appended to the thread depth.
+        internal static (string thread,string pilot) ThreadRows(Spec s,string above,string center,string displayed){
+            if(s.Purpose!=HoleDesign.Use.Thread || string.IsNullOrWhiteSpace(s.Basis) || !(s.Pitch>0) ||
+               Definition(s,above,center+Supplement(s))!=Rows.PilotFirst)
+                throw new InvalidDataException("H41 螺纹或底孔缺少关联定义。");
+            var thread=CenterTap(s,above,center,displayed)??center;
+            var pilot="底孔 "+above+(Supplement(s).Length>0?" "+Supplement(s):"");
+            if(Definition(s,thread,pilot)!=Rows.ThreadFirst)
+                throw new InvalidDataException("H41 无法保留螺纹孔的关联变量。");
+            return (thread,pilot);
+        }
+
+        internal static string LowerDefinition(string upper,string prefix,string below){
+            if(prefix!=null && (prefix.Contains("<hw-threaddesc>") ||
+                ((upper??"").Contains("<hw-threaddesc>") &&
+                 (prefix.Contains("<hw-thrutapdrldia>") || prefix.Contains("<hw-tapdrldia>")))))
+                return prefix+below;
+            return below;
+        }
 
         // BoreNotes writes the quantity to the upper row for multi-rim holes.
         // Other callouts can carry it separately in the dimension prefix.
@@ -216,6 +237,8 @@ namespace SWOffline.Layout {
             string thread="M"+Num(s.Nominal)+"X"+Num(s.Pitch);
             string end=s.Type==Kind.Through?"贯穿":"<HOLE-DEPTH>"+Num(s.ThreadDepth);
             string pilot="<MOD-DIAM>"+Num(s.Pilot)+(s.Type==Kind.Through?"贯穿":"<HOLE-DEPTH>"+Num(s.Depth));
+            if(order==Rows.ThreadFirst && Compact(lower).StartsWith("底孔",StringComparison.Ordinal))
+                pilot="底孔"+pilot;
             bool Match(string separator){
                 string tap=thread+separator+s.Tolerance+end;
                 return label==prefix+(order==Rows.Thread?tap:order==Rows.ThreadFirst?tap+pilot:pilot+tap)+Supplement(s);

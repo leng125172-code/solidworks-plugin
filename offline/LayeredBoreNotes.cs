@@ -36,6 +36,8 @@ namespace SWOffline.Layout {
                     string Definition(swDimensionTextParts_e part)=>special?d.GetText((int)part):null;
                     var upper=Definition(swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition);
                     var lower=Definition(swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition);
+                    if(size.Purpose==HoleDesign.Use.Thread)
+                        lower=BoreGeometry.LowerDefinition(upper,Definition(swDimensionTextParts_e.swDimensionTextPrefixDefinition),lower);
                     if(size.Type==BoreGeometry.Kind.Countersink && !BoreGeometry.SinkDefinitions(upper,lower))
                         throw new InvalidDataException($"H36 组合板 H{ids[0]+1} 沉头孔径、大径或夹角缺少原生变量。");
                     var label=BoreNotes.Label(d);

@@ -841,13 +841,27 @@ namespace SWOffline {
             }
             facts["h13X"]=Axis13(0,new[]{0d,15,45,75,105,120});
             facts["h13Y"]=Axis13(1,new[]{0d,15,45,75,90});
+            var threadSites=new System.Collections.Generic.List<string>();
             facts["h13CalloutRims"]=string.Join("/",PlateCoordinates.All(views13.Main)
                 .Where(d13=>d13.IsHoleCallout()).Select(d13=>{
                     var edges13=(object[])((IAnnotation)d13.GetAnnotation()).GetAttachedEntities3();
                     var edge13=(IEdge)edges13.Single();
                     var circle13=(double[])((ICurve)edge13.GetCurve()).CircleParams;
+                    double x13=BoreGeometry.Mm(circle13[0]);
+                    if(BoreGeometry.Mm(circle13[1])==15 && (x13==45 || x13==75)){
+                        var site=x13==45?"H10":"H11";
+                        var shot=DisplayReader.Read(d13);
+                        var tap=shot.Text.Where(t=>t.Text.Contains("M10")).ToArray();
+                        var pilot=shot.Text.Where(t=>t.Text.Contains("底孔")).ToArray();
+                        Check(shot.Issues.Count==0 && tap.Length==1 && pilot.Length==1 &&
+                            tap[0].RawPosition[1]>pilot[0].RawPosition[1],site+"ThreadAbovePilot");
+                        threadSites.Add(site);
+                    }
                     return FormattableString.Invariant($"{circle13[0]*1000:0.###},{circle13[1]*1000:0.###},{circle13[6]*2000:0.###}");
                 }).OrderBy(rim13=>rim13,StringComparer.Ordinal));
+            string threadOrder=string.Join("/",threadSites.OrderBy(id=>id,StringComparer.Ordinal));
+            Check(threadOrder=="H10/H11","h13ThreadSites");
+            facts[delivered?"h13ReopenedThreadFirst":"h13ThreadFirst"]=threadOrder;
             facts["h13Dimensions"]=string.Join("/",views13.All.Select(v13=>PlateCoordinates.All(v13).Count()));
             Check(facts["h13HiddenViews"]=="visible/visible/visible" &&
                 !views13.Thickness(document,false) && PlateCoordinates.All(views13.Iso).Count==0,"h13Display");

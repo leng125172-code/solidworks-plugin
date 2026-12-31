@@ -15,6 +15,7 @@ class InstalledCommandChecks(unittest.TestCase):
     def test_h13_requires_real_reviewed_pair(self):
         trial=dict(self.session['trial'],fixtureId='b'*32,entryPoint='SLDPRT',h13Views='3',h13Bound='12',
                    h13SheetMm='420x297',h13HiddenViews='visible/visible/visible',h13Dimensions='23/1/0',
+                   h13ThreadFirst='H10/H11',h13ReopenedThreadFirst='H10/H11',
                    h13X='0,15,45,75,105,120',h13Y='0,15,45,75,90',h13ReviewButton='available',
                    draftPair='saved',h13Delivery='SLDDRW+PDF',h13Reopened='3',h13Source='unchanged',
                    h13Segments='H01,1,T,0/H02,1,B,8/H03,2,B,5.596558/H04,2,T,0/H05,2,T,0/H06,2,T,0/'
@@ -37,6 +38,7 @@ class InstalledCommandChecks(unittest.TestCase):
                 verify(dict(row,h13Template=selection))
         for key,value in dict(h13Views='7',h13Bound='11',h13SheetMm='210x297',h13ViewBoxesMm='',
                 h13Segments=trial['h13Segments'].replace('1.446342','4'),
+                h13ThreadFirst='H10',h13ReopenedThreadFirst='H11',
                 h13Dimensions='24/1/0',h13CalloutRims=trial['h13CalloutRims']+'/15,45,7',
                 h13X='0,120',h13Y='0,90',h13HiddenViews='removed',h13Discard='clean',
                 h13Blockers='H31/H47',h13ReviewButton='blocked',h13PreviewSha256='e'*64,

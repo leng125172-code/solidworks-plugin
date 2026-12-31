@@ -121,12 +121,21 @@ namespace SWOffline.Layout {
                 var native=note.GetText((int)swDimensionTextParts_e.swDimensionTextPrefixDefinition);
                 if(!String.IsNullOrWhiteSpace(native) && String.IsNullOrWhiteSpace(note.GetText(belowDef)) &&
                     String.IsNullOrWhiteSpace(note.GetText(below)) && ValidDefinition(bore.Size,above,native+supplement)){
-                    var explicitPitch=CenterTap(bore.Size,above,native,note.GetText(central));
-                    if(explicitPitch!=null)note.SetText(central,explicitPitch);
-                    if(supplement.Length>0)note.SetText(below,supplement);
+                    bool swap=count==1 && bore.Size.Face!=Side.Rear && native.Contains("<hw-threaddesc>");
+                    if(swap){
+                        var rows=ThreadRows(bore.Size,above,native,note.GetText(central));
+                        note.SetText((int)swDimensionTextParts_e.swDimensionTextCalloutAbove,rows.thread);
+                        note.SetText(central,rows.pilot);
+                    }else{
+                        var explicitPitch=CenterTap(bore.Size,above,native,note.GetText(central));
+                        if(explicitPitch!=null)note.SetText(central,explicitPitch);
+                        if(supplement.Length>0)note.SetText(below,supplement);
+                    }
                     doc.ForceRebuild3(false);
+                    above=note.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition);
                     var combined=note.GetText((int)swDimensionTextParts_e.swDimensionTextPrefixDefinition)+note.GetText(belowDef);
-                    if(!LabelMatches(bore.Size,1,Label(note),above,combined))
+                    if((swap && !(above??"").Contains("<hw-threaddesc>")) ||
+                       !LabelMatches(bore.Size,1,Label(note),above,combined))
                         throw new InvalidDataException($"H41 X={bore.X} Y={bore.Y} TapCenter 螺纹主行与设计不符。");
                     supplement="";
                 }
@@ -169,7 +178,7 @@ namespace SWOffline.Layout {
             var prefix=qty+(bore.Size.Face==Side.Rear?"反面 ":"");
             if(prefix.Length>0){
                 var slot=(int)swDimensionTextParts_e.swDimensionTextPrefix;
-                note.SetText(slot,prefix+note.GetText(slot));
+                note.SetText(slot,prefix+note.GetText((int)swDimensionTextParts_e.swDimensionTextPrefixDefinition));
             }
             doc.ForceRebuild3(false);
 
@@ -322,7 +331,7 @@ namespace SWOffline.Layout {
                 var upper=definitions?d.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition):null;
                 var lower=definitions?d.GetText((int)swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition):null;
                 var central=definitions?d.GetText((int)swDimensionTextParts_e.swDimensionTextPrefixDefinition):null;
-                if(central!=null && central.Contains("<hw-threaddesc>"))lower=central+lower;
+                lower=LowerDefinition(upper,central,lower);
                 return (Mm(c[0]),Mm(c[1]),Mm(c[2]),Mm(c[6]*2),text,upper,lower,ReadCut(d,edge,upper,lower));
             }).ToArray();
             if(notes.Length==0 && (!complete || expectedGroups.Length==0))return new HashSet<Spec>();

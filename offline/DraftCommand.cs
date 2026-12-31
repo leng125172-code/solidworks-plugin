@@ -318,8 +318,10 @@ namespace SWOffline {
             var left=SheetAt(plan.Datum[0],0);
             var right=SheetAt(plan.Far[0],0);
             var bottom=SheetAt(plan.Datum[1],1);
-            bool grid=layout.Side!=null && SheetPlan.UseGrid(plan.Scheduled,(right-left)*500,(y-bottom)*1000,
+            var top=SheetAt(plan.Far[1],1);
+            bool grid=layout.Side!=null && SheetPlan.UseGrid(plan.Scheduled,(right-left)*500,(top-bottom)*500,
                 new ViewEnvelope(layout.Side).Left-right*1000);
+            if(grid){x=(left+right)/2;y=(bottom+top)/2;}
             for(int axis=0;axis<2;axis++){
                 var px=axis==0?x:grid?right+SheetPlan.GridYOffset*.001:Math.Min(bounds[2]+.026,right+.031);
                 var py=axis==0?(grid?bottom-SheetPlan.GridXOffset*.001:Math.Max(bounds[1]-.028,bottom-.033)):y;
