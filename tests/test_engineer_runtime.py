@@ -12,7 +12,7 @@ class InstalledCommandChecks(unittest.TestCase):
                           remainingPids=[],monitorPids=[],observationSeconds=10,commandIds='51,52,53',
                           trial=dict(stage='passed',commandIds='51,52,53',settings='opened-cancelled'))
 
-    def test_h13_requires_real_reviewed_pair(self):
+    def h13_session(self,mode='engh13part'):
         trial=dict(self.session['trial'],fixtureId='b'*32,entryPoint='SLDPRT',h13Views='3',h13Bound='12',
                    h13SheetMm='420x297',h13HiddenViews='visible/visible/visible',h13Dimensions='23/1/0',
                    h13ThreadFirst='H10/H11',h13ReopenedThreadFirst='H10/H11',
@@ -26,8 +26,15 @@ class InstalledCommandChecks(unittest.TestCase):
                    h13PdfSha256='a'*64,h13DrawingSha256='b'*64,partHash='c'*64)
         identity=dict(source='factory',config='C'*64,drawing='D'*64,format='E'*64)
         trial.update({'h13Template_'+k:v for k,v in identity.items()})
-        row=dict(self.session,h13Template=identity,mode='engh13part',trial=trial,templateHash='C'*64,h13FilesVerified=True,
-                 closeMethod='WM_CLOSE',detachedAt='2026-12-31T00:00:00+08:00')
+        if mode=='engh13drawing':
+            trial.update(entryPoint='SLDDRW',h13Input='unchanged',h13Initial='6/0/0',h13Repeat='unchanged',
+                         h13KeptX='0,15,45,75,105,120',h13InputSha256='d'*64)
+        return dict(self.session,h13Template=identity,mode=mode,trial=trial,templateHash='C'*64,h13FilesVerified=True,
+                    closeMethod='WM_CLOSE',detachedAt='2026-12-31T00:00:00+08:00')
+
+    def test_h13_requires_real_reviewed_pair(self):
+        row=self.h13_session()
+        trial,identity=row['trial'],row['h13Template']
         def verify(data):
             verify_product(data,'engh13part','A'*64)
         verify(row)
@@ -49,6 +56,86 @@ class InstalledCommandChecks(unittest.TestCase):
         for key,value in dict(mode='h13part',beforeRegister=0,h13FilesVerified=False,templateHash='').items():
             with self.subTest(key=key),self.assertRaises(ValueError):
                 verify(dict(row,**{key:value}))
+
+    def test_h13_existing_input_and_mode(self):
+        mode='engh13drawing'
+        row=self.h13_session(mode)
+        trial=row['trial']
+        verify_product(row,mode,'A'*64)
+        for key,bad in dict(entryPoint='SLDPRT',h13Input='changed',h13Initial='0/0/0',
+                            h13KeptX='0,15,45,75,105',h13InputSha256=trial['h13DrawingSha256'],h13Repeat='changed',
+                            h13ThreadFirst='H11',h13ReopenedThreadFirst='H10',h13Source='changed',
+                            h13ReviewButton='blocked',h13Dimensions='29/1/0').items():
+            for value in (None,bad):
+                with self.subTest(key=key,value=value),self.assertRaises(ValueError):
+                    verify_product(dict(row,trial={**trial,key:value}),mode,'A'*64)
+        for bad in ('d'*63,'x'*64,trial['partHash'],trial['h13PdfSha256']):
+            with self.subTest(hash=bad),self.assertRaises(ValueError):
+                verify_product(dict(row,trial=dict(trial,h13InputSha256=bad)),mode,'A'*64)
+        part=self.h13_session()
+        for report,request in ((row,'engh13part'),(part,mode),(dict(part,mode=mode),mode),
+                               (dict(part,trial=dict(trial,entryPoint='SLDPRT')),'engh13part')):
+            with self.assertRaises(ValueError):
+                verify_product(report,request,'A'*64)
+
+    def test_h13_collect_checks_original_drawing_bytes(self):
+        from hashlib import sha256
+        import json
+        import os
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        import check_installed_h13 as h13
+
+        mode='engh13drawing'
+        stem='demo-复核/demo-复核'
+        row=self.h13_session(mode)
+        trial=row['trial']
+        fixture=trial['fixtureId']
+        names={'demo.SLDPRT':'partHash','demo.SLDDRW':'h13InputSha256',
+               stem+'.SLDDRW':'h13DrawingSha256',stem+'.pdf':'h13PdfSha256'}
+        files={name:name.encode() for name in names}
+        for name,key in names.items():
+            trial[key]=sha256(files[name]).hexdigest()
+        row.update(runId='1'*32,engineerHash=sha256(b'dll').hexdigest().upper(),
+                   templateHash=sha256(b'seed').hexdigest().upper())
+        trial['h13Template_config']=row['h13Template']['config']=row['templateHash']
+        raw=json.dumps(row).encode()
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            stage=root/'stage'
+            out=stage/'acceptance'/mode
+            out.mkdir(parents=True)
+            (stage/'SWPlateAssistant.dll').write_bytes(b'dll')
+            (stage/'templates.json').write_bytes(b'seed')
+            folder=Path('reports/runs')/(mode+'-'+row['runId'])
+            (root/folder).mkdir(parents=True)
+            (root/folder/'output.log').write_bytes(raw)
+            (out/'result.json').write_bytes(raw)
+            (out/'controller.log').write_text('Trial evidence: '+str(folder))
+            def fetch(cmd,**kwargs):
+                self.assertEqual(cmd[0],'scp')
+                prefix=f'win10:AppData/Local/SWOffline/fixtures/{fixture}/'
+                self.assertTrue(cmd[-2].startswith(prefix))
+                cmd[-1].write_bytes(files[cmd[-2][len(prefix):]])
+            page='Pages: 1\nPage size: 1190.55 x 841.89 pts (A3)\nPage rot: 0\n'
+            with patch.object(h13,'__file__',str(root/'tests/check_installed_h13.py')), \
+                 patch.dict(os.environ,SW_H13_PROFILE_SHA256=''), \
+                 patch.object(h13.subprocess,'run',side_effect=fetch), \
+                 patch.object(h13.subprocess,'check_output',return_value=page), \
+                 patch.object(h13,'verify_pdf',return_value=12) as verify_pdf,patch('builtins.print'):
+                with self.assertRaisesRegex(ValueError,'result directory'):
+                    h13.collect(stage,out,'engh13part')
+                files['demo.SLDDRW']=files[stem+'.SLDDRW']
+                with self.assertRaisesRegex(ValueError,'h13InputSha256'):
+                    h13.collect(stage,out,mode)
+                self.assertFalse((out/fixture).exists())
+                files['demo.SLDDRW']=b'demo.SLDDRW'
+                with self.assertRaisesRegex(SystemExit,'Factory template'):
+                    h13.collect(stage,out,mode)
+                verify_pdf.assert_called_once_with(out/fixture/(stem+'.pdf'),trial,threads=True)
+                for name,original in files.items():
+                    self.assertEqual((out/fixture/name).read_bytes(),original)
 
     def test_h13_pdf_shape(self):
         from check_installed_h13 import check_page

@@ -39,7 +39,7 @@ if($r.runId -ne $StepRun -or $r.phase -ne 'done' -or $r.exitCode -ne 0 -or
 if($PinnedH13Hash){
     # Only the clean exit of the last session matters for upgrade safety.
     # A retired menu run is never evidence of a successful H13 delivery.
-    if($r.mode -notin 'h13part','engh13part' -or $r.revision -ne '29.5.1' -or
+    if($r.mode -notin 'h13part','engh13part','engh13drawing' -or $r.revision -ne '29.5.1' -or
        $r.closed -ne $true -or $r.exitOk -ne $true -or $r.errorReport -ne $false -or
        $r.remaining -ne 0 -or @($r.monitorPids).Count -or @($r.remainingPids).Count -or
        $r.beforeClose -ne 0 -or $r.trial.partHash -ne $PinnedH13Hash){throw 'Unverified H13 desktop exit'}

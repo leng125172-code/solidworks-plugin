@@ -5,7 +5,7 @@ set -euo pipefail
 {
 host=${SW_TEST_HOST:-win10}
 [[ "$host" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || { echo 'Invalid SSH alias' >&2; exit 2; }
-if [[ "$1" == engh13part && "$host" != win10 ]]; then
+if [[ ("$1" == engh13part || "$1" == engh13drawing) && "$host" != win10 ]]; then
    echo 'Installed H13 requires the dedicated Win10 desktop' >&2; exit 2
 fi
 cd "$(dirname "$0")"
@@ -20,7 +20,7 @@ fi
 capture_trial() {
    local mode="$1" run id policy=""
    if [[ "$host" == win10 ]]; then policy=" -DedicatedDesktop"; fi
-   if [[ "$mode" == engh13part && -n ${SW_H13_PROFILE_SHA256:-} ]]; then
+   if [[ ("$mode" == engh13part || "$mode" == engh13drawing) && -n ${SW_H13_PROFILE_SHA256:-} ]]; then
        [[ $SW_H13_PROFILE_SHA256 =~ ^[A-Fa-f0-9]{64}$ ]] || { echo 'Invalid H13 profile SHA256' >&2; exit 2; }
        policy+=" -H13ProfileHash ${SW_H13_PROFILE_SHA256^^}"
    fi
@@ -43,6 +43,13 @@ def installed_h13(data):
     expected=dict(stage='passed',entryPoint='SLDPRT',h13Bound='12',h13Views='3',h13ReviewButton='available',
                   h13ThreadFirst='H10/H11',h13ReopenedThreadFirst='H10/H11',
                   draftPair='saved',h13Delivery='SLDDRW+PDF',h13Reopened='3',h13Source='unchanged')
+    digests=['h13PdfSha256','h13DrawingSha256','partHash']
+    if sys.argv[2]=='engh13drawing':
+        expected.update(entryPoint='SLDDRW',h13Input='unchanged',h13Initial='6/0/0',
+                        h13KeptX='0,15,45,75,105,120',h13Repeat='unchanged')
+        digests.append('h13InputSha256')
+    elif any(k.startswith(('h13Input','h13Initial','h13KeptX','h13Repeat')) for k in trial):
+        return False
     if any(trial.get(k)!=v for k,v in expected.items()):
         return False
     if any(k.startswith(('h13Preview','h13Auxiliary','h13Discard','h13Pilot','h13Section',
@@ -52,10 +59,10 @@ def installed_h13(data):
     def valid(d,k,pattern):
         return isinstance(d.get(k),str) and re.fullmatch(pattern,d[k])
     if (not valid(trial,'fixtureId','[a-f0-9]{32}')
-            or not all(valid(trial,k,'[a-f0-9]{64}') for k in ('h13PdfSha256','h13DrawingSha256','partHash'))
+            or not all(valid(trial,k,'[a-f0-9]{64}') for k in digests)
+            or len({trial[k] for k in digests})!=len(digests)
             or not all(valid(data,k,'[A-F0-9]{64}') for k in ('engineerHash','probeHash','templateHash'))
-            or data['probeHash']==data['engineerHash']
-            or trial['h13PdfSha256']==trial['h13DrawingSha256']):
+            or data['probeHash']==data['engineerHash']):
         return False
     pin=os.environ.get('SW_H13_PROFILE_SHA256','').upper()
     identity=data.get('h13Template')
@@ -92,7 +99,7 @@ if (result.get('runId')!=sys.argv[3] or result.get('mode')!=sys.argv[2]
             for k in ('beforeRegister','loadCode','beforeUnload','unloadCode')))
         or (sys.argv[2]=='h13' and (not isinstance(result.get('trial'),dict)
             or result['trial'].get('stage')!='passed' or result['trial'].get('h13Bound')!='12'))
-        or (sys.argv[2]=='engh13part' and not installed_h13(result))
+        or (sys.argv[2] in ('engh13part','engh13drawing') and not installed_h13(result))
         or (sys.argv[2]=='a4auto' and (not isinstance(result.get('trial'),dict) or any(
             result['trial'].get(k)!=v for k,v in [('stage','passed'),('entryPoint','SLDPRT'),
             ('paperChoice','factory-A4'),('sheetMm','210x297'),('holeScales','1/1/0.8'),
@@ -145,11 +152,11 @@ case "$1" in
    fi ;;
 
 
- engmenu|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engh13part|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test)
+ engmenu|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engh13part|engh13drawing|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test)
    capture_trial "$1" ;;
  status|remove)
    sshcmd "powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\\Local\\SWOffline\\task.ps1 $1" | tee "reports/$1.log" ;;
- *) echo "usage: ./sw.sh build|engineer|engmenu|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engh13part|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test|status|remove"; exit 2;;
+ *) echo "usage: ./sw.sh build|engineer|engmenu|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engh13part|engh13drawing|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test|status|remove"; exit 2;;
 esac
 exit $?
 }

@@ -1,4 +1,4 @@
-param([ValidateSet('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engh13part','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing','baseline','sysclose','syscom','systest','com','test','status','remove')]$Action,[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')),[switch]$DedicatedDesktop,[ValidatePattern('^[A-Fa-f0-9]{64}$')][string]$H13ProfileHash)
+param([ValidateSet('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engh13part','engh13drawing','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing','baseline','sysclose','syscom','systest','com','test','status','remove')]$Action,[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')),[switch]$DedicatedDesktop,[ValidatePattern('^[A-Fa-f0-9]{64}$')][string]$H13ProfileHash)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 . "$PSScriptRoot\TrialState.ps1"
@@ -24,11 +24,12 @@ if(@(Get-SwMonitorIds).Count){throw 'Performance monitor already present. Preser
 if((Get-NetRoute -PolicyStore ActiveStore | Where-Object DestinationPrefix -in '0.0.0.0/0','::/0')){throw 'Default route present'}
 if(!(Get-Process explorer -ea 0)){throw 'No interactive session'}
 if((Test-Path $startup) -or (Test-Path 'Registry::HKEY_CLASSES_ROOT\SWOffline.Probe') -or (Test-Path "Registry::HKEY_CLASSES_ROOT\CLSID\$id") -or (Test-Path $cls) -or (Test-Path $addin)){throw 'Probe registration collision'}
-$engineer=$Action -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engh13part','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload'
+$installedH13=$Action -in 'engh13part','engh13drawing'
+$engineer=$Action -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engh13part','engh13drawing','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload'
 $productExit=$Action -in 'engsave','engload'
 $productSettings="$env:LOCALAPPDATA\SWPlateAssistant\profiles.json"
-if($H13ProfileHash -and $Action -ne 'engh13part'){throw 'Invalid profile pin mode'}
-if($Action -eq 'engh13part'){
+if($H13ProfileHash -and !$installedH13){throw 'Invalid profile pin mode'}
+if($installedH13){
     . "$PSScriptRoot\Templates.ps1"
     $seed=Join-Path $env:ProgramW6432 'SWPlateAssistant\templates.json'
     $selection=Get-H13TemplateIdentity $seed $H13ProfileHash
@@ -114,7 +115,7 @@ try {
     if($engineer -and ($r.engineerHash -ne $productHash -or !$r.loaded -or (!$productExit -and !$r.unloaded) -or
         $r.trial.commandIds -ne $r.commandIds -or $r.trial.stage -ne 'passed' -or
         (!$productExit -and !$H13ProfileHash -and (Test-Path -LiteralPath $productSettings)))){throw 'Installed candidate checks failed'}
-    if($Action -eq 'engh13part'){
+    if($installedH13){
         $after=Get-H13TemplateIdentity $seed $H13ProfileHash
         foreach($key in 'source','config','drawing','format'){
             if($selection.$key -cne $after.$key -or $selection.$key -cne $r.h13Template.$key){
@@ -122,7 +123,7 @@ try {
             }
         }
     }
-    if($Action -eq 'engh13part' -and ($attempted -or $r.h13FilesVerified -ne $true -or
+    if($installedH13 -and ($attempted -or $r.h13FilesVerified -ne $true -or
         $r.templateHash -ne $templateHash -or $templateHash -ne (Get-FileHash (Join-Path $productRoot 'templates.json')).Hash -or
         $r.preloaded -ne $false -or $r.loadCode -ne 0 -or !$r.installModule -or !$r.commandIds -or
         $r.closeMethod -ne 'WM_CLOSE' -or $r.unloadCode -ne 0 -or $r.probeHash -eq $productHash)){

@@ -104,26 +104,39 @@ print(json.dumps(r))
             self.assertEqual(self.sample('interrupt','h13part').returncode,2)
         with patch.dict(os.environ,SW_TEST_HOST="other"):
             self.assertEqual(self.sample('interrupt','engh13part').returncode,2)
+            self.assertEqual(self.sample('interrupt','engh13drawing').returncode,2)
         self.assertFalse(list(self.reports.rglob('*h13part*')))
+        self.assertFalse(list(self.reports.rglob('*h13drawing*')))
         folder=Path(__file__).resolve().parents[1]/'offline'
         for name in ('task.ps1','desktop.ps1'):
             lines=(folder/name).read_text().splitlines()
             self.assertFalse(any("'h13part'" in line for line in lines))
-            self.assertIn("'engh13part'",lines[0])
-            self.assertIn("'engh13part'",next(line for line in lines if line.startswith('$engineer=')))
+            for mode in ("'engh13part'","'engh13drawing'"):
+                self.assertIn(mode,lines[0])
+                self.assertIn(mode,next(line for line in lines if line.startswith('$engineer=')))
             for line in lines:
                 if ('SWPLATE_TEST_PROFILE=' in line or '$Action -in' in line and "'systest'" in line
                         or line.startswith('$systemClose=')):
                     self.assertNotIn("'engh13part'",line)
+                    self.assertNotIn("'engh13drawing'",line)
                 self.assertNotIn('SWPLATE_H13_TRACE=',line)
 
     def test_installed_h13_requires_delivery_and_distinct_product(self):
+        self.check_h13_capture('engh13part')
+
+    def test_installed_h13_existing_drawing_requires_both_sources(self):
+        self.check_h13_capture('engh13drawing')
+
+    def check_h13_capture(self,mode):
         from unittest.mock import patch
-        mode='engh13part'
         trial=dict(stage='passed',entryPoint='SLDPRT',h13Bound='12',h13Views='3',draftPair='saved',h13ReviewButton='available',
                    h13Delivery='SLDDRW+PDF',h13Reopened='3',h13Source='unchanged',partHash='c'*64,
                    h13ThreadFirst='H10/H11',h13ReopenedThreadFirst='H10/H11',
                    h13PdfSha256='a'*64,h13DrawingSha256='b'*64,commandIds='1,2,3',fixtureId='a'*32)
+        drawing=dict(h13InputSha256='d'*64,h13Input='unchanged',h13Initial='6/0/0',
+                     h13KeptX='0,15,45,75,105,120',h13Repeat='unchanged')
+        if mode=='engh13drawing':
+            trial.update(drawing,entryPoint='SLDDRW')
         identity=dict(source='factory',config='B'*64,drawing='D'*64,format='E'*64)
         trial.update({'h13Template_'+k:v for k,v in identity.items()})
         report=dict(h13Template=identity,mode=mode,trial=trial,revision='29.5.1',closeMethod='WM_CLOSE',commandIds='1,2,3',
@@ -140,6 +153,13 @@ print(json.dumps(r))
                      dict(trial=dict(trial,h13ReviewButton='blocked')),dict(trial=dict(trial,h13Blockers='H35')),
                      dict(trial=dict(trial,h13Discard='clean')),dict(trial=dict(trial,h13Views='7')),
                      dict(status='failed'),dict(monitorPids=[12]),dict(remainingPids=[23])]
+            if mode=='engh13drawing':
+                changes.extend(dict(trial=dict(trial,**bad)) for bad in [
+                    dict(entryPoint='SLDPRT'),dict(h13Initial='23/1/0'),dict(h13Input='changed'),
+                    dict(h13KeptX='0,15,45,75,105,121'),dict(h13Repeat='changed'),
+                    *(dict(h13InputSha256=sha) for sha in ('a'*64,'b'*64,'c'*64,'-'*64))])
+            else:
+                changes.extend((dict(trial=dict(trial,entryPoint='SLDDRW')),dict(trial=dict(trial,**drawing))))
             changes.extend({key:None} for key in report)
             changes.extend(dict(trial=dict(trial,**{key:None})) for key in trial)
             for change in changes:

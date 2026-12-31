@@ -12,7 +12,11 @@ from check_h13_leaders import verify_pdf
 from h13_proof import AXES, right_column
 
 
-def verify_delivery(data):
+ENTRIES={'engh13part':'SLDPRT', 'engh13drawing':'SLDDRW'}
+
+
+def verify_delivery(data,mode):
+    require(mode in ENTRIES and data.get('mode')==mode,'H13 mode')
     trial=data['trial']
     require(data.get('h13FilesVerified') is True and data.get('closeMethod')=='WM_CLOSE'
             and data.get('detachedAt') and not any(k in data for k in
@@ -26,11 +30,19 @@ def verify_delivery(data):
             and all(selection[k]==trial.get('h13Template_'+k) for k in ('source','config','drawing','format'))
             and (selection['source']=='factory')==(selection['config']==data['templateHash']),
             'actual template and reopened sheet')
-    expected=dict(entryPoint='SLDPRT',h13Views='3',h13Bound='12',h13SheetMm='420x297',
+    expected=dict(entryPoint=ENTRIES[mode],h13Views='3',h13Bound='12',h13SheetMm='420x297',
                   h13HiddenViews='visible/visible/visible',h13Dimensions='23/1/0',
                   h13ThreadFirst='H10/H11',h13ReopenedThreadFirst='H10/H11',
                   h13X='0,15,45,75,105,120',h13Y='0,15,45,75,90',h13ReviewButton='available',
                   draftPair='saved',h13Delivery='SLDDRW+PDF',h13Reopened='3',h13Source='unchanged')
+    drawing_fields=dict(h13Input='unchanged',h13Initial='6/0/0',h13KeptX=expected['h13X'],
+                        h13Repeat='unchanged')
+    hash_keys=['partHash','h13DrawingSha256','h13PdfSha256']
+    if mode=='engh13drawing':
+        expected.update(drawing_fields)
+        hash_keys.append('h13InputSha256')
+    else:
+        require('h13InputSha256' not in trial and drawing_fields.keys().isdisjoint(trial),'unexpected input drawing')
     for key,value in expected.items():
         require(trial.get(key)==value,key)
     require(not any(k.startswith(('h13Preview','h13Auxiliary','h13Discard','h13Pilot','h13Section',
@@ -43,8 +55,9 @@ def verify_delivery(data):
     right_column(trial.get('h13ViewBoxesMm'))
     rims=[xy.replace('_',',')+','+profile.split()[1].split('>')[0] for xy,profile in AXES.items()]
     require(sorted(trial.get('h13CalloutRims','').split('/'))==sorted(rims),'one outer rim per hole')
-    hashes=[trial.get(k,'') for k in ('partHash','h13DrawingSha256','h13PdfSha256')]
-    require(all(re.fullmatch('[a-f0-9]{64}',v) for v in hashes) and len(set(hashes))==3,'output identities')
+    hashes=[trial.get(k,'') for k in hash_keys]
+    require(all(isinstance(v,str) and re.fullmatch('[a-f0-9]{64}',v) for v in hashes)
+            and len(set(hashes))==len(hash_keys),'input and output identities')
 
 
 def check_page(info):
@@ -54,17 +67,18 @@ def check_page(info):
             'one A3 landscape sheet')
 
 
-def collect(stage,out):
+def collect(stage,out,mode='engh13part'):
     from check_engineer import verify_product
+    require(mode in ENTRIES and out.name==mode,'H13 result directory')
     raw=(out/'result.json').read_bytes()
     data=json.loads(raw)
     run=data.get('runId','')
     require(re.fullmatch('[a-f0-9]{32}',run),'run id')
-    folder=Path('reports/runs')/('engh13part-'+run)
+    folder=Path('reports/runs')/(mode+'-'+run)
     markers=[s for s in (out/'controller.log').read_text().splitlines() if s.startswith('Trial evidence:')]
     require(markers==['Trial evidence: '+str(folder)] and
             (Path(__file__).resolve().parents[1]/folder/'output.log').read_bytes()==raw,'run evidence')
-    verify_product(data,'engh13part',sha256((stage/'SWPlateAssistant.dll').read_bytes()).hexdigest().upper())
+    verify_product(data,mode,sha256((stage/'SWPlateAssistant.dll').read_bytes()).hexdigest().upper())
     require(data['templateHash']==sha256((stage/'templates.json').read_bytes()).hexdigest().upper(),'template mismatch')
     pin=os.environ.get('SW_H13_PROFILE_SHA256','').upper()
     require(data['h13Template']['config']==(pin or data['templateHash']) and
@@ -74,10 +88,14 @@ def collect(stage,out):
     dest=out/fixture
     require(not os.path.lexists(dest),'existing evidence')
     stem='demo-复核/demo-复核'
+    files=[('demo.SLDPRT','partHash')]
+    if mode=='engh13drawing':
+        files.append(('demo.SLDDRW','h13InputSha256'))
+    files.extend([(stem+'.SLDDRW','h13DrawingSha256'),(stem+'.pdf','h13PdfSha256')])
     with TemporaryDirectory(dir=out) as tmp:
         root=Path(tmp)/fixture
         (root/'demo-复核').mkdir(parents=True)
-        for name,key in [('demo.SLDPRT','partHash'),(stem+'.SLDDRW','h13DrawingSha256'),(stem+'.pdf','h13PdfSha256')]:
+        for name,key in files:
             path=root/name
             subprocess.run(['scp','-q','-oBatchMode=yes','-oConnectTimeout=8',
                             f'win10:AppData/Local/SWOffline/fixtures/{fixture}/{name}',path],check=True,timeout=90)
@@ -97,5 +115,10 @@ def collect(stage,out):
 
 
 if __name__=='__main__':
-    import sys
-    collect(Path(sys.argv[1]),Path(sys.argv[2]))
+    import argparse
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('stage', type=Path)
+    parser.add_argument('out', type=Path)
+    parser.add_argument('--mode', choices=ENTRIES, default='engh13part')
+    args=parser.parse_args()
+    collect(args.stage,args.out,args.mode)
