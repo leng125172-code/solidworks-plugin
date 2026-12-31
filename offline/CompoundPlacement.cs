@@ -21,7 +21,15 @@ namespace SWOffline.Layout {
             internal string Before="0",After="0",Lowest="0";
             internal static int Unit(double value)=>(int)Math.Round(Math.Max(-999999,Math.Min(999999,value*100)));
             internal static string Offset(Point p,Point axis)=>Unit(p.X-axis.X)+","+Unit(p.Y-axis.Y);
-            internal string Summary()=>$" 定位({Pick}/{first}/{Stage}/{Passes}/{Before}/{After}/{Lowest}) 回读(0/{Immediate}/{Rebuilt})";
+            // Variant 1 records native note extent corners relative to the
+            // bore axis when the arrow was already on the upper rim.
+            string Extents;
+            internal void Bounds(Footprint box,Point axis){
+                if(Stage==3)Extents="1/"+Offset(new Point(box.Low(true),box.Low(false)),axis)+"/"+
+                    Offset(new Point(box.High(true),box.High(false)),axis);
+            }
+            internal string Summary()=>$" 定位({Pick}/{first}/{Stage}/{Passes}/{Before}/{After}/{Lowest}) 回读("+
+                (Extents??$"0/{Immediate}/{Rebuilt}")+")";
         }
         // Observe the current leader before changing it. A valid native
         // attachment is retained rather than reattached on each move.
@@ -65,10 +73,10 @@ namespace SWOffline.Layout {
         internal static void Place(IModelDoc2 doc,CompoundNotes.Pair pair,
             List<IDisplayDimension> fixedItems,List<CompoundNotes.Pair> otherNotes,
             Footprint outline,double w,double h,double gap,SheetZones zones,
-            ViewEnvelope[] neighbors,Func<IList<Footprint>,bool> hitsRim,Action afterMove){
+            ViewEnvelope[] neighbors,Func<IList<Footprint>,bool> hitsRim,Action afterMove,Action<Footprint> measure){
             var rejected=new List<CalloutPlacement.Obstacle>();
             var result=CalloutPlacement.Search(doc,pair.Mouth,pair.Note,fixedItems,
-                outline,w,h,gap,out _,zones,neighbors,hitsRim,true,otherNotes,rejected.Add,afterMove);
+                outline,w,h,gap,out _,zones,neighbors,hitsRim,true,otherNotes,rejected.Add,afterMove,measure);
             if(result==CalloutPlacement.Result.NeedsReview){
                 string reasons=String.Join("、",rejected.GroupBy(x=>x).OrderByDescending(g=>g.Count())
                     .Select(g=>Reasons[(int)g.Key]+"("+g.Count()+")"));

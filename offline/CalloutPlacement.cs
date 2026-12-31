@@ -52,7 +52,7 @@ namespace SWOffline.Layout {
         internal static Result Search(IModelDoc2 doc,IDisplayDimension item,INote note,
             IList<IDisplayDimension> others,Footprint view,double w,double h,double gap,out int attempts,
             SheetZones zones,ViewEnvelope[] neighbors,Func<IList<Footprint>,bool> hitsRim,
-            bool separateRows,IList<CompoundNotes.Pair> compounds,Action<Obstacle> reject=null,Action afterMove=null){
+            bool separateRows,IList<CompoundNotes.Pair> compounds,Action<Obstacle> reject=null,Action afterMove=null,Action<Footprint> measure=null){
             attempts=0;
             var ann=note==null?(IAnnotation)item.GetAnnotation():(IAnnotation)note.GetAnnotation();
             string linked=note?.PropertyLinkedText;
@@ -63,6 +63,7 @@ namespace SWOffline.Layout {
             var anchors=Anchors(others,compounds).ToArray();
             if(initial.Review.Count>0){reject?.Invoke(DisplayIssue(initial));return Result.NeedsReview;}
             if(anchors.Any(o=>o.mark.Review.Count>0)){reject?.Invoke(Obstacle.Anchor);return Result.NeedsReview;}
+            if(note!=null && initial.Text.Count==1)measure?.Invoke(initial.Text[0]);
             if(Clear(initial,anchors,view,w,h,gap,zones,neighbors,hitsRim,separateRows,reject))return Result.Unchanged;
             var origin=(double[])ann.GetPosition();
             double mm=item.GetDimension2(0).SystemValue*1000;

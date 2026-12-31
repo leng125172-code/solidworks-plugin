@@ -120,6 +120,13 @@ namespace SWOffline.Layout {
                 g.First().Y==first.Y && g.First().X<midX);
         }
         internal static double LeftLiftMm(int rank)=>12*(rank+1);
+        // A linked two-line note has its elbow below the insertion point.
+        // Spread the entire row proportionally so an ordinary neighbour
+        // cannot swap order. Keep the same six millimetres of top clearance.
+        internal static double ShelfMm(int rank,int count,bool hasCompound,double available){
+            if(!hasCompound)return LeftLiftMm(rank);
+            return Math.Max(12,Math.Min(24,(available-6)/count))*(rank+1);
+        }
 
         // SW includes the diameter chord through the attached edge in
         // GetLineAtIndex3. It straddles the centre even for a rising leader.

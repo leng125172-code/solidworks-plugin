@@ -364,7 +364,8 @@ namespace SWOffline.Layout {
                     // Count preserved notes too. A partial drawing keeps its
                     // existing associations and does not collapse the free rows.
                     int rank=groups.Count(g=>g.First().X<b.X);
-                    cy=py+CalloutSearch.LeftLiftMm(rank)*.001;
+                    double room=(corners.Max(p=>p[1])*1000-b.Y)*scale;
+                    cy=py+CalloutSearch.ShelfMm(rank,groups.Length,groups.Any(g=>g.Key.Compound),room)*.001;
                 }else if(singleRow && !fan && opening==null && b.Size.Face==Side.Both){
                     int row=rows[left?0:1,above?0:1]++;
                     cy+=(above?1:-1)*CalloutSearch.RowOffsetMm(row)*.001;
@@ -389,7 +390,7 @@ namespace SWOffline.Layout {
                         var pair=CompoundNotes.Create(doc,view,b,cx,cy,rims,lifted,trace);
                         void Aim(){if(lifted)aimed=CompoundPlacement.Aim(doc,pair,rims,b,trace);}
                         Aim();
-                        CompoundPlacement.Place(doc,pair,fixedItems,otherNotes,outline,w*1000,h*1000,gap,zones,neighbors,HitsRim,Aim);
+                        CompoundPlacement.Place(doc,pair,fixedItems,otherNotes,outline,w*1000,h*1000,gap,zones,neighbors,HitsRim,Aim,box=>trace.Bounds(box,axis));
                         if(lifted && !aimed)
                             throw new InvalidDataException("B18 组合孔上半圆引线未核实。"+trace.Summary());
                         CompoundNotes.Check(pair,b);

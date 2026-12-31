@@ -79,6 +79,12 @@ internal static class CalloutSearchCases {
             !Lift(left,Axis(135,30,6.8)) && !Lift(Axis(35,90,8.5),Axis(90,90,6.8)),"preserve other rows");
         assert(CalloutSearch.LeftLiftMm(0)==12 && CalloutSearch.LeftLiftMm(1)==24 &&
             CalloutSearch.LeftLiftMm(3)==48,"clear lower witnesses and preserve projected order");
+        assert(CalloutSearch.ShelfMm(0,2,true,60)==24 && CalloutSearch.ShelfMm(1,2,true,60)==48 &&
+            CalloutSearch.ShelfMm(0,2,false,60)==12 && CalloutSearch.ShelfMm(1,2,false,60)==24,
+            "two-line linked callouts reserve extra elbow height only in compound rows");
+        assert(CalloutSearch.ShelfMm(1,2,true,42)==36 && CalloutSearch.ShelfMm(1,2,true,30)==24 &&
+            CalloutSearch.ShelfMm(0,3,true,60)==18 && CalloutSearch.ShelfMm(2,3,true,60)==54,
+            "spread complete row in available headroom without crossing top clearance");
         var center=new Point(45,15);
         var tip=new Point(43.5,15.8);
         var chord=Footprint.Segment(tip,new Point(46.5,14.2));
