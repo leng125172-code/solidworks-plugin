@@ -17,7 +17,19 @@ class TestH13Comparison(unittest.TestCase):
         self.pdf=self.run/h13.PDF
         self.trial=dict(fixtureId="b"*32,h13SheetMm="420x297",h13ReviewButton="blocked",
                         h13X="0,15,45,75,105,120",h13Y="0,15,45,75,90",h13ReviewSha256="a"*64)
+        plain=";".join(f"RD{n}:4:False:4" for n in range(2,8))
+        self.trial.update(h13SectionA="RD1:1.44634237:True:1.45;"+plain+";RD8:3.59655752:True:3.60",
+                          h13SectionB="RD1:3.5:True:3.50;"+plain+";RD8:10:False:10",
+                          h13SectionC="RD1:5.59655752:True:5.60")
         self.generate()
+
+    def test_reference_flags_values_and_precision(self):
+        h13.check_references(self.trial)
+        for old,new in (("1.45","1.44"),("True","False"),("3.60","3.6"),("RD1","RD2"),
+                        ("1.44634237","1.449"),("1.44634237","nan")):
+            bad=dict(self.trial,h13SectionA=self.trial["h13SectionA"].replace(old,new))
+            with self.assertRaises(ValueError):
+                h13.check_references(bad)
 
     def generate(self,width=420,pages=1):
         doc=cairo.PDFSurface(str(self.pdf),width*72/25.4,297*72/25.4)
@@ -77,14 +89,18 @@ class TestH13Comparison(unittest.TestCase):
             h13.check_review(trace,self.trial)
 
     def test_run36_cannot_pass_on_binding_or_raw_count(self):
-        trial=dict(self.trial,h13HiddenViews="visible/visible/visible",
+        trial=dict(self.trial,h13HiddenViews="visible/visible/visible",h13Views="7",h13Dimensions="21/1/0/0/8/8/1",
             h13CalloutRims="105,75,13/15,15,8/15,45,13/15,45,7/15,75,8/45,15,8.5/45,45,14/45,75,10/75,15,8.5/75,75,8")
         self.assertEqual(h13.coverage(trial),["H07","H08","H12"])
-        self.assertEqual(len(h13.blockers(trial)),3)
+        self.assertEqual(len(h13.blockers(trial)),4)
         trial["h13CalloutRims"]+="/75,45,15/105,45,10/105,15,14"
         trial["h13ReviewButton"]="available"
-        self.assertEqual(len(h13.blockers(trial)),1)
+        self.assertEqual(len(h13.blockers(trial)),2)
         trial["h13CalloutRims"]=trial["h13CalloutRims"].replace("/15,45,7/","/")
+        self.assertIn("背视及轴剖另验",h13.blockers(trial)[0])
+        trial["h13Views"]="3"
+        self.assertTrue(h13.blockers(trial))
+        trial["h13Dimensions"]="23/1/0"
         self.assertFalse(h13.blockers(trial))
         trial["h13HiddenViews"]="visible/visible/removed"
         self.assertTrue(h13.blockers(trial))

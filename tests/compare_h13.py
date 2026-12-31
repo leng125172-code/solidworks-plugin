@@ -2,6 +2,7 @@
 import argparse
 from hashlib import sha256
 import json
+import math
 from pathlib import Path
 import re
 import subprocess
@@ -9,6 +10,7 @@ from tempfile import TemporaryDirectory
 
 import cairo
 from h13_proof import AXES, preview
+from print_h13 import _data
 
 REFERENCE = Path(__file__).resolve().parents[1] / "docs/PrintReference.pdf"
 MASTER = "58cff143526101e58bd1a23d248bffe6bbf15a1b8894ea661d5c428602860a0a"
@@ -34,9 +36,42 @@ def coverage(trial):
             if key.replace("_",",")+","+shape.split(" ")[1].split(">")[0] not in seen]
 
 
+def check_references(trial):
+    # Independent, digest-pinned axial profiles in mm from the design face.
+    _,walls=_data()
+    def stock(x,y):
+        _,end,_,end_d=walls[x,y][-1]
+        if end_d!=0:
+            raise ValueError("missing drill tip")
+        return 20-end
+    expected={"A":[stock(75,15),stock(105,15)], "B":[walls[45,45][0][1]], "C":[stock(75,75)]}
+    for letter,values in expected.items():
+        rows=trial.get("h13Section"+letter,"").split(";")
+        if len(rows)!={"A":8,"B":8,"C":1}[letter]:
+            raise ValueError("section count "+letter)
+        actual=[]
+        names=set()
+        for row in rows:
+            name,value,reference,text=row.split(":",3)
+            if not name or name in names or reference not in ("True","False"):
+                raise ValueError("invalid dimension "+letter)
+            names.add(name)
+            if reference=="True":
+                actual.append((float(value),text.replace(",", ".")))
+        if len(actual)!=len(values):
+            raise ValueError("reference count "+letter)
+        for (mm,printed),target in zip(sorted(actual),sorted(values)):
+            if not math.isclose(mm,target,abs_tol=1e-6) or printed not in (f"{target:.2f}",f"({target:.2f})",f"(|{target:.2f}|)"):
+                raise ValueError("reference value "+letter)
+
+
 def blockers(trial):
     missing=coverage(trial)
     issues=[]
+    # The seven-view diagnostic export is a single sheet. Its back view and
+    # sections may prove geometry, but cannot be part of the R2 main sheet.
+    if trial.get("h13Views")!="3" or len(trial.get("h13Dimensions","").split("/"))!=3:
+        issues.append("主图须仅含主视、右侧侧视和右下轴测，背视及轴剖另验")
     if missing:
         issues.append("主视缺少孔口引线 "+"、".join(missing))
     if "15,45,7" in trial["h13CalloutRims"].split("/"):
@@ -45,6 +80,10 @@ def blockers(trial):
         issues.append("主视、侧视或轴测未确认显示隐藏线")
     if trial.get("h13ReviewButton")!="available":
         issues.append("原生复核未允许另存")
+    try:
+        check_references(trial)
+    except ValueError as err:
+        issues.append("轴剖参考尺寸未核实 "+str(err))
     return issues
 
 
