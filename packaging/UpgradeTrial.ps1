@@ -3,10 +3,12 @@ param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[a-fA-F0-9]{64}$')][string]$CurrentHash,
     [Parameter(Mandatory=$true)][ValidatePattern('^[a-fA-F0-9]{64}$')][string]$PreviousHash,
     [Parameter(Mandatory=$true)][ValidatePattern('^[a-f0-9]{32}$')][string]$StepRun,
-    [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$PinnedH13Hash
+    [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$PinnedH13Hash,
+    [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedH07Hash
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
+if($PinnedH07Hash -and $PinnedH13Hash){throw 'Only one previous fixture can be pinned'}
 $base="$env:LOCALAPPDATA\SWOffline"
 $install="$env:ProgramW6432\SWPlateAssistant"
 $settings="$env:LOCALAPPDATA\SWPlateAssistant\profiles.json"
@@ -32,11 +34,75 @@ function Invoke-Package([string]$Version,[string]$Action) {
     if($receipt -notcontains "PASS $Action"){throw 'Missing setup receipt'}
     "PASS $Version $Action"
 }
+function Assert-H07Delivery($Report) {
+    $t=$Report.trial
+    if($Report.mode -cnotin 'engh07part','engh07drawing' -or $Report.status -cne 'passed' -or
+       $Report.revision -ne '29.5.1' -or $Report.inputPolicy -ne 'dedicated-win10' -or
+       $Report.PSObject.Properties.Name -match '^(h13|inputChanged|beforeRegister|registerRequestedAt|registeredAt|failedAt)' -or
+       $Report.closeMethod -ne 'WM_CLOSE' -or !$Report.detachedAt -or
+       $Report.monitorsBefore -ne 0 -or $Report.monitorCorePercent -lt 0 -or $Report.monitorCorePercent -ge 50 -or
+       $Report.observationSeconds -lt 10 -or @($Report.monitorPids).Count -or @($Report.remainingPids).Count){
+        throw 'Unverified H07 desktop exit'
+    }
+    foreach($key in 'loaded','unloaded','installModule','closed','exitOk','exitRequested','h07FilesVerified'){
+        if($Report.$key -isnot [bool] -or !$Report.$key){throw "Missing H07 confirmation: $key"}
+    }
+    foreach($key in 'errorReport','preloaded','moduleBeforeLoad'){
+        if($Report.$key -isnot [bool] -or $Report.$key){throw "Unexpected H07 session flag: $key"}
+    }
+    foreach($key in 'beforeClose','beforeUnload','loadCode','unloadCode','exitCode','remaining'){
+        if($Report.$key -ne 0){throw "Unclean H07 session: $key"}
+    }
+    if($t.stage -ne 'passed' -or $t.h07Source -ne 'unchanged' -or $t.partHash -ne $PinnedH07Hash -or
+       $t.fixtureId -cnotmatch '^[a-f0-9]{32}\z' -or $t.h07Bound -ne 'H07' -or $t.h07Reopened -ne '4' -or
+       $t.draftPair -ne 'saved' -or $t.h07Delivery -ne 'SLDDRW+PDF' -or $t.h07ReviewButton -ne 'available' -or
+       $t.h07CutMm -ne '4,6,10,10,15' -or $t.h07Rim -ne '75,45,15' -or
+       $t.h07SheetMm -notin '210x297','420x297' -or
+       $t.PSObject.Properties.Name -match '^(h13|h07(Preview|Auxiliary|Discard|Pilot|Blockers|Check)|draftDiscard|deliveryBlocked)'){
+        throw 'Unverified installed H07 delivery'
+    }
+    foreach($prefix in 'h07Work','h07Saved'){
+        $expected=@{X='0,75';Y='0,45,90';Widths='120';XOverrides='0';YOverrides='0'
+                    Marks='D10,D15,D6,Z10,Z4';References='verified'}
+        foreach($suffix in $expected.Keys){
+            $name=$prefix+$suffix
+            if($t.$name -cne $expected[$suffix]){throw "Unexpected H07 result: $name"}
+        }
+    }
+    $fixture=Join-Path "$base\fixtures" $t.fixtureId
+    $leaf='demo-'+[char]0x590D+[char]0x6838
+    $output=Join-Path $fixture $leaf
+    foreach($dir in @("$base\fixtures",$fixture,$output,$install)){Assert-Plain $dir}
+    $files=@{partHash="$fixture\demo.SLDPRT";h07DrawingSha256="$output\$leaf.SLDDRW";h07PdfSha256="$output\$leaf.pdf"}
+    if($Report.mode -eq 'engh07drawing'){
+        if($t.entryPoint -ne 'SLDDRW' -or $t.h07Input -ne 'unchanged' -or $t.h07Initial -ne '3/0/0' -or
+           $t.h07KeptX -ne '0,75' -or $t.h07Repeat -ne 'unchanged'){throw 'Unexpected H07 source drawing'}
+        $files.h07InputSha256="$fixture\demo.SLDDRW"
+    }elseif($t.entryPoint -ne 'SLDPRT' -or $t.PSObject.Properties.Name -match '^h07(Input|Initial|KeptX|Repeat|OpenLock)'){
+        throw 'Unexpected H07 source part'
+    }
+    if(@(Get-ChildItem -LiteralPath $fixture -Force).Count -ne ($files.Count-1) -or
+       @(Get-ChildItem -LiteralPath $output -Force).Count -ne 2){throw 'Unexpected H07 fixture content'}
+    $seen=@{}
+    foreach($key in $files.Keys){
+        $sha=$t.$key
+        if($sha -cnotmatch '^[a-f0-9]{64}\z' -or $seen.ContainsKey($sha) -or
+           (Digest $files[$key]) -ne $sha){throw "H07 file changed: $key"}
+        $seen[$sha]=$true
+    }
+    if((Digest "$install\SWPlateAssistant.dll") -ne $Report.engineerHash -or
+       (Digest "$install\templates.json") -ne $Report.templateHash -or
+       $Report.probeHash -eq $Report.engineerHash){throw 'Installed H07 candidate changed'}
+}
 Assert-Quiet
+if($PinnedH07Hash){
+    Assert-Plain $base
+    Assert-Plain "$base\result.json"
+}
 $r=Get-Content "$base\result.json" -Raw | ConvertFrom-Json
 if($r.runId -ne $StepRun -or $r.phase -ne 'done' -or $r.exitCode -ne 0 -or
    $r.eventCheck -ne 'clear'){throw 'Previous desktop session not complete'}
-if($PinnedH13Hash){
+if($PinnedH13Hash -or $PinnedH07Hash){
     # Only the clean exit of the last session matters for upgrade safety.
     # A retired menu run is never evidence of a successful H13 delivery.
     # task.ps1 attaches probeCleanup to stdout after result.json is finalized.
@@ -46,6 +112,10 @@ if($PinnedH13Hash){
                       "HKCU:\Software\SolidWorks\AddInsStartup\$probeId",'Registry::HKEY_CLASSES_ROOT\SWOffline.Probe')){
         if(Test-Path -LiteralPath $key){throw 'Unexpected probe registration'}
     }
+}
+if($PinnedH07Hash){
+    Assert-H07Delivery $r
+}elseif($PinnedH13Hash){
     if($r.mode -eq 'engh13change' -and (
        $r.status -ne 'passed' -or $r.trial.stage -ne 'passed' -or $r.h13FilesVerified -ne $true -or
        $r.trial.h13Source -ne 'unchanged' -or $r.trial.h13Stale -ne 'review-H20' -or
@@ -102,6 +172,9 @@ foreach($version in 'current','previous'){
     $hash=if($version -eq 'current'){$CurrentHash}else{$PreviousHash}
     if((Digest $zip) -ne $hash -or (Test-Path "$PSScriptRoot\$version")){throw 'Archive mismatch or reused folder'}
     Expand-Archive -LiteralPath $zip -DestinationPath "$PSScriptRoot\$version"
+}
+if($PinnedH07Hash -and (Digest "$PSScriptRoot\previous\SWPlateAssistant.dll") -ne $r.engineerHash){
+    throw 'Previous package does not match the H07 installed build'
 }
 Invoke-Package previous Verify
 if((Read-Startup) -ne $saved){throw 'Startup changed before uninstall'}

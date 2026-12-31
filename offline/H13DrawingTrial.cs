@@ -67,17 +67,17 @@ namespace SWOffline {
             var datum=new[]{Border(0,0),Border(1,0)};
             var far=new[]{Border(0,120),Border(1,90)};
             var rims=BoreReader.Openings(Holes(edges),BoreReader.Read(main));
-            double x=.170,y=.110;
+            double seedX=.170,seedY=.110;
             if(single){
                 var bounds=new ViewEnvelope(main);
                 Check(main.SelectEntity(far[1],false) &&
                     doc.AddHorizontalDimension2((bounds.Left+bounds.Right)*.0005,(bounds.Top+23)*.001,0)!=null,
                     "h07InputWidth");
                 doc.ClearSelection2(true);
-                x=plan.X*.001;
-                y=Math.Max(((double[])main.GetOutline())[1]-.028,(plan.Y-45*plan.Scale-33)*.001);
+                seedX=plan.X*.001;
+                seedY=Math.Max(((double[])main.GetOutline())[1]-.028,(plan.Y-45*plan.Scale-33)*.001);
             }
-            Check(rims.Length==(single?1:12) && PlateCoordinates.Fill(app,doc,main,0,datum[0],rims,x,y,profile.widthMm-10,
+            Check(rims.Length==(single?1:12) && PlateCoordinates.Fill(app,doc,main,0,datum[0],rims,seedX,seedY,profile.widthMm-10,
                     profile.clearanceMm,datumEdges:datum,farEdges:far)=="created",id+"InputX");
             doc.ClearSelection2(true);
             int err=0,warn=0;
