@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 import cairo
 from h13_proof import AXES, preview
 from print_h13 import _data
+from check_slots import segments
 
 REFERENCE = Path(__file__).resolve().parents[1] / "docs/PrintReference.pdf"
 MASTER = "58cff143526101e58bd1a23d248bffe6bbf15a1b8894ea661d5c428602860a0a"
@@ -35,6 +36,46 @@ def coverage(trial):
         seen.add(rim)
     return [f"H{i:02d}" for i,(key,shape) in enumerate(AXES.items(),1)
             if key.replace("_",",")+","+shape.split(" ")[1].split(">")[0] not in seen]
+
+
+def leader_issues(trial,lines):
+    """Match actual SW PDF segments to the 1:1 projected rims, in paper mm."""
+    coverage(trial)
+    left,bottom,right,top=map(float,trial["h13ViewBoxesMm"].split("/")[0].split(","))
+    def inside(p):
+        # PDF quantization may put either end of a stock edge just outside
+        # the model envelope. All H13 rims are at least 7.5 mm inside.
+        return left+.5<=p[0]<=right-.5 and 297-top+.5<=p[1]<=297-bottom-.5
+    holes={}
+    _,walls=_data()
+    for i,key in enumerate(AXES,1):
+        x,y=map(int,key.split("_"))
+        holes[x,y]=(f"H{i:02d}",(left+x,297-bottom-y),max(max(p[2:]) for p in walls[x,y])/2)
+    # A leader has an endpoint at the rim and an external elbow terminating
+    # in a horizontal shelf. Exclude ordinate witnesses and centre marks.
+    shelves=[end for a,b in lines if abs(a[1]-b[1])<.08 and abs(a[0]-b[0])>5 for end in (a,b)]
+    leads=[(p,q) for a,b in lines for p,q in ((a,b),(b,a))
+           if inside(p) and not inside(q) and abs(p[1]-q[1])>.1
+           and any(math.dist(q,s)<.12 for s in shelves)]
+    issues=[]
+    if len(leads)!=len(trial["h13CalloutRims"].split("/")):
+        issues.append(f"PDF 引线段数量与孔注不一致，检测到 {len(leads)} 条")
+    for rim in trial["h13CalloutRims"].split("/"):
+        x,y,d=map(float,rim.split(","))
+        name,centre,_=holes[x,y]
+        hits=[(p,q) for p,q in leads if abs(math.dist(p,centre)-d/2)<.28]
+        if len(hits)!=1:
+            issues.append(f"{name} Ø{d:g} 未确认唯一引线")
+            continue
+        a,b=hits[0]
+        dx,dy=b[0]-a[0],b[1]-a[1]
+        for other,c,r in holes.values():
+            if other==name:
+                continue
+            t=max(0,min(1,((c[0]-a[0])*dx+(c[1]-a[1])*dy)/(dx*dx+dy*dy)))
+            if math.dist(c,(a[0]+dx*t,a[1]+dy*t))<r+.25:
+                issues.append(f"{name} 引线穿过或紧贴 {other} 孔口")
+    return issues
 
 
 def check_references(trial):
@@ -232,7 +273,9 @@ def compare(model, run, probe, fetch=False, diagnostic=False):
         surface.finish()
         subprocess.run(["pdfunite",cover,*sources,tmp/"out.pdf"],check=True)
         (tmp/"out.pdf").replace(target)
-    issues=blockers(trial)
+        svg=tmp/"native.svg"
+        subprocess.run(["pdftocairo","-svg",run/PDF,svg],check=True)
+        issues=blockers(trial)+leader_issues(trial,list(segments(svg)))
     if issues and not diagnostic:
         raise SystemExit(f"{target}\nH13 R2 未通过。"+"。".join(issues))
     return target

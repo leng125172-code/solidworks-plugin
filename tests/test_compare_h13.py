@@ -74,6 +74,17 @@ class TestH13Comparison(unittest.TestCase):
             with self.assertRaises(ValueError):
                 h13.coverage(dict(self.trial,h13CalloutRims=self.trial["h13CalloutRims"]+"/"+rim))
 
+    def test_vector_leader_traversing_other_hole(self):
+        case=dict(self.trial,h13ViewBoxesMm="69.1,161,189.1,251",h13CalloutRims="45,45,14")
+        outline=[((189.02,46.05),(189.02,136.01)),((69,136.01),(189.02,136.01))]
+        # H06 and H01 in the actual run 40 PDF. The line passes through H01.
+        hit=[((108.83,86.33),(46.09,29.9)),((16,29.9),(46.09,29.9))]
+        self.assertEqual(h13.leader_issues(case,outline+hit),["H06 引线穿过或紧贴 H01 孔口"])
+        clean=[((107.38,89.04),(42,70)),((42,70),(12,70))]
+        self.assertFalse(h13.leader_issues(case,outline+clean))
+        self.assertTrue(h13.leader_issues(case,clean[:1]))
+        self.assertTrue(h13.leader_issues(case,clean+clean))
+
     def test_review_evidence(self):
         trace=self.run/h13.TRACE
         trace.write_text("approved=False count=39 issues=2 marks=17 warnings=1\none\ntwo\n")
