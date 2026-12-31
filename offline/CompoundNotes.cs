@@ -105,8 +105,10 @@ namespace SWOffline.Layout {
         internal static void Check(Pair pair,BoreGeometry bore){
             var a=(IAnnotation)pair.Note.GetAnnotation();
             var m=pair.Mouth;var d=pair.Pilot;
-            Require(a.Visible==(int)swAnnotationVisibilityState_e.swAnnotationVisible && a.GetLeaderCount()==1 &&
-                Same(Edge(a),Edge(Ann(m))) && pair.Note.IncludeDimPrefixSuffixTolerance,"引线未指向外圆");
+            Require(a.Visible==(int)swAnnotationVisibilityState_e.swAnnotationVisible,"合注不可见");
+            Require(a.GetLeaderCount()==1,"合注引线数量不符");
+            Require(Same(Edge(a),Edge(Ann(m))),"引线未指向外圆");
+            Require(pair.Note.IncludeDimPrefixSuffixTolerance,"合注尺寸格式不符");
             Require(new[]{d,m}.All(t=>t.IsHoleCallout() && !t.ShowParenthesis && !t.GetOverride() &&
                 Ann(t).Visible==Hidden && Top(t)=="" && Bottom(t)=="") &&
                 Before(d)=="<hw-threaddesc>" && After(d)=="" && Mm(d.GetDimension2(0).SystemValue)==bore.Size.Pilot &&
@@ -186,7 +188,17 @@ namespace SWOffline.Layout {
             }finally{doc.ClearSelection2(true);}
             Require(pair.Note!=null,"无法合并原生引用");
             pair.Note.IncludeDimPrefixSuffixTolerance=true;
-            if(!lift)((IAnnotation)pair.Note.GetAnnotation()).SetPosition2(x,y,0);
+            var annotation=(IAnnotation)pair.Note.GetAnnotation();
+            if(!lift)annotation.SetPosition2(x,y,0);
+            else if(annotation.GetLeaderCount()==0){
+                // CreateText2 can produce a leaderless note even with a selected
+                // edge. Only attach a new note to its own verified source edge.
+                var target=Edge(Ann(pair.Mouth));
+                Require(BoreNotes.IsOpening(target,bore,z),"引线所选圆边与入口不符");
+                Require(annotation.SetLeader3((int)swLeaderStyle_e.swBENT,(int)swLeaderSide_e.swLS_SMART,
+                    true,false,false,false)>=0,"合注引线样式未设置");
+                Require(annotation.SetAttachedEntities(new object[]{target}),"合注未能绑定外圆");
+            }
             Ann(pair.Pilot).Visible=Hidden;
             Ann(pair.Mouth).Visible=Hidden;
             doc.ForceRebuild3(false);
