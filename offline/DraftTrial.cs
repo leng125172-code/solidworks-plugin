@@ -931,6 +931,9 @@ namespace SWOffline {
                             return m.Success?((Layout.CalloutPlacement.Obstacle)i).ToString()+"-"+m.Groups[1].Value:null;
                         }).Where(x=>x!=null);
                         facts["bm02Rejection"]=String.Join("/",counts);
+                        var split=System.Text.RegularExpressions.Regex.Match(msg,@"邻孔\(([0-9]{1,2})\) 下跨\(([0-9]{1,2})\) 调整箭头\(([01])\)");
+                        if(split.Success)facts["bm02Rejection"]+="/neighbor-"+split.Groups[1].Value+
+                            "/below-"+split.Groups[2].Value+"/aim-"+split.Groups[3].Value;
                     }
                 }
                 if(plateId=="bm02" && codes.Contains("H53")){

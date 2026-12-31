@@ -7,17 +7,35 @@ namespace SWOffline.Layout {
     // visible or hidden rim, including the rear recess and thread major circle.
     internal sealed class PlateRims {
         readonly (BoreGeometry Bore,Footprint Center,double Radius)[] rims;
+        readonly Point origin;
+        internal readonly double Scale;
+        internal Point Center(BoreGeometry b)=>origin+new Point(b.X,b.Y)*Scale;
         internal PlateRims(IEnumerable<BoreGeometry> holes,double[] transform){
             if(transform==null || transform.Length<13 || !transform.Take(13).All(Point.Finite) ||
                transform[12]<=0 || new[]{0,4,8}.Any(i=>Math.Abs(transform[i]-1)>1e-8))
                 throw new System.IO.InvalidDataException("H48 请核对主视孔口投影方向与比例。");
-            var origin=new Point(transform[9]*1000,transform[10]*1000);
-            double scale=transform[12];
+            origin=new Point(transform[9]*1000,transform[10]*1000);
+            Scale=transform[12];
             rims=holes.Select(b=>{
-                var center=origin+new Point(b.X,b.Y)*scale;
+                var center=Center(b);
                 double diameter=Math.Max(b.Size.Pilot,Math.Max(b.Size.Outer,b.Size.Nominal));
-                return (b,new Footprint(center,0,0,0),diameter*scale/2);
+                return (b,new Footprint(center,0,0,0),diameter*Scale/2);
             }).ToArray();
+        }
+        // Choose the point on the *outer* circle facing the actual elbow.
+        // A point on the pilot or on the back of the circle is not equivalent.
+        internal Point? UpperTip(BoreGeometry b,Point elbow){
+            if(!CalloutSearch.FrontCompound(b.Size))return null;
+            var center=Center(b);
+            var direction=elbow-center;
+            double distance=Math.Sqrt(direction.Dot(direction)),radius=b.Size.Outer*Scale/2;
+            if(!Point.Finite(distance) || distance<=radius || direction.Y<=0)return null;
+            return center+direction*(radius/distance);
+        }
+        internal bool OnRim(BoreGeometry b,Point tip){
+            var delta=tip-Center(b);
+            return CalloutSearch.FrontCompound(b.Size) &&
+                Math.Abs(Math.Sqrt(delta.Dot(delta))-b.Size.Outer*Scale/2)<.08;
         }
         // Match the independent PDF check's 0.25 mm paper clearance.
         // Exempt only the physical axis the callout is attached to.

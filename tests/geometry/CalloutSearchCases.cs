@@ -97,6 +97,17 @@ internal static class CalloutSearchCases {
         assert(rims.Hit(90,30,new[]{outerChord})==null &&
             rims.Hit(35,30,new[]{Footprint.Segment(new Point(40,17.4),new Point(50,17.4))})==protectiveTap,
             "TC-TAP-04 protect the adjacent entrance beyond its pilot and thread circles");
+        var shifted=new PlateRims(new[]{chamferTap,protectiveTap},new[]{1d,0,0,0,1,0,0,0,1,.087,.106,0,.5});
+        var axis=shifted.Center(chamferTap);
+        var aim=shifted.UpperTip(chamferTap,axis+new Point(-40,12));
+        assert(Math.Abs(axis.X-104.5)<1e-8 && Math.Abs(axis.Y-121)<1e-8 &&
+            aim.HasValue && shifted.OnRim(chamferTap,aim.Value) && aim.Value.Y>axis.Y && aim.Value.X<axis.X &&
+            !shifted.OnRim(chamferTap,axis+new Point(-1.25,0)),"TC-TAP-04 projected front-rim attachment, not the tap drill");
+        assert(!shifted.UpperTip(chamferTap,axis).HasValue &&
+            !shifted.UpperTip(chamferTap,axis+new Point(-40,-1)).HasValue &&
+            !shifted.UpperTip(chamferTap,axis+new Point(.5,.5)).HasValue &&
+            !shifted.UpperTip(Entry(false,rear:true),axis+new Point(-40,60)).HasValue,
+            "TC-TAP-04 reject inside, lower or rear arrow target");
         var empty=Array.Empty<Footprint>();
         var notes=new[]{Box(105,150,30,4),Box(107,144,38,4)};
         var rail=Footprint.Segment(new Point(102,0),new Point(102,297));

@@ -369,18 +369,27 @@ namespace SWOffline.Layout {
                     int row=rows[left?0:1,above?0:1]++;
                     cy+=(above?1:-1)*CalloutSearch.RowOffsetMm(row)*.001;
                 }
-                bool HitsRim(IList<Footprint> lines)=>rims?.Hit(b.X,b.Y,lines)!=null ||
-                    (lifted && CalloutSearch.FallsBelowRow(lines,new Point(px*1000,py*1000),b.Size,scale));
+                var axis=b.Size.Compound?rims.Center(b):new Point(px*1000,py*1000);
+                int neighborHits=0,lowerHits=0;
+                bool HitsRim(IList<Footprint> lines){
+                    if(rims?.Hit(b.X,b.Y,lines)!=null){neighborHits++;return true;}
+                    if(lifted && CalloutSearch.FallsBelowRow(lines,axis,b.Size,scale)){lowerHits++;return true;}
+                    return false;
+                }
                 if(b.Size.Compound){
                     if(group.Count()!=1)throw new InvalidDataException("H53 同规格组合孔数量关联未核实。");
+                    bool aimed=false;
                     try{
                         var pair=CompoundNotes.Create(doc,view,b,cx,cy);
+                        if(lifted)aimed=CompoundPlacement.Aim(doc,pair,rims,b);
                         CompoundPlacement.Place(doc,pair,fixedItems,otherNotes,outline,w*1000,h*1000,gap,zones,neighbors,HitsRim);
                         CompoundNotes.Check(pair,b);
                         otherNotes.Add(pair);
                     }catch(InvalidDataException ex) when(ex.Message.StartsWith("H53 ",StringComparison.Ordinal) ||
                         ex.Message.StartsWith("B18 ",StringComparison.Ordinal)){
-                        throw new InvalidDataException(ex.Message.Substring(0,4)+$"X={b.X} Y={b.Y} "+ex.Message.Substring(4),ex);
+                        string why=ex.Message.StartsWith("B18 ",StringComparison.Ordinal) && (neighborHits+lowerHits)>0?
+                            $" 邻孔({neighborHits}) 下跨({lowerHits}) 调整箭头({(aimed?1:0)})":"";
+                        throw new InvalidDataException(ex.Message.Substring(0,4)+$"X={b.X} Y={b.Y} "+ex.Message.Substring(4)+why,ex);
                     }
                     added++;
                     continue;
@@ -419,6 +428,10 @@ namespace SWOffline.Layout {
                     throw new InvalidDataException("H53 组合合注重复或与模型不符。");
                 var bore=hits[0].Single();
                 CompoundNotes.Check(pair,bore);
+                var arrow=((IAnnotation)pair.Note.GetAnnotation()).GetLeaderPointsAtIndex(0) as double[];
+                if(rims==null || arrow==null || arrow.Length<6 || !arrow.All(Point.Finite) ||
+                    !rims.OnRim(bore,new Point(arrow[0]*1000,arrow[1]*1000)))
+                    throw new InvalidDataException($"H48 X={bore.X} Y={bore.Y} 组合孔箭头未落在加工面外圆。");
                 var mark=new Mark(pair.Mouth,DisplayReader.ReadNote(pair.Note));
                 if(mark.Review.Count!=0 || rims?.Hit(bore.X,bore.Y,mark.Lines)!=null)
                     throw new InvalidDataException($"H48 X={bore.X} Y={bore.Y} 组合孔引线或显示需复核。");
