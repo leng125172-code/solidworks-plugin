@@ -935,7 +935,7 @@ namespace SWOffline {
                         if(split.Success)facts["bm02Rejection"]+="/neighbor-"+split.Groups[1].Value+
                             "/below-"+split.Groups[2].Value+"/aim-"+split.Groups[3].Value;
                         var placement=System.Text.RegularExpressions.Regex.Match(msg,
-                            @"定位\(([0-4]/[0-9]/[0-9]{1,2}/-?[0-9]{1,6}(?:,-?[0-9]{1,6}){0,3}/-?[0-9]{1,6}(?:,-?[0-9]{1,6})?/-?[0-9]{1,6})\)");
+                            @"定位\(([0-4]/[0-9]/[0-9]/[0-9]{1,2}/-?[0-9]{1,6}(?:,-?[0-9]{1,6}){0,3}/-?[0-9]{1,6}(?:,-?[0-9]{1,6})?/-?[0-9]{1,6})\)");
                         if(placement.Success)facts["bm02Rejection"]+="/tip-"+placement.Groups[1].Value;
                     }
                 }

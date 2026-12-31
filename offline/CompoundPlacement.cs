@@ -11,11 +11,16 @@ namespace SWOffline.Layout {
         // Numeric diagnostics for a rejected placement only. The controller
         // never stores user text. Offsets are in paper hundredths of a mm.
         internal sealed class Trace {
-            internal int Pick,Stage,Passes;
+            internal int Pick,Passes;
+            int first,last;
+            internal int Stage {
+                get=>last;
+                set{last=value;if(Passes==1)first=value;}
+            }
             internal string Before="0",After="0",Lowest="0";
             internal static int Unit(double value)=>(int)Math.Round(Math.Max(-999999,Math.Min(999999,value*100)));
             internal static string Offset(Point p,Point axis)=>Unit(p.X-axis.X)+","+Unit(p.Y-axis.Y);
-            internal string Summary()=>$" 定位({Pick}/{Stage}/{Passes}/{Before}/{After}/{Lowest})";
+            internal string Summary()=>$" 定位({Pick}/{first}/{Stage}/{Passes}/{Before}/{After}/{Lowest})";
         }
         // Observe the current leader before changing it. A valid native
         // attachment is retained rather than reattached on each move.

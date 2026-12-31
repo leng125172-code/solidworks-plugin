@@ -79,7 +79,8 @@ if($original.status -ceq 'failed'){
         Reject probeCleanup $true
         Reject bm02Bound 'plain-through-2' -Trial
         Reject bm02Blockers 'H10' -Trial
-        Reject bm02RejectedSite 'T02' -Trial
+        $otherSite=if($original.trial.bm02RejectedSite -ceq 'T01'){'T02'}else{'T01'}
+        Reject bm02RejectedSite $otherSite -Trial
         Reject bm02Rejection 'Rim-39/neighbor-0/below-39/aim-1' -Trial
         # Another authorized clean exit cannot supply this run's identity.
         $pins=Get-BM02CompoundFailurePins

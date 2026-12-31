@@ -155,15 +155,22 @@ namespace SWOffline.Layout {
             var expr=Expression(pair,bore);
             doc.ClearSelection2(true);
             try{
-                Require(view.SelectEntity(Edge(Ann(pair.Mouth)),false),"无法选择引线圆边");
+                var mouth=Edge(Ann(pair.Mouth));
                 if(lift){
-                    var request=rims.UpperPick(bore,new Point(x*1000,y*1000),z);
+                    // Pick on the sheet as an engineer would. Selecting the
+                    // entire edge and editing its selection record afterwards
+                    // did not move the inserted note's actual arrow in SW 2021.
+                    var target=rims.UpperTip(bore,new Point(x*1000,y*1000));
                     var selection=(ISelectionMgr)doc.SelectionManager;
-                    Require(selection.GetSelectedObjectCount2(-1)==1,"无法选择引线圆边");
-                    trace.Pick=request==null?1:
-                        !selection.SetSelectionPoint2(1,-1,request[0],request[1],request[2])?2:
-                        !PlateRims.PickMatches(request,selection.GetSelectionPoint2(1,-1) as double[])?3:4;
-                }
+                    Require(target.HasValue && doc.Extension.SelectByID2("","EDGE",
+                        target.Value.X*.001,target.Value.Y*.001,0,false,0,null,0) &&
+                        selection.GetSelectedObjectCount2(-1)==1,"无法选择引线圆边");
+                    var picked=selection.GetSelectedObject6(1,-1) as IEdge;
+                    Require(picked!=null && BoreNotes.IsOpening(picked,bore,z) && Same(picked,mouth),
+                        "无法选择引线圆边");
+                    var request=rims.UpperPick(bore,new Point(x*1000,y*1000),z);
+                    trace.Pick=PlateRims.PickMatches(request,selection.GetSelectionPoint2(1,-1) as double[])?4:3;
+                }else Require(view.SelectEntity(mouth,false),"无法选择引线圆边");
                 pair.Note=doc.InsertNote(expr) as INote;
             }finally{doc.ClearSelection2(true);}
             Require(pair.Note!=null,"无法合并原生引用");

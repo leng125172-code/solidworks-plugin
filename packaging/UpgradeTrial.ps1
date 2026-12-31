@@ -124,6 +124,7 @@ function Get-BM02CompoundFailurePins {
             engineerHash='881C7213CF3A80DA5AF0EBA45B9F9EEE6DDC6D3421D7E214589A1742167C3A06'
             fixtureId='53938d5689d9477eacb177b08af06e62'
             partHash='b85762999aed710ff289fb87c6ab304f66930686cf461b52c5e1dc6e6e3cb622'
+            bm02RejectedSite='T01'
             bm02Rejection='Rim-39/neighbor-0/below-39/aim-0'
         }
         'fe78b31a3864410baa928bc195b4ac78'=@{ # 118
@@ -132,7 +133,17 @@ function Get-BM02CompoundFailurePins {
             engineerHash='46FAEAABBCEB47E0E8ABDF390B0D62A39781BA6B0E82803882E640847A6C62E3'
             fixtureId='cc85620deb2a4c288b80a41b44780f6e'
             partHash='98b0fe4a352d46c9751e04854983a102ece040b9b641fb93b15bcfaaedd17b38'
+            bm02RejectedSite='T01'
             bm02Rejection='Rim-39/neighbor-0/below-39/aim-0/tip-4/4/39/-4673,543,-95,-147/-6402,-1237/-147'
+        }
+        '20a5e33ba9eb4b7cbd331629d5cac469'=@{ # 119
+            guestReceipt='D1CBBD589D0371BDC23F4E8909D97DF1927BD53F30F00D0BAA2C6E7414CF9498'
+            probeHash='60E4CC8985B6D4BEAD9273591638172BE43EB5010A46435D3E3C9D6D0BCF70A5'
+            engineerHash='9AEDB1C70AF7DCFC3CA95D34100BDF64B092ED2E7690A204CCC1F60B2DAB959D'
+            fixtureId='0ccd88a24c2e4bb9ac6a734964e0d64d'
+            partHash='8036258f5f039f64c663c0cdf7f4e421304381d139ae5b7ca2916b692c27516e'
+            bm02RejectedSite='T01'
+            bm02Rejection='Rim-39/neighbor-0/below-39/aim-0/tip-4/4/39/-95,-147,-4673,543/-95,-147/-147'
         }
     }
 }
@@ -248,7 +259,7 @@ function Assert-BM02Failure($Report) {
         if(!$pin){throw 'Unknown TC-TAP-04 failure run'}
         $facts.bm02Bound='tap-compound-2'
         $facts.bm02Blockers='B18'
-        $facts.bm02RejectedSite='T01'
+        $facts.bm02RejectedSite=$pin.bm02RejectedSite
         $facts.bm02Rejection=$pin.bm02Rejection
         $facts.fixtureId=$pin.fixtureId
         $facts.partHash=$pin.partHash
