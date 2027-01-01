@@ -118,12 +118,18 @@ namespace SWOffline.Layout {
             return expr;
         }
         internal static bool At(Pair pair,BoreGeometry bore,double z)=>BoreNotes.IsOpening(Edge(Ann(pair.Mouth)),bore,z);
+        // The default underline in SW 2021 sits below BOTH rows. Request
+        // centre attachment explicitly. Some builds return only the style
+        // in GetLeaderStyle; its value alone cannot prove shelf placement.
+        const int Underline=(int)swLeaderStyle_e.swUNDERLINED;
+        const int Centered=Underline | (int)swLeaderStyle_e.swAttachLeaderCenter;
         internal static void Check(Pair pair,BoreGeometry bore){
             var a=(IAnnotation)pair.Note.GetAnnotation();
             var m=pair.Mouth;var d=pair.Pilot;
             Require(a.Visible==(int)swAnnotationVisibilityState_e.swAnnotationVisible,"合注不可见");
             Require(a.GetLeaderCount()==1,"合注引线数量不符");
-            Require(a.GetLeaderStyle()==(int)swLeaderStyle_e.swUNDERLINED,"合注引线样式未设置");
+            var style=a.GetLeaderStyle();
+            Require(style==Centered || style==Underline,"合注引线样式未设置");
             Require(Same(Edge(a),Edge(Ann(m))),"引线未指向外圆");
             Require(pair.Note.IncludeDimPrefixSuffixTolerance,"合注尺寸格式不符");
             Require(new[]{d,m}.All(t=>t.IsHoleCallout() && !t.ShowParenthesis && !t.GetOverride() &&
@@ -200,7 +206,7 @@ namespace SWOffline.Layout {
             var annotation=(IAnnotation)pair.Note.GetAnnotation();
             // The shelf must belong to the linked note so that moving it
             // cannot strand a separate line on the drawing.
-            Require(annotation.SetLeader3((int)swLeaderStyle_e.swUNDERLINED,(int)swLeaderSide_e.swLS_SMART,
+            Require(annotation.SetLeader3(Centered,(int)swLeaderSide_e.swLS_SMART,
                 true,false,false,false)==0,"合注引线样式未设置");
             Require(annotation.SetPosition2(x,y,0),"合注无法定位");
             Ann(pair.Pilot).Visible=Hidden;

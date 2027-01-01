@@ -96,6 +96,29 @@ class BM02PDF(unittest.TestCase):
                 self.assertEqual(str(failure.exception).splitlines(),
                     [f'Unverified drawing trial: TC-TAP-04 X{x} missing or repeated shelf' for x in missing])
 
+    def test_r130_underlined_note_below_both_rows_is_not_a_separator(self):
+        # Reproduce the measured row heights relative to a connected shelf.
+        lines,words=compound_sheet()
+        for mode in bm.COMPOUND:
+            for failed in [(35,), (90,), (35,90)]:
+                shifted=[]
+                for text,box in words:
+                    a,t,b,d=box
+                    site=35 if (t+d)/2>110 else 90
+                    delta=0
+                    if site in failed and a<60:
+                        delta=(6.73 if site==35 else 6.71)-2.5 if text=='M6' else 4.7
+                    shifted.append((text,(a,t-delta,b,d-delta)))
+                moved=[((x,y-4.7),(u,v-4.7)) if 90 in failed and max(x,u)<60 and
+                       abs(y-106.5)<2.5 and abs(v-106.5)<2.5 else ((x,y),(u,v))
+                       for (x,y),(u,v) in lines]
+                with self.assertRaises(ValueError) as failure:
+                    bm.check_callouts(moved,shifted,mode)
+                errors=str(failure.exception).splitlines()
+                self.assertEqual(len(errors),len(failed))
+                for x,error in zip(failed,errors):
+                    self.assertIn(f'TC-TAP-04 X{x} ',error)
+
     def test_compound_requires_both_pilots_rims_and_thread_arcs(self):
         lines,words=compound_sheet()
         for mode in bm.COMPOUND:
