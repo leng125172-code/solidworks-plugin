@@ -65,6 +65,10 @@ namespace SWOffline.Layout {
             }
             return true;
         }
+        internal static bool DiameterPrefix(string text){
+            var prefix=text?.Trim();
+            return prefix=="<MOD-DIAM>" || prefix=="Ø" || prefix=="⌀";
+        }
         internal static string RadiusKey(string label)=>"ArcSlotRadius|"+label;
         internal static bool RadiusText(string[] parts,double metres){
             if(parts==null || parts.Length==0 || parts.Length>2 || parts.Any(string.IsNullOrWhiteSpace))return false;

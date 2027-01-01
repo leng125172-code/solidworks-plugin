@@ -49,6 +49,9 @@ namespace SWOffline {
 
         public static void FailedSaveCases(Action<bool,string> assert){
             warning=true;
+            assert(ArcSlotIssueTrial.Reason("S25 圆弧槽外轨道选择失败。")=="outer-select" &&
+                ArcSlotIssueTrial.Reason("S25 圆弧槽圆心角选择的轨道或切点不符。")=="angle-picks" &&
+                ArcSlotIssueTrial.Reason("S25 圆弧槽圆心角创建返回错误。")=="angle-api","arc slot outer rail and angle diagnostic codes");
             assert(ArcSlotIssueTrial.Reason("S25 圆弧槽重建后主视图没有圆心标记。")=="center-empty","center-empty");
             assert(ArcSlotIssueTrial.Reason("S25 圆弧槽重建后主视图仅有其他位置的标记。")=="center-other","center-other");
             assert(ArcSlotIssueTrial.Reason("S25 圆弧槽轨道标记仅匹配视图局部坐标。")=="center-local","center-local");

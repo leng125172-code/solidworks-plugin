@@ -162,6 +162,11 @@ internal static class ArcSlotCases {
                 !Match(x,y,new[]{.075,.06,.015}) && !Match(x,y,new[]{.075,double.NaN,0}),
                 "reject substituted end, wrong pivot, wrong plane and unreadable angular points");
         }
+        assert(new[]{" <MOD-DIAM> ","Ø","⌀"}.All(ArcSlotProjection.DiameterPrefix) &&
+            !new[]{null,"","2X<MOD-DIAM>","R","Ø8","<MOD-DIAM> H7"}.Any(ArcSlotProjection.DiameterPrefix),
+            "only a bare native diameter symbol may be removed from a new slot span");
+        assert(!NominalText.Through(new[]{"<MOD-DIAM>","8 贯穿 "},.008,false) &&
+            NominalText.Through(new[]{"8 贯穿 "},.008,false),"slot width must remain a span after rebuild");
         Circle RimCircle(double[] row){
             var delta=At(row,2)-At(row,8);
             return new Circle(At(row,8),Math.Sqrt(delta.Dot(delta)));

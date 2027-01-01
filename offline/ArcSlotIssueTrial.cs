@@ -9,6 +9,10 @@ namespace SWOffline {
                 case "分布半径标识缺失或重复。":return "radius-label";
                 case "当前只允许小于 180° 的单个贯穿槽，请核对加工面和圆心角。":return "unsupported";
                 case "圆心标记重复、脱离轨道或关联错误。":return "center-link";
+                case "槽宽创建后切点或跨度不符。":return "width-span";
+                case "外轨道选择失败。":return "outer-select";
+                case "圆心角选择的轨道或切点不符。":return "angle-picks";
+                case "圆心角创建返回错误。":return "angle-api";
                 case "内轨道选择失败。":return "center-select";
                 case "轨道圆心标记创建失败。":return "center-create";
                 case "圆心十字线与轨道中心不符。":return "center-cross";
@@ -32,6 +36,14 @@ namespace SWOffline {
                     case "缺失、重复、覆盖或数值不符。":return role+"-existing";
                     case "选择未命中全部关联对象。":return role+"-select";
                     case "无法创建原生尺寸。":return role+"-create";
+                    case "重建后模型引用不符。":return role+"-references";
+                    case "重建后标注样式或可见性不符。":return role+"-style";
+                    case "重建后显示数据不完整。":return role+"-display";
+                    case "重建后尺寸类型不符。":return role+"-type";
+                    case "重建后实测值不符。":return role+"-value";
+                    case "重建后数值或贯穿文字不符。":return role+"-suffix";
+                    case "重建后角度值或文字不符。":return role+"-degrees";
+                    case "重建后起点终点或圆心不符。":return role+"-points";
                     case "重建后未能确认实际引用、数值和显示。":return role+"-rebuild";
                     case "排版后关联丢失。":return role+"-layout";
                 }

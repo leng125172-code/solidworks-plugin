@@ -130,26 +130,34 @@ namespace SWOffline.Layout {
                     refs.Any(e=>ReferenceEquals(e,center) || ReferenceEquals(e,annotation) ||
                         (e is ICenterMark mark && ReferenceEquals(mark.GetAnnotation(),annotation)));
             }
-            bool Valid(Role role,IDisplayDimension d){
+            bool Valid(Role role,IDisplayDimension d,string rebuilding=null){
+                bool Invalid(string why){
+                    if(rebuilding!=null)Need(false,rebuilding+"重建后"+why+"。");
+                    return false;
+                }
                 var ann=(IAnnotation)d.GetAnnotation();
                 var refs=ann.GetAttachedEntities3() as object[];
-                if(ann.IsDangling() || refs==null || !Attached(role,refs) || d.GetOverride() || d.IsHoleCallout() ||
-                    d.ShowParenthesis || ann.Visible!=(int)swAnnotationVisibilityState_e.swAnnotationVisible)return false;
+                if(ann.IsDangling() || refs==null || !Attached(role,refs))return Invalid("模型引用不符");
+                if(d.GetOverride() || d.IsHoleCallout() ||
+                    d.ShowParenthesis || ann.Visible!=(int)swAnnotationVisibilityState_e.swAnnotationVisible)return Invalid("标注样式或可见性不符");
                 var dim=d.GetDimension2(0);
                 var shot=DisplayReader.Read(d);
-                if(dim==null || shot.Issues.Count!=0)return false;
+                if(dim==null || shot.Issues.Count!=0)return Invalid("显示数据不完整");
                 var parts=shot.Text.Select(t=>t.Text).ToArray();
                 if(role==Role.Radius)return RadiusValue(d,slot.Radius);
-                if(role==Role.Width)return Linear(d) && Math.Abs(dim.SystemValue*1000-slot.Width)<1e-5 &&
-                    NominalText.Through(parts,dim.SystemValue,false);
+                if(role==Role.Width){
+                    if(!Linear(d))return Invalid("尺寸类型不符");
+                    if(!(Math.Abs(dim.SystemValue*1000-slot.Width)<1e-5))return Invalid("实测值不符");
+                    return NominalText.Through(parts,dim.SystemValue,false) || Invalid("数值或贯穿文字不符");
+                }
                 if(d.Type2!=(int)swDimensionType_e.swAngularDimension ||
                     !(Math.Abs(dim.SystemValue*180/Math.PI-slot.Degrees)<1e-5) ||
-                    !StepWitness.AngleText(parts,slot.Degrees))return false;
+                    !StepWitness.AngleText(parts,slot.Degrees))return Invalid("角度值或文字不符");
                 if(refs.Length==3)return true; // all three attached objects verified above
                 var points=dim.ReferencePoints as object[];
                 return ArcSlotProjection.AnglePoints(points?.Select(p=>(p as IMathPoint)?.ArrayData as double[]).ToArray(),
                     arcs.OuterStart.GetPoint() as double[],arcs.OuterEnd.GetPoint() as double[],
-                    ((ICurve)arcs.Inner[0].GetCurve()).CircleParams as double[]);
+                    ((ICurve)arcs.Inner[0].GetCurve()).CircleParams as double[]) || Invalid("起点终点或圆心不符");
             }
             // Do not silently add dimensions next to a competing annotation
             // on the same slot. Ordinates have already been checked as a set.
@@ -199,12 +207,24 @@ namespace SWOffline.Layout {
                     }else added=(IDisplayDimension)doc.AddDimension2(anchor.X*.001,anchor.Y*.001,0);
                     Need(added!=null,name+"无法创建原生尺寸。");
                     if(role==Role.Radius)added.SetText((int)swDimensionTextParts_e.swDimensionTextPrefix,"R");
-                    if(role==Role.Width)added.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix," 贯穿");
+                    if(role==Role.Width){
+                        // Both tangencies also delimit the semicircular cap.
+                        // SW can add the diameter prefix to this linear span.
+                        // Only remove it from our new verified width dimension.
+                        var attached=((IAnnotation)added.GetAnnotation()).GetAttachedEntities3() as object[];
+                        Need(Linear(added) && !added.IsHoleCallout() && !added.GetOverride() &&
+                            attached!=null && Attached(Role.Width,attached) &&
+                            Math.Abs(added.GetDimension2(0).SystemValue*1000-slot.Width)<1e-5,
+                            "槽宽创建后切点或跨度不符。");
+                        int prefix=(int)swDimensionTextParts_e.swDimensionTextPrefix;
+                        if(ArcSlotProjection.DiameterPrefix(added.GetText(prefix)))added.SetText(prefix,"");
+                        added.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix," 贯穿");
+                    }
                 }finally{doc.ClearSelection2(true);}
                 doc.ForceRebuild3(false);
                 arcs=Rims().ArcSlot(app,slot);
                 center=Center();
-                Need(center!=null && Valid(role,added),name+"重建后未能确认实际引用、数值和显示。");
+                Need(center!=null && Valid(role,added,name),name+"重建后未能确认实际引用、数值和显示。");
                 if(!LayeredMarks.Arrange(doc,added,fixedMarks,ViewEnvelope.Others(views,view),zones,gap,slide))warnings++;
                 Need(Valid(role,added),name+"排版后关联丢失。");
             }
