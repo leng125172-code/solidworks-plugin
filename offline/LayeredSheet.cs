@@ -65,6 +65,21 @@ namespace SWOffline.Layout {
                         if(side.HasValue)break;
                     }
                 }
+                // A snug portrait pair can fit between the frame margins
+                // even when neither of its centres is on the coarse grid.
+                // Pack the two full envelopes as a unit, only for new views.
+                if(pairs.Count==0 && portrait && !main.HasValue && !side.HasValue){
+                    double fw=a+46,ew=t+22,distance=(fw+ew)/2+5.1;
+                    foreach(double x in zones.Centres(true,fw+ew+5.1,3))
+                    foreach(double y in mains.Select(p=>p.Y).Distinct()){
+                        var front=new Point(x-(ew+5.1)/2,y);
+                        var end=new Point(front.X+distance,y);
+                        var f=new Footprint(front,fw,b+48,0);
+                        var e=new Footprint(end,ew,b+42,0);
+                        if(Fits(f) && Fits(e) && !f.Conflicts(e,5))
+                            pairs.Add((front,end,f,e));
+                    }
+                }
                 if(pairs.Count==0)continue;
                 var rearScales=!needRear?new[]{0d}:back.HasValue?new[]{backScale}:new[]{k*.5,k*.4,k*.25,k*.2};
                 var isoScales=iso.HasValue?new[]{isoScale}:new[]{k*.5,k*.4,k/3,k*.25,k*.2};

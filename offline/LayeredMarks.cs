@@ -116,9 +116,12 @@ namespace SWOffline.Layout {
             var part=(IPartDoc)views.Main.ReferencedDocument;
             var body=(IBody2)((object[])part.GetBodies2(0,false)).Single();
             var origin=LayeredReader.Bounds(body,-1);
-            var front=Visible(views.Main);
-            var back=plate.NeedsBack?Visible(views.Back):null;
+            var reviewMain=create?null:new LayeredRims(views.Main,origin,plate.Thickness,readOnly:true);
+            var reviewBack=!create && plate.NeedsBack?new LayeredRims(views.Back,origin,0,readOnly:true):null;
+            var front=create?Visible(views.Main):null;
+            var back=create && plate.NeedsBack?Visible(views.Back):null;
             IEdge Find(Edge line,bool rear){
+                if(!create)return (rear?reviewBack:reviewMain).Locate(line,rear);
                 bool At(object vertex,Point p){
                     var v=(double[])((IVertex)vertex).GetPoint();
                     return Math.Abs((v[0]-origin[0])*1000-p.X)<1e-5 &&
@@ -131,6 +134,12 @@ namespace SWOffline.Layout {
                 Need(matches.Length==1,"无法唯一找到"+(rear?"背面":"正面")+"槽板边。");
                 return matches[0];
             }
+            // A review scans the same front dimensions for the stock, then each
+            // width and length. Read their native links once per read-only pass.
+            // No snapshot survives a command. Creation can rebuild at any time.
+            object[] Links(IDisplayDimension d)=>((IAnnotation)d.GetAnnotation()).GetAttachedEntities3() as object[];
+            var reviewFront=create?null:PlateCoordinates.All(views.Main)
+                .Select(d=>new {Dimension=d,Attached=Links(d)}).ToArray();
             var sidePairs=new System.Collections.Generic.List<Func<IDisplayDimension,bool>>();
             void Place(IView v,char axis,double value,double x,double y,Point slide,params IEdge[] edges){
                 Measure(v,axis,value,x,y,slide,false,null,0,edges.Select(e=>new[]{e}).ToArray());
@@ -155,9 +164,8 @@ namespace SWOffline.Layout {
                     return aligned && clear;
                 }
                 var edges=groups.Select(g=>g.First()).ToArray();
-                bool Targets(IDisplayDimension d){
-                    var a=(IAnnotation)d.GetAnnotation();
-                    var refs=a.GetAttachedEntities3() as object[];
+                bool Targets(IDisplayDimension d)=>Matches(Links(d));
+                bool Matches(object[] refs){
                     return refs!=null && refs.Length==edges.Length &&
                         groups.All(g=>refs.OfType<IEdge>().Any(r=>g.Any(e=>app.IsSame(r,e)==1 || ChannelMarks.Same(e,r))));
                 }
@@ -182,7 +190,9 @@ namespace SWOffline.Layout {
                         Math.Abs(native.SystemValue*(angular?180/Math.PI:1000)-value)<1e-5;
                 }
                 if(ReferenceEquals(v,views.Side))sidePairs.Add(d=>Targets(d) && Correct(d));
-                var existing=PlateCoordinates.All(v).Where(Targets).ToArray();
+                var existing=reviewFront!=null && ReferenceEquals(v,views.Main)
+                    ?reviewFront.Where(item=>Matches(item.Attached)).Select(item=>item.Dimension).ToArray()
+                    :PlateCoordinates.All(v).Where(Targets).ToArray();
                 if(existing.Length==1 && Correct(existing[0])){
                     if(notchWidth && !ClearWidth(existing[0],new Mark(existing[0],DisplayReader.Read(existing[0])))){
                         // Keep the editable copy available for manual adjustment.
@@ -275,11 +285,11 @@ namespace SWOffline.Layout {
                 // The notched horizontal perimeter cannot serve as one edge.
                 // Use the two real, parallel stock edges at opposing corners.
                 if(openings.Any(l=>l.Exit.Y>0)){
-                    var sideEdges=new LayeredRims(views.Main,origin,plate.Thickness);
+                    var sideEdges=reviewMain??new LayeredRims(views.Main,origin,plate.Thickness);
                     Place(views.Main,'X',plate.Width,(box.Left+box.Right)/2,box.Top+13,new Point(0,1),
                         sideEdges.Datum(0),sideEdges.Datum(0,plate.Width));
                 }else Place(views.Main,'X',plate.Width,(box.Left+box.Right)/2,box.Top+13,new Point(0,1),Stock(plate.Height));
-                var ends=new LayeredRims(views.Main,origin,plate.Thickness);
+                var ends=reviewMain??new LayeredRims(views.Main,origin,plate.Thickness);
                 Place(views.Main,'Y',plate.Height,box.Left-14,(box.Bottom+box.Top)/2,new Point(1,0),
                     ends.Datum(1),ends.Datum(1,plate.Height));
             }
@@ -319,14 +329,14 @@ namespace SWOffline.Layout {
             views.Thickness(doc,create,sidePairs);
             if(plate.ArcSlots.Length==1)
                 return unresolved+ArcSlotMarks.Apply(app,doc,views,plate.ArcSlots[0],origin,plate.Thickness,create,zones,gap);
-            var mainRims=new LayeredRims(views.Main,origin,plate.Thickness);
-            var backRims=plate.NeedsBack?new LayeredRims(views.Back,origin,0):null;
+            var mainRims=reviewMain??new LayeredRims(views.Main,origin,plate.Thickness);
+            var backRims=reviewBack??(plate.NeedsBack?new LayeredRims(views.Back,origin,0):null);
             var locations=LayeredLocations.Read(plate);
             var inclined=LayeredLengths.Read(plate).Where(s=>s.Axis=='A' && !s.Open).ToArray();
             foreach(var span in inclined)
                 LayeredSlotCenter.Resolve(app,doc,span.Back?views.Back:views.Main,plate,span,origin,create);
             // Insertion rebuilds the drawing. Re-read rims before resolving coordinates.
-            if(inclined.Length>0){
+            if(create && inclined.Length>0){
                 mainRims=new LayeredRims(views.Main,origin,plate.Thickness);
                 if(plate.NeedsBack)backRims=new LayeredRims(views.Back,origin,0);
             }

@@ -74,6 +74,17 @@ internal static class R3ClosedCases {
             assert(spans.All(m=>m.Back==rear && !m.Reference && !m.ThroughLabel) &&
                 spans.Select(m=>m.Axis).SequenceEqual("XY") &&
                 spans.Select(m=>m.Value).SequenceEqual(new[]{36d,22}),"R3 blind spans on the entry face");
+            foreach(double paper in new[]{420d,210d}){
+                var zones=new SheetZones(paper,297,10,new[]{new ReservedArea{
+                    name="title",x=paper==210?10:230,y=10,width=paper==210?190:180,height=56}});
+                var plan=LayeredSheet.Choose(90,70,16,rear,paper,297,zones,true,1);
+                foreach(var layout in new[]{plan,LayeredSheet.Choose(90,70,16,rear,paper,297,zones,true,
+                    plan.Scale,plan.Main,plan.Side,plan.Iso,plan.IsoScale)}){
+                    var sections=LayeredCutLayout.Plan(plate,layout,paper,297,zones);
+                    assert(sections!=null && sections.Length==1 && zones.Conflict(new[]{sections[0].Box},3)==null &&
+                        sections[0].Box.Inside(paper,297,10),"R3 single section fits "+paper+" rear="+rear);
+                }
+            }
             var cut=LayeredSections.Read(plate).Single();
             assert(cut.Faces==1 && Math.Abs(cut.Area-(70*16-22*6))<1e-6,"R3 section leaves a continuous web");
             // Section lies at X=35, with Y measured along the cut and Z from the rear.

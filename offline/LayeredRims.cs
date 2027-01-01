@@ -11,23 +11,41 @@ namespace SWOffline.Layout {
     internal sealed class LayeredRims {
         readonly double[] origin;
         readonly IEdge[] curves,lines;
+        readonly Edge[] reviewLines;
+        Edge Segment(IEdge e)=>new Edge(XY(Pos(e.GetStartVertex())),XY(Pos(e.GetEndVertex())));
+        IEdge[] Lines(Func<Edge,bool> test)=>lines.Where((e,i)=>test(reviewLines==null?Segment(e):reviewLines[i])).ToArray();
         Point XY(double[] p)=>new Point((p[0]-origin[0])*1000,(p[1]-origin[1])*1000);
         static double[] Pos(object vertex)=>(double[])((IVertex)vertex).GetPoint();
         static double Length(Point p)=>Math.Sqrt(p.Dot(p));
-        internal LayeredRims(IView view,double[] min,double height){
+        internal LayeredRims(IView view,double[] min,double height,bool readOnly=false){
             origin=min;
             bool On(double[] p)=>Math.Abs((p[2]-min[2])*1000-height)<1e-5;
             var edges=((object[])view.GetVisibleEntities2(view.RootDrawingComponent.Component,
                 (int)swViewEntityType_e.swViewEntityType_Edge)).Cast<IEdge>()
-                .Where(e=>e.GetStartVertex()!=null && e.GetEndVertex()!=null &&
-                    On(Pos(e.GetStartVertex())) && On(Pos(e.GetEndVertex()))).ToArray();
-            lines=edges.Where(e=>((ICurve)e.GetCurve()).IsLine()).ToArray();
+                .Select(e=>new {Entity=e,A=e.GetStartVertex(),B=e.GetEndVertex()})
+                .Where(e=>e.A!=null && e.B!=null)
+                .Select(e=>new {e.Entity,A=Pos(e.A),B=Pos(e.B)})
+                .Where(e=>On(e.A) && On(e.B))
+                .Select(e=>new {e.Entity,e.A,e.B,Curve=(ICurve)e.Entity.GetCurve()}).ToArray();
+            var straight=edges.Where(e=>e.Curve.IsLine()).ToArray();
+            lines=straight.Select(e=>e.Entity).ToArray();
+            if(readOnly)reviewLines=straight.Select(e=>new Edge(XY(e.A),XY(e.B))).ToArray();
             curves=edges.Where(e=>{
-                var c=(ICurve)e.GetCurve();
+                var c=e.Curve;
                 if(!c.IsCircle())return false;
                 var p=(double[])c.CircleParams;
                 return On(p) && Math.Abs(Math.Abs(p[5])-1)<1e-8;
-            }).ToArray();
+            }).Select(e=>e.Entity).ToArray();
+        }
+
+        // Retain the original per-coordinate tolerance of LayeredMarks.Find.
+        // This lookup is only valid inside one read-only pass, on this plane.
+        internal IEdge Locate(Edge line,bool rear){
+            if(reviewLines==null)throw new InvalidOperationException();
+            bool At(Point p,Point q)=>Math.Abs(p.X-q.X)<1e-5 && Math.Abs(p.Y-q.Y)<1e-5;
+            var hits=Lines(e=>(At(e.A,line.A) && At(e.B,line.B)) || (At(e.A,line.B) && At(e.B,line.A)));
+            if(hits.Length!=1)throw new InvalidDataException("G56 无法唯一找到"+(rear?"背面":"正面")+"槽板边。");
+            return hits[0];
         }
         internal sealed class ArcRims {
             internal readonly ArcSlotProjection Plan;
@@ -81,21 +99,19 @@ namespace SWOffline.Layout {
                 .ThenBy(p=>p.Trim.Mid.X).Select(p=>p.Entity).ToArray();
         }
         internal IEdge Straight(Edge expected){
-            var hits=lines.Where(e=>expected.Same(new Edge(XY(Pos(e.GetStartVertex())),XY(Pos(e.GetEndVertex()))))).ToArray();
+            var hits=Lines(expected.Same);
             if(hits.Length!=1)throw new InvalidDataException("J31 清角腔口直边或毛坯边缺失、重复。");
             return hits[0];
         }
         internal IEdge Datum(int axis,double at=0){
             // Interrupted edges can carry the overall width and height only
             // when they start at a verified corner on the actual stock line.
-            var hits=lines.Where(e=>EdgeNotch.Corner(
-                new Edge(XY(Pos(e.GetStartVertex())),XY(Pos(e.GetEndVertex()))),axis,at)).ToArray();
+            var hits=Lines(e=>EdgeNotch.Corner(e,axis,at));
             if(hits.Length!=1)throw new InvalidDataException("G59 无法唯一确认毛坯角点处的基准边。");
             return hits[0];
         }
         internal IEdge Lip(LayeredLengths.Span span){
-            var hits=lines.Where(e=>span.Supports(
-                new Edge(XY(Pos(e.GetStartVertex())),XY(Pos(e.GetEndVertex()))))).ToArray();
+            var hits=Lines(span.Supports);
             if(hits.Length!=1)throw new InvalidDataException("G58 未找到唯一的开口相邻板边。");
             return hits[0];
         }
