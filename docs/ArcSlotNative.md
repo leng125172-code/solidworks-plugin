@@ -71,3 +71,18 @@ SOLIDWORKS 2021 SP5.1，安装包与控制器源码均为 `c2dfd2fdd62e75cf161bb
 [通用注解的坐标说明](https://help.solidworks.com/2022/english/api/sldworksapi/SOLIDWORKS.Interop.sldworks~SOLIDWORKS.Interop.sldworks.IAnnotation~GetPosition.html)未列出圆心标记。[圆心标记专用接口](https://help.solidworks.com/2024/English/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.ICenterMark~GetPosition.html)按索引读取。文档用于核对 API 语义，插件兼容性仍只以 2021 SP5.1 实测为准。
 
 圆弧槽和斜槽统一使用圆心标记坐标。仅位置一致还不能证明关联，仍需检查是否分组、悬空、重复，实际关联边是否属于同一个槽。若标记坐标不可读就中止，避免重复插入。离线检查不作为原生验收。
+
+## 第 152 轮 · 更换圆心坐标接口后仍失败
+
+SOLIDWORKS 2021 SP5.1，源码与控制器 `1db9fb4954a6aaf581e85617fb38c1a0cb6abef4`，运行 `engarcslotpart`，编号 `7f9b3790b03b44d4b5f38601829e7be0`。升级检查通过，自动加载保持 0。基准确认通过，创建圆心标记返回非空，重建后仍遇 S25 `center-missing`。该轮无法区分视图没有标记与标记位置不符。未交付，未启动已有图补标。源件未变，卸载及关闭前均为零文档，退出码 0，无进程残留，应用事件正常。控制任务已移除。
+
+|证据|SHA-256|
+|---|---|
+|安装包|77f2d8839d26459c1fb7af98a2c4a219f408061cd862c7a8ac7b2f36b07ce1f0|
+|插件 DLL|758b9ba3ec9b4aac4f7e3b86eefafcc11846a201c677a2e9837da22453afee97|
+|自建零件|08bf69283bbe1ec1ca85676434ecd686d3fa891f0bf2b9f2890164b4916229bf|
+|原始失败回执|605ea5861682eea4cfb05adbc3feb083109b7458f1456ace5a64d36c560f27da|
+
+### 后续诊断，待原生复测
+
+将重建后未找到圆心进一步区分为无标记 `center-empty`、仅有其他位置标记 `center-other`、同轨道仅匹配视图局部坐标 `center-local`、同轨道位置偏离 `center-offset`。出现后两项时禁止继续插入。仅凭局部坐标不能确认关联，不改变图纸坐标容差。已通过离线编译和诊断码检查，尚未用于第 152 轮安装包。

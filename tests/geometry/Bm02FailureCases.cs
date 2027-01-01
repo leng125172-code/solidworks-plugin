@@ -49,6 +49,10 @@ namespace SWOffline {
 
         public static void FailedSaveCases(Action<bool,string> assert){
             warning=true;
+            assert(ArcSlotIssueTrial.Reason("S25 圆弧槽重建后主视图没有圆心标记。")=="center-empty","center-empty");
+            assert(ArcSlotIssueTrial.Reason("S25 圆弧槽重建后主视图仅有其他位置的标记。")=="center-other","center-other");
+            assert(ArcSlotIssueTrial.Reason("S25 圆弧槽轨道标记仅匹配视图局部坐标。")=="center-local","center-local");
+            assert(ArcSlotIssueTrial.Reason("S25 圆弧槽轨道标记位置与图纸圆心不符。")=="center-offset","center-offset");
             assert(ArcSlotIssueTrial.Reason("S25 圆弧槽轨道圆心标记创建失败。")=="center-create" &&
                 ArcSlotIssueTrial.Reason("S25 圆弧槽分布半径重建后未能确认实际引用、数值和显示。")=="radius-rebuild" &&
                 ArcSlotIssueTrial.Reason("S25 圆弧槽槽宽无法创建原生尺寸。")=="width-create" &&

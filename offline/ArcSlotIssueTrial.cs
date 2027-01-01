@@ -14,6 +14,10 @@ namespace SWOffline {
                 case "圆心标记位置不可读。":return "center-position";
                 case "圆心标记成组或缺少注解。":return "center-group";
                 case "缺少关联轨道圆心标记。":return "center-missing";
+                case "重建后主视图没有圆心标记。":return "center-empty";
+                case "重建后主视图仅有其他位置的标记。":return "center-other";
+                case "轨道标记仅匹配视图局部坐标。":return "center-local";
+                case "轨道标记位置与图纸圆心不符。":return "center-offset";
                 case " X 圆心或起始端坐标关联不符。":return "x-ordinate";
                 case " Y 圆心或起始端坐标关联不符。":return "y-ordinate";
                 case "标注定位后圆心标记失效。":return "center-after-ordinates";
