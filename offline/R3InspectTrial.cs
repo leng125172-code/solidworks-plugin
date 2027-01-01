@@ -138,6 +138,32 @@ namespace SWOffline {
                 [NominalText.SectionEdgeKey(SheetReview.Label(section,web.GetNameForSelection()))]=.010
             };
             var report=SheetReview.Read(drawing,zones,profile.clearanceMm,layered:true,drillRefs:refs,drillDigits:profile.decimals);
+            if(report.Count!=12 || report.ViewCount!=views.All.Count || report.Findings.Count!=0){
+                // Only record bounded numeric footprints for this generated fixture.
+                // Do not copy the report text, annotation names or document metadata.
+                facts[phase+"ReviewCount"]=report.Count+"/"+report.ViewCount+"/"+report.Findings.Count;
+                try{
+                    var reasons=new[]{"P03 ","显示数据不完整","文字过近","文字压线","孔注或剖面尺寸文字进入自身视图",
+                        "文字进入禁放区","尺寸线或引线进入禁放区","尺寸文字超出纸边","尺寸线或引线超出纸边",
+                        "视图侵入禁放区","文字接近或进入其他视图","线段接近或进入其他视图",
+                        "文字及线段接近或进入其他视图","孔注引线相交","孔注引线与线性尺寸线","关联悬空"};
+                    string Box(Footprint f)=>String.Join(",",N(f.Low(true)),N(f.Low(false)),N(f.High(true)),N(f.High(false)));
+                    string Target(IAnnotation ann){
+                        if(!(ann.GetSpecificAnnotation() is IDisplayDimension d))return "other";
+                        var pos=(double[])ann.GetPosition();
+                        var mark=new Mark(d,DisplayReader.Read(d));
+                        return N(Mm(d))+"@"+N(pos[0]*1000)+","+N(pos[1]*1000)+
+                            "/T:"+String.Join(";",mark.Text.Take(3).Select(Box))+
+                            "/L:"+String.Join(";",mark.Lines.Take(10).Select(Box));
+                    }
+                    facts[phase+"Issues"]=String.Join("|",report.Findings.Take(8).Select((s,i)=>
+                        (reasons.FirstOrDefault(prefix=>s.StartsWith(prefix,StringComparison.Ordinal))??"other").Trim()+
+                        ":"+String.Join("/",report.Targets[i].Take(2).Select(Target))));
+                }catch(Exception ex) when(ex is System.Runtime.InteropServices.COMException ||
+                    ex is InvalidCastException || ex is IndexOutOfRangeException || ex is NullReferenceException){
+                    facts[phase+"Issues"]="unavailable";
+                }
+            }
             Check(report.Count==12 && report.ViewCount==views.All.Count && report.Findings.Count==0,phase+"Review");
             var record=LayerRecord.Create(plate,"Plate",design.Stamp,report.Count,views.Iso.GetDisplayMode2());
             if(delivered)Probe.AuditSlotRecord(doc,record);
