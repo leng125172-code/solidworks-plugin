@@ -113,7 +113,11 @@ class CompoundExit(unittest.TestCase):
             result = 'failed-compound-selection' if i == 24 else 'failed-compound-attachment'
             pin = self.diagnostic('H53', 'T02', f'pair-check-{i}', result)
             self.assertEqual(pin['bm02Rejection'], f'pair-check-{i}')
-        for detail in ('pair-check-0', 'pair-check-55', 'pair-check-01', 'pair-check-38\n',
+        metrics = '11000,30,320,3500,230,-4250,3500,-4510,-490'
+        self.diagnostic('H53','T01','pair-check-40/rows-'+metrics,'failed-compound-attachment')
+        for detail in ('pair-check-40/rows-0', 'pair-check-40/rows-'+metrics+',0',
+                       'pair-check-39/rows-'+metrics, 'pair-check-40/rows-'+metrics.replace('30,','bad,'),
+                       'pair-check-0', 'pair-check-55', 'pair-check-01', 'pair-check-38\n',
                        'Rim-1/neighbor-0/below-1/aim-0'):
             with self.subTest(detail=detail), self.assertRaisesRegex(ValueError, 'unknown H53'):
                 self.diagnostic('H53', 'T01', detail, self.row['result'])

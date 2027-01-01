@@ -953,6 +953,10 @@ namespace SWOffline {
                         "水平线与引线未相接","水平线未分隔上下两行","合注组标识不唯一","合注成组选择失败","上下行未同步移动","下行未绑定主视图","下行创建失败","下行有独立引线","下行范围无效","水平线短于下行","下行无法定位","旧合注缺少分隔线","合注移动选择失败","合注上行未到位","合注上行未复位","合注下行未复位"};
                     int reason=Array.FindIndex(reasons,r=>msg.Contains("组合螺纹孔"+r+"，"));
                     facts["bm02Rejection"]="pair-check-"+(reason+1);
+                    if(reason+1==40){
+                        var offsets=System.Text.RegularExpressions.Regex.Match(msg,@"行距\((-?[0-9]{1,6}(?:,-?[0-9]{1,6}){8})\)");
+                        if(offsets.Success)facts["bm02Rejection"]+="/rows-"+offsets.Groups[1].Value;
+                    }
                 }
                 // Older products also use H49 for design binding. Distinguish that
                 // path from the two known compound entry sites after binding.

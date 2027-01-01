@@ -89,9 +89,19 @@ class ArcSlotMenu(unittest.TestCase):
                     check_files(root,row['trial'],row['mode'])
 
     def test_printed(self):
-        words=[('R40',(10,15,18,19)),('110°',(20,25,30,29)),('8',(30,35,33,39)),('贯穿',(34,35,40,39))]
+        marks=[('R40',(10,15,18,19)),('110°',(20,25,30,29)),('8',(30,35,33,39)),('贯穿',(34,35,40,39))]
+        dimensions=[(value,(10*i,50,10*i+6,54))
+                    for i,value in enumerate(('0','75','0.00','40','60,0','160','120','15'))]
+        words=marks+dimensions
         check_words(words)
+        split=[('R',(10,15,12,19)),('40',(13,15,18,19))]+marks[1:]
+        check_words(split+dimensions)
+        with self.assertRaises(ValueError):
+            check_words(marks)
+        for i,(value,_) in enumerate(dimensions):
+            with self.subTest(omitted=i,value=value),self.assertRaises(ValueError):
+                check_words(split+dimensions[:i]+dimensions[i+1:])
         for bad in (words[1:],words+words[:1],words+[('A-A',(1,2,3,4))],
-                    words[:-1]+[('贯穿',(50,65,70,69))],[('R36',(10,15,18,19))]+words[1:]):
+                    marks[:-1]+[('贯穿',(50,65,70,69))]+dimensions,[('R36',(10,15,18,19))]+words[1:]):
             with self.assertRaises(ValueError):
                 check_words(bad)

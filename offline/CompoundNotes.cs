@@ -151,9 +151,20 @@ namespace SWOffline.Layout {
             Require(CalloutSearch.TryShelf(shot.Lines,out var left,out var right),"水平线与引线未相接");
             Require(extent?.Length==6 && extent[3]>extent[0] && extent[0]*1000>=left.X-.3 &&
                 extent[3]*1000<=right.X+.3,"水平线短于下行");
-            Require(CalloutSearch.Straddles(left,right,shot.Text.Select(
-                t=>(new Point(t.RawPosition[0]*1000,t.RawPosition[1]*1000),t.RawHeight*1000)).ToArray()),
-                "水平线未分隔上下两行");
+            var rows=shot.Text.Select(t=>(Origin:new Point(t.RawPosition[0]*1000,t.RawPosition[1]*1000),
+                Height:t.RawHeight*1000)).ToArray();
+            Require(rows.Length>=2,"显示值与模型引用不符");
+            if(!CalloutSearch.Straddles(left,right,rows)){
+                // Offsets in micrometres only. No document identifiers or text.
+                int index=Enumerable.Range(1,rows.Length-1).FirstOrDefault(i=>
+                    !CalloutSearch.Straddles(left,right,new[]{rows[0],rows[i]}));
+                var a=rows[0];var b=rows[Math.Max(1,index)];
+                var values=new[]{right.X-left.X,a.Origin.X-left.X,a.Origin.Y-left.Y,a.Height,
+                    b.Origin.X-left.X,b.Origin.Y-left.Y,b.Height,extent[1]*1000-left.Y,extent[4]*1000-left.Y};
+                string offsets=String.Join(",",values.Select(v=>Math.Round(v*1000).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture)));
+                throw new InvalidDataException("H53 组合螺纹孔水平线未分隔上下两行，请核对上下行位置。行距("+offsets+")");
+            }
         }
         internal static Pair Create(IModelDoc2 doc,IView view,BoreGeometry bore,double x,double y,
                                     PlateRims rims,bool lift,CompoundPlacement.Trace trace){

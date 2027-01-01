@@ -50,6 +50,7 @@ def check_words(words):
         return ((abs((ax+bx-cx-dx)/2)<1 and max(ay,cy)-min(by,dy)<2.5) or
                 (abs((ay+by-cy-dy)/2)<1 and max(ax,cx)-min(bx,dx)<2.5))
     tokens=[(re.sub(r'\s','',s).replace(',','.'),box) for s,box in words]
+    consumed=set()
     for expression in (r'R40(?:\.0+)?',r'110(?:\.0+)?°',r'8(?:\.0+)?贯穿'):
         hits=set()
         for i,(token,box) in enumerate(tokens):
@@ -58,4 +59,12 @@ def check_words(words):
             if i+1<len(tokens) and nearby(box,tokens[i+1][1]) and re.fullmatch(expression,token+tokens[i+1][0]):
                 hits.add((i,i+1))
         require(len(hits)==1,'printed arc slot '+expression)
+        consumed.update(next(iter(hits)))
+    # InspectArcSlot verifies 10 main-view and 1 side-view dimensions. The
+    # five ordinates and three stock sizes must survive PDF export too. A
+    # split radius ("R", "40") cannot also satisfy the Y=40 ordinate.
+    remaining=[token for i,(token,_) in enumerate(tokens) if i not in consumed]
+    for value,count in (('0',2),('75',1),('40',1),('60',1),('160',1),('120',1),('15',1)):
+        matches=sum(1 for token in remaining if re.fullmatch(value+r'(?:\.0+)?',token))
+        require(matches>=count,'printed arc slot dimension '+value)
     require(not re.search(r'([A-Z])\s*[-–—−]\s*\1',' '.join(t for t,_ in tokens)),'arc slot section caption')

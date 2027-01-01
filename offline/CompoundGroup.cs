@@ -145,10 +145,11 @@ namespace SWOffline.Layout {
             extent=pair.Cut.GetExtent() as double[];
             Require(extent?.Length==6 && extent[3]>extent[0],"下行范围无效");
             var point=(double[])lower.GetPosition();
-            var first=DisplayReader.ReadNote(pair.Cut).Text.FirstOrDefault();
-            Require(first!=null,"下行范围无效");
+            // The lower note has no leader. Center its entire displayed extent,
+            // including depth/angle symbols, rather than only the first fragment.
+            Require(extent[4]>extent[1] && DisplayReader.ReadNote(pair.Cut).Text.Count>0,"下行范围无效");
             double dx=(left.X+right.X)*.0005-(extent[0]+extent[3])*.5;
-            double dy=(left.Y-2.5)*.001-first.RawPosition[1]-first.RawHeight*.5;
+            double dy=(left.Y-2.5)*.001-(extent[1]+extent[4])*.5;
             Require(lower.SetPosition2(point[0]+dx,point[1]+dy,point[2]),"下行无法定位");
             doc.ForceRebuild3(false);
             Group(doc,pair);
