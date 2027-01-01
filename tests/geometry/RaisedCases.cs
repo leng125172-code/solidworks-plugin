@@ -23,6 +23,15 @@ internal static class RaisedCases {
         var step=new RaisedProfile("STEP",66,40,16,0,20,20,12,58080);
         var rib=new RaisedProfile("RIB",66,40,16,0,18,4,14,45936);
         var boss=new RaisedProfile("BOSS",66,40,16,33,20,24,12,bossVolume);
+        void Pick(RaisedProfile p,int index,double y,double z){
+            var yz=p.SectionMidpoint(index);
+            assert(yz.X==y && yz.Y==z,"matched YZ witness "+p.Kind+"/"+index);
+        }
+        Pick(boss,1,40,8);Pick(boss,7,0,8);
+        Pick(boss,0,20,0);Pick(boss,6,4,16);Pick(boss,4,20,28);
+        Pick(rib,6,9,16);Pick(rib,3,22,23);Pick(step,1,40,14);
+        Reject(()=>step.SectionMidpoint(6),"missing step edge");
+        Reject(()=>boss.SectionMidpoint(-1),"negative witness");
         var stepEdges=Outline(new(0,0),new(40,0),new(40,28),new(20,28),new(20,16),new(0,16));
         var low=new RaisedProfile("STEP",66,40,16,0,0,20,12,58080);
         low.Bind("A",stepRecord.Replace(",20,20,",",0,20,"));

@@ -45,7 +45,13 @@ namespace SWOffline.Layout {
             }
             void Measure(int i,int j,double value,double x,double y,bool horizontal){
                 var pair=KeywayMarks.SectionPair(cut,min[1]*1000,min[0]*1000+p.CutX,min[2]*1000,p.Match,i,j,true);
-                SealMarks.Measure(doc,views,create,cut,pair,value,x,y,false,horizontal);
+                Point Paper(int k){
+                    var yz=p.SectionMidpoint(k==0?i:j);
+                    return new Point(Z(yz.Y),Y(yz.X));
+                }
+                bool Select(object[] refs)=>SectionWitnessSelection.Select(doc,cut,refs,Paper,
+                    (k,actual)=>actual is IEdge edge && ChannelMarks.Same(pair[k],edge));
+                SealMarks.Measure(doc,views,create,cut,pair,value,x,y,false,horizontal,Select);
             }
             // YZ polygon walks from the stock minimum along the underside.
             int last=p.Step?5:7,baseEdge=p.Low?2:last-1,roof=p.Step && !p.Low?2:4;

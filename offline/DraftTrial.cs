@@ -133,7 +133,8 @@ namespace SWOffline {
                     if(finish && !existingPlate && product!=null && caption=="继续调整" &&
                         dialog!=IntPtr.Zero && i>=5 && FindButton(dialog,"返回")!=IntPtr.Zero &&
                         FinishCutFailure(pid,frame,dialog,root,folder,source,plateId,out var detail)){
-                        facts[plateId+"Blockers"]=detail.StartsWith("J61/",StringComparison.Ordinal)?"J61":"J14";
+                        facts[plateId+"Blockers"]=detail.StartsWith("J61/",StringComparison.Ordinal)?"J61":
+                            detail.StartsWith("J15/",StringComparison.Ordinal)?"J15":"J14";
                         facts[plateId+"CutReadback"]=detail;
                         if(FindReview(pid,title)==dialog &&
                             FinishCutFailure(pid,frame,dialog,root,folder,source,plateId,out var again) && detail==again){

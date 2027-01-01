@@ -41,12 +41,22 @@ namespace SWOffline.Layout {
                 CultureInfo.InvariantCulture,out double v) && Math.Abs(v-dims[i])<1e-6).All(x=>x),
                 "凸起位置、尺寸或基板规格与设计不符。");
         }
-        internal int[] Match(double area,Edge[] edges){
+        Point[] Contour(){
             var pts=new[]{new Point(0,0),new Point(Width,0),new Point(Width,Thickness),
                 new Point(End,Thickness),new Point(End,Height),new Point(Start,Height),
                 new Point(Start,Thickness),new Point(0,Thickness)};
             if(Low)pts=pts.Take(6).ToArray();
             else if(Step)pts=pts.Where((p,i)=>i!=2 && i!=3).ToArray();
+            return pts;
+        }
+        // Index in the matched YZ polygon, never the enumeration order of hatch edges.
+        internal Point SectionMidpoint(int index){
+            var pts=Contour();
+            Need(index>=0 && index<pts.Length,"剖面引用超出凸起轮廓。");
+            return (pts[index]+pts[(index+1)%pts.Length])*.5;
+        }
+        internal int[] Match(double area,Edge[] edges){
+            var pts=Contour();
             double expected=Width*Thickness+Span*Rise;
             Need(edges!=null && edges.Length==pts.Length && Math.Abs(area-expected)<Math.Max(1e-5,expected*1e-7),
                 "凸起剖面面积或边数异常。");
