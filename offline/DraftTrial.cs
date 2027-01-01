@@ -303,6 +303,12 @@ namespace SWOffline {
                 Check(Owned(),plateId+"WorkingCopy");
                 string[] positions13=null;
                 try{CheckAnchors(work13);positions13=InspectPlate(work13,false);}
+                catch(COMException ex) when(arcSlot && ex.HResult==unchecked((int)0x8002000D)){
+                    // R157: failed external array dispatch. Only the known
+                    // working copy may enter the normal review/discard path.
+                    facts[plateId+"Check"]=facts["stage"]+"-array-locked";
+                    Check(Owned(),plateId+"RecoveryOwner");
+                }
                 catch(Exception ex) when(ex is InvalidDataException || ex is InvalidOperationException){
                     facts[plateId+"Check"]=ex is InvalidDataException?ex.Message.Split(' ')[0]:facts["stage"];
                 }

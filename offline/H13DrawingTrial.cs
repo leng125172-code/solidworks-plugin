@@ -99,7 +99,7 @@ namespace SWOffline {
             }
             if(arcSlot){
                 var solid=(IBody2)((object[])((IPartDoc)part).GetBodies2(0,false)).Single();
-                var arc=LayeredReader.Read(app,solid).ArcSlots.Single();
+                var arc=ReadArcFixture(solid).ArcSlots.Single();
                 var arcRims=new LayeredRims(main,LayeredReader.Bounds(solid,-1),15);
                 Check(PlateCoordinates.Fill(app,doc,main,0,arcRims.Datum(0),arcRims.ArcSlot(app,arc).Inner,
                     seedX,seedY,profile.widthMm-10,profile.clearanceMm,strictEdges:true)=="created",id+"InputX");

@@ -77,7 +77,8 @@ namespace SWOffline {
             Check(views.All.Count==3 && views.Side!=null && views.Iso!=null &&
                 views.All.All(v=>v.ReferencedConfiguration=="Plate" && ReferenceEquals(v.ReferencedDocument,part)),phase+"Views");
             var body=(IBody2)((object[])((IPartDoc)part).GetBodies2(0,false)).Single();
-            var plate=LayeredReader.Read(app,body,ModelHoleSchedule.HasSchedule(part,"Plate"));
+            Check(!ModelHoleSchedule.HasSchedule(part,"Plate"),phase+"NoSchedule");
+            var plate=ReadArcFixture(body);
             bool Near(double a,double b)=>Math.Abs(a-b)<1e-5;
             Check(plate!=null && plate.ArcSlots.Length==1 && plate.Sites.Length==0 && plate.Bores.Length==0 &&
                 Near(plate.Width,160) && Near(plate.Height,120) && Near(plate.Thickness,15),phase+"Stock");
