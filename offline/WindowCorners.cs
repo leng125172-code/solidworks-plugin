@@ -16,6 +16,37 @@ namespace SWOffline.Layout {
         static void Require(bool ok){
             if(!ok)throw new InvalidDataException("W14 矩形窗四边、切点或逐角半径不明确，请核对轮廓。");
         }
+        // A blind pocket may cross the seam of one or more cylindrical faces.
+        // Each input wall has already passed both rim and swept area checks.
+        internal static Edge[] JoinWalls(Edge[] walls){
+            Require(walls!=null);
+            var edges=walls.Where(e=>e.Sweep==0).ToList();
+            Require(edges.Count==4);
+            var arcs=walls.Where(e=>e.Sweep!=0).ToList();
+            double Radius(Edge e){
+                var d=e.A-e.Center;
+                return Math.Sqrt(d.Dot(d));
+            }
+            while(arcs.Count>0){
+                Require(edges.Count<8);
+                var first=arcs[0];
+                bool SameCircle(Edge e){
+                    var d=e.Center-first.Center;
+                    return d.Dot(d)<Tol*Tol && Math.Abs(Radius(e)-Radius(first))<Tol;
+                }
+                var pieces=arcs.Where(SameCircle).ToArray();
+                Require(pieces.Length>0 && pieces.All(e=>e.Sweep>0 && e.Sweep<=Math.PI/2+1e-7));
+                var corner=SlotFragments.Join(pieces);
+                Require(Math.Abs(corner.Sweep-Math.PI/2)<1e-7 &&
+                    Math.Abs(pieces.Sum(e=>e.Sweep)-corner.Sweep)<1e-7);
+                edges.Add(corner);
+                arcs.RemoveAll(SameCircle);
+            }
+            var boundary=edges.ToArray();
+            // Four isolated quarter-circles are insufficient without tangent rails.
+            _=new WindowCorners(boundary);
+            return boundary;
+        }
         internal WindowCorners(Edge[] edges){
             Require(edges!=null && edges.Length==8);
             var lines=edges.Where(e=>e.Sweep==0).ToArray();

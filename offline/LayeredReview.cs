@@ -30,7 +30,10 @@ namespace SWOffline.Layout {
         }
         internal LayeredReview(SlotProfile site){
             var lower=site.Layers.First();var upper=site.Layers.Last();
-            Location=(lower.Open?"圆心 ":"中心 ")+N(lower.Center.X)+" / "+N(lower.Center.Y);
+            bool rectangular=upper.Window!=null || (upper.Arcs==0 &&
+                (site.Type==Kind.Through || site.Type==Kind.FrontBlind || site.Type==Kind.RearBlind));
+            Location=rectangular?"左下边 "+N(upper.Center.X-upper.Length/2)+" / "+N(upper.Center.Y-upper.Width/2):
+                (lower.Open?"圆心 ":"中心 ")+N(lower.Center.X)+" / "+N(lower.Center.Y);
             Size=SizeOf(upper);
             Form=upper.Open?(upper.Exit.X>0?"右侧":upper.Exit.X<0?"左侧":upper.Exit.Y>0?"上侧":"下侧")+"开口槽":
                 upper.Arcs==4?"圆角矩形":upper.Arcs==0?"矩形轮廓":"腰形槽";

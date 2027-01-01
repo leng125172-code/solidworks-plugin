@@ -17,15 +17,52 @@ internal static class R3ClosedCases {
         var bl=Arc(20,29,-1,-1);var br=Arc(50,29,1,-1);
         var rim=new[]{tl,new Edge(bl.A,tl.A),br,new Edge(tr.B,tl.B),
                        bl,new Edge(tr.A,br.A),tr,new Edge(bl.B,br.B)};
-        LayeredPlate Plate(bool rear){
-            var layer=new SlotProfile.Layer(rear?0:10,rear?6:16,rim,90,70);
+        // Split the upper-left corner in each projection. Each cylindrical
+        // wall arrives with a verified sweep, in arbitrary order and winding.
+        Edge Piece(Point center,double start,double end){
+            Point At(double degrees){
+                double angle=degrees*Math.PI/180;
+                return center+new Point(Math.Cos(angle),Math.Sin(angle))*3;
+            }
+            return SlotFragments.JoinTrimmed(new[]{
+                new Edge(At(start),At(end),center,0,At((start+end)/2))});
+        }
+        var left=Piece(tl.Center,180,150);
+        var right=Piece(tr.Center,0,30);
+        var leftLong=Piece(tl.Center,90,150);
+        var rest=new[]{Piece(tr.Center,90,30),rim[1],br,rim[3],bl,rim[5],leftLong,rim[7]};
+        var split=rest.Append(left).Append(right).ToArray();
+        var joined=WindowCorners.JoinWalls(split);
+        var single=WindowCorners.JoinWalls(rim.Skip(1).Append(leftLong).Append(left).ToArray());
+        foreach(var contour in new[]{WindowCorners.JoinWalls(rim),single,joined})
+            assert(contour.Length==8 && rim.All(e=>contour.Count(e.Same)==1),
+                "R3 zero, one or two split corners recover all quarter arcs and straight edges");
+        void Reject(Edge[] walls,string reason){
+            try{WindowCorners.JoinWalls(walls);}
+            catch(InvalidDataException e) when(e.Message.StartsWith("W14 ",StringComparison.Ordinal) ||
+                                               e.Message.StartsWith("G53 ",StringComparison.Ordinal)){
+                assert(true,reason);return;
+            }
+            assert(false,reason);
+        }
+        var withoutLeft=rest.Append(right).ToArray();
+        Reject(withoutLeft,"R3 missing wall fragment");
+        Reject(split.Append(left).ToArray(),"R3 duplicated wall fragment");
+        Reject(withoutLeft.Append(Piece(tl.Center,180,510)).ToArray(),"R3 complementary arc with identical endpoints");
+        Reject(withoutLeft.Append(Piece(tl.Center+new Point(.1,0),180,150)).ToArray(),"R3 displaced cylinder");
+        Reject(split.Append(rim[1]).ToArray(),"R3 duplicated straight wall");
+        LayeredPlate Plate(bool rear,Edge[] boundary){
+            var layer=new SlotProfile.Layer(rear?0:10,rear?6:16,boundary,90,70);
             double volume=6*(36*22-9*(4-Math.PI));
             return new LayeredPlate(90,70,16,90*70*16-volume,
                 new[]{new LayeredPlate.Void(volume,new[]{layer})});
         }
-        assert(!Plate(false).Matches(Plate(true)),"R3 opposite entry invalidates review");
+        assert(!Plate(false,rim).Matches(Plate(true,rim)),"R3 opposite entry invalidates review");
         foreach(bool rear in new[]{false,true}){
-            var plate=Plate(rear);
+            var plate=Plate(rear,joined);
+            assert(plate.Matches(Plate(rear,rim)),"R3 split walls preserve the reviewed cavity");
+            assert(new LayeredReview(plate.Sites.Single()).Location=="左下边 17 / 26",
+                "R3 review uses the physical lower-left datum on either face");
             var r=LayeredRadius.Read(plate).Single();
             assert(plate.NeedsBack==rear && r.Back==rear && !r.Through && !r.Individual &&
                 r.Corners.Length==4 && r.Corners[0].Same(rear?tr:tl) &&

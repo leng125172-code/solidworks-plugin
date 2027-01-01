@@ -191,6 +191,9 @@ internal static class SquareWindowCases {
             int box=Array.FindIndex(p.Sites,s=>s.Layers[0].Arcs==0),round=1-box;
             Locations(p,box,false,new[]{10d,p==mixed?50d:55d},new[]{10d,34});
             Locations(p,round,false,new[]{70d},new[]{10d});
+            assert(new LayeredReview(p.Sites[box]).Location=="左下边 10 / 10" &&
+                new LayeredReview(p.Sites[round]).Location=="左下边 70 / 10",
+                "X13 review follows datum edges when the opposite edge moves");
             Sizes(p,round,false,36,22);
             var radius=LayeredRadius.Read(p).Single();
             assert(radius.Matches("4-R4贯穿") && radius.Corners.All(c=>c.Center.X>=74) &&
@@ -205,6 +208,8 @@ internal static class SquareWindowCases {
                 LayeredRadius.Read(p).Length==0 && !new LayeredReview(p.Sites[0]).Faces.Contains("贯穿"),
                 "X14 blind opening never described as through");
             Locations(p,0,rear,new[]{10d},new[]{10d});
+            assert(new LayeredReview(p.Sites[0]).Location=="左下边 10 / 10",
+                "X14 front and rear review use the same physical stock coordinates");
             Sizes(p,0,rear,40,24);
             assert(LayeredWidths.Read(p).All(m=>!m.Reference && !m.ThroughLabel),"blind pocket is not through");
             var depth=LayeredDepths.Read(p).Single();

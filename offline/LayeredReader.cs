@@ -208,8 +208,10 @@ namespace SWOffline.Layout {
             }else{
                 // Three planar walls close the two rails and the stock lip.
                 // Include the unsplit case (one cylindrical face) too.
-                bool notchWalls=levels.Length==2 && walls.Length>=4 &&
-                    walls.Count(f=>((ISurface)f.GetSurface()).IsPlane())==3;
+                int planes=walls.Count(f=>((ISurface)f.GetSurface()).IsPlane());
+                bool notchWalls=levels.Length==2 && walls.Length>=4 && planes==3;
+                bool blindCorners=levels.Length==2 && (levels[0]==0)!=(levels[1]==thickness) &&
+                    walls.Length>=8 && planes==4;
                 var groups=Enumerable.Range(1,levels.Length-1).Select(i=>new List<Edge>()).ToArray();
                 foreach(var wall in walls){
                     var surface=(ISurface)wall.GetSurface();
@@ -234,15 +236,15 @@ namespace SWOffline.Layout {
                         var pieces=rim.Select(e=>{
                             var curve=(ICurve)e.GetCurve();
                             Need(curve.IsCircle(),"圆柱槽壁存在非圆边界。");
-                            if(notchWalls)return ArcSlotReader.Segment(e,Pos(e.GetStartVertex()),
+                            if(notchWalls || blindCorners)return ArcSlotReader.Segment(e,Pos(e.GetStartVertex()),
                                 Pos(e.GetEndVertex()),(double[])curve.CircleParams,min);
                             var data=e.GetCurveParams3();
                             var mid=(double[])curve.Evaluate2((data.UMinValue+data.UMaxValue)/2,0);
                             return new Edge(XY(Pos(e.GetStartVertex())),XY(Pos(e.GetEndVertex())),
                                 XY((double[])curve.CircleParams),0,XY(mid));
                         }).ToArray();
-                        if(!notchWalls)return SlotFragments.Join(pieces);
-                        Need(WindowContour.AxialCylinder((double[])surface.CylinderParams),"开口槽端圆柱轴不符。");
+                        if(!notchWalls && !blindCorners)return SlotFragments.Join(pieces);
+                        Need(WindowContour.AxialCylinder((double[])surface.CylinderParams),"槽壁圆柱轴不符。");
                         return SlotFragments.JoinTrimmed(pieces);
                     }
                     var lower=ReadRim(low);
@@ -252,9 +254,12 @@ namespace SWOffline.Layout {
                     Need(Math.Abs(wall.GetArea()*1e6-area)<=Math.Max(1e-5,area*1e-7),"直壁面积与层高不符。");
                     groups[index].Add(lower);
                 }
-                for(int i=0;i<groups.Length;i++)
-                    layers.Add(new SlotProfile.Layer(levels[i],levels[i+1],
-                        notchWalls?EdgeNotch.WallBoundary(groups[i].ToArray()):groups[i].ToArray(),width,size[1]*1000));
+                for(int i=0;i<groups.Length;i++){
+                    var boundary=groups[i].ToArray();
+                    if(notchWalls)boundary=EdgeNotch.WallBoundary(boundary);
+                    if(blindCorners)boundary=WindowCorners.JoinWalls(boundary);
+                    layers.Add(new SlotProfile.Layer(levels[i],levels[i+1],boundary,width,size[1]*1000));
+                }
                 if(flats.Length==3)
                     Need(Near(flats[1].GetArea()*1e6,Math.Abs(layers[1].Area-layers[0].Area)),"台肩面积不符。");
             }
