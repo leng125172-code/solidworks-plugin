@@ -385,7 +385,10 @@ try {
                 notchGeometry='verified';notchDatumPrompt='verified';notchSavePrompt='verified';notchReopened='3';notchSource='unchanged'
                 notchReviewButton='available';notchFormats='default';notchDelivery='SLDDRW+PDF'}
             $digests=@('partHash','notchPdfSha256','notchDrawingSha256')
+            if($r.trial.notchWorkScale -cnotmatch '^[1-9][0-9]*:[1-9][0-9]*\z' -or
+                $r.trial.notchSavedScale -cne $r.trial.notchWorkScale){throw 'Inconsistent notch drawing scales'}
             foreach($prefix in 'notchWork','notchSaved'){
+                $required[$prefix+'Scale']=$r.trial.notchWorkScale
                 $required[$prefix+'Views']='3'
                 $required[$prefix+'X']='0,48,67'
                 $required[$prefix+'Y']='0,125,130'

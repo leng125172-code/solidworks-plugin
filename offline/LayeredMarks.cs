@@ -45,7 +45,8 @@ namespace SWOffline.Layout {
             return false;
         }
 
-        internal static int Apply(ISldWorks app,IModelDoc2 doc,PlateViews views,LayeredPlate plate,bool create,SheetZones zones,double gap,string stamp){
+        internal static int Apply(ISldWorks app,IModelDoc2 doc,PlateViews views,LayeredPlate plate,bool create,SheetZones zones,double gap,string stamp,
+                                  Action<IDisplayDimension> pendingWidth=null){
             int unresolved=0;
             var design=new ModelHoleSchedule.LayerDesign((IModelDoc2)views.Main.ReferencedDocument,
                 views.Main.ReferencedConfiguration,plate);
@@ -104,8 +105,14 @@ namespace SWOffline.Layout {
                 if(ReferenceEquals(v,views.Side))sidePairs.Add(d=>Targets(d) && Correct(d));
                 var existing=PlateCoordinates.All(v).Where(Targets).ToArray();
                 if(existing.Length==1 && Correct(existing[0])){
-                    if(notchWidth)Need(ClearWidth(new Mark(existing[0],DisplayReader.Read(existing[0]))),
-                        "开口槽贯穿文字与自身尺寸线或界线过近，请移开文字后复核。");
+                    if(notchWidth && !ClearWidth(new Mark(existing[0],DisplayReader.Read(existing[0])))){
+                        // Keep the editable copy available for manual adjustment.
+                        // Review, delivery and reopen all require a clean reread.
+                        if(create)unresolved++;
+                        else if(pendingWidth!=null)pendingWidth(existing[0]);
+                        else Need(false,"开口槽贯穿文字与自身尺寸线或界线过近，请移开文字后复核。"+
+                            v.Name+" / "+existing[0].GetNameForSelection());
+                    }
                     return;
                 }
                 Need(create && existing.Length==0,"尺寸缺失、重复或已覆盖，请检查 "+v.Name);

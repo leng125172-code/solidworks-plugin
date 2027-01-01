@@ -14,6 +14,37 @@ namespace SWOffline {
             catch{return 0;}
         }
 
+        // Only for new unsaved drawings. A template or first-view auto-scale
+        // can otherwise leave the title block showing the previous sheet scale.
+        internal static void SyncNewSheet(IModelDoc2 doc,ISheet sheet,IView main,IView side,IView iso,SheetPlan plan){
+            Require(doc.GetPathName()=="" && doc is IDrawingDoc drawing &&
+                drawing.GetSheetCount()==1 && ReferenceEquals(drawing.GetCurrentSheet(),sheet),
+                "仅允许在新建工程图中同步图纸比例。");
+            bool Matches()=>SheetPlan.ScaleMatches(sheet.GetProperties2() as double[],plan.Scale);
+            var ordered=new[]{main,side,iso};
+            var positions=ordered.Select(v=>(double[])v.Position).ToArray();
+            if(!Matches()){
+                // Use the exact native ratio, including custom fractional scales.
+                var ratio=(double[])main.ScaleRatio;
+                Require(ratio!=null && ratio.Length==2 && ratio[0]>0 && ratio[1]>0 &&
+                    Math.Abs(ratio[0]/ratio[1]-plan.Scale)<1e-7,"无法核对主视图比例。");
+                if(iso.UseSheetScale!=0){
+                    iso.UseSheetScale=0;
+                    iso.ScaleDecimal=plan.IsoScale;
+                }
+                Require(sheet.SetScale(ratio[0],ratio[1],false,false),"无法同步图纸与主视图比例。");
+                doc.ForceRebuild3(false);
+            }
+            Require(Matches() && Math.Abs(main.ScaleDecimal-plan.Scale)<1e-7 &&
+                Math.Abs(side.ScaleDecimal-plan.Scale)<1e-7 && Math.Abs(iso.ScaleDecimal-plan.IsoScale)<1e-7,
+                "图纸、主侧视图或轴测图比例与排版不符。");
+            for(int i=0;i<ordered.Length;i++){
+                var now=(double[])ordered[i].Position;
+                Require(Math.Abs(now[0]-positions[i][0])<1e-6 && Math.Abs(now[1]-positions[i][1])<1e-6,
+                    "同步图纸比例后投影视图位置变化。");
+            }
+        }
+
         void BeginPart(IModelDoc2 part,SelectedParts batch=null){
             var source=part.GetPathName();
             Require(!part.GetSaveFlag() && File.Exists(source) &&
@@ -137,10 +168,12 @@ namespace SWOffline {
                     return view;
                 }
                 var main=Add(1,plan.X,plan.Y,scale);
-                PlateViews.ShowSideEdges(Add(4,plan.SideX,plan.Y,scale));
+                var side=Add(4,plan.SideX,plan.Y,scale);
+                PlateViews.ShowSideEdges(side);
                 var iso=Add(7,plan.IsoX,plan.IsoY,plan.IsoScale);
                 PlateViews.SetIsoLines(iso,p.isoHiddenLines);
                 doc.ForceRebuild3(false);
+                SyncNewSheet(doc,sheet,main,side,iso,plan);
                 var views=new PlateViews(drawing);
                 Require(views.All.Count==3 && ReferenceEquals(main,views.Main),"三视图布局不完整。");
                 var boxes=views.All.Select(v=>new ViewEnvelope(v).Box).ToArray();

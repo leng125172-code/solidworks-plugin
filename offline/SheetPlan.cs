@@ -80,6 +80,13 @@ namespace SWOffline.Layout {
             return zones.Conflict(marks,gap)==null && marks.All(m=>!m.Conflicts(axon,gap)) &&
                 marks.Take(3).All(m=>!m.Conflicts(side,5) && !m.Conflicts(marks[3],gap));
         }
+        // ISheet.GetProperties2 exposes the numerator and denominator in
+        // entries 2 and 3. Never compare a rounded title string.
+        internal static bool ScaleMatches(double[] properties,double scale)=>
+            properties!=null && properties.Length==8 && Point.Finite(scale) && scale>0 &&
+            Point.Finite(properties[2]) && Point.Finite(properties[3]) &&
+            properties[2]>0 && properties[3]>0 && Math.Abs(properties[2]/properties[3]-scale)<1e-7;
+
         internal static string Ratio(double scale){
             // Avoid rounding common fractional scales in the confirmation dialog.
             for(int d=1;d<=100;d++){

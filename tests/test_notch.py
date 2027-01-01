@@ -1,7 +1,7 @@
 """Exercise TC-SLOT-03 receipt and PDF rejection offline. No CAD evidence generated."""
 import unittest
 
-from check_notch import check_notch_pdf, check_words, verify_delivery
+from check_notch import check_notch_pdf, check_words, verify_delivery, verify_scale_marks
 
 
 class NotchMenu(unittest.TestCase):
@@ -15,7 +15,7 @@ class NotchMenu(unittest.TestCase):
             trial.update(notchInput='unchanged',notchInitial='4/0/0',notchKeptX='0,48,67',
                          notchRepeat='unchanged',notchOpenLock='absent',notchInputSha256='4'*64)
         for prefix in ('notchWork','notchSaved'):
-            trial.update({prefix+k:v for k,v in dict(X='0,48,67',Y='0,125,130',Views='3',
+            trial.update({prefix+k:v for k,v in dict(X='0,48,67',Y='0,125,130',Views='3',Scale='1:1',
                          Marks='10/33/Through,10/33/Through,10/33/Through,10/33/Through',
                          References='verified').items()})
         return dict(mode='engnotchdrawing' if drawing else 'engnotchpart',runId='a'*32,
@@ -46,7 +46,7 @@ class NotchMenu(unittest.TestCase):
                                   probeHash='b'*64,runId=row['trial']['fixtureId']).items():
                 with self.subTest(mode=mode,key=key),self.assertRaises(ValueError):
                     verify_delivery({**row,key:value},mode)
-            for key,value in dict(notchWorkMarks='10/33/Through',notchSavedX='0,75',notchSavedY='0,130,125',
+            for key,value in dict(notchSavedScale='1:2',notchWorkScale='0:1',notchWorkMarks='10/33/Through',notchSavedX='0,75',notchSavedY='0,130,125',
                                   notchWorkViews='4',notchSavedReferences='missing',notchSource='changed',
                                   notchSavedMarks=row['trial']['notchSavedMarks'].replace('/33/','/28/',1),
                                   notchInitial='3/0/0',notchKeptX='0,75',notchRepeat='changed',
@@ -94,6 +94,19 @@ class NotchPdf(unittest.TestCase):
             stream,=page.get_contents()
             doc.update_stream(stream,'\n'.join(content).encode('ascii'))
             return doc.tobytes()
+
+    def test_title_scale_matches_native_and_printed_width(self):
+        title=[('比例',(995,714,1012,727)),('1:1',(997,743,1010,756))]
+        width=[('150',(338,67,353,82))]
+        line=((132.6,81.59),(557.8,81.59))
+        verify_scale_marks(title+width,[line],'1:1')
+        for labels,lines,ratio in [(title+width,[line],'1:2'),(title+width,[],'1:1'),
+                                    (title+width,[line,line],'1:1'),(width,[line],'1:1'),
+                                    (title+width,[((239,81.59),(451.6,81.59))],'1:1'),
+                                    (title[:1]+[('1:1',(601,743,614,756))]+width,[line],'1:1'),
+                                    (title+width+[('1:2',(997,743,1010,756))],[line],'1:1')]:
+            with self.assertRaises(ValueError):
+                verify_scale_marks(labels,lines,ratio)
 
     def test_pdf_strokes_and_direction(self):
         below='10 500 m 550 500 l S'

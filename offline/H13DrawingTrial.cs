@@ -52,8 +52,14 @@ namespace SWOffline {
                     profile.autoScale,profile.scaleNumerator/profile.scaleDenominator);
                 plan=SheetPlan.FromLayered(layoutArc);
                 main=Add(1,plan.X*.001,plan.Y*.001,plan.Scale);
-                PlateViews.ShowSideEdges(Add(4,plan.SideX*.001,plan.Y*.001,plan.Scale));
-                PlateViews.SetIsoLines(Add(7,plan.IsoX*.001,plan.IsoY*.001,plan.IsoScale),profile.isoHiddenLines);
+                var inputSide=Add(4,plan.SideX*.001,plan.Y*.001,plan.Scale);
+                PlateViews.ShowSideEdges(inputSide);
+                var inputIso=Add(7,plan.IsoX*.001,plan.IsoY*.001,plan.IsoScale);
+                PlateViews.SetIsoLines(inputIso,profile.isoHiddenLines);
+                if(notch){
+                    doc.ForceRebuild3(false);
+                    Probe.SyncNewSheet(doc,sheet,main,inputSide,inputIso,plan);
+                }
             }else if(seedWidth){
                 // Seed the existing drawing with the production plate layout and a
                 // single overall width. The installed command must retain the three views.

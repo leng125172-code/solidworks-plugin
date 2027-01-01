@@ -595,13 +595,49 @@ function Assert-NotchFailureExit($Report) {
         $PreviousHash -eq 'b6cf15ead190c1c5ff6c94ee058f2b0e1f12944221e7407d751fca3f90f53073' -and
         $PinnedNotchFailure -eq '8f0072c3e19905b8233ddc72f3652bfe792732ea865c8d671e28dd16272cc034'
     $expectedStatus=if($rejectedPdf){'passed'}else{'failed'}
-    if((!$datum -and !$review -and !$rejectedPdf) -or
+    $recovered=$StepRun -ceq 'ab9ed5c276454b549196fa1a427c3571' -and
+        $PreviousHash -eq '4539c3d3b09ecd74ed1d92f3a08ae5cf2ca7ef000c7e5225383ae4ab1f9fbc7e' -and
+        $PinnedNotchFailure -eq '8e0bf0ac70c821c11a72932965df85797f8b98943ee33370ddd18a63cd45999e'
+    if((!$datum -and !$review -and !$rejectedPdf -and !$recovered) -or
        (Digest $file) -ne $PinnedNotchFailure -or
        (ConvertTo-Json -InputObject $Report -Compress -Depth 12) -cne
        (ConvertTo-Json -InputObject (Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json) -Compress -Depth 12)){
         throw 'Unverified notch failure handoff'
     }
     $t=$Report.trial
+    if($recovered){
+        # The original controller never observed an exit code. Only authorize
+        # the next upgrade after independently checking the later recovery.
+        $fixture="$base\fixtures\f522a307899242c796f4ca91b60ac0be"
+        Assert-Plain $fixture
+        Assert-Plain $evidenceRoot
+        $receipts=@{
+            "$evidenceRoot\output.log"='21f9e5cded4abf675398e042ab6b2de9b3886109c0fa7031b1e781083893ed32'
+            "$evidenceRoot\return.json"='8f2e40063644bf1dd60fdfc691192843cb5f0a566cd08efaf809b94be5672cf6'
+            "$evidenceRoot\checkdocs.json"='c52d17b06740e2666cc12d312cdf18f58b83a3636792a1b17a383d013c3ef7fd'
+            "$evidenceRoot\close.json"='829f7ffd54e39053c13d80c9f0661b22d12467b7c9b15cbaa2b997aa7996b973'
+            "$evidenceRoot\post.json"='2a28f0bb98001a5be08d22fd97a31198387112c1d086de2a90d8e1d06872be79'
+            "$fixture\demo.SLDPRT"=$t.partHash
+            "$install\SWPlateAssistant.dll"=$Report.engineerHash
+            "$install\templates.json"=$Report.templateHash
+        }
+        foreach($path in $receipts.Keys){
+            if((Digest $path) -ne $receipts[$path]){throw 'Changed R170 recovery evidence'}
+        }
+        $close=Get-Content -Raw -LiteralPath "$evidenceRoot\close.json"|ConvertFrom-Json
+        $post=Get-Content -Raw -LiteralPath "$evidenceRoot\post.json"|ConvertFrom-Json
+        if($Report.runId -cne $StepRun -or $Report.status -cne 'failed' -or $Report.failedAt -cne 'drain' -or
+           $Report.eventCheck -cne 'clear' -or $Report.revision -cne '29.5.1' -or $Report.mode -cne 'engnotchpart' -or
+           $t.notchBlockers -cne 'G56' -or $close.run -cne $StepRun -or $close.after -cne 'total=0' -or
+           $close.unload -ne 0 -or !$close.request -or $post.runId -cne $StepRun -or $post.files -ne 1 -or
+           $post.part -ne $t.partHash -or $post.installed -ne $Report.engineerHash -or
+           $post.processes -ne 0 -or $post.faults -ne 0 -or $post.routes -ne 0 -or $post.tasks -ne 0 -or
+           @(Get-ChildItem -LiteralPath $fixture -Force).Count -ne 1 -or
+           @(Get-ScheduledTask -ErrorAction Stop | Where-Object TaskName -like 'swpa-r170-*').Count){
+            throw 'Unsafe R170 recovery'
+        }
+        return
+    }
     if($Report.runId -cne $StepRun -or $Report.mode -cne 'engnotchpart' -or
        $Report.phase -cne 'done' -or $Report.status -cne $expectedStatus -or $Report.revision -cne '29.5.1' -or
        $Report.eventCheck -cne 'clear' -or $Report.inputPolicy -cne 'dedicated-win10' -or
@@ -783,7 +819,8 @@ if($PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailur
 }
 $r=Get-Content "$base\result.json" -Raw -Encoding UTF8 | ConvertFrom-Json
 $retained139=$StepRun -eq 'a0fc0c0b3f9c43bd9b2249f5cb194a61'
-if($r.runId -ne $StepRun -or $r.phase -ne 'done' -or (!$retained139 -and $r.exitCode -ne 0) -or
+$recovered170=$StepRun -ceq 'ab9ed5c276454b549196fa1a427c3571' -and $PinnedNotchFailure
+if($r.runId -ne $StepRun -or $r.phase -ne 'done' -or (!$retained139 -and !$recovered170 -and $r.exitCode -ne 0) -or
    $r.eventCheck -ne 'clear'){throw 'Previous desktop session not complete'}
 if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure){
     # Only the clean exit of the last session matters for upgrade safety.

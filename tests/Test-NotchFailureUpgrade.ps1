@@ -31,7 +31,8 @@ $original=$json | ConvertFrom-Json
 
 $review=$StepRun -ceq '640349ca1fcd45d4bc7364f40e1dddd0'
 $rejectedPdf=$StepRun -ceq 'c5d60fab976c4dca8c81db927605faa3'
-$PreviousHash=if($rejectedPdf){'b6cf15ead190c1c5ff6c94ee058f2b0e1f12944221e7407d751fca3f90f53073'}elseif($review){'13d23ba85a79b30f28bd3f1a973f2bcf0d22578a0b43c639d08ee7a3e83f35d9'}else{'28655e3fe763eb133765c94fafd20bd465ea992f3d2d052f0ec6cb7410246b1c'}
+$recovered=$StepRun -ceq 'ab9ed5c276454b549196fa1a427c3571'
+$PreviousHash=if($recovered){'4539c3d3b09ecd74ed1d92f3a08ae5cf2ca7ef000c7e5225383ae4ab1f9fbc7e'}elseif($rejectedPdf){'b6cf15ead190c1c5ff6c94ee058f2b0e1f12944221e7407d751fca3f90f53073'}elseif($review){'13d23ba85a79b30f28bd3f1a973f2bcf0d22578a0b43c639d08ee7a3e83f35d9'}else{'28655e3fe763eb133765c94fafd20bd465ea992f3d2d052f0ec6cb7410246b1c'}
 Assert-NotchFailureExit $original
 function Reject([string]$Key,$Value,[switch]$Trial){
     $copy=$json | ConvertFrom-Json
@@ -39,8 +40,14 @@ function Reject([string]$Key,$Value,[switch]$Trial){
     try{Assert-NotchFailureExit $copy}catch{return}
     throw "Accepted changed $Key"
 }
-Reject closed $false
-Reject beforeClose 1
+if($recovered){
+    Reject closed $true
+    Reject notchBlockers 'unknown' -Trial
+    Reject failedAt 'done'
+}else{
+    Reject closed $false
+    Reject beforeClose 1
+}
 Reject exitCode 1
 if($rejectedPdf){
     Reject status 'failed'
@@ -53,7 +60,7 @@ if($review){
     Reject notchDiscard 'unknown' -Trial
     Reject notchReviewButton 'available' -Trial
     Reject notchWorkReviewCount '17/0' -Trial
-}elseif(!$rejectedPdf){
+}elseif(!$rejectedPdf -and !$recovered){
     Reject notchIssueReturned 'unknown' -Trial
     Reject notchIssue 'G53' -Trial
 }

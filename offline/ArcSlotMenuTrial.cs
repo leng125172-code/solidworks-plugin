@@ -80,6 +80,12 @@ namespace SWOffline {
                 views.All.All(v=>v.ReferencedConfiguration=="Plate" && ReferenceEquals(v.ReferencedDocument,part)),phase+"Views");
             var body=(IBody2)((object[])((IPartDoc)part).GetBodies2(0,false)).Single();
             Check(!ModelHoleSchedule.HasSchedule(part,"Plate"),phase+"NoSchedule");
+            if(notch){
+                var props=((ISheet)drawing.GetCurrentSheet()).GetProperties2() as double[];
+                Check(SheetPlan.ScaleMatches(props,views.Main.ScaleDecimal) &&
+                    Math.Abs(views.Side.ScaleDecimal-views.Main.ScaleDecimal)<1e-7,phase+"Scale");
+                facts[phase+"Scale"]=SheetPlan.Ratio(views.Main.ScaleDecimal);
+            }
             var plate=notch?ReadNotchFixture(body):ReadArcFixture(body);
             bool Near(double a,double b)=>Math.Abs(a-b)<1e-5;
             var slot=plate.ArcSlots.SingleOrDefault();

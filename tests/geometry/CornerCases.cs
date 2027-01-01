@@ -142,6 +142,10 @@ internal static class CornerCases {
             Reject(b=>Cells(b,22));
             Reject(b=>b.fields.Clear());
         }
+        double[] Sheet(double n,double d)=>new[]{0d,0,n,d,0,.420,.297,0};
+        assert(SheetPlan.ScaleMatches(Sheet(2,3),2d/3) && !SheetPlan.ScaleMatches(Sheet(1,2),1) &&
+            !SheetPlan.ScaleMatches(Sheet(1,0),1) && !SheetPlan.ScaleMatches(Sheet(double.NaN,1),1) &&
+            !SheetPlan.ScaleMatches(null,1) && !SheetPlan.ScaleMatches(new double[7],1),"R169 stale title scale");
         assert(SheetPlan.Ratio(2d/3)=="2:3" && SheetPlan.Ratio(.3)=="3:10" && SheetPlan.Ratio(.375)=="3:8","exact drawing ratios");
         assert(CornerProfile.CorrectAngle("左上",-Math.PI) && CornerProfile.CorrectAngle("底部",0)
             && !CornerProfile.CorrectAngle("左上",0) && !CornerProfile.CorrectAngle("底部",Math.PI),"opposing number angles");

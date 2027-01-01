@@ -177,8 +177,9 @@ def audit(stage,out,fetch=False):
     pdf=(dest/(STEM+'.pdf')).read_bytes()
     require(sha256(pdf).hexdigest()==trial[site+'PdfSha256'],site+' PDF changed')
     if site=='notch':
-        from check_notch import check_notch_pdf
+        from check_notch import check_notch_pdf, check_notch_scale
         check_notch_pdf(pdf)
+        check_notch_scale(pdf,trial['notchSavedScale'])
     elif site=='arcslot':
         from check_arcslot import check_arc_pdf
         check_arc_pdf(pdf)

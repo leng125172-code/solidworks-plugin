@@ -27,7 +27,10 @@ def verify_delivery(data,mode):
             trial.get('entryPoint')==('SLDDRW' if drawing else 'SLDPRT'),'notch menu and output')
     fields=dict(Geometry='verified',DatumPrompt='verified',SavePrompt='verified',Reopened='3',Source='unchanged',
                 ReviewButton='available',Formats='default',Delivery='SLDDRW+PDF')
+    scale=trial.get('notchWorkScale')
+    require(isinstance(scale,str) and re.fullmatch('[1-9][0-9]*:[1-9][0-9]*',scale),'notch sheet scale')
     for phase in ('Work','Saved'):
+        fields[phase+'Scale']=scale
         fields.update({phase+k:v for k,v in dict(Views='3',X='0,48,67',Y='0,125,130',
                          Marks=','.join(['10/33/Through']*4),References='verified').items()})
     hashes={'partHash','notchPdfSha256','notchDrawingSha256'}
@@ -113,3 +116,34 @@ def check_notch_pdf(raw):
                 require(not any(crosses_label(*points,*label,path['width']) for label in labels),
                         'notch width text crossed by PDF line')
         require(strokes>0,'notch PDF vectors missing')
+
+
+def verify_scale_marks(words,segments,ratio):
+    """TC-SLOT-03 standard GB seed. Independently measure the 150 mm top dimension."""
+    require(isinstance(ratio,str) and re.fullmatch('[1-9][0-9]*:[1-9][0-9]*',ratio),'native ratio')
+    numerator,denominator=map(int,ratio.split(':'))
+    headers=[box for word,box in words if nominal(word)=='比例']
+    widths=[box for word,box in words if nominal(word)=='150']
+    require(len(headers)==len(widths)==1,'unique scale header and plate width')
+    left,_,right,bottom=headers[0]
+    values=[nominal(word) for word,(x,y,r,_) in words if
+            left<=(x+r)/2<=right and bottom<y<bottom+36 and nominal(word)]
+    require(values==[ratio],'printed sheet ratio')
+    left,_,right,bottom=widths[0]
+    spans=[abs(x-X) for (x,y),(X,Y) in segments if abs(y-Y)<.05 and
+           min(x,X)<left<right<max(x,X) and abs(bottom-y)<3 and
+           abs((x+X-left-right)/2)<2]
+    require(len(spans)==1 and abs(spans[0]*25.4/72-150*numerator/denominator)<.1,
+            'printed notch plate width inconsistent with sheet ratio')
+
+
+def check_notch_scale(raw,ratio):
+    import pymupdf
+    with pymupdf.open(stream=raw,filetype='pdf') as doc:
+        require(len(doc)==1,'notch scale page')
+        page=doc[0]
+        words=[(s['text'],s['bbox']) for block in page.get_text('dict',flags=pymupdf.TEXTFLAGS_TEXT)['blocks']
+               for line in block.get('lines',[]) for s in line['spans']]
+        lines=[pts for path in page.get_drawings() if path['type'] in ('s','fs')
+               for op,*pts in path['items'] if op=='l']
+        verify_scale_marks(words,lines,ratio)

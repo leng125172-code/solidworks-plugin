@@ -94,7 +94,9 @@ namespace SWOffline {
             d.LayerWarnings=LayeredMarks.Apply(application,doc,layout,d.Layers,true,zones,d.Profile.clearanceMm,d.HoleStamp);
             d.LayerWarnings+=CheckLayerCuts(layout,d.Layers,d.LayerCuts,d,true);
             doc.ForceRebuild3(false);
-            CheckLayers(d);
+            int crowded=0;
+            CheckLayers(d,dim=>crowded++);
+            d.LayerWarnings=Math.Max(d.LayerWarnings,crowded);
             d.ExpectedLabels=new System.Collections.Generic.Dictionary<string,string>(StringComparer.Ordinal);
             d.Count=AllSignatures(new PlateViews(drawing,true,true),d.Work,d.ExpectedLabels).Length;
             if(DesignValue(doc,"",SectionDesign.Layers)!=null)LayerSeal(d,false);
@@ -124,7 +126,8 @@ namespace SWOffline {
             return values;
         }
 
-        System.Collections.Generic.Dictionary<string,double> CheckLayers(Draft d){
+        System.Collections.Generic.Dictionary<string,double> CheckLayers(Draft d,Action<IDisplayDimension> pendingWidth=null){
+            Require(pendingWidth==null || !d.Ready,"G57 已完成初排，请重新复核。");
             var drawing=(IDrawingDoc)d.Document;
             Require(IsCurrent(d) && drawing.GetSheetCount()==1 && drawing.GetEditSheet(),"G57 请返回单页预览副本。");
             if(d.Profile.fourCorners)Require(MatchZones(drawing,d.Profile)!=null,"G57 四角模板与纸幅或图框不符。");
@@ -145,7 +148,7 @@ namespace SWOffline {
             var current=LayeredReader.Read(application,(IBody2)bodies[0],ModelHoleSchedule.HasSchedule(model,d.PartConfiguration));
             Require(d.Layers.Matches(current),"G57 槽层、余厚或外形已变化，请重新预览。");
             CheckLayerCuts(layout,current,d.LayerCuts,d);
-            LayeredMarks.Apply(application,d.Document,layout,current,false,d.Profile.Zones(),d.Profile.clearanceMm,d.HoleStamp);
+            LayeredMarks.Apply(application,d.Document,layout,current,false,d.Profile.Zones(),d.Profile.clearanceMm,d.HoleStamp,pendingWidth);
             return LayerReferences(layout,current);
         }
 
