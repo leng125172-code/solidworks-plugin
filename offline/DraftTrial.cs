@@ -969,6 +969,14 @@ namespace SWOffline {
                     .Select(m=>m.Groups[1].Value).Distinct().ToArray();
                 if(codes.Length==0)return true;
                 facts[plateId+"Blockers"]=string.Join("/",codes);
+                if(plateId=="arcslot" && codes.Contains("S25")){
+                    foreach(var line in msg.Split('\n')){
+                        var reason=ArcSlotIssueTrial.Reason(line.TrimEnd('\r'));
+                        if(reason==null)continue;
+                        facts["arcslotRejection"]=facts.TryGetValue("arcslotRejection",out var known) && known!=reason?
+                            "ambiguous":reason;
+                    }
+                }
                 if(plateId=="bm02" && codes.Contains("B18")){
                     var site=System.Text.RegularExpressions.Regex.Match(msg,@"(?m)^B18 X=(35|90) Y=30 组合孔排版未通过");
                     if(site.Success){

@@ -49,6 +49,12 @@ namespace SWOffline {
 
         public static void FailedSaveCases(Action<bool,string> assert){
             warning=true;
+            assert(ArcSlotIssueTrial.Reason("S25 圆弧槽轨道圆心标记创建失败。")=="center-create" &&
+                ArcSlotIssueTrial.Reason("S25 圆弧槽分布半径重建后未能确认实际引用、数值和显示。")=="radius-rebuild" &&
+                ArcSlotIssueTrial.Reason("S25 圆弧槽槽宽无法创建原生尺寸。")=="width-create" &&
+                ArcSlotIssueTrial.Reason("S25 圆弧槽圆心角排版后关联丢失。")=="angle-layout" &&
+                ArcSlotIssueTrial.Reason("S25 圆弧槽轨道圆心标记创建失败。extra")=="unclassified" &&
+                ArcSlotIssueTrial.Reason("other")==null,"arc-slot diagnostic codes exclude arbitrary text");
             arcWarning=true;
             foreach(var test in new[]{"clean","no-thumb","enabled","popup","lookalike"}){
                 scenario=test;
