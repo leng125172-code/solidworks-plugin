@@ -9,7 +9,7 @@ namespace SWOffline {
                 case "分布半径标识缺失或重复。":return "radius-label";
                 case "当前只允许小于 180° 的单个贯穿槽，请核对加工面和圆心角。":return "unsupported";
                 case "圆心标记重复、脱离轨道或关联错误。":return "center-link";
-                case "槽宽创建后切点或跨度不符。":return "width-span";
+                case "槽宽重建后内外轨道量取位置不符。":return "width-rails";
                 case "外轨道选择失败。":return "outer-select";
                 case "圆心角选择的轨道或切点不符。":return "angle-picks";
                 case "圆心角创建返回错误。":return "angle-api";

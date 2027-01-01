@@ -162,9 +162,18 @@ internal static class ArcSlotCases {
                 !Match(x,y,new[]{.075,.06,.015}) && !Match(x,y,new[]{.075,double.NaN,0}),
                 "reject substituted end, wrong pivot, wrong plane and unreadable angular points");
         }
-        assert(new[]{" <MOD-DIAM> ","Ø","⌀"}.All(ArcSlotProjection.DiameterPrefix) &&
-            !new[]{null,"","2X<MOD-DIAM>","R","Ø8","<MOD-DIAM> H7"}.Any(ArcSlotProjection.DiameterPrefix),
-            "only a bare native diameter symbol may be removed from a new slot span");
+        {
+            var shift=new[]{-.12,.041,0};
+            double[] W(double r,double degrees){
+                var point=origin+Direction(degrees)*r;
+                return new[]{shift[0]+point.X*.001,shift[1]+point.Y*.001,0};
+            }
+            bool Span(double[] a,double[] b)=>ArcSlotProjection.WidthPoints(actual,shift,new[]{a,b,new double[3]});
+            foreach(double deg in new[]{330,350,0,25,80})assert(Span(W(36,deg),W(44,deg)),"trimmed radial width");
+            assert(!Span(W(36,25),W(44,26)) && !Span(W(36,25),W(45,25)) && !Span(W(44,25),W(36,25)) &&
+                !Span(W(36,81),W(44,81)) && !Span(W(36,329),W(44,329)) && !Span(W(36,190),W(44,190)) &&
+                !Span(null,W(44,25)) && !Span(new[]{double.NaN,0,0},W(44,0)),"reject unrelated, reversed or extended rails");
+        }
         assert(!NominalText.Through(new[]{"<MOD-DIAM>","8 贯穿 "},.008,false) &&
             NominalText.Through(new[]{"8 贯穿 "},.008,false),"slot width must remain a span after rebuild");
         Circle RimCircle(double[] row){

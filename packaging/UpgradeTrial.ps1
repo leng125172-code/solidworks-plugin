@@ -612,7 +612,7 @@ function Assert-ArcExit($Report) {
         if($t.$k -isnot [string] -or $t.$k -cne $facts[$k]){throw "Unexpected arc slot $k"}
     }
     if(@($t.PSObject.Properties.Name).Count -ne ($facts.Count+3) -or
-       $t.arcslotRejection -cnotmatch '^(center-(missing|empty|other|local|offset|position|group|link|cross)|x-ordinate|y-ordinate|width-rebuild)\z' -or
+       $t.arcslotRejection -cnotmatch '^(center-(missing|empty|other|local|offset|position|group|link|cross)|x-ordinate|y-ordinate|width-rebuild|width-suffix)\z' -or
        $t.fixtureId -cnotmatch '^[a-f0-9]{32}\z' -or $t.partHash -cnotmatch '^[a-f0-9]{64}\z'){
         throw 'Unclassified arc slot failure'
     }

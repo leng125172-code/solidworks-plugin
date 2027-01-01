@@ -65,9 +65,20 @@ namespace SWOffline.Layout {
             }
             return true;
         }
-        internal static bool DiameterPrefix(string text){
-            var prefix=text?.Trim();
-            return prefix=="<MOD-DIAM>" || prefix=="Ø" || prefix=="⌀";
+        // The two native witness points must actually span the trimmed
+        // concentric rails, not their uncut continuation or a cap diameter.
+        internal static bool WidthPoints(ArcSlotProfile slot,double[] origin,double[][] points){
+            if(slot==null || !slot.CanMarkSector || origin==null || origin.Length<2 ||
+                !Point.Finite(origin[0]) || !Point.Finite(origin[1]) || points==null ||
+                points.Length!=3 || points.Any(p=>p==null || p.Length!=3 || !p.All(Point.Finite) ||
+                    Math.Abs(p[2])>=1e-8) || points[2].Any(x=>Math.Abs(x)>=1e-8))return false;
+            Point Delta(double[] p)=>new Point((p[0]-origin[0])*1000,(p[1]-origin[1])*1000)-slot.Center;
+            var a=Delta(points[0]);var b=Delta(points[1]);
+            var inner=slot.Radius-slot.Width/2;var outer=slot.Radius+slot.Width/2;
+            if(!(inner>0 && Math.Abs(Length(a)-inner)<1e-5 && Math.Abs(Length(b)-outer)<1e-5 &&
+                Length(a*(outer/inner)-b)<1e-5))return false;
+            double Cross(Point x,Point y)=>x.X*y.Y-x.Y*y.X;
+            return Cross(slot.Start-slot.Center,a)>=-1e-6 && Cross(a,slot.End-slot.Center)>=-1e-6;
         }
         internal static string RadiusKey(string label)=>"ArcSlotRadius|"+label;
         internal static bool RadiusText(string[] parts,double metres){

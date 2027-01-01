@@ -120,7 +120,8 @@ namespace SWOffline.Layout {
             bool Attached(Role role,object[] refs){
                 bool Has(IVertex vertex)=>refs.OfType<IVertex>().Any(v=>Same(v,vertex));
                 if(role==Role.Radius)return refs.Length==2 && refs.Any(e=>On(e,arcs.Inner)) && refs.Any(e=>On(e,arcs.Start));
-                if(role==Role.Width)return refs.Length==2 && Has(arcs.InnerEnd) && Has(arcs.OuterEnd);
+                if(role==Role.Width)return refs.Length==2 && ((Has(arcs.InnerEnd) && Has(arcs.OuterEnd)) ||
+                    (refs.Any(e=>On(e,arcs.Inner)) && refs.Any(e=>On(e,arcs.Outer))));
                 // GetAttachedEntities3 in 29.5.1 exposes only the pivot rail
                 // and first vertex. Valid also requires both live endpoints
                 // and the pivot in the ordered native ReferencePoints.
@@ -148,7 +149,14 @@ namespace SWOffline.Layout {
                 if(role==Role.Width){
                     if(!Linear(d))return Invalid("尺寸类型不符");
                     if(!(Math.Abs(dim.SystemValue*1000-slot.Width)<1e-5))return Invalid("实测值不符");
-                    return NominalText.Through(parts,dim.SystemValue,false) || Invalid("数值或贯穿文字不符");
+                    if(!d.ShowDimensionValue || !NominalText.Through(parts,dim.SystemValue,false))
+                        return Invalid("数值或贯穿文字不符");
+                    if(refs.All(e=>e is IVertex))return true; // preserve verified existing linear spans
+                    var witnesses=dim.ReferencePoints as object[];
+                    return (dim.GetArcEndCondition(1)==(int)swArcEndCondition_e.swArcEndConditionMin &&
+                        dim.GetArcEndCondition(2)==(int)swArcEndCondition_e.swArcEndConditionMin &&
+                        ArcSlotProjection.WidthPoints(slot,origin,witnesses?.Select(p=>(p as IMathPoint)?.ArrayData as double[]).ToArray()))
+                        || Invalid("内外轨道量取位置不符");
                 }
                 if(d.Type2!=(int)swDimensionType_e.swAngularDimension ||
                     !(Math.Abs(dim.SystemValue*180/Math.PI-slot.Degrees)<1e-5) ||
@@ -191,7 +199,7 @@ namespace SWOffline.Layout {
                 doc.ClearSelection2(true);
                 try{
                     bool selected=role==Role.Radius?view.SelectEntity(arcs.Inner[0],false) && view.SelectEntity(arcs.Start[0],true):
-                        role==Role.Width?view.SelectEntity(arcs.InnerEnd,false) && view.SelectEntity(arcs.OuterEnd,true):
+                        role==Role.Width?view.SelectEntity(arcs.Inner[0],false) && view.SelectEntity(arcs.Outer[0],true):
                         view.SelectEntity(arcs.Inner[0],false) && view.SelectEntity(arcs.OuterStart,true) && view.SelectEntity(arcs.OuterEnd,true);
                     Need(selected && ((ISelectionMgr)doc.SelectionManager).GetSelectedObjectCount2(-1)==(role==Role.Angle?3:2),
                         name+"选择未命中全部关联对象。");
@@ -208,16 +216,8 @@ namespace SWOffline.Layout {
                     Need(added!=null,name+"无法创建原生尺寸。");
                     if(role==Role.Radius)added.SetText((int)swDimensionTextParts_e.swDimensionTextPrefix,"R");
                     if(role==Role.Width){
-                        // Both tangencies also delimit the semicircular cap.
-                        // SW can add the diameter prefix to this linear span.
-                        // Only remove it from our new verified width dimension.
-                        var attached=((IAnnotation)added.GetAnnotation()).GetAttachedEntities3() as object[];
-                        Need(Linear(added) && !added.IsHoleCallout() && !added.GetOverride() &&
-                            attached!=null && Attached(Role.Width,attached) &&
-                            Math.Abs(added.GetDimension2(0).SystemValue*1000-slot.Width)<1e-5,
-                            "槽宽创建后切点或跨度不符。");
-                        int prefix=(int)swDimensionTextParts_e.swDimensionTextPrefix;
-                        if(ArcSlotProjection.DiameterPrefix(added.GetText(prefix)))added.SetText(prefix,"");
+                        // Measuring the cap endpoints makes SW insert a diameter
+                        // symbol even after clearing its prefix. Measure rail gap.
                         added.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix," 贯穿");
                     }
                 }finally{doc.ClearSelection2(true);}
@@ -229,12 +229,10 @@ namespace SWOffline.Layout {
                 Need(Valid(role,added),name+"排版后关联丢失。");
             }
             var u=Dir((slot.Start-slot.Center)*(1/slot.Radius));
-            var endRay=Dir((slot.End-slot.Center)*(1/slot.Radius));
             var ray=Dir(arcs.Plan.Bisector);
             var offset=new Point(u.Y,-u.X);
-            var normal=new Point(-endRay.Y,endRay.X);
             Measure(Role.Radius,"分布半径",(pivot+Paper(slot.Start))*.5+offset*(slot.Width*m[12]/2+7),offset);
-            Measure(Role.Width,"槽宽",Paper(slot.End)+normal*(slot.Width*m[12]/2+7),normal);
+            Measure(Role.Width,"槽宽",pivot+ray*(slot.Radius*m[12]),ray*(-1));
             Measure(Role.Angle,"圆心角",pivot+ray*((slot.Radius+slot.Width/2)*m[12]+7),ray);
             return warnings;
         }
