@@ -191,6 +191,20 @@ internal static class CalloutSearchCases {
         var chosen=a3.UpperPick(chamferTap,new Point(58.5,181.5));
         assert(Math.Abs(chosen[0]*1000-119.281391)<1e-6 && Math.Abs(chosen[1]*1000-169.829973)<1e-6,
             "R122 translated A3 drawing pick respects sheet origin and scale");
+        // The R139 copy reports different display and native line ends.
+        // Aiming from the quantized display end can miss the 0.1 mm check.
+        foreach(var item in new[]{
+            (hole:chamferTap,tipX:119.3663,tipY:170.1273,nativeY:188.4676,displayY:188.7908,targetY:193.5),
+            (hole:protectiveTap,tipX:146.2941,tipY:170.6765,nativeY:212.4711,displayY:212.5591,targetY:217.5)}){
+            var raw=new[]{.0866824,item.nativeY*.001,.00375,item.tipX*.001,item.tipY*.001,.00375};
+            var target=new Point(58.5,item.targetY);
+            assert(a3.Leader(item.hole,raw,out var actualTip,out var actualBend,out _),"R139 tagged rim");
+            var error=actualBend-new Point(86.9339,item.displayY);
+            var expected=a3.UpperTip(item.hole,target).Value;
+            var miss=actualTip-expected;
+            assert(error.Dot(error)>.01 && miss.Dot(miss)<1e-6,
+                "R139 move the native bend to the selected ray, never the display line");
+        }
         var wrongRay=new Point(31.56278145,30.65994596)-a3.Center(chamferTap);
         var wrong=wrongRay*(1.75/Math.Sqrt(wrongRay.Dot(wrongRay)));
         assert(Math.Abs(wrong.X+.95)<.005 && Math.Abs(wrong.Y+1.47)<.005,

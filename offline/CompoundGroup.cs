@@ -111,7 +111,8 @@ namespace SWOffline.Layout {
                     dy==0?"合注下行未复位":"上下行未同步移动");
             }
         }
-        static void BindEntry(IModelDoc2 doc,IView view,Pair pair,string[] rows,Point? landing){
+        static void BindEntry(IModelDoc2 doc,IView view,Pair pair,string[] rows,
+                              PlateRims rims,BoreGeometry bore,Point? landing){
             var drawing=(IDrawingDoc)doc;
             Require(drawing.ActivateView(view.Name),"下行未绑定主视图");
             doc.ClearSelection2(true);
@@ -149,11 +150,20 @@ namespace SWOffline.Layout {
                 // before centering the second row or creating the native group.
                 var top=(IAnnotation)pair.Note.GetAnnotation();
                 var anchor=(double[])top.GetPosition();
-                var delta=(landing.Value-right)*.001;
+                // DisplayData line endpoints are quantized independently of
+                // the actual attachment. Move and verify in leader coordinates.
+                Point Bend(){
+                    Require(rims.Leader(bore,top.GetLeaderPointsAtIndex(0) as double[],out _,out var bend,out _),
+                        "引线未指向外圆");
+                    return bend;
+                }
+                var delta=(landing.Value-Bend())*.001;
                 Require(top.SetPosition2(anchor[0]+delta.X,anchor[1]+delta.Y,anchor[2]),"合注无法定位");
                 doc.ForceRebuild3(false);
-                Require(CalloutSearch.TryShelf(DisplayReader.ReadNote(pair.Note).Lines,out left,out right) &&
-                    (right-landing.Value).Dot(right-landing.Value)<.01,"水平线与引线未相接");
+                var residual=Bend()-landing.Value;
+                Require(residual.Dot(residual)<.01,"合注无法定位");
+                Require(CalloutSearch.TryShelf(DisplayReader.ReadNote(pair.Note).Lines,out left,out right),
+                    "水平线与引线未相接");
             }
             extent=pair.Cut.GetExtent() as double[];
             Require(extent?.Length==6 && extent[3]>extent[0],"下行范围无效");
