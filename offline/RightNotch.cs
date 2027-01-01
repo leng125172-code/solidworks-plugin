@@ -32,15 +32,40 @@ namespace SWOffline.Layout {
         // Absolute paper mm. A coordinate extension crossing the width
         // text can run parallel to every normal shift tried by Arrange.
         // Offer both ends, then a parallel lane farther from the cap.
-        internal static Point[] LabelCandidates(char axis,Point anchor,double span,Point away,bool depth,double lane){
+        internal static Point[] LabelCandidates(char axis,Point anchor,double span,Point away,bool depth,double lane,
+                                                MarkExtent extent=default){
             if((axis!='X' && axis!='Y') || !Point.Finite(span) || span<=0 ||
                 !Point.Finite(lane) || lane<=0 || Math.Abs(away.Dot(away)-1)>Tol ||
                 Math.Abs(axis=='X'?away.X:away.Y)>Tol)throw new ArgumentException("Invalid notch projection");
-            var end=(axis=='X'?new Point(1,0):new Point(0,1))*(span/2+10);
+            var direction=axis=='X'?new Point(1,0):new Point(0,1);
+            var end=direction*(span/2+10);
             var farther=anchor+away*6;
-            if(!depth)return new[]{anchor+end,anchor-end,farther+end,farther-end};
+            if(!depth){
+                var original=new[]{anchor+end,anchor-end,farther+end,farther-end};
+                if(extent.Reach<=span/2+10)return original;
+                var outside=direction*extent.Reach;
+                return new[]{anchor+outside,anchor-outside,farther+outside,farther-outside}.Concat(original).ToArray();
+            }
             var opposite=anchor-away*(2*lane);
             return new[]{opposite,opposite-away*6,farther,anchor+end,anchor-end,opposite+end,opposite-end};
+        }
+
+        // R172: an outward arrow tail occupied 6.35 mm beyond each rail.
+        // Reserve the actual tail plus half the full label and clearance.
+        // The native placement still has to pass Arrange after rebuilding.
+        internal readonly struct MarkExtent {
+            internal readonly double Reach;
+            internal MarkExtent(char axis,Point anchor,System.Collections.Generic.IList<Footprint> text,
+                                System.Collections.Generic.IList<Footprint> lines,double gap){
+                Reach=0;
+                if(text.Count==0 || lines.Count==0)return;
+                bool x=axis=='X';
+                double center=x?anchor.X:anchor.Y;
+                double ends=Math.Max(lines.Max(l=>l.High(x))-center,center-lines.Min(l=>l.Low(x)));
+                double width=text.Max(t=>t.High(x))-text.Min(t=>t.Low(x));
+                double height=text.Max(t=>t.High(!x))-text.Min(t=>t.Low(!x));
+                Reach=ends+width*.5+Math.Max(gap,.30*height+.1)+.5;
+            }
         }
 
         internal static bool Corner(Edge line,int axis,double at){

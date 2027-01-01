@@ -67,6 +67,33 @@ internal static class EdgeNotchCases {
             assert(Clear(broken) && !EdgeNotch.WidthClear(new[]{label},broken,2),
                 "broken line keeps user clearance");
         }
+        // R172, paper mm. All four original width labels overlap their
+        // witnesses. The old 10 mm overhang still overlaps an arrow tail.
+        foreach(var sample in new[]{
+            ('X',94.8,215.23,88.672222,212.755,100.927778,216.755,1),
+            ('Y',156.8,225.23,155.275,219.102222,159.275,231.357778,1),
+            ('Y',86.8,220.23,85.275,214.102222,89.275,226.357778,-1),
+            ('X',113.8,135.23,107.672222,132.755,119.927778,136.755,-1)
+        }){
+            var (axis,x,y,left,bottom,right,top,sign)=sample;
+            var anchor=new Point(x,y);
+            var along=axis=='X'?new Point(1,0):new Point(0,1);
+            var normal=axis=='X'?new Point(0,sign):new Point(sign,0);
+            var label=new Footprint(new Point((left+right)/2,(top+bottom)/2),right-left,top-bottom,0);
+            var lines=new[]{-1,1}.SelectMany(s=>{
+                var rail=anchor+along*(s*5);
+                return new[]{Footprint.Segment(rail-normal*2,rail+normal*12),
+                             Footprint.Segment(rail,rail+along*(s*6.35))};
+            }).ToArray();
+            bool Clear(Point shift)=>EdgeNotch.WidthClear(new[]{label.Translate(shift)},lines,.75);
+            assert(!Clear(new Point(0,0)) && !Clear(along*15) && !Clear(along*(-15)),
+                "R172 centered and fixed overhang collide");
+            var extent=new EdgeNotch.MarkExtent(axis,anchor,new[]{label},lines,.75);
+            var candidates=EdgeNotch.LabelCandidates(axis,anchor,10,normal*(-1),false,7,extent);
+            assert(candidates.Length==8 && candidates.Take(2).All(p=>Clear(p-anchor)) &&
+                (candidates[0]-anchor).Dot(along)>0 && (candidates[1]-anchor).Dot(along)<0,
+                "R172 measured overhang clears both original tails");
+        }
         var cuts=samples.Select(s=>Cutout(Shape(s.Item2,s.Item3,s.Item4))).ToArray();
         foreach(var (name,c,mouth,tip,corner) in samples){
             var edges=Shape(c,mouth,tip);

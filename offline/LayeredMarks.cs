@@ -150,8 +150,11 @@ namespace SWOffline.Layout {
                                 slide*Math.Sign(notchLane),true,Math.Abs(notchLane));
                         }else{
                             var exit=plate.Sites[widthMark.Site].Layers[0].Exit;
-                            labels=EdgeNotch.LabelCandidates(axis,new Point(x,y),value*scale,
-                                exit*(-1),false,7);
+                            var anchor=new Point(x,y);
+                            var mark=new Mark(d,DisplayReader.Read(d));
+                            labels=EdgeNotch.LabelCandidates(axis,anchor,value*scale,
+                                exit*(-1),false,7,notchWidth?
+                                    new EdgeNotch.MarkExtent(axis,anchor,mark.Text,mark.Lines,gap):default);
                         }
                     }
                     if(!Arrange(doc,d,fixedMarks,others,zones,gap,slide,

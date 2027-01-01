@@ -598,9 +598,11 @@ function Assert-NotchFailureExit($Report) {
     $recovered=$StepRun -ceq 'ab9ed5c276454b549196fa1a427c3571' -and
         $PreviousHash -eq '4539c3d3b09ecd74ed1d92f3a08ae5cf2ca7ef000c7e5225383ae4ab1f9fbc7e' -and
         $PinnedNotchFailure -eq '8e0bf0ac70c821c11a72932965df85797f8b98943ee33370ddd18a63cd45999e'
-    $blocked=$StepRun -ceq 'f3db0f128e49410a99365e1321a81fe9' -and
-        $PreviousHash -eq '4e7ed7f62c766788ee00491a2bcbf6772bfb2e191c66855127b8ad1c42edbf6f' -and
-        $PinnedNotchFailure -eq '38c62a43de8ffb4fe897f340a3fa01cfb36b12c8849d715827e2cc31bf25f78b'
+    $traced=$StepRun -ceq '047ac9f3480d4c3a8c5ef1f2484e2856' -and
+        $PinnedNotchFailure -eq '0bb18926021960ae349811b27fc4e44290c1283fee47a4e7caa74d9caf500733'
+    $blocked=$PreviousHash -eq '4e7ed7f62c766788ee00491a2bcbf6772bfb2e191c66855127b8ad1c42edbf6f' -and
+        ($traced -or ($StepRun -ceq 'f3db0f128e49410a99365e1321a81fe9' -and
+        $PinnedNotchFailure -eq '38c62a43de8ffb4fe897f340a3fa01cfb36b12c8849d715827e2cc31bf25f78b'))
     if((!$datum -and !$review -and !$rejectedPdf -and !$recovered -and !$blocked) -or
        (Digest $file) -ne $PinnedNotchFailure -or
        (ConvertTo-Json -InputObject $Report -Compress -Depth 12) -cne
