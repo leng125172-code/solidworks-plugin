@@ -1,0 +1,115 @@
+"""TC-SLOT-03 installed menu receipts and exported marks. No print acceptance."""
+from collections import Counter
+import re
+
+from check_arcslot import crosses_label, ink_depth
+from check_drawing import require
+
+
+def verify_delivery(data,mode):
+    require(mode in ('engnotchpart','engnotchdrawing') and data.get('mode')==mode,'notch command')
+    trial=data.get('trial')
+    require(isinstance(trial,dict) and data.get('notchFilesVerified') is True and
+            data.get('inputPolicy')=='dedicated-win10' and data.get('moduleBeforeLoad') is False and
+            data.get('closeMethod')=='WM_CLOSE' and data.get('detachedAt') and
+            not any(k in data for k in ('inputChanged','beforeRegister','registerRequestedAt',
+                                        'registeredAt','failedAt','deliveryBlocked','draftDiscard')),
+            'notch installed session')
+    require(not any(re.match(r'^(?:(?:h|bm)\d|arcslot|notch)',k,re.I)
+                    for k in data if k!='notchFilesVerified'),'foreign notch receipt')
+    for key in ('templateHash','probeHash'):
+        require(isinstance(data.get(key),str) and re.fullmatch('[0-9A-F]{64}',data[key]),key)
+    for record,key in ((data,'runId'),(trial,'fixtureId')):
+        require(isinstance(record.get(key),str) and re.fullmatch('[a-f0-9]{32}',record[key]),key)
+    require(data['runId']!=trial['fixtureId'],'run and fixture identity')
+    drawing=mode.endswith('drawing')
+    require(trial.get('stage')=='passed' and trial.get('draftPair')=='saved' and
+            trial.get('entryPoint')==('SLDDRW' if drawing else 'SLDPRT'),'notch menu and output')
+    fields=dict(DatumPrompt='verified',SavePrompt='verified',Reopened='3',Source='unchanged',
+                ReviewButton='available',Formats='default',Delivery='SLDDRW+PDF')
+    for phase in ('Work','Saved'):
+        fields.update({phase+k:v for k,v in dict(Views='3',X='0,48,67',Y='0,125,130',
+                         Marks=','.join(['10/33/Through']*4),References='verified').items()})
+    hashes={'partHash','notchPdfSha256','notchDrawingSha256'}
+    if drawing:
+        fields.update(Input='unchanged',Initial='4/0/0',KeptX='0,48,67',Repeat='unchanged')
+        hashes.add('notchInputSha256')
+        require(trial.get('notchOpenLock') in ('present','absent'),'notch drawing reopened')
+    for key,value in fields.items():
+        require(trial.get('notch'+key)==value,'notch'+key)
+    require(trial.get('notchSheetMm') in ('210x297','420x297'),'notch sheet')
+    allowed={'notch'+k for k in fields}|hashes|{'notchSheetMm','stage','draftPair','entryPoint',
+                                               'commandIds','fixtureId'}
+    if drawing:
+        allowed.add('notchOpenLock')
+    require(set(trial)==allowed and isinstance(trial['commandIds'],str) and
+            trial['commandIds']==data.get('commandIds'),'unexpected notch evidence')
+    require(all(isinstance(trial.get(k),str) and re.fullmatch('[a-f0-9]{64}',trial[k]) for k in hashes)
+            and len({trial[k] for k in hashes})==len(hashes),'notch file digest')
+
+
+# The two vertical mouths carry X locations, the two horizontal mouths Y.
+# Each opening needs a separate width and far-tangent length even when equal.
+HORIZONTAL=Counter(['150','16','0','125','130','10贯穿','10贯穿','33','33'])
+VERTICAL=Counter(['160','0','48','67','10贯穿','10贯穿','33','33'])
+
+
+def nominal(text):
+    token=re.sub(r'\s','',text).replace(',','.')
+    return re.sub(r'\.0+(?=贯穿$|$)','',token)
+
+
+def check_words(words):
+    tokens=[nominal(text) for text,_ in words]
+    counts=Counter(tokens)
+    expected=HORIZONTAL+VERTICAL
+    for value,count in expected.items():
+        require(counts[value]==count,'printed notch dimension '+value)
+    positions={tuple(box) for token,(_,box) in zip(tokens,words) if token in expected}
+    require(len(positions)==sum(expected.values()),'coincident notch labels')
+    text=' '.join(tokens)
+    require(text.count('穿')==4 and not re.search(r'([A-Z])\s*[-–—−]\s*\1',text) and
+            not any(re.fullmatch(r'(?:[0-9]+[xX×-]?)?R[0-9.]+',s) for s in tokens),
+            'unexpected notch through note, radius or section')
+
+
+def check_notch_pdf(raw):
+    """Inspect the original PDF text runs and width labels, without a raster substitute."""
+    import pymupdf
+    with pymupdf.open(stream=raw,filetype='pdf') as doc:
+        require(len(doc)==1,'notch page count')
+        page=doc[0]
+        words=[]
+        widths=[]
+        horizontal,vertical=Counter(),Counter()
+        expected=HORIZONTAL+VERTICAL
+        for block in page.get_text('dict',flags=pymupdf.TEXTFLAGS_TEXT)['blocks']:
+            for line in block.get('lines',[]):
+                ux,uy=line['dir']
+                for span in line['spans']:
+                    words.append((span['text'],span['bbox']))
+                    value=nominal(span['text'])
+                    if value not in expected:
+                        continue
+                    require(abs(ux)<1e-5 or abs(uy)<1e-5,'oblique notch dimension')
+                    counter=vertical if abs(ux)<1e-5 else horizontal
+                    counter[value]+=1
+                    if value=='10贯穿':
+                        widths.append((line['dir'],span))
+        check_words(words)
+        require(horizontal==HORIZONTAL and vertical==VERTICAL,'notch dimension orientations')
+        labels=[]
+        for direction,span in widths:
+            quad=pymupdf.recover_quad(direction,span)
+            labels.append((span['origin'],direction,abs(quad.ur-quad.ul),
+                           span['ascender']*span['size'],ink_depth(page,quad,span['origin'],direction)))
+        strokes=0
+        for path in page.get_drawings():
+            if path['type'] not in ('s','fs'):
+                continue
+            for op,*points in path['items']:
+                require(op=='l','unverified notch PDF stroke')
+                strokes+=1
+                require(not any(crosses_label(*points,*label,path['width']) for label in labels),
+                        'notch width text crossed by PDF line')
+        require(strokes>0,'notch PDF vectors missing')

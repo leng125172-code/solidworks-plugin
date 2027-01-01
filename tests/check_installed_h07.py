@@ -27,7 +27,7 @@ SPECS={
     'h12':('0,105','0,15,90','105,15,14','D8:Z14,D14:Z4,SHOULDER90,TIP118','3.596558','4'),
 }
 BY_MODE={}
-for site in (*SPECS,'arcslot'):
+for site in (*SPECS,'arcslot','notch'):
     pair={'demo.SLDPRT':'partHash',STEM+'.SLDDRW':site+'DrawingSha256',STEM+'.pdf':site+'PdfSha256'}
     BY_MODE['eng'+site+'part']=pair
     BY_MODE['eng'+site+'drawing']={**pair,'demo.SLDDRW':site+'InputSha256'}
@@ -145,7 +145,7 @@ def audit(stage,out,fetch=False):
     from check_engineer import verify_product
     mode=out.name
     require(mode in BY_MODE and host_alias()=='win10','installed Win10 single bore mode')
-    site='arcslot' if mode.startswith('engarcslot') else mode[3:6]
+    site='notch' if mode.startswith('engnotch') else 'arcslot' if mode.startswith('engarcslot') else mode[3:6]
     raw=(out/'result.json').read_bytes()
     data=json.loads(raw)
     verify_product(data,mode,sha256((stage/'SWPlateAssistant.dll').read_bytes()).hexdigest().upper())
@@ -176,7 +176,10 @@ def audit(stage,out,fetch=False):
                                        text=True,errors='replace',timeout=15),trial[site+'SheetMm'])
     pdf=(dest/(STEM+'.pdf')).read_bytes()
     require(sha256(pdf).hexdigest()==trial[site+'PdfSha256'],site+' PDF changed')
-    if site=='arcslot':
+    if site=='notch':
+        from check_notch import check_notch_pdf
+        check_notch_pdf(pdf)
+    elif site=='arcslot':
         from check_arcslot import check_arc_pdf
         check_arc_pdf(pdf)
     elif site=='h07':

@@ -9,6 +9,7 @@ using Pt=SWOffline.Layout.Point;
 
 namespace SWOffline {
     public sealed partial class DrawingTrial {
+        static bool NotchMode(string mode)=>mode=="engnotchpart" || mode=="engnotchdrawing";
         static bool ArcSlotMode(string mode)=>mode=="engarcslotpart" || mode=="engarcslotdrawing";
 
         // Native counterpart of examples/arc-slot.step. Only the blank part
@@ -70,24 +71,36 @@ namespace SWOffline {
             facts["partHash"]=LayeredHash(path);
         }
 
-        string[] InspectArcSlot(IModelDoc2 doc,IModelDoc2 part,bool delivered){
+        string[] InspectSlot(IModelDoc2 doc,IModelDoc2 part,bool delivered,bool notch){
             var drawing=(IDrawingDoc)doc;
             var views=new PlateViews(drawing);
-            var phase=delivered?"arcslotSaved":"arcslotWork";
+            var id=notch?"notch":"arcslot";
+            var phase=id+(delivered?"Saved":"Work");
             Check(views.All.Count==3 && views.Side!=null && views.Iso!=null &&
                 views.All.All(v=>v.ReferencedConfiguration=="Plate" && ReferenceEquals(v.ReferencedDocument,part)),phase+"Views");
             var body=(IBody2)((object[])((IPartDoc)part).GetBodies2(0,false)).Single();
             Check(!ModelHoleSchedule.HasSchedule(part,"Plate"),phase+"NoSchedule");
-            var plate=ReadArcFixture(body);
+            var plate=notch?ReadNotchFixture(body):ReadArcFixture(body);
             bool Near(double a,double b)=>Math.Abs(a-b)<1e-5;
-            Check(plate!=null && plate.ArcSlots.Length==1 && plate.Sites.Length==0 && plate.Bores.Length==0 &&
-                Near(plate.Width,160) && Near(plate.Height,120) && Near(plate.Thickness,15),phase+"Stock");
-            var slot=plate.ArcSlots.Single();
-            Check(slot.Type==SlotProfile.Kind.Through && Near(slot.Depth,15) && Near(slot.Web,0) &&
-                Near(slot.Center.X,75) && Near(slot.Center.Y,60) && Near(slot.Radius,40) && Near(slot.Width,8) &&
-                Near(slot.StartDegrees,330) && Near(slot.Degrees,110),phase+"Shape");
+            var slot=plate.ArcSlots.SingleOrDefault();
+            if(notch){
+                Check(plate.Sites.Length==4 && slot==null && plate.Bores.Length==0 &&
+                    Near(plate.Width,150) && Near(plate.Height,160) && Near(plate.Thickness,16),phase+"Stock");
+                var spans=LayeredLengths.Read(plate);
+                var widths=LayeredWidths.Read(plate);
+                Check(spans.Length==4 && widths.Length==4 && spans.All(span=>span.Open && !span.Back) &&
+                    widths.All(width=>!width.Back && width.ThroughLabel),phase+"Shape");
+                facts[phase+"Marks"]=String.Join(",",plate.Sites.Select((site,i)=>
+                    N(widths.Single(w=>w.Site==i).Value)+"/"+N(spans.Single(l=>l.Site==i).Value)+"/"+site.Type));
+            }else{
+                Check(plate!=null && plate.ArcSlots.Length==1 && plate.Sites.Length==0 && plate.Bores.Length==0 &&
+                    Near(plate.Width,160) && Near(plate.Height,120) && Near(plate.Thickness,15),phase+"Stock");
+                Check(slot.Type==SlotProfile.Kind.Through && Near(slot.Depth,15) && Near(slot.Web,0) &&
+                    Near(slot.Center.X,75) && Near(slot.Center.Y,60) && Near(slot.Radius,40) && Near(slot.Width,8) &&
+                    Near(slot.StartDegrees,330) && Near(slot.Degrees,110),phase+"Shape");
+            }
             var main=PlateCoordinates.All(views.Main);
-            Check(main.Count==10 && PlateCoordinates.All(views.Side).Count==1 && PlateCoordinates.All(views.Iso).Count==0 &&
+            Check(main.Count==(notch?16:10) && PlateCoordinates.All(views.Side).Count==1 && PlateCoordinates.All(views.Iso).Count==0 &&
                 views.All.SelectMany(v=>PlateCoordinates.All(v)).All(d=>!d.GetOverride() && !d.IsHoleCallout() &&
                     !((IAnnotation)d.GetAnnotation()).IsDangling()),phase+"Dimensions");
             var seed=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFiles),
@@ -99,27 +112,29 @@ namespace SWOffline {
             Check(store.UsingSeed && zones!=null,phase+"Template");
             var design=new ModelHoleSchedule.LayerDesign(part,"Plate",plate);
             Check(LayeredMarks.Apply(app,doc,views,plate,false,zones,profile.clearanceMm,design.Stamp)==0,phase+"References");
-            var refs=ArcSlotMarks.RadiusReferences(views,slot);
+            var refs=notch?null:ArcSlotMarks.RadiusReferences(views,slot);
             var report=SheetReview.Read(drawing,zones,profile.clearanceMm,layered:true,drillRefs:refs);
-            Check(report.Count==11 && report.Findings.Count==0,phase+"Review");
+            Check(report.Count==(notch?17:11) && report.Findings.Count==0,phase+"Review");
             string N(double n)=>n.ToString("0.######",System.Globalization.CultureInfo.InvariantCulture);
             string Axis(int axis)=>String.Join(",",PlateCoordinates.Axis(views.Main,axis).Select(d=>N(d.GetDimension2(0).SystemValue*1000)));
-            var angular=main.Single(d=>d.Type2==(int)swDimensionType_e.swAngularDimension);
-            var width=main.Single(d=>d.Type2==(int)swDimensionType_e.swLinearDimension && Near(d.GetDimension2(0).SystemValue*1000,8));
+            if(!notch){
+                var angular=main.Single(d=>d.Type2==(int)swDimensionType_e.swAngularDimension);
+                var width=main.Single(d=>d.Type2==(int)swDimensionType_e.swLinearDimension && Near(d.GetDimension2(0).SystemValue*1000,8));
+                facts[phase+"Marks"]="R"+N(refs.Values.Single()*1000)+"/"+N(width.GetDimension2(0).SystemValue*1000)+
+                    "/"+N(angular.GetDimension2(0).SystemValue*180/Math.PI)+"/"+N(slot.StartDegrees)+"/"+slot.Type;
+            }
             var record=LayerRecord.Create(plate,"Plate",design.Stamp,report.Count,views.Iso.GetDisplayMode2());
-            if(delivered)Probe.AuditArcSlotRecord(doc,record);
+            if(delivered)Probe.AuditSlotRecord(doc,record);
             facts[phase+"Views"]=N(views.All.Count);
             facts[phase+"X"]=Axis(0);facts[phase+"Y"]=Axis(1);
-            facts[phase+"Marks"]="R"+N(refs.Values.Single()*1000)+"/"+N(width.GetDimension2(0).SystemValue*1000)+
-                "/"+N(angular.GetDimension2(0).SystemValue*180/Math.PI)+"/"+N(slot.StartDegrees)+"/"+slot.Type;
             facts[phase+"References"]="verified";
-            facts["arcslotSheetMm"]=N(profile.widthMm)+"x"+N(profile.heightMm);
-            return views.Positions().Concat(new[]{record,facts["arcslotSheetMm"]})
+            facts[id+"SheetMm"]=N(profile.widthMm)+"x"+N(profile.heightMm);
+            return views.Positions().Concat(new[]{record,facts[id+"SheetMm"]})
                 .Concat(views.All.Select(v=>Signature(v).Replace("@"+Path.GetFileName(doc.GetPathName())+" ","@drawing "))).ToArray();
         }
     }
     public sealed partial class Probe {
-        internal static void AuditArcSlotRecord(IModelDoc2 doc,string record)=>
+        internal static void AuditSlotRecord(IModelDoc2 doc,string record)=>
             VerifyDesignDigest(doc,SectionDesign.Layers,record,false,"G73");
     }
 }
