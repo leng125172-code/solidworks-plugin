@@ -65,6 +65,13 @@ namespace SWOffline.Layout {
             return true;
         }
 
+        // Fit syntax and a site-specific design reference are both required.
+        // Neither diameter nor a Wizard template establishes a fit.
+        internal static bool PinFit(string basis,string tolerance,double nominal,double diameter,double pitch,double threadDepth)=>
+            Present(basis) && basis.Any(Char.IsLetterOrDigit) && Present(tolerance) &&
+            Regex.IsMatch(tolerance,@"\A[A-Z]{1,2}[0-9]{1,2}\z") && Point.Finite(diameter) &&
+            diameter>0 && nominal==diameter && pitch==0 && threadDepth==0;
+
         static void Validate(Site site,Record r){
             var p=site.Profile;
             Require(r.Site.X==site.X && r.Site.Y==site.Y && r.Site.Profile!=null &&
@@ -93,9 +100,8 @@ namespace SWOffline.Layout {
                     "孔型或设计公差不匹配。",site);
             double diameter=wall.A;
             if(r.Purpose==Use.Pin){
-                Require(r.Nominal==diameter && r.Pitch==0 && r.ThreadDepth==0 &&
-                        Regex.IsMatch(r.Tolerance,@"\A[A-Z]{1,2}[0-9]{1,2}\z"),
-                        "销孔直径或配合信息不匹配。",site);
+                Require(PinFit(r.Basis,r.Tolerance,r.Nominal,diameter,r.Pitch,r.ThreadDepth),
+                        "销孔设计依据、直径或配合信息不匹配。",site);
             }else{
                 // Syntax/geometry checks only. No standard or pitch is inferred
                 // from a pilot, and no thread depth can extend into a drill tip.

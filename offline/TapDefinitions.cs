@@ -172,6 +172,7 @@ namespace SWOffline.Layout {
         static Rows Definition(Spec s,string above,string below,bool blindSource=false){
             string a=Compact(above),b=Compact(below);
             if(s.Type!=Kind.Through && s.Type!=Kind.Blind)return Rows.Invalid;
+            if(s.Purpose==HoleDesign.Use.Pin && !BoundPin(s))return Rows.Invalid;
             bool through=s.Type==Kind.Through && !blindSource;
             var suffix=Supplement(s);
             if(suffix.Length>0){
@@ -341,9 +342,7 @@ namespace SWOffline.Layout {
                     label==prefix+Num(s.Outer)+suffix;
             }
             internal bool PinSource(Spec s,string upper,string lower){
-                return !cone && s.Purpose==HoleDesign.Use.Pin && s.Type==Kind.Through && !s.NeedsSection &&
-                    !String.IsNullOrWhiteSpace(s.Basis) && !String.IsNullOrWhiteSpace(s.Tolerance) &&
-                    diameter>0 && diameter==s.Pilot && s.Nominal==diameter &&
+                return !cone && s.Type==Kind.Through && !s.NeedsSection && BoundPin(s) && diameter==s.Pilot &&
                     Compact(upper)=="" && Compact(lower)=="" && prefix=="<MOD-DIAM>" && suffix=="贯穿";
             }
             // The two-cut drill keeps its native straight depth suffix.
@@ -383,12 +382,11 @@ namespace SWOffline.Layout {
                         suffix=="<HOLE-DEPTH>"+Num(s.Depth);
                 }
                 if(s.Purpose==HoleDesign.Use.Pin){
-                    if(count<1 || suffix!="贯穿"+Supplement(s) || text!=Expected(s,count))return false;
+                    if(!BoundPin(s) || count<1 || suffix!="贯穿"+Supplement(s) || text!=Expected(s,count))return false;
                     string pinQty=count==1?"":count+"X";
                     return Compact(upper)=="" && Compact(lower)=="" && s.Type==Kind.Through &&
-                        !s.NeedsSection && !String.IsNullOrWhiteSpace(s.Basis) &&
-                        !String.IsNullOrWhiteSpace(s.Tolerance) && diameter>0 && diameter==s.Pilot &&
-                        s.Nominal==diameter && prefix.Replace("x","X").Replace("×","X")==pinQty+"<MOD-DIAM>";
+                        !s.NeedsSection && diameter==s.Pilot &&
+                        prefix.Replace("x","X").Replace("×","X")==pinQty+"<MOD-DIAM>";
                 }
                 if(s.Type==Kind.Through)text=PlainThroughText(text);
                 if((stockProfile && s.Type!=Kind.Through) || count<1 || s.Purpose!=HoleDesign.Use.Plain || s.NeedsSection ||

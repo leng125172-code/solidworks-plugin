@@ -79,7 +79,14 @@ namespace SWOffline.Layout {
             }
         }
         static string Num(double n)=>n.ToString("0.######",System.Globalization.CultureInfo.InvariantCulture);
+        internal static bool BoundPin(Spec s)=>s.Purpose==HoleDesign.Use.Pin && !s.LeftHand && !s.Compound &&
+            s.Outer==0 && s.Stock>0 && (s.Type==Kind.Through && s.Face==Side.Both && s.Depth==0 ||
+                s.Type==Kind.Blind && (s.Face==Side.Front || s.Face==Side.Rear) && s.Depth>0 && s.Depth<s.Stock) &&
+            HoleDesign.PinFit(s.Basis,s.Tolerance,s.Nominal,s.Pilot,s.Pitch,s.ThreadDepth);
+
         internal static string Supplement(Spec s){
+            if(s.Purpose==HoleDesign.Use.Pin && !BoundPin(s))
+                throw new InvalidDataException("H20 销孔设计依据、直径或配合信息不匹配。");
             if((s.Type==Kind.Countersink)!=(s.EntryAngle>0))
                 throw new InvalidDataException("H20 锥形沉头缺少设计夹角或孔型不符。");
             if((s.TipHeight>0)!=(s.TipAngle>0))
