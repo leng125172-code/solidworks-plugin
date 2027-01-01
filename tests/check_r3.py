@@ -72,6 +72,37 @@ def nominal(text):
     return re.sub(r'\.0+(?=\)?$)','',token)
 
 
+def reference_box(box,lines):
+    """Native horizontal (10) uses two stroked arcs, not searchable glyphs."""
+    mm=25.4/72
+    x,y=(box[0]+box[2])/2,(box[1]+box[3])/2
+    half=(box[2]-box[0])*mm/2
+    require(abs(half-1.75)<.15 and abs((box[3]-box[1])*mm-5.1)<.2,'R3 web numeral size')
+    # Same 5 mm high, 0.6 mm deep brackets as the rotated drill witness.
+    # Work in local (vertical, outward) paper mm for either side. Verify the
+    # interior extremum of each chord as well as its endpoints.
+    for sign in (-1,1):
+        def local(p):
+            return (p[1]-y)*mm,(p[0]-x)*mm*sign-half
+        def inside(p):
+            return abs(p[0])<2.8 and -.2<p[1]<.85
+        def curved(a,b):
+            span=b[0]-a[0]
+            if span<=0:
+                return False
+            slope=(b[1]-a[1])/span
+            k=.6/2.5**2
+            vertex=max(a[0],min(b[0],-slope/(2*k)))
+            return all(abs(a[1]+(t-a[0])*slope-(.6-k*t*t))<.14 for t in (a[0],vertex,b[0]))
+        arcs=sorted(sorted((a,b)) for a,b in ((local(p),local(q)) for p,q in lines)
+                    if inside(a) and inside(b))
+        require(len(arcs)>=6 and abs(arcs[0][0][0]+2.5)<.15 and abs(arcs[-1][1][0]-2.5)<.15
+                and abs(arcs[-1][1][0]-arcs[0][0][0]-5)<.1
+                and all(a[1]==b[0] for a,b in zip(arcs,arcs[1:]))
+                and all(curved(a,b) for a,b in arcs),'R3 missing or broken reference parenthesis')
+    return (box[0]-.75/mm,box[1],box[2]+.75/mm,box[3])
+
+
 def check_print(words,lines,ratio,width,height):
     """Reject frame indices (notably 6) as depth evidence. Coordinates are PDF points."""
     require(isinstance(ratio,str) and re.fullmatch('[1-9][0-9]*:[1-9][0-9]*',ratio),'R3 native ratio')
@@ -90,6 +121,8 @@ def check_print(words,lines,ratio,width,height):
     title_left=width-190*72/25.4 if width*25.4/72>300 else margin
     drawing=[(word,box) for word,box in inside
              if box[2]<title_left or box[3]<height-66*72/25.4]
+    drawing=[('(10)',reference_box(box,lines)) if word=='10' else (word,box)
+             for word,box in drawing]
     labels=[(word,box) for word,box in drawing if re.fullmatch(r'(?:[0-9]+(?:\.[0-9]+)?|\([0-9]+(?:\.[0-9]+)?\)|4-R3)',word)]
     require(Counter(word for word,_ in labels)==EXPECTED,'R3 printed dimensions')
     require(not any('贯' in word or '穿' in word or ('R' in word and word!='4-R3')

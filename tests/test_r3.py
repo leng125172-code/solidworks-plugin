@@ -94,6 +94,22 @@ class R3Menu(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     check_files(folder,trial,mode)
 
+    def test_native_web_brackets(self):
+        from check_r3 import reference_box
+        mm=72/25.4
+        box=(200-1.75*mm,140-2.55*mm,200+1.75*mm,140+2.55*mm)
+        def curve(sign,rise=.6):
+            pts=[(200+sign*(1.75+rise*(1-(i/6)**2))*mm,140+i*2.5/6*mm) for i in range(-6,7)]
+            return list(zip(pts,pts[1:]))
+        a,b=curve(-1),curve(1)
+        valid=a+b
+        self.assertLess(reference_box(box,valid)[0],box[0])
+        self.assertGreater(reference_box(box,[(q,p) for p,q in reversed(valid)])[2],box[2])
+        for invalid in ([],a,b,a+b[:-1],a[:4]+a[5:]+b,valid+b[2:3],curve(-1,0)+b,
+                        a+curve(1,.32),a+[(b[0][0],b[-1][1])]):
+            with self.assertRaises(ValueError):
+                reference_box(box,invalid)
+
     def test_pdf_mark_roles(self):
         width,height=420*72/25.4,297*72/25.4
         names=['90','70','16','36','22','4-R3','0','0','17','26','6','(10)','A-A']
