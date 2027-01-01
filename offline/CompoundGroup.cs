@@ -13,7 +13,9 @@ namespace SWOffline.Layout {
             internal INote Cut;
             internal string Linked=>(Note.PropertyLinkedText??String.Empty).Trim(' ','\u00a0')+"\n"+Cut.PropertyLinkedText;
             // SetPosition2 addresses a single annotation even after CreateGroup.
-            // Select just the leader. Never force an independent second move.
+            // MoveOrCopy also acts on the explicit selection. Translate exactly
+            // the two tagged members together in one native command. An interactive
+            // drag of a single member is a separate group acceptance check.
             internal bool MoveTo(IModelDoc2 doc,double x,double y){
                 var top=(IAnnotation)Note.GetAnnotation();
                 var pos=(double[])top.GetPosition();
@@ -23,7 +25,12 @@ namespace SWOffline.Layout {
                     if(!top.Select3(false,null))return false;
                     var selection=(ISelectionMgr)doc.SelectionManager;
                     int count=selection.GetSelectedObjectCount2(-1);
-                    if(count<1 || count>2)return false;
+                    if(count==1){
+                        var lower=(IAnnotation)Cut.GetAnnotation();
+                        if(!lower.Select3(true,null))return false;
+                        count=selection.GetSelectedObjectCount2(-1);
+                    }
+                    if(count!=2)return false;
                     bool head=false,child=false;
                     for(int i=1;i<=count;i++){
                         var obj=selection.GetSelectedObject6(i,-1);
@@ -33,7 +40,7 @@ namespace SWOffline.Layout {
                         else if(member.TagName==Cut.TagName)child=true;
                         else return false;
                     }
-                    if(!head || (count==2 && !child))return false;
+                    if(!head || !child)return false;
                     doc.Extension.MoveOrCopy(false,1,true,pos[0],pos[1],pos[2],x,y,pos[2]);
                     return true;
                 }finally{doc.ClearSelection2(true);}
