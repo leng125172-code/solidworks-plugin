@@ -13,6 +13,27 @@ namespace SWOffline.Layout {
         static double Length(Point p)=>Math.Sqrt(p.Dot(p));
         static bool Near(Point a,Point b)=>Length(a-b)<1e-6;
         static double Angle(Point a,Point b)=>Math.Atan2(a.X*b.Y-a.Y*b.X,a.Dot(b));
+
+        // The carrier circle alone cannot distinguish complementary arcs.
+        // The two possible midpoints lie on the perpendicular bisector of
+        // the chord, including when the chord is a diameter.
+        internal static Edge BoundedArc(Point a,Point b,Point center,double radius,Func<Point,double> distance){
+            double ra=Length(a-center),rb=Length(b-center);
+            Need(Point.Finite(radius) && radius>1e-6 && ra>1e-6 && rb>1e-6 &&
+                Math.Abs(ra-radius)<1e-6 && Math.Abs(rb-radius)<1e-6 && Length(b-a)>1e-6);
+            // Normalize first. Even sub-tolerance radial error can rotate
+            // a very short seam chord. Keep the measured vertices unchanged.
+            var u=(a-center)*(1/ra);var v=(b-center)*(1/rb);
+            var chord=v-u;
+            Need(Length(chord)*radius>1e-6);
+            var bisector=u.Dot(v)>0?u+v:new Point(-chord.Y,chord.X);
+            var normal=bisector*(radius/Length(bisector));
+            var first=center+normal;var second=center-normal;
+            double d1=distance(first),d2=distance(second);
+            Need(Point.Finite(d1) && Point.Finite(d2) && d1>=0 && d2>=0 && (d1<1e-6)!=(d2<1e-6));
+            return new Edge(a,b,center,0,d1<1e-6?first:second);
+        }
+
         internal static Edge Join(Edge[] fragments,bool relief=false){
             var arc=JoinTrimmed(fragments);
             double expected=relief?1.5*Math.PI:arc.Sweep<.75*Math.PI?Math.PI/2:Math.PI;

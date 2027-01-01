@@ -22,6 +22,20 @@ namespace SWOffline.Layout {
             Need(data!=null && data.Length>=7 && data.Take(7).All(Point.Finite));
             return new ArcSlotRoute.Circle(new Point((data[0]-min[0])*1000,(data[1]-min[1])*1000),data[6]*1000);
         }
+        // Use the same trimmed-edge test on temporary solid rims and on
+        // drawing entities. The edge API uses metres; all tolerances here are mm.
+        internal static Edge Segment(IEdge edge,double[] a,double[] b,double[] circle,double[] min){
+            Need(circle!=null && circle.Length>=7 && circle.Take(7).All(Point.Finite) &&
+                WindowContour.AxialCylinder(circle) && Near((a[2]-circle[2])*1000,0) && Near((b[2]-a[2])*1000,0));
+            Point XY(double[] p)=>new Point((p[0]-min[0])*1000,(p[1]-min[1])*1000);
+            return SlotFragments.BoundedArc(XY(a),XY(b),XY(circle),circle[6]*1000,q=>{
+                double x=q.X*.001+min[0],y=q.Y*.001+min[1],z=circle[2];
+                var hit=edge.GetClosestPointOn(x,y,z) as double[];
+                Need(hit!=null && hit.Length>=3 && hit.Take(3).All(Point.Finite));
+                double dx=hit[0]-x,dy=hit[1]-y,dz=hit[2]-z;
+                return Math.Sqrt(dx*dx+dy*dy+dz*dz)*1000;
+            });
+        }
         internal static void Observe(ArcSlotRoute route,bool back,ICurve[] arcs,double[] min){
             route.Observe(back,arcs.Select(c=>Circle((double[])c.CircleParams,min)).ToArray());
         }
@@ -73,7 +87,7 @@ namespace SWOffline.Layout {
                 }
                 Need(surface.IsCylinder());
                 var cylinder=surface.CylinderParams as double[];
-                Need(cylinder!=null && cylinder.Length>=7 && Near(Math.Abs(cylinder[5]),1));
+                Need(cylinder!=null && cylinder.Length>=7 && WindowContour.AxialCylinder(cylinder));
                 var bottom=new List<Edge>();var top=new List<Edge>();
                 int vertical=0;
                 foreach(IEdge edge in edges){
@@ -92,11 +106,7 @@ namespace SWOffline.Layout {
                         Near(XY(circle).X,XY(cylinder).X) && Near(XY(circle).Y,XY(cylinder).Y) &&
                         Near(circle[6]*1000,cylinder[6]*1000) && Near(Z(a),Z(b)) &&
                         (Near(Z(a),low)||Near(Z(a),high)));
-                    var trim=edge.GetCurveParams3();
-                    Need(trim!=null);
-                    var mid=curve.Evaluate2((trim.UMinValue+trim.UMaxValue)/2,0) as double[];
-                    Need(mid!=null && mid.Length>=3 && Near(Z(a),Z(mid)));
-                    (Near(Z(a),low)?bottom:top).Add(new Edge(XY(a),XY(b),XY(circle),0,XY(mid)));
+                    (Near(Z(a),low)?bottom:top).Add(Segment(edge,a,b,circle,min));
                 }
                 Need(vertical==2);
                 walls.Add(new ArcSlotProfile.Wall(bottom.ToArray(),top.ToArray(),face.GetArea()*1e6));

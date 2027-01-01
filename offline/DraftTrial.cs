@@ -100,7 +100,6 @@ namespace SWOffline {
                                     ReferenceEquals(app.IActiveDoc2,original) && original.GetPathName()==source &&
                                     !original.GetSaveFlag() && LayeredHash(source)==facts["partHash"]){
                                     facts["arcslotIssueReturned"]="verified";
-                                    TraceArcSlotTrim(original);
                                 }
                             }
                             Check(false,"arcslotG53");

@@ -53,6 +53,7 @@ class ArcSlotMenu(unittest.TestCase):
             for key,value in dict(arcslotWorkMarks='R44/8/110/330/Through',arcslotSavedY='0,60',
                                   arcslotSavedMarks='R40/8/250/330/Through',arcslotInput='changed',
                                   arcslotRepeat='wrong',arcslotDiscard='clean',arcslotCheck='S25',h07Bound='H07',
+                                  arcslotIssue='G53',arcslotIssueReturned='verified',arcslotTraceError='COMException',
                                   arcslotDrawingSha256=row['trial']['partHash']).items():
                 with self.subTest(key=key),self.assertRaises(ValueError):
                     verify(dict(row,trial={**row['trial'],key:value}))

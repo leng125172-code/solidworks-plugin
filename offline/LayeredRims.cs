@@ -55,13 +55,8 @@ namespace SWOffline.Layout {
         internal ArcRims ArcSlot(ISldWorks app,ArcSlotProfile slot){
             // Only the dedicated single-slot route can require full rim coverage.
             // Ordinary window/slot checks retain their stricter quarter-turn rules.
-            var segments=curves.Select(e=>{
-                var c=(ICurve)e.GetCurve();
-                var t=e.GetCurveParams3();
-                var midpoint=XY((double[])c.Evaluate2((t.UMinValue+t.UMaxValue)/2,0));
-                return new Edge(XY(Pos(e.GetStartVertex())),XY(Pos(e.GetEndVertex())),
-                    XY((double[])c.CircleParams),0,midpoint);
-            }).ToArray();
+            var segments=curves.Select(e=>ArcSlotReader.Segment(e,Pos(e.GetStartVertex()),
+                Pos(e.GetEndVertex()),(double[])((ICurve)e.GetCurve()).CircleParams,origin)).ToArray();
             return new ArcRims(app,slot,curves,segments);
         }
         internal IEdge[] Arc(Edge expected){

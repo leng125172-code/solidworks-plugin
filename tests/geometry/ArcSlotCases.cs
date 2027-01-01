@@ -45,6 +45,36 @@ internal static class ArcSlotCases {
         }).ToArray();
         double planar=rows.Select(r=>r[11]).Distinct().Single();
         var actual=new ArcSlotProfile(15,0,15,planar,planar,rows.Select(r=>r[12]).Distinct().Single(),measured);
+        double Length(Point a)=>Math.Sqrt(a.Dot(a));
+        foreach(var edge in measured.SelectMany(w=>w.Lower.Concat(w.Upper)).Concat(new[]{
+            Trim(origin,40,330,440),Trim(origin,40,330,620),Trim(origin,4,170,350)})){
+            foreach(var e in new[]{edge,Reverse(edge)}){
+                var hit=SlotFragments.BoundedArc(e.A,e.B,e.Center,Length(e.A-e.Center),q=>Length(q-e.Mid));
+                assert(NearPoint(hit.Mid,e.Mid) && NearPoint(hit.A,e.A) && NearPoint(hit.B,e.B),
+                    "bounded slot arc retains the unique measured half and endpoint order");
+            }
+        }
+        foreach(double sweep in new[]{.1,.001}){
+            var tiny=Trim(origin,40,-sweep/2,sweep/2);
+            var noisy=new Edge(tiny.A+Direction(-sweep/2)*1e-7,tiny.B,origin,0,tiny.Mid);
+            foreach(var e in new[]{noisy,Reverse(noisy)}){
+                var hit=SlotFragments.BoundedArc(e.A,e.B,origin,40,q=>Length(q-e.Mid));
+                var arc=SlotFragments.JoinTrimmed(new[]{hit});
+                assert(Length(hit.A-e.A)==0 && Length(hit.B-e.B)==0 && Near(arc.Sweep,sweep*Rad) &&
+                    NearPoint(arc.Mid,e.Mid),"short seam trim tolerates bounded radial noise without moving vertices");
+            }
+        }
+        void BadTrim(Point a,Point b,double r,Func<Point,double> distance){
+            try{SlotFragments.BoundedArc(a,b,origin,r,distance);}
+            catch(InvalidDataException ex){assert(ex.Message.StartsWith("G53 "),"bounded slot arc rejection");return;}
+            assert(false,"ambiguous bounded arc accepted");
+        }
+        var halfArc=Trim(origin,4,30,210);
+        BadTrim(halfArc.A,halfArc.B,4,q=>0);
+        BadTrim(halfArc.A,halfArc.B,4,q=>1);
+        BadTrim(halfArc.A,halfArc.B,4,q=>NearPoint(q,halfArc.Mid)?0:double.NaN);
+        BadTrim(halfArc.A,halfArc.A,4,q=>Length(q-halfArc.Mid));
+        BadTrim(halfArc.A,halfArc.B,3.9,q=>0);
         assert(actual.Type==Kind.Through && Near(15,actual.Depth) && NearPoint(origin,actual.Center) &&
             Near(40,actual.Radius) && Near(8,actual.Width) && Near(330,actual.StartDegrees) && Near(110,actual.Degrees),
             "TC-SLOT-02 measured STEP through arc slot radius, width and 0 degree crossing");
