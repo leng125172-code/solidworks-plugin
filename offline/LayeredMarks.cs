@@ -75,6 +75,8 @@ namespace SWOffline.Layout {
             }
             void Measure(IView v,char axis,double value,double x,double y,Point slide,bool open,LayeredWidths widthMark,double notchLane,params IEdge[][] groups){
                 bool through=widthMark?.ThroughLabel==true;
+                bool notchWidth=through && plate.Sites[widthMark.Site].Layers[0].Open;
+                bool ClearWidth(Mark mark)=>mark.Review.Count==0 && EdgeNotch.WidthClear(mark.Text,mark.Lines,gap);
                 var edges=groups.Select(g=>g.First()).ToArray();
                 bool Targets(IDisplayDimension d){
                     var a=(IAnnotation)d.GetAnnotation();
@@ -101,7 +103,11 @@ namespace SWOffline.Layout {
                 }
                 if(ReferenceEquals(v,views.Side))sidePairs.Add(d=>Targets(d) && Correct(d));
                 var existing=PlateCoordinates.All(v).Where(Targets).ToArray();
-                if(existing.Length==1 && Correct(existing[0]))return;
+                if(existing.Length==1 && Correct(existing[0])){
+                    if(notchWidth)Need(ClearWidth(new Mark(existing[0],DisplayReader.Read(existing[0]))),
+                        "开口槽贯穿文字与自身尺寸线或界线过近，请移开文字后复核。");
+                    return;
+                }
                 Need(create && existing.Length==0,"尺寸缺失、重复或已覆盖，请检查 "+v.Name);
                 var fixedMarks=views.All.SelectMany(vw=>PlateCoordinates.All(vw))
                     .Select(item=>new Mark(item,DisplayReader.Read(item))).ToArray();
@@ -115,6 +121,10 @@ namespace SWOffline.Layout {
                     if(through){
                         if(widthMark.Reference)d.ShowParenthesis=true;
                         d.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix," 贯穿");
+                        if(notchWidth){
+                            d.CenterText=false;
+                            d.SetBrokenLeader2(false,(int)swDisplayDimensionLeaderText_e.swBrokenLeaderAlignedText);
+                        }
                         doc.ForceRebuild3(false);
                     }
                     if(open){
@@ -137,7 +147,8 @@ namespace SWOffline.Layout {
                                 exit*(-1),false,7);
                         }
                     }
-                    if(!Arrange(doc,d,fixedMarks,others,zones,gap,slide,endLabels:labels))unresolved++;
+                    if(!Arrange(doc,d,fixedMarks,others,zones,gap,slide,
+                        inside:notchWidth?(Func<Mark,bool>)ClearWidth:null,endLabels:labels))unresolved++;
                     Need(Targets(d) && Correct(d),"排版后槽边关联或数值已改变。");
                 }finally{doc.ClearSelection2(true);}
             }

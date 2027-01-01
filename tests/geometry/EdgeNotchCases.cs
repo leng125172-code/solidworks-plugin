@@ -52,6 +52,21 @@ internal static class EdgeNotchCases {
                     "horizontal notch depth opposite lane");
             }
         }
+        // Original R169 bottom and top width labels, translated to their
+        // respective baselines. Exercise rotated cases on the same sheet.
+        foreach(var vertical in new[]{true,false}){
+            Point Rotate(double x,double y)=>vertical?new Point(-y,x):new Point(x,y);
+            var label=new Footprint(Rotate(6.13,1.75),12.26,3.5,vertical?Math.PI/2:0);
+            Footprint Line(double x,double y,double X,double Y)=>Footprint.Segment(Rotate(x,y),Rotate(X,Y));
+            bool Clear(params Footprint[] segments)=>EdgeNotch.WidthClear(new[]{label},segments,.75);
+            assert(!Clear(),"missing native width segments");
+            assert(!Clear(Line(1.12,-13,1.12,.97)) && !Clear(Line(11.11,-13,11.11,.97)),
+                "R169 extension inside text");
+            assert(!Clear(Line(-4,-1,13,-1)),"R169 printed descender meets underline");
+            var broken=new[]{Line(-6,1,-2,1),Line(14,1,22,1)};
+            assert(Clear(broken) && !EdgeNotch.WidthClear(new[]{label},broken,2),
+                "broken line keeps user clearance");
+        }
         var cuts=samples.Select(s=>Cutout(Shape(s.Item2,s.Item3,s.Item4))).ToArray();
         foreach(var (name,c,mouth,tip,corner) in samples){
             var edges=Shape(c,mouth,tip);

@@ -13,6 +13,22 @@ namespace SWOffline.Layout {
         internal static Point Mouth(Point c,Point exit,double width,double height)=>
             exit.X!=0?new Point(exit.X>0?width:0,c.Y):new Point(c.X,exit.Y>0?height:0);
 
+        // R169: the two extension lines of the width itself reached into
+        // the suffix. Check native line segments too, including the line
+        // below the text. Allow for the descenders absent from RawHeight.
+        internal static bool WidthClear(System.Collections.Generic.IList<Footprint> text,
+                                        System.Collections.Generic.IList<Footprint> lines,double gap){
+            if(text.Count==0 || lines.Count==0)return false;
+            // Width text is axis aligned. R169 printed ink descends 0.93 mm
+            // below a 3.5 mm baseline. Include 0.1 mm for half the stroke.
+            foreach(var t in text){
+                var height=Math.Min(t.High(true)-t.Low(true),t.High(false)-t.Low(false));
+                var margin=Math.Max(gap,.30*height+.1);
+                if(lines.Any(l=>t.Conflicts(l,margin)))return false;
+            }
+            return true;
+        }
+
         // Absolute paper mm. A coordinate extension crossing the width
         // text can run parallel to every normal shift tried by Arrange.
         // Offer both ends, then a parallel lane farther from the cap.

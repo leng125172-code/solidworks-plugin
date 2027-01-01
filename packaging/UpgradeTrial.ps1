@@ -589,7 +589,13 @@ function Assert-NotchFailureExit($Report) {
     $review=$StepRun -ceq '640349ca1fcd45d4bc7364f40e1dddd0' -and
         $PreviousHash -eq '13d23ba85a79b30f28bd3f1a973f2bcf0d22578a0b43c639d08ee7a3e83f35d9' -and
         $PinnedNotchFailure -eq '49c005d3cb9b52b5777665d74f80621e9da88dbb0295f89d800b6f36fccf33bc'
-    if((!$datum -and !$review) -or
+    # Guest completed the native session. Independent host PDF inspection
+    # rejected this exact pair. Pin both files, not just the source.
+    $rejectedPdf=$StepRun -ceq 'c5d60fab976c4dca8c81db927605faa3' -and
+        $PreviousHash -eq 'b6cf15ead190c1c5ff6c94ee058f2b0e1f12944221e7407d751fca3f90f53073' -and
+        $PinnedNotchFailure -eq '8f0072c3e19905b8233ddc72f3652bfe792732ea865c8d671e28dd16272cc034'
+    $expectedStatus=if($rejectedPdf){'passed'}else{'failed'}
+    if((!$datum -and !$review -and !$rejectedPdf) -or
        (Digest $file) -ne $PinnedNotchFailure -or
        (ConvertTo-Json -InputObject $Report -Compress -Depth 12) -cne
        (ConvertTo-Json -InputObject (Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json) -Compress -Depth 12)){
@@ -597,7 +603,7 @@ function Assert-NotchFailureExit($Report) {
     }
     $t=$Report.trial
     if($Report.runId -cne $StepRun -or $Report.mode -cne 'engnotchpart' -or
-       $Report.phase -cne 'done' -or $Report.status -cne 'failed' -or $Report.revision -cne '29.5.1' -or
+       $Report.phase -cne 'done' -or $Report.status -cne $expectedStatus -or $Report.revision -cne '29.5.1' -or
        $Report.eventCheck -cne 'clear' -or $Report.inputPolicy -cne 'dedicated-win10' -or
        !$Report.unloaded -or !$Report.closed -or !$Report.exitOk -or $Report.errorReport -or
        $Report.remainingPids.Count -or $Report.monitorPids.Count -or
@@ -617,7 +623,19 @@ function Assert-NotchFailureExit($Report) {
     }
     $fixture="$base\fixtures\$($t.fixtureId)"
     Assert-Plain $fixture
-    if(@(Get-ChildItem -LiteralPath $fixture -Force).Count -ne 1 -or
+    $expectedCount=1
+    if($rejectedPdf){
+        $expectedCount=2
+        $name='demo-'+[char]0x590D+[char]0x6838
+        $out=Join-Path $fixture $name
+        Assert-Plain $out
+        if(!$Report.notchFilesVerified -or $t.stage -cne 'passed' -or $t.notchSavedReferences -cne 'verified' -or
+           $t.notchDelivery -cne 'SLDDRW+PDF' -or $t.notchReopened -cne '3' -or
+           @(Get-ChildItem -LiteralPath $out -Force).Count -ne 2 -or
+           (Digest "$out\$name.pdf") -ne $t.notchPdfSha256 -or
+           (Digest "$out\$name.SLDDRW") -ne $t.notchDrawingSha256){throw 'Changed notch PDF rejection evidence'}
+    }
+    if(@(Get-ChildItem -LiteralPath $fixture -Force).Count -ne $expectedCount -or
        (Digest "$fixture\demo.SLDPRT") -ne $t.partHash -or
        (Digest "$install\SWPlateAssistant.dll") -ne $Report.engineerHash -or
        (Digest "$install\templates.json") -ne $Report.templateHash){
