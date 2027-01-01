@@ -100,13 +100,12 @@ namespace SWOffline.Layout {
                 }
                 Need(old.Length==1,"修边尺寸缺失或重复。");
                 var d0=old[0];
-                Need(!d0.IsHoleCallout() && !d0.ShowParenthesis && !d0.GetOverride() &&
-                    !((IAnnotation)d0.GetAnnotation()).IsDangling() &&
+                var annotation=(IAnnotation)d0.GetAnnotation();
+                Need(!d0.IsHoleCallout() && !d0.ShowParenthesis && !d0.GetOverride() && d0.ShowDimensionValue &&
+                    !annotation.IsDangling() && annotation.Visible==(int)swAnnotationVisibilityState_e.swAnnotationVisible &&
                     Near(d0.GetDimension2(0).SystemValue*(angle?180/Math.PI:1000),value),"修边尺寸值或关联异常。");
                 var text=DisplayReader.Read(d0).Text.Select(t=>t.Text).ToArray();
-                var label=string.Concat(text).Trim();
-                Need(angle?StepWitness.AngleText(text,value):radial?label.StartsWith("R",StringComparison.Ordinal) &&
-                    NominalText.Matches(label.Substring(1),value*.001):NominalText.Matches(text,value*.001,false),
+                Need(angle?StepWitness.AngleText(text,value):NominalText.EdgeFinish(text,value*.001,radial),
                     "修边文字与模型不符。");
             }
             if(!p.Chamfer)Special('R',p.Run,X(p.Height)+13*m[6],Y(0)-6*m[4]);

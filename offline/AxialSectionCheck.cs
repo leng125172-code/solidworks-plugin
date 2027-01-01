@@ -18,7 +18,17 @@ namespace SWOffline.Layout {
                Math.Abs(1+(vertical?m[2]*m[4]*m[6]:m[0]*m[5]*m[7]))>3*tol)
                 throw new InvalidDataException("J14 剖视标识、方向或比例不符。");
             try{ChannelSheet.CheckCutLine(line,vertical,at,low,high);}
-            catch(InvalidDataException e){throw new InvalidDataException("J14 主视图剖切线偏离设计位置或未覆盖工件。",e);}
+            catch(InvalidDataException e){
+                // Show sheet coordinates only, never file names or model properties.
+                string N(double v)=>Point.Finite(v) && Math.Abs(v)<10000?
+                    v.ToString("0.0000",System.Globalization.CultureInfo.InvariantCulture):"?";
+                string P(int i)=>line!=null && line.Length>i?N(line[i]*1000):"?";
+                int last=line!=null && line.Length>=35?line.Length-35:0;
+                string ends=$"{P(4)},{P(5)} / {P(7)},{P(8)} / {P(last+4)},{P(last+5)} / {P(last+7)},{P(last+8)}";
+                string detail=$"纸面 mm，{(vertical?"X":"Y")} = {N(at)}，须覆盖 {N(low)} 至 {N(high)}。"+
+                    $"\r\n首末段端点 {ends}。数据长度 {line?.Length??0}。";
+                throw new InvalidDataException("J14 "+e.Message.Substring(4)+"\r\n"+detail,e);
+            }
         }
     }
 }

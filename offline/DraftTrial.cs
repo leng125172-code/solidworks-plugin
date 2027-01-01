@@ -107,6 +107,28 @@ namespace SWOffline {
                             Check(false,notch?"notchS01":"arcslotG53");
                         }
                     }
+                    // A failed native cut can replace the expected preview with a
+                    // single Return button. Only dismiss the exact diagnostic on
+                    // this probe's untouched part. Never acknowledge an unknown modal.
+                    if(finish && !existingPlate && product!=null && caption=="继续调整" &&
+                        dialog!=IntPtr.Zero && i>=5 && FindButton(dialog,"返回")!=IntPtr.Zero &&
+                        FinishCutFailure(pid,frame,dialog,root,folder,source,plateId,out var detail)){
+                        facts[plateId+"Blockers"]="J14";
+                        facts[plateId+"CutReadback"]=detail;
+                        if(FindReview(pid,title)==dialog &&
+                            FinishCutFailure(pid,frame,dialog,root,folder,source,plateId,out var again) && detail==again){
+                            ClickKnown("返回",dialog);
+                            if(CompoundWindows(pid,frame,IntPtr.Zero) && app.GetProcessID()==pid &&
+                               app.RevisionNumber()=="29.5.1" && (int)CadSession.ReadCommandInfo(app,"CanConfigure")==1 &&
+                               app.GetDocumentCount()==1 && ReferenceEquals(app.IActiveDoc2,original) &&
+                               original.GetPathName()==source && !original.GetSaveFlag() && Bm02SourceOnly(folder,source,false) &&
+                               LayeredHash(source)==facts["partHash"]){
+                                facts[plateId+"IssueReturned"]="verified";
+                                facts.Remove(plateId+"Retained");
+                            }
+                        }
+                        Check(false,plateId+"CutError");
+                    }
                     if(confirmed!=IntPtr.Zero)Check(confirmed==dialog,plateId+"ReviewChanged");
                     if(dialog!=IntPtr.Zero && (button=FindButton(dialog,caption))!=IntPtr.Zero)break;
                 }

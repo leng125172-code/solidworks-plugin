@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.IO;
+using System.Text.RegularExpressions;
 using SolidWorks.Interop.sldworks;
 using SWOffline.Layout;
 using SWOffline.Profiles;
@@ -7,6 +9,32 @@ using Edge=SWOffline.Layout.WindowContour.Edge;
 
 namespace SWOffline {
     public sealed partial class DrawingTrial {
+        bool FinishCutFailure(int pid,IntPtr frame,IntPtr dialog,string root,string folder,string source,
+                              string id,out string detail){
+            detail=null;
+            var fixtures=Path.Combine(root,"fixtures");
+            if(!facts.TryGetValue(id+"DatumPrompt",out var datum) || datum!="verified" ||
+                !facts.TryGetValue(id+"Geometry",out var geo) || geo!="verified" ||
+                facts.ContainsKey(id+"SavePrompt") || !facts.TryGetValue("fixtureId",out var key) ||
+                !Regex.IsMatch(key,@"\A[a-f0-9]{32}\z") || folder!=Path.Combine(fixtures,key) ||
+                new[]{root,fixtures}.Any(dir=>(File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0) ||
+                !Bm02SourceOnly(folder,source,false) || !facts.TryGetValue("partHash",out var hash) ||
+                LayeredHash(source)!=hash || !CompoundWindows(pid,frame,dialog,true))return false;
+            string measured=null;
+            const string num=@"(-?[0-9]{1,4}\.[0-9]{4}|\?)";
+            const string pair=num+","+num;
+            const string reason=@"\AJ14 (?:无法唯一读取母视图的剖切线|剖切线偏离孔轴或含无效线段|剖切线未跨越板件)。\r?\n";
+            const string pattern=reason+"纸面 mm，X = "+num+"，须覆盖 "+num+" 至 "+num+@"。\r?\n首末段端点 "+
+                pair+" / "+pair+" / "+pair+" / "+pair+@"。数据长度 ([0-9]{1,5})。\z";
+            if(!Bm02IssuePrompt(dialog,text=>{
+                var match=Regex.Match(text,pattern);
+                if(!match.Success)return false;
+                measured=string.Join("/",match.Groups.Cast<Group>().Skip(1).Select(g=>g.Value));
+                return true;
+            }))return false;
+            detail=measured;
+            return detail!=null;
+        }
         static int FinishMarkCount(string id)=>id=="innerround"?6:id=="outerround"?4:5;
         static string FinishTitle(string id)=>id=="innerround"?"内圆角":id=="outerround"?"外圆角":
             id=="angley" || id=="anglez"?"距离角度倒角":"双距离倒角";

@@ -6,6 +6,11 @@ using Edge=SWOffline.Layout.WindowContour.Edge;
 
 internal static class EdgeFinishCases {
     internal static void Run(Action<bool,string> assert){
+        bool Text(bool radial,params string[] text)=>NominalText.EdgeFinish(text,.003,radial);
+        assert(Text(false,"3") && Text(false,"3,00") && Text(true,"R3") && Text(true,"R","3.00"),"edge literal");
+        assert(!Text(false,"3贯穿") && !Text(false,"3","贯穿") && !Text(false,"(3)") &&
+            !Text(false,"R3") && !Text(true,"R3",".00") && !Text(true,"R","3贯穿") &&
+            !Text(true,"R") && !Text(true,"R4"),"reject misleading edge dimension");
         void Reject(Action action,string name){
             try{action();}
             catch(InvalidDataException){assert(true,name);return;}

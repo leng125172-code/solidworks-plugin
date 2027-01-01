@@ -171,8 +171,13 @@ namespace SWOffline {
                 doc.ForceRebuild3(false);
                 if(retained==null)CutStraight(doc,original.Main,plan.Cut,plan.Sheet.Scale,vertical,at,vertical?0:1);
             }
+            // The section stroke is display data. Refresh after creating the cut,
+            // then check its location against the current parent transform.
+            if(plan!=null && retained==null)doc.GraphicsRedraw2();
             var views=new PlateViews(drawing,true,true);
             var cut=AxialSection(views);
+            var actual=(double[])views.Main.ModelToViewTransform.ArrayData;
+            at=vertical?actual[9]*1000+cx*actual[0]*actual[12]:actual[10]*1000+cy*actual[4]*actual[12];
             Require(cut!=null && views.Iso!=null && views.Side!=null && (!rear || views.Back!=null) &&
                 !d.Positions.Except(views.Positions()).Any(),"J14 剖面视图缺失或位置变化。");
             string label=((IDrSection)cut.GetSection()).GetLabel();

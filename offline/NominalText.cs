@@ -13,6 +13,13 @@ namespace SWOffline.Layout {
             if(s[0]=='.' || s[s.Length-1]=='.' || s.Any(c=>c!='.' && (c<'0' || c>'9')))return false;
             return Matches(s,metres);
         }
+        internal static bool EdgeFinish(string[] parts,double metres,bool radial){
+            if(!radial)return ExactSectionNumber(parts,metres);
+            if(parts==null || parts.Length<1 || parts.Length>2 || parts.Any(string.IsNullOrWhiteSpace))return false;
+            if(parts.Length==2 && parts[0].Trim()!="R")return false;
+            var text=string.Concat(parts).Trim();
+            return text.StartsWith("R",StringComparison.Ordinal) && ExactSectionNumber(new[]{text.Substring(1)},metres);
+        }
         // Shaft and groove stock dimensions cannot carry a through-hole suffix.
         internal static bool PlainStock(string[] parts,double metres,bool diameter){
             if(parts==null || parts.Length<1 || parts.Length>2 || parts.Any(string.IsNullOrWhiteSpace) ||

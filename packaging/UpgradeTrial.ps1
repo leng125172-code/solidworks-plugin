@@ -792,9 +792,23 @@ function Assert-NotchDrawingExit($Report) {
         throw 'Changed notch drawing files'
     }
 }
-# Only R180 and R181 needed manual recovery. R182 must have a clean native
+# R180, R181 and R191 needed manual recovery. R182 must have a clean native
 # exit. These pins permit replacing a failed installation, never acceptance.
 function Get-R3RecoveryPins([string]$Run) {
+    if($Run -ceq 'dc4fa209f04f42f4b3864dbbbf8a9ad2'){
+        return @{
+            Round=191
+            Blocker='J14'
+            Fixture='5352234df0b341d8ad24d2c2e75fb56e'
+            Archive='fc07db260c7c2ea047d7effdb812d665a8e24c6d169571ebd80789530b0a1b4c'
+            Receipt='5026fdc3537b4cefc63c6865c16dd585bf5d9b6167127b5be6e5ec881f318a84'
+            Output='88628f34421cdfd6f8eadf98151cfda3d156130876a536cd01ba54e85ce5bdf7'
+            Response='bd4cba00ad29995352e3d959b234aef6f3146c0c3e8f8d6451609a831b4811d6'
+            Documents='9a67bf895bcbba98ea4d3d31d1501282723b427e6c47344454147db6fed4675e'
+            Close='53c4fe80d8e63608d987be2745a6d3c1c4151b18a8b79938199f747d75190580'
+            Post='00b1f0a5e7d12d0c7cdd91fdc9254933187284ef389afce9c39554b322b5954e'
+        }
+    }
     if($Run -ceq '6e1f01f4e48d4f1995d297a7f69620f1'){
         return @{
             Round=180
@@ -896,7 +910,7 @@ function Assert-R3Recovery($Report) {
         "$install\SWPlateAssistant.dll"=$Report.engineerHash
         "$install\templates.json"=$Report.templateHash
     }
-    if($pins.Round -in 180,181){
+    if($pins.Round -in 180,181,191){
         $digests["$evidenceRoot\return.json"]=$pins.Response
         $digests["$evidenceRoot\checkdocs.json"]=$pins.Documents
         $digests["$evidenceRoot\close.json"]=$pins.Close
@@ -916,11 +930,23 @@ function Assert-R3Recovery($Report) {
     }
     $close=Get-Content -Raw -LiteralPath "$evidenceRoot\close.json"|ConvertFrom-Json
     $post=Get-Content -Raw -LiteralPath "$evidenceRoot\post.json"|ConvertFrom-Json
+    $mode='engr3frontpart'; $stage='r3frontCommandError'; $expectedState='unconfirmed-command'
+    $retainedKey='r3frontRetained'; $blockerKey='r3frontBlockers'
+    if($pins.Round -eq 191){
+        $mode='engeqbevelpart'; $stage='eqbevelPreviewMessage'; $expectedState='unconfirmed-datum'
+        $retainedKey='eqbevelRetained'; $blockerKey='eqbevelBlockers'
+        if($Report.process -ne 5504 -or $Report.monitorPids.Count -ne 1 -or $Report.monitorPids[0] -ne 7016 -or
+           $Report.remainingPids.Count -ne 1 -or $Report.remainingPids[0] -ne 5504 -or
+           $Report.errorReport -or $t.eqbevelDatumPrompt -cne 'verified' -or $t.eqbevelGeometry -cne 'verified' -or
+           $t.eqbevelSource -cne 'unverified' -or $null -ne $close.exitCode){
+            throw 'Unexpected R191 failure or recovery'
+        }
+    }
     if($Report.runId -cne $StepRun -or $Report.status -cne 'failed' -or $Report.failedAt -cne 'drain' -or
-       $Report.eventCheck -cne 'clear' -or $Report.revision -cne '29.5.1' -or $Report.mode -cne 'engr3frontpart' -or
+       $Report.eventCheck -cne 'clear' -or $Report.revision -cne '29.5.1' -or $Report.mode -cne $mode -or
        $Report.phase -cne 'done' -or $Report.inputPolicy -cne 'dedicated-win10' -or
-       $t.stage -cne 'r3frontCommandError' -or $t.r3frontRetained -cne 'unconfirmed-command' -or
-       $t.fixtureId -cne $pins.Fixture -or $t.r3frontBlockers -cne $pins.Blocker -or
+       $t.stage -cne $stage -or $t.$retainedKey -cne $expectedState -or
+       $t.fixtureId -cne $pins.Fixture -or $t.$blockerKey -cne $pins.Blocker -or
        $close.docs -cne 'total=1 part dirty=False active=True' -or $close.closedCount -ne 0 -or
        $close.run -cne $StepRun -or $close.after -cne 'total=0' -or
        $close.unload -ne 0 -or !$close.request -or $post.runId -cne $StepRun -or $post.files -ne 1 -or
@@ -1031,7 +1057,7 @@ $retained139=$StepRun -eq 'a0fc0c0b3f9c43bd9b2249f5cb194a61'
 $recoveredR3=$false
 if($PinnedR3Recovery){
     $pins=Get-R3RecoveryPins $StepRun
-    $recoveredR3=($pins.Round -in 180,181) -and $PreviousHash -eq $pins.Archive -and $PinnedR3Recovery -eq $pins.Receipt
+    $recoveredR3=($pins.Round -in 180,181,191) -and $PreviousHash -eq $pins.Archive -and $PinnedR3Recovery -eq $pins.Receipt
 }
 $recovered170=$StepRun -ceq 'ab9ed5c276454b549196fa1a427c3571' -and $PinnedNotchFailure
 if($r.runId -ne $StepRun -or $r.phase -ne 'done' -or (!$retained139 -and !$recovered170 -and !$recoveredR3 -and $r.exitCode -ne 0) -or
