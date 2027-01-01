@@ -138,3 +138,26 @@ Win10 安装后核验通过，保留原启动项 0。运行 `676f54c088774aa8986
 `49c005d3cb9b52b5777665d74f80621e9da88dbb0295f89d800b6f36fccf33bc`，
 样件 `demo.SLDPRT` SHA-256 `7daa33bd48423b58188165bbc68a494a0a705499151ce5e6c4c6aecd3fb505c6`。
 下一轮对新增的开口槽宽度尝试两端排字，深度尝试对侧尺寸线，继续检查重建后的引用与原有净距。
+
+### R169 四向开口槽，原生重开成功，PDF 净距失败
+
+TC-SLOT-03 零件入口，安装包和控制器来自 `5a9b303773a27503d23c7729b8c8d29c25c604ef`。
+运行 `c5d60fab976c4dca8c81db927605faa3`，夹具 `ce55e3143eaf464bb23e01804b751120`。
+29.5.1 已安装菜单完成另存，重开仍有三视图、四组宽 10 深 33 贯穿槽、X 0/48/67、
+Y 0/125/130 及原生引用。原件未变。卸载和关闭前均为零文档，正常退出，无残留，事件检查清洁。
+
+宿主 `check_notch_pdf` 拒绝原始 PDF。以左上为原点、单位 pt，底槽文字起点
+(305.21,455.73)，两条尺寸界线在 x=308.4 和 336.7 进入文字带。上槽文字夹在
+y=217.69 与 231.79 两条线之间。竖向两处的字下沿也未通过净距检查。
+命中文字带不等于每处都穿过墨迹。整页另见标题栏保留名称、代号占位和未指定材质，
+比例栏 1:2，主视 150 的尺寸线实长 425.20 pt（约 150 mm），比例一致性待修。
+本轮整体失败，不推进已有图入口、打印或发布验收。
+
+|本地证据|SHA-256|
+|---|---|
+|reports/engineer-QwhX0Rr5/SWPlateAssistant-candidate.zip|b6cf15ead190c1c5ff6c94ee058f2b0e1f12944221e7407d751fca3f90f53073|
+|SWPlateAssistant.dll|2233e18d6da4f2d3738fd0df7d3f30b8c648ea426f2dfb313d4490858d3e78c1|
+|reports/notch169/guest.json|8f0072c3e19905b8233ddc72f3652bfe792732ea865c8d671e28dd16272cc034|
+|demo.SLDPRT|d0fed38e7aeab7acd8931de17fe6edb334dce970eab537268082482ac25a52e1|
+|acceptance-GndDb0is 下的复核 SLDDRW|233b9a4475ab468b196efc493c4accd61c5e8d5c5a195cc2560773e21354d1c7|
+|reports/notch169/export.pdf|6da843b7fabb5145ca62968586712a91181d851ad49dc1166cdeb313c7238026|

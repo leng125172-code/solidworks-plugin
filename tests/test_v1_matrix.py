@@ -71,6 +71,8 @@ class MatrixTests(unittest.TestCase):
                 ({},dict(runId='1186aae2e5854dc49dfa62fcf220a37f')),
                 ({},dict(证据SHA256='391d0b0756c76366b3aa83f98fcd4c06cb27dc77359bb5695542cc725deec777')),
                 ({},dict(运行编号='ENGNOTCHPART-DCD4C764088A4F6DA3464CF0E7E24527')),
+                ({},dict(runId='c5d60fab976c4dca8c81db927605faa3')),
+                ({},dict(PDF_SHA256='6da843b7fabb5145ca62968586712a91181d851ad49dc1166cdeb313c7238026')),
                 ({},dict(scope='SLDPRT-preview-discard-only')),
                 ({},dict(运行编号='reports/runs/h13part-'+'a'*32)),
                 ({},dict(运行编号='E658167AAA2B4FCC82016D2511810C18')),
