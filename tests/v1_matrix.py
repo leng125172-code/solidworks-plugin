@@ -33,6 +33,16 @@ PACKAGES={
 # immutable IDs and output hashes also catch bare IDs and renamed artifacts
 # on a clean checkout without access to the local reports directory.
 NON_RELEASE_RUNS={
+    # Failed deliveries and PDF negative controls. Clean shutdown alone
+    # cannot establish a successful drawing, even if trial.stage passed.
+    '19cbde0f8e8244e59f710abe3d1c9c3e',
+    'a0fc0c0b3f9c43bd9b2249f5cb194a61',
+    '1186aae2e5854dc49dfa62fcf220a37f',
+    'abd9ad9e810f43c4abfabbe96bc4b977',
+    'a65639741e6642a18722b79faf77e8bf',
+    '676f54c088774aa89860eb8ff2b4a636',
+    'dcd4c764088a4f6da3464cf0e7e24527',
+    '9088c8a106074c62b48b0c4eae3fe9ee',
     '5f44744c38af46a793168e6ed4e5f39d', 'dc08e8a1c13f4655936bf26c426079a7',
     '702ef858178d4f32804fe6920f0b33e8', '97a1cc9fd23f40548b4e1adfca2daf88',
     '3fa1430ba71b40b3ae6e6497c4b03fc4', '2c35713404a146a9b216cc832a377f0e',
@@ -43,6 +53,16 @@ NON_RELEASE_RUNS={
     '54451effd1704615bd5920298e0748b9','e12ea0a377b94d24aa842cdbd5d52736',
 }
 NON_RELEASE_HASHES={
+    # Failed deliveries and PDF negative controls. Clean shutdown alone
+    # cannot establish a successful drawing, even if trial.stage passed.
+    '8c8ebf2022ccad71f8914bbe21cd75639f090e0f47a829e2deaeea14ee61f18d',
+    '9506f2ed6dbfd544a38cf29ee92d00f2f58b63952d15c20418e4408e88244d61',
+    'ffc325f713eb3c6e172e44a02c59c2b90a8242f3e226d060cdd6c6ea5600b0a1',
+    '34d18b62230dca6869272e8cd9098bc97008072b3faf82e40fe1421dd1a4fe1e',
+    '391d0b0756c76366b3aa83f98fcd4c06cb27dc77359bb5695542cc725deec777',
+    '33d4602249894e2147f075d802e99bf70538177e2ae97d93c15c0fc47b898328',
+    '56704038c444aa6ec32c37371c2633e7da3083adeaf212e3b65329b277de8dbc',
+    '11a4b04d1e8641f5f6bb5c816a86cf6b294fe28908daaf8b1473b70117654fdc',
     '44c0e445444dbda77a17baffde38ee9f3af2008d294fb26b0eb40e48e3c4d841',
     '530250304d324ad2903535a04ce981f6e008171aa60f380a3b5802c5946d1c7d',
     # Failed round 51 log and both original outputs. The shared input
@@ -73,7 +93,7 @@ NON_RELEASE_HASHES={
     'd3de07cf21157c59749efa9ceeb91eeda56c0a2965e26b05000537fccd87a98c',
 }
 NON_RELEASE_SOURCE=re.compile(
-    r'(?<![a-z0-9])(?:h13part|SLDPRT-preview-discard-only|H05-diagnostic-only|'
+    r'(?<![a-z0-9])(?:h13part|engbm02pdferrordrawing|SLDPRT-preview-discard-only|H05-diagnostic-only|'
     r'H13-(?:preview|pilot)-only\.pdf|H13-(?:axes|reopened|review)-only\.txt|'
     r'(?:PrintReference|CornerProof|V1Atlas|R2-vs-native-preview)\.pdf)(?![a-z0-9])',re.I)
 

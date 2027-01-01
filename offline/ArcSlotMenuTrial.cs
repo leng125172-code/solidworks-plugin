@@ -114,6 +114,31 @@ namespace SWOffline {
             Check(LayeredMarks.Apply(app,doc,views,plate,false,zones,profile.clearanceMm,design.Stamp)==0,phase+"References");
             var refs=notch?null:ArcSlotMarks.RadiusReferences(views,slot);
             var report=SheetReview.Read(drawing,zones,profile.clearanceMm,layered:true,drillRefs:refs);
+            if(notch && (report.Count!=17 || report.Findings.Count!=0)){
+                // R167: the review dialog only reports some errors as codes.
+                // Retain numeric witnesses, not document names or dialog text.
+                facts[phase+"ReviewCount"]=report.Count+"/"+report.Findings.Count;
+                try{
+                    string Reason(string text){
+                        foreach(var code in new[]{"P03 ","S16 ","J18 ","显示数据不完整","关联悬空","文字过近",
+                            "文字压线","文字进入禁放区","尺寸线或引线进入禁放区","尺寸文字超出纸边",
+                            "尺寸线或引线超出纸边","视图侵入禁放区","文字接近或进入其他视图",
+                            "线段接近或进入其他视图","文字及线段接近或进入其他视图"})
+                            if(text.StartsWith(code,StringComparison.Ordinal))return code.Trim();
+                        return "other";
+                    }
+                    string Target(IAnnotation ann){
+                        if(!(ann.GetSpecificAnnotation() is IDisplayDimension d))return "other";
+                        var pos=(double[])ann.GetPosition();
+                        return N(d.GetDimension2(0).SystemValue*1000)+"@"+N(pos[0]*1000)+","+N(pos[1]*1000);
+                    }
+                    facts[phase+"ReviewIssues"]=String.Join(";",report.Findings.Take(20).Select((text,i)=>
+                        Reason(text)+":"+String.Join("/",report.Targets[i].Select(Target))));
+                }catch(Exception ex) when(ex is System.Runtime.InteropServices.COMException ||
+                    ex is InvalidCastException || ex is NullReferenceException || ex is IndexOutOfRangeException){
+                    facts[phase+"ReviewIssues"]="unavailable";
+                }
+            }
             Check(report.Count==(notch?17:11) && report.Findings.Count==0,phase+"Review");
             string N(double n)=>n.ToString("0.######",System.Globalization.CultureInfo.InvariantCulture);
             string Axis(int axis)=>String.Join(",",PlateCoordinates.Axis(views.Main,axis).Select(d=>N(d.GetDimension2(0).SystemValue*1000)));

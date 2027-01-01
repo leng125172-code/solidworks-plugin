@@ -53,6 +53,8 @@ class NotchMenu(unittest.TestCase):
                                   notchOpenLock='unknown',notchInputSha256='1'*64,notchSheetMm='297x210',
                                   notchPdfSha256='2'*64,partHash='1'*63,arcslotSource='unchanged',
                                   bm02Bound='ok',h07WorkViews='3',notchCheck='G53',deliveryBlocked=False,
+                                  notchGeometry='unknown',notchIssue='S01',notchWorkReviewCount='17/1',
+                                  notchWorkReviewIssues='other',notchRetained='unconfirmed-command',
                                   draftDiscard='clean',commandIds='1,2,3').items():
                 with self.subTest(mode=mode,key=key),self.assertRaises(ValueError):
                     verify_delivery(dict(row,trial={**row['trial'],key:value}),mode)
