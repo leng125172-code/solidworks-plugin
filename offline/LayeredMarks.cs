@@ -250,7 +250,7 @@ namespace SWOffline.Layout {
                 var v=span.Back?views.Back:views.Main;
                 var rims=span.Back?backRims:mainRims;
                 var m=(double[])v.ModelToViewTransform.ArrayData;
-                var a=rims.Arc(span.First);
+                var a=rims.Arc(span.First,tipOnly:span.Open);
                 var b=span.Open?new[]{rims.Lip(span)}:rims.Arc(span.Second);
                 var center=span.Open?(span.First.Mid+span.Mouth)*.5:span.Anchor;
                 double x=m[9]*1000+(origin[0]*1000+center.X)*m[0]*m[12];

@@ -60,11 +60,18 @@ namespace SWOffline.Layout {
                                 Point A(IEdge e)=>Local(Pos(e.GetStartVertex()));
                                 Point B(IEdge e)=>Local(Pos(e.GetEndVertex()));
                                 var railsAtEdge=edges.Where((e,i)=>curves[i].IsLine()).Select(e=>new Edge(A(e),B(e))).ToArray();
-                                notch=edges.Where((e,i)=>curves[i].IsCircle()).Any(e=>{
-                                    var data=(double[])((ICurve)e.GetCurve()).CircleParams;
-                                    return data!=null && data.Length>=7 && WindowContour.AxialCylinder(data) &&
-                                        EdgeNotch.Candidate((max[0]-min[0])*1000,(max[1]-min[1])*1000,
-                                            railsAtEdge,A(e),B(e),Local(data),data[6]*1000);
+                                var arcs=edges.Where((e,i)=>curves[i].IsCircle())
+                                    .Select(e=>(edge:e,data:(double[])((ICurve)e.GetCurve()).CircleParams))
+                                    .Where(x=>x.data!=null && x.data.Length>=7 && WindowContour.AxialCylinder(x.data)).ToArray();
+                                notch=arcs.Any(cap=>{
+                                    var c=Local(cap.data);
+                                    var r=cap.data[6]*1000;
+                                    return EdgeNotch.FromRim((max[0]-min[0])*1000,(max[1]-min[1])*1000,railsAtEdge,c,r,
+                                        ()=>arcs.Where(x=>{
+                                            var d=Local(x.data)-c;
+                                            return d.Dot(d)<1e-12 && Near(x.data[6]*1000,r);
+                                        }).Select(x=>ArcSlotReader.Segment(x.edge,Pos(x.edge.GetStartVertex()),
+                                            Pos(x.edge.GetEndVertex()),x.data,min)).ToArray());
                                 });
                             }
                         }
@@ -199,6 +206,8 @@ namespace SWOffline.Layout {
                 double z=levels.Average();
                 layers.Add(bottom);layers.Add(new SlotProfile.Layer(z,z,mid.ToArray(),width));layers.Add(top);
             }else{
+                bool notchWalls=levels.Length==2 && walls.Length>4 &&
+                    walls.Count(f=>((ISurface)f.GetSurface()).IsPlane())==3;
                 var groups=Enumerable.Range(1,levels.Length-1).Select(i=>new List<Edge>()).ToArray();
                 foreach(var wall in walls){
                     var surface=(ISurface)wall.GetSurface();
@@ -220,14 +229,17 @@ namespace SWOffline.Layout {
                             return Trim(rim[0]);
                         }
                         Point XY(double[] p)=>new Point(p[0]*1000,p[1]*1000)-origin;
-                        return SlotFragments.Join(rim.Select(e=>{
+                        var pieces=rim.Select(e=>{
                             var curve=(ICurve)e.GetCurve();
                             Need(curve.IsCircle(),"圆柱槽壁存在非圆边界。");
                             var data=e.GetCurveParams3();
                             var mid=(double[])curve.Evaluate2((data.UMinValue+data.UMaxValue)/2,0);
                             return new Edge(XY(Pos(e.GetStartVertex())),XY(Pos(e.GetEndVertex())),
                                 XY((double[])curve.CircleParams),0,XY(mid));
-                        }).ToArray());
+                        }).ToArray();
+                        if(!notchWalls)return SlotFragments.Join(pieces);
+                        Need(WindowContour.AxialCylinder((double[])surface.CylinderParams),"开口槽端圆柱轴不符。");
+                        return SlotFragments.JoinTrimmed(pieces);
                     }
                     var lower=ReadRim(low);
                     Need(lower.Same(ReadRim(high)),"槽壁的上下轮廓不同。");
@@ -237,7 +249,8 @@ namespace SWOffline.Layout {
                     groups[index].Add(lower);
                 }
                 for(int i=0;i<groups.Length;i++)
-                    layers.Add(new SlotProfile.Layer(levels[i],levels[i+1],groups[i].ToArray(),width,size[1]*1000));
+                    layers.Add(new SlotProfile.Layer(levels[i],levels[i+1],
+                        notchWalls?EdgeNotch.WallBoundary(groups[i].ToArray()):groups[i].ToArray(),width,size[1]*1000));
                 if(flats.Length==3)
                     Need(Near(flats[1].GetArea()*1e6,Math.Abs(layers[1].Area-layers[0].Area)),"台肩面积不符。");
             }

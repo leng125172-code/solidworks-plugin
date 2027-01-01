@@ -21,20 +21,47 @@ namespace SWOffline.Layout {
             return Starts(line.A,line.B) || Starts(line.B,line.A);
         }
 
-        // Routing hint only. The stock difference must still prove actual
-        // semicircle direction, both rims, straight walls, depth and volume.
-        internal static bool Candidate(double width,double height,Edge[] lines,Point a,Point b,Point c,double r){
+        // A cut bounded by two rails and one stock lip can have a single
+        // cylindrical end split across several faces at import. Each face
+        // must have passed the upper/lower rim and wall area checks first.
+        internal static Edge[] WallBoundary(Edge[] walls){
+            var flat=walls.Where(e=>e.Sweep==0).ToArray();
+            var cap=SlotFragments.Join(walls.Where(e=>e.Sweep!=0).ToArray());
+            if(flat.Length!=3 || Math.Abs(cap.Sweep-Math.PI)>1e-7)
+                throw new System.IO.InvalidDataException("G53 开口槽端未形成完整半圆。");
+            return flat.Concat(new[]{cap}).ToArray();
+        }
+
+        // After Join proves the semicircle, constrain an extreme-distance
+        // reference to a trimmed piece that really contains the far tangent.
+        // The closest fragment midpoint can be on a very short adjacent edge.
+        internal static bool CarriesTip(Edge part,Point tip){
+            double Length(Point p)=>Math.Sqrt(p.Dot(p));
+            var u=part.Mid-part.Center;
+            var radius=Length(u);
+            if(radius<=Tol || Math.Abs(Length(tip-part.Center)-radius)>Tol)return false;
+            return Length(tip-part.Mid)<=Math.Max(Length(part.A-part.Mid),Length(part.B-part.Mid))+Tol;
+        }
+
+        // Test the rails first. Only read the trimmed segments of a possible
+        // semicircle on this outer loop. The stock difference must still
+        // prove both rims, straight walls, depth and volume.
+        internal static bool FromRim(double width,double height,Edge[] lines,Point c,double r,Func<Edge[]> read){
             if(!Point.Finite(r) || r<=Tol || !Point.Finite(width) || !Point.Finite(height))return false;
-            bool Fits(Point u){
-                var mouth=Mouth(c,u,width,height);
-                var tip=c-u*r;
-                var n=new Point(-u.Y,u.X)*r;
-                if((mouth-c).Dot(u)<=Tol || !(tip.X>Math.Abs(n.X)+Tol && width-tip.X>Math.Abs(n.X)+Tol &&
-                    tip.Y>Math.Abs(n.Y)+Tol && height-tip.Y>Math.Abs(n.Y)+Tol))return false;
-                return new Edge(c-n,c+n).Same(new Edge(a,b)) &&
-                    lines.Count(new Edge(c-n,mouth-n).Same)==1 && lines.Count(new Edge(c+n,mouth+n).Same)==1;
-            }
-            return Directions.Count(Fits)==1;
+            var directions=Directions.Where(u=>Fits(width,height,lines,c,r,u)).ToArray();
+            if(directions.Length!=1)return false;
+            var exit=directions[0];
+            var offset=new Point(-exit.Y,exit.X)*r;
+            var expected=new Edge(c-offset,c+offset,c,Math.PI,c-exit*r);
+            return expected.Same(SlotFragments.Join(read()));
+        }
+        static bool Fits(double width,double height,Edge[] lines,Point c,double r,Point u){
+            var mouth=Mouth(c,u,width,height);
+            var tip=c-u*r;
+            var n=new Point(-u.Y,u.X)*r;
+            if((mouth-c).Dot(u)<=Tol || !(tip.X>Math.Abs(n.X)+Tol && width-tip.X>Math.Abs(n.X)+Tol &&
+                tip.Y>Math.Abs(n.Y)+Tol && height-tip.Y>Math.Abs(n.Y)+Tol))return false;
+            return lines.Count(new Edge(c-n,mouth-n).Same)==1 && lines.Count(new Edge(c+n,mouth+n).Same)==1;
         }
     }
 }

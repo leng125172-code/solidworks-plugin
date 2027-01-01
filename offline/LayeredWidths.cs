@@ -27,7 +27,7 @@ namespace SWOffline.Layout {
             Anchor=(a.A+a.B+b.A+b.B)*.25;
             var rim=profile.Layers[0];
             Reference=profile.Type==Kind.Through && rim.Arcs==0;
-            ThroughLabel=Reference || (profile.Type==Kind.Through && (rim.Arcs==2 ||
+            ThroughLabel=Reference || (profile.Type==Kind.Through && (rim.Arcs==1 || rim.Arcs==2 ||
                 (Axis=='X' && rim.Window!=null && !rim.Window.Uniform)));
         }
         internal bool LabelMatches(string[] fragments,bool parentheses){

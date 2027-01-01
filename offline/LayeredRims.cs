@@ -59,7 +59,7 @@ namespace SWOffline.Layout {
                 Pos(e.GetEndVertex()),(double[])((ICurve)e.GetCurve()).CircleParams,origin)).ToArray();
             return new ArcRims(app,slot,curves,segments);
         }
-        internal IEdge[] Arc(Edge expected){
+        internal IEdge[] Arc(Edge expected,bool tipOnly=false){
             var pieces=curves.Where(e=>{
                 var p=(double[])((ICurve)e.GetCurve()).CircleParams;
                 return Length(XY(p)-expected.Center)<1e-6 &&
@@ -73,6 +73,10 @@ namespace SWOffline.Layout {
             }).ToArray();
             if(!expected.Same(SlotFragments.Join(pieces.Select(p=>p.Trim).ToArray(),expected.Sweep>Math.PI)))
                 throw new InvalidDataException("G58 槽端可见弧与开口不符。");
+            if(tipOnly){
+                pieces=pieces.Where(p=>EdgeNotch.CarriesTip(p.Trim,expected.Mid)).ToArray();
+                if(pieces.Length==0)throw new InvalidDataException("G58 开口槽最远切点不在可见端弧上。");
+            }
             return pieces.OrderBy(p=>Length(p.Trim.Mid-expected.Mid)).ThenBy(p=>p.Trim.Mid.Y)
                 .ThenBy(p=>p.Trim.Mid.X).Select(p=>p.Entity).ToArray();
         }

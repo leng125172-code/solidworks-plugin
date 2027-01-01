@@ -39,7 +39,31 @@ internal static class EdgeNotchCases {
             var rails=new[]{edges[1],edges[3]};
             var arc=edges[0];
             bool vertical=mouth.X==c.X;
-            bool Route(Edge[] lines)=>EdgeNotch.Candidate(w,h,lines,arc.B,arc.A,c,5);
+            bool Route(Edge[] lines,params Edge[] trimmed)=>EdgeNotch.FromRim(w,h,lines,c,5,
+                ()=>trimmed.Length==0?new[]{Reverse(arc)}:trimmed);
+            Edge Quarter(Point a,Point b)=>new Edge(a,b,c,0,c+((a-c)+(b-c))*(1/Math.Sqrt(2)));
+            var left=Quarter(arc.A,tip);
+            var right=Quarter(tip,arc.B);
+            Point Along(double angle)=>c+(arc.A-c)*Math.Cos(angle)+(tip-c)*Math.Sin(angle);
+            Edge Fragment(double start,double end)=>new Edge(Along(start),Along(end),c,0,Along((start+end)*.5));
+            var shortArc=Fragment(1.54,1.56);
+            var tipArc=Fragment(Math.PI,1.56);
+            assert(Route(rails,Fragment(0,1.54),shortArc,tipArc) &&
+                EdgeNotch.CarriesTip(tipArc,tip) && !EdgeNotch.CarriesTip(shortArc,tip),
+                name+" nearest midpoint is not necessarily the tip carrier");
+            assert(EdgeNotch.CarriesTip(left,tip) && EdgeNotch.CarriesTip(Reverse(right),tip) &&
+                !EdgeNotch.CarriesTip(right,c),name+" seam exactly on far tangent");
+            assert(Route(rails,Fragment(.32,1.86),Fragment(0,.32),Fragment(Math.PI,1.86)),
+                name+" arbitrary seam angles with shuffled and reversed edges");
+            assert(!EdgeNotch.FromRim(w,h,rails.Take(1).ToArray(),c,5,()=>throw new Exception("unrelated rim read")),
+                name+" ignore curves without two rails");
+            assert(Route(rails,right,Reverse(left)) && Route(rails,left,right),name+" split semicircle on same outer loop");
+            assert(!Route(rails,left) && !Route(rails,Quarter(arc.A,c+(c-tip)),Quarter(c+(c-tip),arc.B)),
+                name+" quarter arc and opposite semicircle");
+            try{
+                Route(rails,left,right,right);
+                assert(false,name+" repeated trim");
+            }catch(InvalidDataException ex){assert(ex.Message.StartsWith("G53 "),name+" repeated trim");}
             assert(Route(rails) && Route(rails.Reverse().Select(Reverse).ToArray()),name+" routed either winding");
             assert(!Route(rails.Take(1).ToArray()) && !Route(rails.Append(rails[0]).ToArray()),name+" bad rails");
             var p=Plate(Cutout(edges));
@@ -53,6 +77,9 @@ internal static class EdgeNotchCases {
             var width=LayeredWidths.Read(p).Single();
             assert(width.Axis==(vertical?'X':'Y') && width.Value==10 && rails.Any(width.A.Same) &&
                 rails.Any(width.B.Same) && !width.A.Same(width.B),name+" transverse width between rails");
+            assert(width.ThroughLabel && !width.Reference && width.LabelMatches(new[]{"10"," 贯穿"},false) &&
+                !width.LabelMatches(new[]{"10"},false) && !width.LabelMatches(new[]{"10 贯穿"},true) &&
+                !width.LabelMatches(new[]{"33 贯穿"},false),name+" true through width only");
             var loc=LayeredLocations.Read(p).Single();
             assert(loc.Axis==(vertical?0:1) && loc.Value==(vertical?c.X:c.Y) && loc.Edge.Same(arc),name+" transverse datum");
             var length=LayeredLengths.Read(p).Single();
@@ -70,6 +97,41 @@ internal static class EdgeNotchCases {
                 Shape(new Point(5,c.Y),new Point(5,mouth.Y),new Point(5,tip.Y)):
                 Shape(new Point(c.X,5),new Point(mouth.X,5),new Point(tip.X,5)))));
             Reject(name+" wrong opening length",()=>Plate(Cutout(Shape(c,mouth+(c-mouth)*.1,tip))));
+        }
+        // Reopened STEP measurements, one cylinder per fragment. Never use
+        // synthetic endpoints as substitutes for the measured cap or its tip.
+        var rows=File.ReadLines(Path.Combine(AppContext.BaseDirectory,"edge-notch-fragments.csv")).Skip(1)
+            .Select(line=>line.Split(',')).GroupBy(row=>row[0]).ToDictionary(g=>g.Key,g=>g.ToArray());
+        assert(rows.Count==4,"four STEP notch directions");
+        int sampleIndex=0;
+        foreach(var side in new[]{"right","left","top","bottom"}){
+            var (_,c,mouth,tip,_)=samples[sampleIndex++];
+            var boundary=Shape(c,mouth,tip);
+            var walls=rows[side].GroupBy(r=>r[1]).Select(g=>{
+                Edge Measured(string[] row){
+                    var m=row.Skip(2).Select(v=>double.Parse(v,System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                    var fragment=new Edge(new Point(m[1],m[2]),new Point(m[3],m[4]),new Point(m[7],m[8]),0,new Point(m[5],m[6]));
+                    var wall=SlotFragments.JoinTrimmed(new[]{fragment});
+                    assert(Math.Abs(wall.Sweep*5*t-m[9])<1e-5,side+" STEP wall area");
+                    return wall;
+                }
+                var pair=g.ToArray();
+                var lower=Measured(pair[0]);
+                assert(pair.Length==2 && pair[0][2]=="0" && pair[1][2]=="16.0" && lower.Same(Measured(pair[1])),
+                    side+" STEP both rims");
+                return lower;
+            }).ToArray();
+            assert(walls.Length==3 && walls.Count(e=>EdgeNotch.CarriesTip(e,tip))==1,side+" STEP tip carrier");
+            var lines=boundary.Skip(1).ToArray();
+            assert(EdgeNotch.FromRim(w,h,new[]{lines[0],lines[2]},c,5,()=>walls),side+" STEP entrance");
+            var joined=EdgeNotch.WallBoundary(lines.Concat(walls).ToArray());
+            assert(Plate(Cutout(joined)).Matches(Plate(Cutout(boundary))),side+" STEP split faces match intact notch");
+            foreach(var bad in new[]{walls.Skip(1),walls.Append(walls[0]),walls.Take(1)}){
+                try{
+                    EdgeNotch.WallBoundary(lines.Concat(bad).ToArray());
+                    assert(false,side+" missing or repeated wall");
+                }catch(InvalidDataException ex){assert(ex.Message.StartsWith("G53 "),side+" bad STEP wall rejected");}
+            }
         }
         var all=Plate(cuts);
         assert(all.Sites.Length==4 && LayeredWidths.Read(all).Length==4 && LayeredLocations.Read(all).Length==4 &&

@@ -60,6 +60,7 @@
     <None Include="../../examples/slot-fragments.csv" Link="slot-fragments.csv" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../offline/LayeredReview.cs" />
     <None Include="../../examples/slot-walls.csv" Link="slot-walls.csv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/edge-notch-fragments.csv" Link="edge-notch-fragments.csv" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../offline/PrintFit.cs" />
     <Compile Include="../../offline/HoleProfile.cs" />
     <Compile Include="../../offline/AxialWitness.cs" />

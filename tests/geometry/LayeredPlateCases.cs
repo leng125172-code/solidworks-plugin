@@ -32,12 +32,16 @@ internal static class LayeredPlateCases {
         var notchBoundary=Slice(3).Boundary;
         var end=notchBoundary.Single(e=>e.Sweep!=0);
         var rails=notchBoundary.Where(e=>e.Sweep==0 && e.A.X!=e.B.X).ToArray();
-        bool Enter(Edge[] segments,Point a,Point b)=>EdgeNotch.Candidate(width,height,segments,a,b,end.Center,5);
+        bool Enter(Edge[] segments,Point a,Point b)=>EdgeNotch.FromRim(width,height,segments,end.Center,5,
+            ()=>new[]{new Edge(a,b,end.Center,0,end.Mid)});
         assert(Enter(rails,end.A,end.B) && Enter(rails.Select(e=>new Edge(e.B,e.A)).ToArray(),end.B,end.A),
             "B03 routes from an exterior semicircle in either direction");
         assert(!Enter(rails.Take(1).ToArray(),end.A,end.B) && !Enter(rails.Concat(rails).ToArray(),end.A,end.B),
             "B03 rejects missing or duplicate wings");
-        assert(!Enter(rails,end.Center+new Point(-5,0),end.B) &&
+        var corner=end.Center+new Point(-5,0);
+        var mid=corner-end.Center+(end.B-end.Center);
+        assert(!EdgeNotch.FromRim(width,height,rails,end.Center,5,
+            ()=>new[]{new Edge(corner,end.B,end.Center,0,end.Center+mid*(1/Math.Sqrt(2)))}) &&
             !Enter(rails.Select(e=>new Edge(e.A,e.B-new Point(1,0))).ToArray(),end.A,end.B),
             "a rounded corner and an internal slot do not trigger the exterior route");
         double Amount(Layer layer)=>layer.Area*(layer.High-layer.Low);
