@@ -88,6 +88,24 @@ namespace SWOffline {
                 for(int i=0;i<dialogPolls;i++){
                     Thread.Sleep(100);
                     dialog=FindReview(pid,expectedTitle);
+                    if(arcStart && !existingPlate && product!=null && dialog==IntPtr.Zero &&
+                        !facts.ContainsKey("arcslotDatumPrompt") && i>=5){
+                        var warning=FindReview(pid,title);
+                        if(warning!=IntPtr.Zero && ArcSlotIssue(pid,frame,warning,root,folder,source)){
+                            facts["arcslotIssue"]="G53";
+                            if(FindReview(pid,title)==warning && ArcSlotIssue(pid,frame,warning,root,folder,source)){
+                                ClickKnown("返回",warning);
+                                if(CompoundWindows(pid,frame,IntPtr.Zero) && app.GetProcessID()==pid &&
+                                    app.RevisionNumber()=="29.5.1" && app.GetDocumentCount()==1 &&
+                                    ReferenceEquals(app.IActiveDoc2,original) && original.GetPathName()==source &&
+                                    !original.GetSaveFlag() && LayeredHash(source)==facts["partHash"]){
+                                    facts["arcslotIssueReturned"]="verified";
+                                    TraceArcSlotTrim(original);
+                                }
+                            }
+                            Check(false,"arcslotG53");
+                        }
+                    }
                     if(confirmed!=IntPtr.Zero)Check(confirmed==dialog,plateId+"ReviewChanged");
                     if(dialog!=IntPtr.Zero && (button=FindButton(dialog,caption))!=IntPtr.Zero)break;
                 }

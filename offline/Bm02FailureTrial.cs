@@ -10,7 +10,7 @@ namespace SWOffline {
         // Allow only the known product warning (while dismissing it), the
         // original frame and the exact helper classes observed in this CAD
         // process. EnumWindows can see helpers absent from the UIA desktop.
-        static bool CompoundWindows(int pid,IntPtr frame,IntPtr warning){
+        static bool CompoundWindows(int pid,IntPtr frame,IntPtr warning,bool disabledHelpers=false){
             bool foundFrame=false,foundWarning=warning==IntPtr.Zero;
             return EnumWindows((h,state)=>{
                 if(!IsWindowVisible(h))return true;
@@ -28,6 +28,8 @@ namespace SWOffline {
                     return IsWindowEnabled(h);
                 }
                 string helper=name.ToString();
+                if(disabledHelpers && warning!=IntPtr.Zero)
+                    return (helper=="swBalloonTip" || helper=="Internet Explorer_Hidden") && !IsWindowEnabled(h);
                 return (helper=="swBalloonTip" || helper=="swThumbnailWnd" ||
                     helper=="Internet Explorer_Hidden") && IsWindowEnabled(h);
             },IntPtr.Zero) && foundFrame && foundWarning;
