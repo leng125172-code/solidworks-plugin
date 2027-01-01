@@ -41,7 +41,11 @@ namespace SWOffline {
                 if(!facts.TryGetValue("bm02SaveIssue",out var issue) || !issue.StartsWith("PDF-export/",StringComparison.Ordinal) ||
                     facts["bm02Bound"]!="tap-compound-2" || facts["bm02WorkReferences"]!="verified" ||
                     facts["bm02SavePrompt"]!="verified" || facts["bm02Formats"]!="default" ||
-                    !CompoundWindows(pid,frame,dialog) || !Bm02IssuePrompt(dialog,text=>SaveIssueTrial.Classify(text)==issue))return;
+                    !Bm02IssuePrompt(dialog,text=>SaveIssueTrial.Classify(text)==issue))return;
+                // The same modal product warning as the G53 path disables
+                // the known CAD helper windows until Return is pressed.
+                facts["bm02Retained"]="unconfirmed-warning";
+                if(!CompoundWindows(pid,frame,dialog,true))return;
                 click("返回",dialog);
                 bool Ready()=>CompoundWindows(pid,frame,IntPtr.Zero) && app.GetProcessID()==pid &&
                     app.RevisionNumber()=="29.5.1" && (int)CadSession.ReadCommandInfo(app,"CanConfigure")==1;
@@ -81,8 +85,11 @@ namespace SWOffline {
                             d.GetPathName()==paths[i+j] && !d.GetSaveFlag()).All(valid=>valid);
                 }
                 facts["bm02Retained"]="unconfirmed-documents";
-                if(!Owned(0) || !sameWork())return;
+                if(!Owned(0))return;
+                facts["bm02Retained"]="unconfirmed-work";
+                if(!sameWork())return;
                 for(int i=0;i<docs.Length;i++){
+                    facts["bm02Retained"]="unconfirmed-close-"+i;
                     if(!Owned(i))return;
                     var title=docs[i].GetTitle();
                     if((title!=Path.GetFileName(paths[i]) && title!=Path.GetFileNameWithoutExtension(paths[i])) ||

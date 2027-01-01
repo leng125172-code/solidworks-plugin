@@ -192,6 +192,7 @@ namespace SWOffline {
                 Check(FindReview(pid,title)==IntPtr.Zero && PostMessage(frame,0x111,new IntPtr(command),IntPtr.Zero),"draftPost");
                 Click(caption);
             }
+            PdfLockTrial pdfLock=null;
             Action<IntPtr> failedCompoundSave=null;
             void WaitDone(){
                 string state="";
@@ -220,7 +221,12 @@ namespace SWOffline {
                 if(h!=IntPtr.Zero){
                     if(installedPlate){
                         CapturePlateIssue(h,plateId);
-                        if(failedCompoundSave!=null)failedCompoundSave(h);
+                        if(failedCompoundSave!=null){
+                            if(pdfLock!=null && facts.TryGetValue("bm02SaveIssue",out var issue) &&
+                                issue.StartsWith("PDF-export/",StringComparison.Ordinal) && pdfLock.ReleaseAfterError())
+                                facts["bm02FailureFixture"]="exclusive-pdf-released";
+                            failedCompoundSave(h);
+                        }
                         else if(FindButton(h,"返回")!=IntPtr.Zero)ClickKnown("返回",h);
                         Check(false,plateId+"CommandError");
                     }
@@ -346,7 +352,9 @@ namespace SWOffline {
                         temporary,work13,existingPlate?original:null,model13,
                         ()=>positions13.SequenceEqual(new DrawingTrial(app).InspectBm02(work13,model13,false,bm02Kind)));
                 }
-                ClickKnown(PlatePrompts.Save,review13);WaitDone();
+                using(pdfLock=control=="engbm02pdferrordrawing"?new PdfLockTrial(root,folder,facts["fixtureId"]):null){
+                    ClickKnown(PlatePrompts.Save,review13);WaitDone();
+                }
                 if(failedCompoundSave!=null){
                     failedCompoundSave=null;
                     facts.Remove("bm02Retained");

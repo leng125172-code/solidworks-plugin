@@ -16,7 +16,7 @@ namespace SWOffline {
 
         // Create ONLY the starting SLDDRW. The installed command owns every
         // subsequent edit and export. No changes to the source after SaveAs.
-        void PreparePlateInput(ref IModelDoc2 input,IModelDoc2 part,string path,string template,string format,string id,bool conflict=false,double bm02Stock=15,bool legacySpace=false){
+        void PreparePlateInput(ref IModelDoc2 input,IModelDoc2 part,string path,string template,string format,string id,bool conflict=false,double bm02Stock=15){
             bool notch=id=="notch",arcSlot=id=="arcslot",bm02=id=="bm02",seedWidth=id!="h13";
             double width=notch?150:arcSlot?160:bm02?250:120,height=notch?160:arcSlot?120:bm02?150:90;
             var seed=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFiles),
@@ -119,17 +119,6 @@ namespace SWOffline {
             }else Check(rims.Length==(bm02 && !conflict?2:seedWidth?1:12) && PlateCoordinates.Fill(app,doc,main,0,datum[0],rims,seedX,seedY,profile.widthMm-10,
                     profile.clearanceMm,datumEdges:datum,farEdges:far)=="created",id+"InputX");
             doc.ClearSelection2(true);
-            // Negative fixture only. Recreate the R139 character in the
-            // initial self-built drawing, before hashing the source. Never
-            // intercept SaveAs or edit the installed command's annotations.
-            if(legacySpace){
-                const string marker="PDF\u00a0TEST";
-                ((IDrawingDoc)doc).ActivateView("");
-                var note=doc.InsertNote(marker) as INote;
-                facts["bm02FailureFixture"]=note!=null && note.GetText()==marker &&
-                    ((IAnnotation)note.GetAnnotation()).SetPosition2(.025,.030,0)?"U+00A0":"unconfirmed";
-                doc.ClearSelection2(true);
-            }
             int err=0,warn=0;
             Check(ReferenceEquals(doc,app.IActiveDoc2) && !File.Exists(path) &&
                 doc.Extension.SaveAs(path,0,1,null,ref err,ref warn) && err==0 && warn==0 &&

@@ -261,7 +261,7 @@ namespace SWOffline {
                     else MakeSingleBore(part,partPath,singleIndex);
                     try{
                         if(seededDrawing){
-                            PreparePlateInput(ref doc,part,drawingPath,drawing,format,plateId,bm02Conflict,Bm02Stock(bm02Kind),mode=="engbm02pdferrordrawing");
+                            PreparePlateInput(ref doc,part,drawingPath,drawing,format,plateId,bm02Conflict,Bm02Stock(bm02Kind));
                             DraftTrial(doc,new Layout.PlateViews((IDrawingDoc)doc).Main,drawingPath,folder,true,true,control:mode);
                         }else DraftTrial(part,null,partPath,folder,true,true,control:mode);
                     }
