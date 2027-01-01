@@ -26,6 +26,24 @@ internal static class EdgeNotchCases {
         Cut Cutout(Edge[] edges,double low=0,double high=t)=>new Cut((28*10+12.5*Math.PI)*(high-low),
             new[]{new Layer(low,high,edges,w,h)});
         LayeredPlate Plate(params Cut[] cuts)=>new LayeredPlate(w,h,t,stock-cuts.Sum(c=>c.Volume),cuts);
+        // R176: the right width crossed the top of its own view. The left
+        // width also placed part of the reserved box on the top edge.
+        var stockNotches=Plate(samples.Select(p=>Cutout(Shape(p.Item2,p.Item3,p.Item4))).ToArray());
+        foreach(double scale in new[]{.5,1d,2d}){
+            var zero=new Point(46.8,95.23);
+            var boundary=EdgeNotch.ProjectContour(stockNotches,zero,scale,scale);
+            bool Fits(double x,double y,bool vertical=true)=>EdgeNotch.WidthClear(
+                new[]{new Footprint(zero+new Point(x,y)*scale,22.756,4,vertical?Math.PI/2:0)},boundary,.75);
+            assert(!Fits(110,160) && !Fits(40,160) && !Fits(110,0) &&
+                !Fits(150,90,false) && !Fits(0,90,false),"width avoids all stock edges");
+            assert(!Fits(43,149) && !Fits(67,33,false) && !Fits(117,130),
+                "width avoids projected rails and rounded ends");
+            assert(Fits(110,90) && Fits(40,80),"clear interior placement retained");
+            if(scale==1){
+                assert(!Fits(110,154.528) && !Fits(40,149.528),"R176 upper-edge collision");
+                assert(Fits(110,105.472) && Fits(40,100.472),"R176 opposite end clears contour");
+            }
+        }
         void Reject(string name,Action run){
             try{run();}
             catch(InvalidDataException ex){

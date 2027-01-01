@@ -2,7 +2,7 @@
 from collections import Counter
 import re
 
-from check_arcslot import crosses_label, ink_depth
+from check_arcslot import crosses_label, ink_bounds
 from check_drawing import require
 
 
@@ -76,6 +76,29 @@ def check_words(words):
             'unexpected notch through note, radius or section')
 
 
+def width_hit(a,b,origin,direction,width,above,below,padding,pen):
+    if not crosses_label(a,b,origin,direction,width,above,below,pen):
+        return False
+    if padding is None:
+        return True
+    # R176: SW ends a parallel dimension line at the outer edge of the
+    # literal blanks. PDF coordinates differed by up to 0.021 mm. A leader,
+    # witness, or contour entering the box still fails even over blank space.
+    ux,uy=direction
+    if abs((b[1]-a[1])*ux-(b[0]-a[0])*uy)>1e-6:
+        return True
+    lo,hi=sorted((x-origin[0])*ux+(y-origin[1])*uy for x,y in (a,b))
+    tolerance=.025*72/25.4
+    left,right=padding
+    if lo < -tolerance and abs(hi)<=tolerance:
+        gap=left-hi
+    elif hi > width+tolerance and abs(lo-width)<=tolerance:
+        gap=lo-right
+    else:
+        return True
+    return gap-pen/2 < 1.30*72/25.4
+
+
 def check_notch_pdf(raw):
     """Inspect the original PDF text runs and width labels, without a raster substitute."""
     import pymupdf
@@ -86,7 +109,9 @@ def check_notch_pdf(raw):
         widths=[]
         horizontal,vertical=Counter(),Counter()
         expected=HORIZONTAL+VERTICAL
-        for block in page.get_text('dict',flags=pymupdf.TEXTFLAGS_TEXT)['blocks']:
+        # Never count spaces inferred from glyph positioning as padding.
+        flags=pymupdf.TEXTFLAGS_TEXT | pymupdf.TEXT_INHIBIT_SPACES
+        for block in page.get_text('dict',flags=flags)['blocks']:
             for line in block.get('lines',[]):
                 ux,uy=line['dir']
                 for span in line['spans']:
@@ -104,8 +129,10 @@ def check_notch_pdf(raw):
         labels=[]
         for direction,span in widths:
             quad=pymupdf.recover_quad(direction,span)
+            left,right,below=ink_bounds(page,quad,span['origin'],direction)
+            padding=(left,right) if span['text']=='   10 贯穿   ' else None
             labels.append((span['origin'],direction,abs(quad.ur-quad.ul),
-                           span['ascender']*span['size'],ink_depth(page,quad,span['origin'],direction)))
+                           span['ascender']*span['size'],below,padding))
         strokes=0
         for path in page.get_drawings():
             if path['type'] not in ('s','fs'):
@@ -113,7 +140,7 @@ def check_notch_pdf(raw):
             for op,*points in path['items']:
                 require(op=='l','unverified notch PDF stroke')
                 strokes+=1
-                require(not any(crosses_label(*points,*label,path['width']) for label in labels),
+                require(not any(width_hit(*points,*label,path['width']) for label in labels),
                         'notch width text crossed by PDF line')
         require(strokes>0,'notch PDF vectors missing')
 

@@ -17,6 +17,28 @@ namespace SWOffline.Layout {
         // Count only explicitly present outer blanks. The numeric reference
         // and the internal space before the suffix always stay protected.
         internal const string Pad="   ";
+        // R176: the owning view was excluded from the other-view checks.
+        // Use the actual stock origin and view transform, not the padded view
+        // outline. Reserve even the open lips and the whole disk of an arc.
+        internal static Footprint[] ProjectContour(LayeredPlate plate,Point zero,double sx,double sy){
+            if(!Point.Finite(sx) || !Point.Finite(sy) || sx==0 || Math.Abs(Math.Abs(sx)-Math.Abs(sy))>Tol)
+                throw new ArgumentException("Invalid notch view scale");
+            Point Project(Point p)=>zero+new Point(p.X*sx,p.Y*sy);
+            var corners=new[]{new Point(0,0),new Point(plate.Width,0),
+                new Point(plate.Width,plate.Height),new Point(0,plate.Height)};
+            var result=corners.Select((p,i)=>Footprint.Segment(Project(p),Project(corners[(i+1)%4]))).ToList();
+            Footprint Disk(Point c,double diameter)=>new Footprint(Project(c),
+                diameter*Math.Abs(sx),diameter*Math.Abs(sy),0);
+            foreach(var edge in plate.Sites.SelectMany(s=>s.Layers).SelectMany(l=>l.Boundary)){
+                var radial=edge.A-edge.Center;
+                result.Add(edge.Sweep==0?Footprint.Segment(Project(edge.A),Project(edge.B)):
+                    Disk(edge.Center,2*Math.Sqrt(radial.Dot(radial))));
+            }
+            foreach(var bore in plate.Bores)
+                result.Add(Disk(new Point(bore.X,bore.Y),Math.Max(bore.Size.Pilot,bore.Size.Outer)));
+            return result.ToArray();
+        }
+
         internal static double Padding(string label,double width,double h,double plain,double padded){
             if(label==null || label!=Pad+label.Trim()+Pad || !label.Trim().EndsWith("贯穿",StringComparison.Ordinal) ||
                 !Point.Finite(width) || !Point.Finite(h) || !Point.Finite(plain) || !Point.Finite(padded) ||

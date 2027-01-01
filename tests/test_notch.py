@@ -1,7 +1,7 @@
 """Exercise TC-SLOT-03 receipt and PDF rejection offline. No CAD evidence generated."""
 import unittest
 
-from check_notch import check_notch_pdf, check_words, verify_delivery, verify_scale_marks
+from check_notch import check_notch_pdf, check_words, verify_delivery, verify_scale_marks, width_hit
 
 
 class NotchMenu(unittest.TestCase):
@@ -78,14 +78,14 @@ class NotchPdf(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'coincident'):
             check_words(words[:-1]+[words[-2]])
 
-    def pdf(self,rows,stroke):
+    def pdf(self,rows,stroke,size=8):
         # Text-only and vector-only operators match the exporter's single
         # BT/ET layout. This is an in-memory parser test, not a drawing.
         import pymupdf
         with pymupdf.open() as doc:
             page=doc.new_page(width=800,height=842)
             page.insert_text((30,50),'10 贯穿',fontname='china-s',fontsize=8)
-            content=['BT /china-s 8 Tf']
+            content=[f'BT /china-s {size} Tf']
             for j,row in enumerate(rows):
                 matrix='0 1 -1 0' if j else '1 0 0 1'
                 for i,s in enumerate(row):
@@ -118,3 +118,33 @@ class NotchPdf(unittest.TestCase):
         for stroke in ('433 685 m 433 710 l S','335 610 m 355 610 l S'):
             with self.subTest(stroke=stroke),self.assertRaisesRegex(ValueError,'crossed'):
                 check_notch_pdf(self.pdf(self.rows,stroke))
+
+    def test_only_parallel_ends_at_measured_three_space_boundary(self):
+        rows=[list(row) for row in self.rows]
+        # 11 characters, each 6 pt in this test font. Both endpoint orders.
+        rows[0][5]=rows[1][4]='   10 贯穿   '
+        for stroke in ('405 702 m 425 702 l S','490.94 702 m 498 702 l S',
+                       '343 599.94 m 343 590 l S','343 680 m 343 666 l S'):
+            with self.subTest(stroke=stroke):
+                check_notch_pdf(self.pdf(rows,stroke,6))
+        for stroke in ('405 699 m 425 702 l S','346 590 m 343 600 l S',
+                       '405 702 m 425.1 702 l S','343 680 m 343 665.9 l S',
+                       '426 690 m 426 710 l S','335 665 m 355 665 l S',
+                       '405 702 m 498 702 l S','343 590 m 343 680 l S',
+                       '36 w 405 702 m 425 702 l S','36 w 343 680 m 343 666 l S'):
+            with self.subTest(stroke=stroke),self.assertRaisesRegex(ValueError,'crossed'):
+                check_notch_pdf(self.pdf(rows,stroke,6))
+        for spaces in (0,1,2,4):
+            rows[0][5]=rows[1][4]=' '*spaces+'10 贯穿'+' '*spaces
+            for stroke in ('405 702 m 425 702 l S','343 590 m 343 600 l S'):
+                with self.subTest(spaces=spaces,stroke=stroke),self.assertRaisesRegex(ValueError,'crossed'):
+                    check_notch_pdf(self.pdf(rows,stroke,5))
+
+    def test_measured_ink_margin_includes_half_pen(self):
+        for direction in ((1,0),(0,-1)):
+            a=tuple(-10*u for u in direction)
+            b=(0,0)
+            for gap,hit in ((1.299,True),(1.301,False)):
+                padding=(gap*72/25.4+.25,45)
+                with self.subTest(direction=direction,gap=gap):
+                    self.assertEqual(width_hit(a,b,b,direction,55,8,1,padding,.5),hit)

@@ -36,10 +36,10 @@ namespace SWOffline.Layout {
             }catch(ArgumentException){return 0;}
         }
 
-        internal static bool ClearNotchText(IDisplayDimension d,Mark mark,double gap,double cap=double.MaxValue){
+        internal static bool ClearNotchText(IDisplayDimension d,Mark mark,double gap){
             if(mark.Review.Count!=0)return false;
             if(EdgeNotch.WidthClear(mark.Text,mark.Lines,gap))return true;
-            double inset=Math.Min(cap,BlankInset(d,mark));
+            double inset=BlankInset(d,mark);
             return inset>0 && mark.Text.Count==1 &&
                 EdgeNotch.PaddedClear(mark.Text[0],mark.Lines,inset,gap);
         }
@@ -140,10 +140,17 @@ namespace SWOffline.Layout {
                 bool notchWidth=through && plate.Sites[widthMark.Site].Layers[0].Open;
                 var inline=notchWidth && create?new EdgeNotch.Placement():null;
                 var offset=inline==null?null:new EdgeNotch.Placement();
-                double nativeInset=double.MaxValue;
+                Footprint[] contour=null;
+                if(notchWidth){
+                    var m=(double[])v.ModelToViewTransform.ArrayData;
+                    Need(Math.Abs(m[0]-1)<1e-6 && Math.Abs(m[4]-1)<1e-6 && m[12]>0,
+                        "开口槽主视方向或比例无法确认。");
+                    var zero=new Point((m[9]+origin[0]*m[0]*m[12])*1000,(m[10]+origin[1]*m[4]*m[12])*1000);
+                    contour=EdgeNotch.ProjectContour(plate,zero,m[0]*m[12],m[4]*m[12]);
+                }
                 bool ClearWidth(IDisplayDimension dim,Mark mark,EdgeNotch.Placement record=null){
                     bool aligned=mark.Text.All(t=>t.Aligned(axis=='X'));
-                    bool clear=ClearNotchText(dim,mark,gap,nativeInset);
+                    bool clear=ClearNotchText(dim,mark,gap) && EdgeNotch.WidthClear(mark.Text,contour,gap);
                     record?.Record(mark.Text,mark.Lines,aligned,clear);
                     return aligned && clear;
                 }
@@ -157,6 +164,9 @@ namespace SWOffline.Layout {
                 bool Correct(IDisplayDimension d){
                     int t=d.Type2;
                     var native=d.GetDimension2(0);
+                    if(notchWidth && (!d.ShowDimensionValue ||
+                        ((IAnnotation)d.GetAnnotation()).Visible!=(int)swAnnotationVisibilityState_e.swAnnotationVisible))
+                        return false;
                     if(open && native.GetArcEndCondition(1)!=(int)swArcEndCondition_e.swArcEndConditionMax)return false;
                     if(widthMark!=null && (through || plate.Sites[widthMark.Site].Layers[0].Arcs==2)){
                         var shot=DisplayReader.Read(d);
@@ -182,7 +192,7 @@ namespace SWOffline.Layout {
                         else{
                             string name=existing[0].GetNameForSelection();
                             string detail=widthInfo!=null && widthInfo.TryGetValue(name,out var info)?"\r\n"+info:"";
-                            Need(false,"开口槽贯穿文字请沿尺寸方向放置，避开自身尺寸线和界线后复核。"+
+                            Need(false,"开口槽贯穿文字请沿尺寸方向放置，避开自身尺寸线、界线和零件轮廓后复核。"+
                                 v.Name+" / "+name+detail);
                         }
                     }
@@ -211,9 +221,14 @@ namespace SWOffline.Layout {
                             d.SetText((int)swDimensionTextParts_e.swDimensionTextPrefix,EdgeNotch.Pad);
                             d.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix," 贯穿"+EdgeNotch.Pad);
                             doc.ForceRebuild3(false);
-                            var padded=new Mark(d,DisplayReader.Read(d)).SingleText;
-                            nativeInset=plain!=null && padded!=null && padded.Text==EdgeNotch.Pad+plain.Text+EdgeNotch.Pad?
+                            var paddedMark=new Mark(d,DisplayReader.Read(d));
+                            var padded=paddedMark.SingleText;
+                            var nativeInset=plain!=null && padded!=null && padded.Text==EdgeNotch.Pad+plain.Text+EdgeNotch.Pad?
                                 EdgeNotch.Padding(padded.Text,padded.RawWidth*1000,padded.RawHeight*1000,plain.RawWidth,padded.RawWidth):0;
+                            // Refuse an unsupported font at creation instead of silently
+                            // applying a smaller limit that disappears on review/reopen.
+                            Need(nativeInset>0 && BlankInset(d,paddedMark)<=nativeInset+1e-6,
+                                "新增槽宽的原生文字留白与字体不符。");
                         }
                     }
                     if(open){

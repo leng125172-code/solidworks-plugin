@@ -92,8 +92,8 @@ def crosses_label(a,b,origin,direction,width,above,below,pen):
     return True
 
 
-def ink_depth(page,quad,origin,direction):
-    """Measure visible descenders in the original 29.5.1 text run.
+def ink_bounds(page,quad,origin,direction):
+    """Return first and last ink along the run and depth below its baseline.
 
     The font's global descent also encloses the dimension underline. Only
     render the text in a private in-memory page, keeping the original strokes
@@ -116,12 +116,23 @@ def ink_depth(page,quad,origin,direction):
                                colorspace=pymupdf.csGRAY,alpha=True,annots=False)
         ux,uy=direction
         # Include antialiasing and the entire pixel, even for rotated text.
-        def depth(i):
+        left=right=bottom=None
+        for i,a in enumerate(mask.samples[1::2]):
+            if not a:
+                continue
             y,x=divmod(i,mask.width)
-            return ((y+mask.y+.5)/zoom-origin[1])*ux-((x+mask.x+.5)/zoom-origin[0])*uy
-        bottom=max((depth(i) for i,a in enumerate(mask.samples[1::2]) if a),default=None)
+            dx,dy=(x+mask.x+.5)/zoom-origin[0],(y+mask.y+.5)/zoom-origin[1]
+            along,depth=dx*ux+dy*uy,dy*ux-dx*uy
+            left=along if left is None else min(left,along)
+            right=along if right is None else max(right,along)
+            bottom=depth if bottom is None else max(bottom,depth)
         require(bottom is not None,'arc slot width ink')
-        return max(0,bottom+(abs(ux)+abs(uy))/(2*zoom))
+        radius=(abs(ux)+abs(uy))/(2*zoom)
+        return left-radius,right+radius,max(0,bottom+radius)
+
+
+def ink_depth(page,quad,origin,direction):
+    return ink_bounds(page,quad,origin,direction)[2]
 
 
 def check_arc_pdf(raw):
