@@ -78,8 +78,8 @@ P02 的“水平 6，竖向 3”按参考页的 Y、Z 坐标读。安装版 A-A 
 |H11|盲螺纹孔|M10 × 1.5 - 6H 有效深 12，底孔 Ø8.5 深 16，另有 118° 钻尖，尖端止于 18.5537|部分 / 部分|几何、尺寸、加工面、贯穿、深度、余厚、数量、语义、原生关联、SLDDRW关联、SLDPRT关联、主视、重复执行、拦截、PDF|安装版/engh13drawing/第52轮|部分通过|[F8](Features.md#L8) [E17](../examples/README.md#L17) [S57](StructureTests.md#L57)|
 |H12|锥底台肩|Ø14 直段深 4，锥底 90°，Ø8 深 14，钻尖 118°，单独识别台阶过渡和末端钻尖，锥肩止于 7，钻尖止于 16.4034|部分 / 部分|几何、尺寸、加工面、贯穿、深度、余厚、数量、语义、原生关联、SLDDRW关联、SLDPRT关联、主视、侧视、轴测、重复执行、PDF|安装版/engh12part+engh12drawing/第68轮|部分通过|[F8](Features.md#L8) [E18](../examples/README.md#L18) [S57](StructureTests.md#L57)|
 |H13|十二孔整板|120×90×20，4 列 3 行，01 与 09 等径异义，检查串组和遮挡|部分 / 部分|几何、尺寸、加工面、贯穿、深度、余厚、数量、语义、原生关联、SLDDRW关联、SLDPRT关联、主视、侧视、轴测、改模重开、重复执行、PDF、视觉失败|安装版/engh13change/第55轮|失败|[E3](../examples/README.md#L3) [F8](Features.md#L8) [S57](StructureTests.md#L57)|
-|P05|深孔|Ø4，沿长度方向贯穿 66|待验 / 失败|几何、尺寸、加工面、贯穿、数量、语义、原生关联、SLDPRT关联、主视、侧视、轴测、剖面、拦截|安装版/R204|失败|[F11](Features.md#L11) [S57](StructureTests.md#L57)|
-|P06|交叉孔|Ø4 与 Ø6 在板厚中面相交|待验 / 待验|几何失败|安装版/R205|失败|[F11](Features.md#L11) [S57](StructureTests.md#L57)|
+|P05|深孔|Ø4，沿长度方向贯穿 66|待验 / 部分|几何、尺寸、加工面、贯穿、数量、语义、原生关联、SLDPRT关联、主视、侧视、轴测、剖面、拦截、PDF失败|安装版/R204+R207|失败|[F11](Features.md#L11) [S57](StructureTests.md#L57)|
+|P06|交叉孔|Ø4 与 Ø6 在板厚中面相交|待验 / 部分|几何、尺寸、加工面、贯穿、数量、语义、原生关联、SLDPRT关联、主视、俯视、侧视、轴测、剖面、PDF失败|安装版/R205+R206|失败|[F11](Features.md#L11) [S57](StructureTests.md#L57)|
 
 ## M2
 

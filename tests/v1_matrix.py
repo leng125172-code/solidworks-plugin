@@ -36,6 +36,8 @@ PACKAGES={
 # immutable IDs and output hashes also catch bare IDs and renamed artifacts
 # on a clean checkout without access to the local reports directory.
 NON_RELEASE_RUNS={
+    'ad659ab05a9949409bcee29df2854e6b',  # R206 P06
+    '1a79c41dd1c747d79411e5af53c3a239',  # R207 P05
     '7a1888e3624544b1a3cc72e4b42d64ca',  # R204 P05
     'dc36966b464445d5a05fbe6410e903e2',  # R205 P06
     'a17d4eb4c2d84c5c8e41404828a867c8',  # R200 P08
@@ -82,6 +84,18 @@ NON_RELEASE_RUNS={
     '54451effd1704615bd5920298e0748b9','e12ea0a377b94d24aa842cdbd5d52736',
 }
 NON_RELEASE_HASHES={
+    '2b615351cd90c07247ccb72256c6258c3d1e0f3141aa9858cbd8c7d4f942b7d9',  # R206 P06
+    'defad8c2b0b40fe0d03e2fc3d9554cb4f672586d0f3d6f8c2d511164d26bc515',  # R206 P06
+    '5ba33e74feac14fe3811c16c3cfe9980efabbf6c8171adfab0b8b2e34e08124a',  # R206 P06
+    '4ce05bb1e1b247b322a6a182d7c0522ee9b22b9860d3dd7abff613943c52f62e',  # R206 P06
+    'ac0e531e8310546edfa99a4e3bf2a2baebe2f3b5478db8a79f911f23e548c1a5',  # R206 P06
+    'adb18470c64141baa25257510afda857770c530e390395d5b1498d207df93806',  # R206 P06
+    'acefb535536f8f2c6cba564e4cbfe513d4acfab1e3c89d531dc48395e2ffc74d',  # R207 P05
+    'a2ea52138d458ba7f08781a0ac2f6104416b860feec006fe0ff6d18da4d4fddf',  # R207 P05
+    '23e18207d5d6f21cd0785beaf7148ab3c8f73edbf6a1e572d25bba619e12a760',  # R207 P05
+    'c716405dd4918f358ccdc1a3db470e521e9115402e199f7c0605d1c727f98b67',  # R207 P05
+    'c5ae9a4be2728d4ba7d7575d1f1b766d77d616a25197bbbf43996fc02e9c4b44',  # R207 P05
+    '85230210b09a835d7ce006b48a8455d543b5eacd6cd13a51a630a7ff0113955d',  # R207 P05
     '9ba65436ad408f582501dcaffc5782711993550c499e680d0cf6115742a3d8dc',  # R205 measure
     '7d70f2e8d4023f31a4733f2bb041b5b3490eeeb31c5dadd451f9b5d0e078157d',  # R205 volume
     '207fbf99514b75f650b4ba5aeb286585fc22239ae9b562206ea092b9061a1dfb',  # R205 second
@@ -216,6 +230,8 @@ FINISH_MODES={'eng'+site+suffix:code
               for suffix in ('part','drawing')}
 FINISH_MODE=re.compile(r'(?<![a-z0-9])('+'|'.join(FINISH_MODES)+r')(?![a-z0-9])',re.I)
 SLOT_HISTORY={
+    '安装版/R205+R206':('P06','9c21b7645200302739db4eba43a22ea900302c02ec0d8c7a6de8e1ee9f509906'),
+    '安装版/R204+R207':('P05','dc8cb8658293062b662e5ba2ebe6ceb6e80855c18d1a6e88d03f67b6a34013d4'),
     '安装版/R204':('P05','6b827f5d742159ac9ff3350f7a0d6fa79f57e259379f5d98a439e427f8efc18b'),
     '安装版/R205':('P06','0932e7034426691540ff48caacb6f82cda0948f2e5e075c657a43cfd2e9b859a'),
     '安装版/R200+R201+R202+R203':('P08','9ac9d7422fc194af1c48a4a7545398810fb35dd3c40531e9a7aee86be6472759'),
@@ -230,6 +246,20 @@ SLOT_HISTORY={
 # Run, guest receipt, host log, native drawing and PDF. These originals
 # cannot be relabelled as a different sample or a frozen release run.
 SLOT_SHORT_IDS={
+    'ad659ab05a9949409bcee29df2854e6b',  # R206 P06
+    '2b615351cd90c07247ccb72256c6258c3d1e0f3141aa9858cbd8c7d4f942b7d9',  # R206 P06
+    'defad8c2b0b40fe0d03e2fc3d9554cb4f672586d0f3d6f8c2d511164d26bc515',  # R206 P06
+    '5ba33e74feac14fe3811c16c3cfe9980efabbf6c8171adfab0b8b2e34e08124a',  # R206 P06
+    '4ce05bb1e1b247b322a6a182d7c0522ee9b22b9860d3dd7abff613943c52f62e',  # R206 P06
+    'ac0e531e8310546edfa99a4e3bf2a2baebe2f3b5478db8a79f911f23e548c1a5',  # R206 P06
+    'adb18470c64141baa25257510afda857770c530e390395d5b1498d207df93806',  # R206 P06
+    '1a79c41dd1c747d79411e5af53c3a239',  # R207 P05
+    'acefb535536f8f2c6cba564e4cbfe513d4acfab1e3c89d531dc48395e2ffc74d',  # R207 P05
+    'a2ea52138d458ba7f08781a0ac2f6104416b860feec006fe0ff6d18da4d4fddf',  # R207 P05
+    '23e18207d5d6f21cd0785beaf7148ab3c8f73edbf6a1e572d25bba619e12a760',  # R207 P05
+    'c716405dd4918f358ccdc1a3db470e521e9115402e199f7c0605d1c727f98b67',  # R207 P05
+    'c5ae9a4be2728d4ba7d7575d1f1b766d77d616a25197bbbf43996fc02e9c4b44',  # R207 P05
+    '85230210b09a835d7ce006b48a8455d543b5eacd6cd13a51a630a7ff0113955d',  # R207 P05
     '7a1888e3624544b1a3cc72e4b42d64ca',  # R204 P05
     '356afd073b686e2d53fa5a6c32fe67b5e386ae5ab5b391c4f361ed2fcee48ea2',  # R204 P05
     '23ff4c4aae621dffdb410a146bbde7d841bfba9a99e0131d1cccd0c48dd2e877',  # R204 P05
