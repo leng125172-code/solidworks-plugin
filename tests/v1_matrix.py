@@ -36,6 +36,8 @@ PACKAGES={
 # immutable IDs and output hashes also catch bare IDs and renamed artifacts
 # on a clean checkout without access to the local reports directory.
 NON_RELEASE_RUNS={
+    'c9620243ff774ce1bbfdbbe050072fc8',  # R188 settings only
+    'ff9de8f6fd4c4a829605923d29159fc9',  # R187 application event after export
     'e91c00e117504266bd32a128c4084238',
     '7e01c00e44614e19aca2ca937155072e',
     'c247640781ae419e80ea997373b3bd23',
@@ -71,6 +73,14 @@ NON_RELEASE_RUNS={
     '54451effd1704615bd5920298e0748b9','e12ea0a377b94d24aa842cdbd5d52736',
 }
 NON_RELEASE_HASHES={
+    # R188 settings only
+    '5041ec53167ae4c87361b965ccf903f53798666ebf96b7f2f10e37e0250a3f6c',
+    '7dfb32e2bed5dd6a333217a27742f512b8b27c1ab476334325da81dd983d1b27',
+    # R187 application event after export
+    'a428dd8b599f981d173de72def8bd162381080e62f093cc47464c0205b997a41',
+    '5a63d84055bd06453a1fac8014220e315b7615b6ed9bc4968e67a6e8208fbb95',
+    'f8431455d1a81ef01a3f125d896bbfe8454d9bdb9c85ebce955f213a3b9ef691',
+    'f8ca0610eeb0864379df075b4c4d663afa1c97de4bd74d9acf49e469d6402c46',
     # R184: native R3 front review rejected.
     '032daa63fcb98b781b3cf8abe83bf418b510d0b23107fe0aee80137b07cabddf',
     'c32c40fa8b6e4ef977515282f28a2580e99f23965f8d99427d5202bd1d2f9ace',
@@ -161,6 +171,8 @@ NON_RELEASE_SOURCE=re.compile(
 # Historical short runs document partial coverage only. Bind the reported
 # gates and build to their exact case. Raw records live outside Git.
 SLOT_HISTORY={
+    '安装版/R185+R186':('N22','bb614b9d2a99ae3947bcee85a7237a27b0b2f67dd30d4f4b473d866f3d0c26e3'),
+    '安装版/R187+R189+R190':('N23','3c150900610f958e956712af751324180b7d3f78749b20c0fca834bafcc7f075'),
     '安装版/R159+R160':('N20','b8b575a24a00558558cb7b347decfc7393d8c59b2f42bee2f1c7db361623f469'),
     '安装版/R177+R179':('N21','180e61c9b766220a30bc17c51a9d00eb0ba299c3f7d4d50eecc8d56a0db4dae3'),
     '安装版/R182-P03':('N22','a18e420e5c8b78b1028e1bbed7d3662dfb9bea04083536f987aba09a8985de57'),
@@ -168,6 +180,30 @@ SLOT_HISTORY={
 # Run, guest receipt, host log, native drawing and PDF. These originals
 # cannot be relabelled as a different sample or a frozen release run.
 SLOT_SHORT_IDS={
+    # R185 engr3frontpart
+    'b942ffc366194425833ca94ae22e27b2',
+    '6649a0d6fccec89a5ad24577c9936240f6757e5a9b1baa7639db6018bb8c6d01',
+    '55ce39499ea89823eb2f82fec96179af8f5bd68978ee7b57940a8fae52c26ef1',
+    '4af096e1a584f1ffa7411fb953e61e19de07a2954e0e170633518a800b17ba60',
+    '1cd5a647295cba9a1aa26f17e1232e0f925bcfa638020ebb78213af502112b64',
+    # R186 engr3frontdrawing
+    '57aa739e276b40eabf963e92c111d1a3',
+    '5193eff9bca898d3293ed0413895d8067a6679af10beef6003beac0eb8f6e82d',
+    '5a46f4bc6394180ff703cef2d70e60df9db76953bea7b4465cbd5babbdaf119c',
+    '7e8d275da23c344d6c2dc2586637ed9b0946a0b0bfefd171d8e9dd5df1d3fac4',
+    'da071fa126e77b8e80c9c2399ed4709aa437b070150ecae672eafb0081b1c301',
+    # R189 engr3rearpart
+    '83aeadb2ad554ebdb9d12893b7355f48',
+    '0763c7468ead395794d016bcd6776abee8a8b6f927584e4ed2b5ca2b8a66aadd',
+    '6e05b9a642eba1ab5cf51bd944595b1d7ce510dd4b443fcb1587ded0f3e5236c',
+    '05d38cb884b82c507886d2aa189fc11867f0f0475b45db258950259c23f73927',
+    'ac3f25d7c57e648698b5ff28b37539382faf0c731931698046819d474db3dac2',
+    # R190 engr3reardrawing
+    'fac4e315b1e44c558e5db3e2ec3d5f45',
+    '0704df8400efc7e253c5b56dc98b9e49cbb451e6869b1d81e47c42695195a32c',
+    'e68f83c8fad3840f554cbdad60c4bdcde030e07e2ef867796388626fe20bf282',
+    '3fad34394bc91704b58a109d070895d20f9b66a1b76c4a05de3a3cc3fab9aed5',
+    '7dc1556bcfa97f1193c3dbfcbeceb8fcb66f28e324ad534b75c96c86520d6601',
     # R159 engarcslotpart
     'dbeb9163b3a941509232297d62b733cb',
     '65073d1195ae7c41627069701b776108c1386b0030c4acd2ac49dce1c67e924f',

@@ -56,6 +56,9 @@ class R3Menu(unittest.TestCase):
             check(row)
             site=mode[3:].removesuffix('part').removesuffix('drawing')
             for key,value in {'notchFilesVerified':True,site+'FilesVerified':1,'revision':'29.5.0',
+                              # R187 reported no residual process and a zero exit code.
+                              # Either a fault event or a nonempty fault list still vetoes success.
+                              'eventCheck':'fault','faults':[{'event':1000,'module':'ntdll.dll','code':'c0000374'}],
                               'inputChanged':False,'moduleBeforeLoad':True,'failedAt':mode,'monitorPids':[3],
                               'inputPolicy':'win11','r3Retained':True,'beforeRegister':0}.items():
                 with self.subTest(mode=mode,key=key),self.assertRaises(ValueError):
