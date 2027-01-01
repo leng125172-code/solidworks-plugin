@@ -40,7 +40,7 @@ namespace SWOffline.Layout {
                 else {
                     Text.Add(CalloutSearch.LinkedText(box,data.NoteLeader,
                         data.Text.Select(f=>(new Point(f.RawPosition[0]*1000,f.RawPosition[1]*1000),f.RawHeight*1000))
-                            .ToArray(),out var diagonal));
+                            .ToArray(),out var diagonal,data.LowerNoteExtent,data.Lines));
                     if(diagonal!=null)Lines.Add(diagonal);
                 }
             }else foreach(var f in data.Text){

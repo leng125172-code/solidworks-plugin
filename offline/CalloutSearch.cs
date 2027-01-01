@@ -146,7 +146,8 @@ namespace SWOffline.Layout {
         }
 
         internal static Footprint LinkedText(Footprint box,double[] leader,
-            (Point Origin,double Height)[] text,out Footprint diagonal){
+            (Point Origin,double Height)[] text,out Footprint diagonal,
+            double[] lowerExtent=null,IEnumerable<double[]> lines=null){
             diagonal=null;
             if(box==null || leader==null || leader.Length<6 || leader.Length%3!=0 ||
                 !leader.All(Point.Finite) || text==null || text.Length<2 ||
@@ -164,11 +165,25 @@ namespace SWOffline.Layout {
             // the bend height. No part of the shelf can point back at the tip.
             if(bend.X<=left || bend.X+2*h>=right || bend.Y<=bottom+h || bend.Y>=top ||
                 text.Any(t=>t.Origin.X<left-.5 || t.Origin.X>bend.X || t.Origin.Y<bottom-.5 || t.Origin.Y>top+.5) ||
-                !text.Any(t=>t.Origin.Y>bend.Y) || !text.Any(t=>t.Origin.Y<bend.Y))return box;
+                !text.Any(t=>t.Origin.Y<bend.Y))return box;
+            if(lowerExtent==null){
+                if(!text.Any(t=>t.Origin.Y>bend.Y))return box;
+            }else{
+                // A font anchor can lie below the shelf even for the top row.
+                // Only split off the diagonal on independent evidence of the
+                // native shelf and both calibrated rows. Retain the full lower
+                // extent and the original raw margins in the protected area.
+                var lower=NoteBounds(lowerExtent);
+                if(lower==null || !TryShelf(lines,out var a,out var b) ||
+                    (bend-b).Dot(bend-b)>.01 || a.X<left-.5 ||
+                    lower.Low(true)<a.X-.3 || lower.High(true)>b.X+.3 ||
+                    !NativeRows(a,b,text,lower.Low(false),lower.High(false)))return box;
+            }
             for(int k=0;k<=end;k+=3)if(k!=tip && At(k).X>bend.X+.01)return box;
             // Retain both rows, their gap, a full character beyond the
             // shoulder and at least the reflected upper half of the block.
             double low=Math.Max(bottom,Math.Min(2*bend.Y-top,text.Min(t=>t.Origin.Y-t.Height)));
+            if(lowerExtent!=null)low=Math.Min(low,lowerExtent[1]*1000);
             double high=bend.X+h;
             diagonal=Footprint.Segment(head,bend);
             return new Footprint(new Point((left+high)/2,(low+top)/2),high-left,top-low,0);

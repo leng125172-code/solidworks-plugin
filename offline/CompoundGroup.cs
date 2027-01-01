@@ -66,6 +66,7 @@ namespace SWOffline.Layout {
                 top.Text.AddRange(lower.Text);
                 top.Lines.AddRange(lower.Lines);
                 if(top.NoteExtent?.Length==6 && lower.NoteExtent?.Length==6){
+                    top.LowerNoteExtent=lower.NoteExtent;
                     for(int i=0;i<3;i++){
                         top.NoteExtent[i]=Math.Min(top.NoteExtent[i],lower.NoteExtent[i]);
                         top.NoteExtent[i+3]=Math.Max(top.NoteExtent[i+3],lower.NoteExtent[i+3]);

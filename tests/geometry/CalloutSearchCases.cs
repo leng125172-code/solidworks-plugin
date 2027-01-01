@@ -49,6 +49,25 @@ internal static class CalloutSearchCases {
         assert(block.High(true)<85 && block.Low(false)<=180 && block.High(false)>=193.8 &&
             block.Conflicts(Box(65,187,1,1),.25) && !block.Conflicts(Box(110,174,2,2),.25) &&
             diag.Conflicts(Box(110,174,2,2),.25),"R127 text clears the plate while the diagonal remains protected");
+        // Combine R137 tip/extent measurements with the R136 relative anchors.
+        // The upper anchor is below the shelf but the glyphs are above it.
+        var full137=CalloutSearch.NoteBounds(new[]{.03745,.10085,0,.09830,.12431,0});
+        var path137=new[]{.09837,.10063,0,.06593,.11929,0};
+        var rows137=new[]{(new Point(49.747,118.985),3.5),(new Point(44.334,113.994),3.5)};
+        var native137=new[]{Line(37.949,119.29,65.93,119.29),Line(65.93,119.29,98.37,100.63)};
+        var cut137=new[]{.044,.114163,0,.060,.119234,0};
+        assert(CalloutSearch.LinkedText(full137,path137,rows137,out _) == full137,
+            "unverified shelf retains the original footprint");
+        var linked137=CalloutSearch.LinkedText(full137,path137,rows137,out var leg137,cut137,native137);
+        assert(linked137.High(true)<70 && linked137.Low(false)<=114.163 &&
+            linked137.Conflicts(Box(52,119,1,1),.25) && !linked137.Conflicts(Box(90,105.4,1,1),.25) &&
+            leg137!=null && leg137.Conflicts(Box(90,105.4,1,1),.25),
+            "R137 normalized rows protect the shelf and the actual sloped leader separately");
+        assert(CalloutSearch.LinkedText(full137,path137,rows137,out _,cut137,new[]{native137[0]})==full137 &&
+            CalloutSearch.LinkedText(full137,path137,rows137,out _,cut137,new[]{
+                Line(37.949,118,65.93,118),Line(65.93,118,98.37,100.63)})==full137 &&
+            CalloutSearch.LinkedText(full137,path137,rows137,out _,new[]{.044,.114163,0,.068,.119234,0},native137)==full137,
+            "no splitting a missing, mismatched or undersized shelf");
         var backwards=leader127.Skip(3).Concat(leader127.Take(3)).ToArray();
         assert(CalloutSearch.LinkedText(all,backwards,rows127,out var backLine).High(true)==block.High(true) &&
             backLine!=null,"either order of linked note leader endpoints");

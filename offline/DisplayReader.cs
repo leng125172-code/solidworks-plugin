@@ -15,7 +15,7 @@ namespace SWOffline {
         }
         public sealed class Snapshot {
             public int BlankSlots;
-            internal double[] NoteExtent,NoteLeader;
+            internal double[] NoteExtent,NoteLeader,LowerNoteExtent;
             public readonly List<Fragment> Text = new List<Fragment>();
             public readonly List<double[]> Lines = new List<double[]>();
             public readonly List<string> Issues = new List<string>();
