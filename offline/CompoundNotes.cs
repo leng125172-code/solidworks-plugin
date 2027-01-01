@@ -154,10 +154,10 @@ namespace SWOffline.Layout {
             var rows=shot.Text.Select(t=>(Origin:new Point(t.RawPosition[0]*1000,t.RawPosition[1]*1000),
                 Height:t.RawHeight*1000)).ToArray();
             Require(rows.Length>=2,"显示值与模型引用不符");
-            if(!CalloutSearch.Straddles(left,right,rows)){
+            if(!CalloutSearch.NativeRows(left,right,rows,extent[1]*1000,extent[4]*1000)){
                 // Offsets in micrometres only. No document identifiers or text.
                 int index=Enumerable.Range(1,rows.Length-1).FirstOrDefault(i=>
-                    !CalloutSearch.Straddles(left,right,new[]{rows[0],rows[i]}));
+                    !CalloutSearch.NativeRows(left,right,new[]{rows[0],rows[i]},extent[1]*1000,extent[4]*1000));
                 var a=rows[0];var b=rows[Math.Max(1,index)];
                 var values=new[]{right.X-left.X,a.Origin.X-left.X,a.Origin.Y-left.Y,a.Height,
                     b.Origin.X-left.X,b.Origin.Y-left.Y,b.Height,extent[1]*1000-left.Y,extent[4]*1000-left.Y};

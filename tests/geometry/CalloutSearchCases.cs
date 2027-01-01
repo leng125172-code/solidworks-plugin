@@ -30,6 +30,18 @@ internal static class CalloutSearchCases {
             (new Point(59,112+top-1.75),3.5),(new Point(59,112+lower-1.75),3.5),(new Point(63,112+lower-1.75),3.5)});
         assert(Split(2.5,-2.5) && !Split(6.726,2.21) && !Split(6.709,2.195) && !Split(-2.5,2.5) &&
             !Split(2.5,-.4) && !Split(2.5,0),"both R130 rows above the horizontal must block delivery");
+        // R136 X35, positions relative to the left end of the native shelf.
+        bool Measured(double head=-.305,double cut=-5.296,double bottom=-5.127,double top=-.056,
+                      double h=3.5,double tail=-5.296)=>CalloutSearch.NativeRows(new Point(0,0),new Point(27.981,0),
+            new[]{(new Point(11.798,head),h),(new Point(6.385,cut),3.5),(new Point(12,tail),3.5)},bottom,top);
+        assert(Measured(),"R136 equal-height display anchors resolve against the complete lower text extent");
+        assert(!Measured(head:4.1) && !Measured(head:-2) && !Measured(tail:-2.5) &&
+            !Measured(bottom:-2,top:3) && !Measured(h:2.8) && !Measured(h:double.NaN) &&
+            !Measured(bottom:double.NaN) && !Measured(bottom:-6,top:2) &&
+            !Measured(head:.695,cut:-4.296,bottom:-4.127,top:.944,tail:-2.796),
+            "do not normalize a broken row, mixed type size, wrapped note or displaced fragment into passing");
+        assert(!Measured(head:.895,cut:-4.096,bottom:-3.927,top:1.144,tail:-4.096),
+            "translating both notes across a fixed shelf still fails");
         var all=CalloutSearch.NoteBounds(new[]{.05845,.17035,0,.11930,.19381,0});
         var leader127=new[]{.11937,.17013,0,.07427,.18697,0};
         var rows127=new[]{(new Point(58.5,190),3.5),(new Point(58.5,183.5),3.5)};

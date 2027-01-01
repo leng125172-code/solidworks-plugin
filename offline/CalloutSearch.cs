@@ -116,8 +116,23 @@ namespace SWOffline.Layout {
             return true;
         }
 
-        // RawPosition is the lower text origin. Recheck after moving and
-        // reopening; neither style flags nor link expressions prove layout.
+        // DisplayData returns font anchors, not the lower edges of the ink.
+        // Use the leaderless single-line note as the independent reference
+        // for both equal-height rows. Never fit the correction to the shelf.
+        internal static bool NativeRows(Point left,Point right,(Point Origin,double Height)[] rows,
+                                        double bottom,double top){
+            if(rows==null || rows.Length<2 || !Point.Finite(bottom) || !Point.Finite(top))return false;
+            double h=rows[1].Height;
+            if(!(h>0 && top-bottom>=h && top-bottom<2*h) ||
+               rows.Any(t=>!(Math.Abs(t.Height-h)<.001)))return false;
+            double correction=(top+bottom-h)/2-rows[1].Origin.Y;
+            if(!(Math.Abs(correction)<h/2))return false;
+            var aligned=rows.Select(t=>(new Point(t.Origin.X,t.Origin.Y+correction),t.Height)).ToArray();
+            return aligned.Skip(1).All(t=>t.Item1.Y>=bottom-.001 && t.Item1.Y+h<=top+.001) &&
+                Straddles(left,right,aligned);
+        }
+
+        // Origins here are already normalized to the bottom of each text row.
         internal static bool Straddles(Point left,Point right,(Point Origin,double Height)[] rows){
             if(rows==null || rows.Length<2)return false;
             double y=(left.Y+right.Y)/2;
