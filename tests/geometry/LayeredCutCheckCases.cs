@@ -16,6 +16,20 @@ internal static class LayeredCutCheckCases {
         Reject(()=>LayeredCutCheck.SheetLine(raw,new double[12]),"missing inverse scale");
         inverse[12]=.5;
         LayeredCutCheck.Line(LayeredCutCheck.SheetLine(raw,inverse),new Point(99.1,191.9),new Point(159.1,191.9));
+        // A vertical pocket cut in an offset parent view. The raw sketch,
+        // a neighbouring cut and a twice-transformed line must all fail.
+        var pocket=new[]{-.010,-.040,0,-.010,-.033,0,-.010,.040,0,-.010,.033,0};
+        foreach(var k in new[]{.5,1.0,2.0}){
+            var parent=new[]{1d,0,0,0,1,0,0,0,1,.137,.182,0,k};
+            var sheet=LayeredCutCheck.SheetLine(pocket,parent);
+            var low=new Point(137-10*k,182-35*k);
+            var high=new Point(137-10*k,182+35*k);
+            LayeredCutCheck.Line(sheet,low,high);
+            Reject(()=>LayeredCutCheck.Line(pocket,low,high),"R3 raw sketch in sheet coordinates");
+            Reject(()=>LayeredCutCheck.Line(LayeredCutCheck.SheetLine(sheet,parent),low,high),"R3 double transform");
+            var delta=new Point(k,0);
+            Reject(()=>LayeredCutCheck.Line(sheet,low+delta,high+delta),"R3 adjacent vertical section");
+        }
         foreach(var cut in LayeredSections.Read(plate)){
             var u=(cut.End-cut.Start)*(1/cut.Length);
             var normal=new Point(-u.Y,u.X);

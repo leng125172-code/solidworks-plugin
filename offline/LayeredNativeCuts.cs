@@ -6,6 +6,10 @@ using SWOffline.Layout;
 
 namespace SWOffline {
     public sealed partial class Probe {
+        // Normalize every section against its own parent sketch, including retained cuts.
+        internal static double[] SectionLineOnSheet(IView main,IDrSection section)=>LayeredCutCheck.SheetLine(
+            section.GetLineInfo() as double[],((ISketch)main.GetSketch()).ModelToSketchTransform.IInverse().ArrayData as double[]);
+
         static double[] LayerOrigin(IView main){
             var part=(IPartDoc)main.ReferencedDocument;
             return LayeredReader.Bounds((IBody2)((object[])part.GetBodies2(0,false)).Single(),-1);
@@ -25,7 +29,7 @@ namespace SWOffline {
             var pinned=new LayeredCutLayout[cuts.Length];
             foreach(var v in actual){
                 var section=(IDrSection)v.GetSection();
-                var data=section.GetLineInfo() as double[];
+                var data=SectionLineOnSheet(views.Main,section);
                 bool Match(LayeredSections c){
                     try{
                         LayeredCutCheck.Line(data,LayerProject(views.Main,origin,c.Start),LayerProject(views.Main,origin,c.End));
@@ -116,7 +120,7 @@ namespace SWOffline {
                 var hits=actual.Where(v=>v.GetSection() is IDrSection section && section.GetLabel()==LayeredCutCheck.Label(plan,i)).ToArray();
                 Require(hits.Length==1 && ReferenceEquals(hits[0].GetBaseView(),main),"G64 剖视标识或母视图关联已变化。");
                 var view=hits[0];var target=plan[i];
-                LayeredCutCheck.Line(((IDrSection)view.GetSection()).GetLineInfo() as double[],
+                LayeredCutCheck.Line(SectionLineOnSheet(main,(IDrSection)view.GetSection()),
                     LayerProject(main,origin,cuts[i].Start),LayerProject(main,origin,cuts[i].End));
                 LayeredCutCheck.Orientation(cuts[i],(double[])view.ModelToViewTransform.ArrayData,target.Horizontal,target.Scale);
                 var box=new ViewEnvelope(view);

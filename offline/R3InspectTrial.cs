@@ -65,7 +65,19 @@ namespace SWOffline {
             var main=(double[])views.Main.ModelToViewTransform.ArrayData;
             Pt Paper(Pt p)=>new Pt(main[9]*1000+(origin[0]*1000+p.X)*main[12],
                 main[10]*1000+(origin[1]*1000+p.Y)*main[12]);
-            LayeredCutCheck.Line(native.GetLineInfo() as double[],Paper(cut.Start),Paper(cut.End));
+            // Cross-check the delivery using the native math utility independently
+            // of the product's matrix arithmetic.
+            var raw=native.GetLineInfo() as double[];
+            Check(raw!=null && raw.Length>0 && raw.Length%6==0,phase+"Line");
+            var inverse=((ISketch)views.Main.GetSketch()).ModelToSketchTransform.IInverse();
+            var math=(IMathUtility)app.GetMathUtility();
+            var paper=new double[raw.Length];
+            for(int i=0;i<raw.Length;i+=3){
+                var p=(IMathPoint)math.CreatePoint(new[]{raw[i],raw[i+1],raw[i+2]});
+                var xyz=(double[])((IMathPoint)p.MultiplyTransform(inverse)).ArrayData;
+                Array.Copy(xyz,0,paper,i,3);
+            }
+            LayeredCutCheck.Line(paper,Paper(cut.Start),Paper(cut.End));
             var hatches=((object[])section.GetFaceHatches()).Cast<IFaceHatch>().ToArray();
             var area=hatches.Sum(f=>((IFace2)f.Face).GetArea()*1e6);
             Check(hatches.Length==1 && Near(area,988),phase+"Hatch");

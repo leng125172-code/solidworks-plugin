@@ -32,7 +32,7 @@ namespace SWOffline {
             var origin=LayerOrigin(views.Main);
             Require(!string.IsNullOrWhiteSpace(section.GetLabel()) && DrillLayout.Printable(cut,thickness,view.ScaleDecimal),
                 "G45 剖视标识缺失或比例过小。");
-            LayeredCutCheck.Line(section.GetLineInfo() as double[],LayerProject(views.Main,origin,cut.Start),
+            LayeredCutCheck.Line(SectionLineOnSheet(views.Main,section),LayerProject(views.Main,origin,cut.Start),
                 LayerProject(views.Main,origin,cut.End));
             var m=view.ModelToViewTransform.ArrayData as double[];
             LayeredCutCheck.Orientation(cut,m,m!=null && m.Length>7 && Math.Abs(m[7])>.5,view.ScaleDecimal);
