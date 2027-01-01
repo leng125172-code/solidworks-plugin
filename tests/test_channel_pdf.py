@@ -9,7 +9,7 @@ H,V=(1,0),(0,-1)
 PT=72/25.4
 
 
-def case(cross=True,width=420):
+def case(cross=True,width=420,side_x=165):
     words=[]
     lines=[]
     def point(x,y):
@@ -29,9 +29,16 @@ def case(cross=True,width=420):
             label(str(length),base-1,mid+2,V)
     def callout(s,x,y,cx,r):
         label(s,x,y-1,w=18)
-        line(cx-r,y,cx+r,y)
-        line(cx+r,y,x+18,y)
-        circle=[point(cx+r*math.cos(i*math.tau/36),y+r*math.sin(i*math.tau/36)) for i in range(36)]
+        cy=70 if r==2 else 158
+        length=math.hypot(x-6-cx,y-cy)
+        ux,uy=(x-6-cx)/length,(y-cy)/length
+        a,b=cx+r*ux,cy+r*uy
+        line(cx-r*ux,cy-r*uy,a,b)
+        line(a,b,x-6,y)
+        line(x-6,y,x+18,y)
+        for delta in (.5,-.5):
+            line(a,b,a+4*ux-delta*uy,b+4*uy+delta*ux)
+        circle=[point(cx+r*math.cos(i*math.tau/36),cy+r*math.sin(i*math.tau/36)) for i in range(36)]
         lines.extend(zip(circle,circle[1:]+circle[:1]))
         for a,b in dia(x-2.3,y-2.5):
             line(*a,*b)
@@ -45,13 +52,13 @@ def case(cross=True,width=420):
     dim(16,136,37)
     dim(8,144,101)
     dim(20,70,126,V)
-    callout('4贯穿 X+端',165,70,144,2)
+    callout('4贯穿 X+端',side_x,38,144,2)
     if cross:
         dim(33,30,176)
         dim(8,150,20,V)
         line(30,150,96,150)
         line(30,166,96,166)
-        callout('6贯穿 Y+端',110,158,63,3)
+        callout('6贯穿 Y+端',110,134,63,3)
     return words,lines
 
 
@@ -127,6 +134,10 @@ class ChannelPdf(unittest.TestCase):
         lines[3]=tuple((x+PT,y) for x,y in lines[3])
         with self.assertRaises(ValueError):
             check(words,lines)
+
+    def test_side_leader_must_clear_section_rail(self):
+        with self.assertRaisesRegex(ValueError,'channel leader crosses thickness'):
+            check(*case(side_x=155))
 
     def test_strokes_and_position(self):
         words,lines=case()

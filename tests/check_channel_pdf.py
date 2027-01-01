@@ -59,29 +59,56 @@ def _line(word,box,axis,lines,k):
     return found[0]
 
 
-def _leader(lines,centre,radius,local,label):
-    # In native PDFs the diameter chord and leader can be separate strokes.
-    # Keep only short segments on the expected circular rim. A diameter
-    # chord or centre mark cannot stand in for that rim.
+def _leader(lines,centre,radius,local,label,side_box):
+    """Follow the actual diameter, arrow tip, elbow and horizontal shelf."""
     cx,cy=local(centre)
-    chords=[]
-    outgoing=[]
+    paths=[tuple(map(local,line)) for line in lines]
+    def rim(p):
+        return abs(math.dist(p,(cx,cy))-radius)<.13
     ring=defaultdict(set)
-    for a,b in lines:
-        (x,y),(u,v)=sorted((local(a),local(b)))
-        if abs(y-v)<.10 and abs(y-1)<.25 and abs(y-cy)<.15:
-            if abs(x-cx+radius)<.18 and abs(u-cx-radius)<.18:
-                chords.append((u,v))
-            if abs(x-cx-radius)<.18 and u>0:
-                outgoing.append((x,y))
-        if (0<math.dist(a,b)*PT_MM<radius*.6 and
-                all(abs(math.dist(p,centre)*PT_MM-radius)<.13 for p in (a,b))):
-            p,q=tuple(a),tuple(b)
-            require(q not in ring[p],'channel duplicate rim stroke '+label)
-            ring[p].add(q)
-            ring[q].add(p)
-    require(len(chords)==len(outgoing)==1 and math.dist(chords[0],outgoing[0])<.1,
-            'channel diameter and leader '+label)
+    chords=[]
+    shelves=[]
+    for (a,b),(p,q) in zip(lines,paths):
+        length=math.dist(p,q)
+        if rim(p) and rim(q):
+            if 0<length<radius*.6:
+                a,b=tuple(a),tuple(b)
+                require(b not in ring[a],'channel duplicate rim stroke '+label)
+                ring[a].add(b)
+                ring[b].add(a)
+            elif (abs(length-2*radius)<.13 and
+                  math.hypot(p[0]+q[0]-2*cx,p[1]+q[1]-2*cy)<.18):
+                chords.append((p,q))
+        (x,y),(u,v)=sorted((p,q))
+        if abs(y-v)<.05 and abs(y-1)<.15 and -8<x<-4 and u>0:
+            shelves.append(((x,y),u))
+    require(len(chords)==len(shelves)==1,'channel chord and shelf '+label)
+    elbow,end=shelves[0]
+    distance=math.dist((cx,cy),elbow)
+    require(distance>radius+4,'short channel leader '+label)
+    ux,uy=(elbow[0]-cx)/distance,(elbow[1]-cy)/distance
+    tip=(cx+radius*ux,cy+radius*uy)
+    require(any(math.dist(p,tip)<.12 for p in chords[0]),'off-axis diameter '+label)
+    legs=[(a,b) for line in paths for a,b in (line,line[::-1])
+          if math.dist(a,tip)<.12 and math.dist(b,elbow)<.08]
+    require(len(legs)==1,'missing or duplicate channel leader '+label)
+    left,right=legs[0]
+    wings=[]
+    for line in paths:
+        for a,b in (line,line[::-1]):
+            if math.dist(a,left)>.07:
+                continue
+            x,y=b[0]-a[0],b[1]-a[1]
+            if abs(x*ux+y*uy-4.05)<.16 and abs(abs(y*ux-x*uy)-.5)<.12:
+                wings.append(y*ux-x*uy)
+    require(len(wings)==2 and min(wings)<0<max(wings),'channel arrow '+label)
+    if side_box:
+        # The sloping segment must already be outside the stock at its
+        # top edge. The thickness dimension and section arrows sit above it.
+        x,y=local(side_box)
+        require(right[1]<y<left[1] and
+                left[0]+(right[0]-left[0])*(left[1]-y)/(left[1]-right[1])>x+.5,
+                'channel leader crosses thickness or section rail')
     angles=sorted(math.atan2(y-centre[1],x-centre[0]) for x,y in ring)
     require(len(angles)>=12 and all(len(n)==2 for n in ring.values()) and
             max(b-a for a,b in zip(angles,angles[1:]+[angles[0]+math.tau]))<.65,
@@ -90,9 +117,10 @@ def _leader(lines,centre,radius,local,label):
     while pending:
         pending.extend(ring.pop(pending.pop(),()))
     require(not ring,'channel disconnected rim '+label)
+    return end
 
 
-def _callout(label,body,lines,centre,scale):
+def _callout(label,body,lines,centre,scale,side_box=None):
     """Bind the signed through suffix and Ø to the same measured rim."""
     # The installed SW 2021 exporter can emit the literal separator in
     # "4 贯穿 X+端" within one span. Never merge a split numeric token.
@@ -105,7 +133,8 @@ def _callout(label,body,lines,centre,scale):
     def local(p):
         x,y=(p[0]-origin[0])*PT_MM,(p[1]-origin[1])*PT_MM
         return (x*ux+y*uy,y*ux-x*uy)
-    _leader(lines,centre,int(label[0])*scale/2,local,label)
+    require(math.dist(axis,(1,0))<.001,'channel horizontal text '+label)
+    shelf=_leader(lines,centre,int(label[0])*scale/2,local,label,side_box)
     # Font changes can separate the Chinese suffix from ASCII text. Only
     # combine consecutive runs on the same baseline, with a bounded gap.
     nearby=[]
@@ -126,6 +155,7 @@ def _callout(label,body,lines,centre,scale):
         consumed.append(i)
     value=re.sub(r'^([46])\.0+贯',r'\1贯',value)
     require(value==label,'channel signed through suffix '+label)
+    require(abs(shelf-last)<1.5,'channel shelf end '+label)
     return set(consumed)
 
 
@@ -170,7 +200,7 @@ def check_print(words,lines,ratio,mode,sheet,width,height):
             near(side[1],dims['20V'][:2]) and
             any(near(t,dims['16H'][:2]) for t in dims['8H'][:2]) and
             any(near(t,dims['40V'][:2]) for t in dims['20V'][:2]),'channel side location')
-    callouts=[_callout('4贯穿X+端',body,lines,side,k)]
+    callouts=[_callout('4贯穿X+端',body,lines,side,k,(dims['16H'][1],dims['40V'][0]))]
     if cross:
         # The top view projects X horizontally. Its 8 mm mark is vertical,
         # independent of the side view's horizontal 8 mm mark.

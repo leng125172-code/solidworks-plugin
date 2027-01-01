@@ -100,7 +100,11 @@ namespace SWOffline.Layout {
                 Require(rims.Length>0 && (entries==null || rims.Length==1),
                     "XYZ"[pass.Axis]+" 向通道无法唯一匹配入口圆边，请核对端面视图和设计记录。");
                 var rim=rims[0];
-                Dimension(fresh,doc,view,new[]{rim},pass.Diameter,outline.Right+7,outline.Top+24,true,create,record==null?"":"贯穿 "+record.Split('|')[5+pass.Axis].Substring(0,2)+"端");
+                // A horizontal callout extends to the left of the insertion
+                // point. Route the side leader past the thickness rail and
+                // section arrows before it rises above the stock.
+                bool sideCallout=pass.Axis==0 && record!=null;
+                Dimension(fresh,doc,view,new[]{rim},pass.Diameter,outline.Right+(sideCallout?30:7),outline.Top+(sideCallout?21:24),true,create,record==null?"":"贯穿 "+record.Split('|')[5+pass.Axis].Substring(0,2)+"端");
                 int u=pass.Axis==0?2:0,v=pass.Axis==0?1:2;
                 var m=mouths[0].Center;
                 var mid=ChannelSheet.LocationText(p,mouths[0],(double[])view.ModelToViewTransform.ArrayData,view.ScaleDecimal);
