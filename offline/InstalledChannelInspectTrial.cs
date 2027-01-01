@@ -99,6 +99,8 @@ namespace SWOffline {
                 var parts=display.Text.Select(t=>t.Text).ToArray();
                 Check(display.Issues.Count==0,phase+"Display"+mm);
                 if(diameter){
+                    Check(d.GetBrokenLeader2()==(int)swDisplayDimensionLeaderText_e.swBrokenLeaderHorizontalText,
+                        phase+"Horizontal"+mm);
                     var suffix=mm==4?"贯穿 X+端":"贯穿 Y+端";
                     string text=String.Concat(parts).Trim();
                     Check((d.GetText((int)swDimensionTextParts_e.swDimensionTextSuffix)??"").Trim()==suffix &&

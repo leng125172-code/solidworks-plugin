@@ -52,7 +52,11 @@ namespace SWOffline.Layout {
                 var added=(IDisplayDimension)(diameter?doc.AddDiameterDimension2(x*.001,y*.001,0):
                     horizontal?doc.AddHorizontalDimension2(x*.001,y*.001,0):doc.AddVerticalDimension2(x*.001,y*.001,0));
                 Require(added!=null,"创建尺寸失败。");
-                if(diameter && suffix.Length>0)added.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix," "+suffix);
+                if(diameter && suffix.Length>0){
+                    added.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix," "+suffix);
+                    // Keep the through/entry suffix clear of the sloping shaft.
+                    added.SetBrokenLeader2(false,(int)swDisplayDimensionLeaderText_e.swBrokenLeaderHorizontalText);
+                }
                 doc.ForceRebuild3(false);
                 Require(Matches(added),"新尺寸数值或实体关联不符。");
                 fresh.Add(new Placement{Anchor=(IAnnotation)added.GetAnnotation(),View=view,Diameter=diameter,Horizontal=horizontal});

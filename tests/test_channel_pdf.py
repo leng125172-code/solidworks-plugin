@@ -71,6 +71,22 @@ class ChannelPdf(unittest.TestCase):
             with self.subTest(params=params),self.assertRaises(ValueError):
                 check(*case(),**params)
 
+    def test_native_signed_label_spacing(self):
+        words,lines=case()
+        for i in (10,13):
+            text,*geometry=words[i]
+            words[i]=(text.replace("贯穿"," 贯穿"),*geometry)
+        check(words,lines)
+        for bad in ("4  贯穿 X+端","4 0贯穿 X+端","4 贯穿 X-端","4 贯穿 Y+端","4 贯穿 X+"):
+            with self.subTest(label=bad),self.assertRaises(ValueError):
+                check(words[:10]+[(bad,*words[10][1:])]+words[11:],lines)
+        # Preserve the rejection which exposed the miscentred R206/R207 text.
+        s,(x,y,u,v),axis,(a,b)=words[8]
+        dx=4*PT
+        words[8]=(s,(x+dx,y,u+dx,v),axis,(a+dx,b))
+        with self.assertRaisesRegex(ValueError,'channel printed span 8H'):
+            check(words,lines)
+
     def test_required_text_axis_and_entry(self):
         words,lines=case()
         for index in range(len(words)):

@@ -94,7 +94,9 @@ def _leader(lines,centre,radius,local,label):
 
 def _callout(label,body,lines,centre,scale):
     """Bind the signed through suffix and Ø to the same measured rim."""
-    candidates=[i for i,(word,*_) in enumerate(body) if re.match(label[0]+r'(?:\.0+)?(?:贯|$)',word)]
+    # The installed SW 2021 exporter can emit the literal separator in
+    # "4 贯穿 X+端" within one span. Never merge a split numeric token.
+    candidates=[i for i,(word,*_) in enumerate(body) if re.match(label[0]+r'(?:\.0+)?(?: ?贯|$)',word)]
     require(len(candidates)==1,'channel diameter '+label)
     index=candidates[0]
     _,_,axis,origin=body[index]

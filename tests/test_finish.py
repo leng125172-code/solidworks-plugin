@@ -1,5 +1,6 @@
 """Contract tests with scalar inputs and isolated glyphs. No generated sheet or native acceptance."""
 from hashlib import sha256
+import math
 import unittest
 
 from check_finish import FINISH_MODES, check_print, verify_delivery
@@ -71,6 +72,36 @@ def origins(items):
     return [(x,b-3) for _,(x,_,_,b),_ in items]
 
 
+def radius_marks(site):
+    # Scalar section controls, origin at the printed 16/40 reference corner.
+    inner=site=='innerround'
+    x0,y0=410-8*PT,290-20*PT
+    def xy(z,y):
+        return x0+z*PT,y0+(40-y)*PT
+    if inner:
+        c=xy(21,15)
+        ends=[(xy(16,0),xy(16,15)),(xy(21,20),xy(28,20))]
+        r=-5
+    else:
+        c=xy(10,6)
+        ends=[(xy(16,40),xy(16,6)),(xy(0,0),xy(10,0))]
+        r=6
+    def at(t):
+        return c[0]+r*PT*math.cos(t),c[1]+r*PT*math.sin(t)
+    path=[at(i*math.pi/32) for i in range(17)]
+    tip=path[8]
+    # Horizontal elbow, with a native triangular arrow.
+    def to(u,v):
+        return tuple(a+PT*b/math.sqrt(2) for a,b in zip(tip,(u-v,u+v)))
+    a,b=to(4.1,.5),to(4.1,-.5)
+    elbow=to(24,0)
+    o=elbow[0]+PT,elbow[1]-PT
+    shelf=elbow[0]+7*PT,elbow[1]
+    label=('R'+str(abs(r)),(o[0],o[1]-12,o[0]+14,o[1]+3),H)
+    strokes=[((x0,205),(x0+16*PT,205))]+ends+list(zip(path,path[1:]))
+    return label,strokes+[(tip,a),(a,b),(b,tip),(tip,elbow),(elbow,shelf)]
+
+
 def tokens(site,w=420):
     x=(w-60)*PT
     items=[('66',(220,140,230,155),H),('40',(300,285,315,295),V),('16',(405,190,415,205),H),
@@ -79,6 +110,9 @@ def tokens(site,w=420):
     for i,(text,axis) in enumerate(zip(marks.split('/'),directions)):
         items.append((text.removeprefix('Ø'),(400,270+30*i,435,285+30*i),dict(V=V,H=H,R=O,A=O,D=H)[axis]))
     lines=[((225-33*PT,155),(225+33*PT,155)),((315,290-20*PT),(315,290+20*PT))]
+    if site in ('outerround','innerround'):
+        items[-1],detail=radius_marks(site)
+        lines+=detail
     if site=='raisedboss':
         lines+=ring(origins(items)[-1],H)
     title=[('比例',(x,710,x+15,725),H),('1 : 1',(x+1,740,x+14,752),H)]
@@ -165,6 +199,59 @@ class FinishMenu(unittest.TestCase):
                                   ('Marks','66/40/16/12/20/33/Ø24'),('Marks','66/40/16/28/33/20/Ø24')):
                     with self.subTest(mode=mode,phase=phase,value=value),self.assertRaises(ValueError):
                         verify_delivery(dict(data,trial={**data['trial'],'raisedboss'+phase+key:value}),mode)
+
+    def test_radius_requires_quarter_arc_and_leader(self):
+        for site in ('outerround','innerround'):
+            rows,lines,title=tokens(site)
+            for source in ('part','drawing'):
+                mode='eng'+site+source
+                def check(strokes,items=rows,pens=None):
+                    check_print(items+title,strokes,'1:1',mode,'420x297',420*PT,297*PT,origins(items+title),pens)
+                check(lines)
+                check([(b,a) for a,b in reversed(lines)])
+                hatch=(lines[6][0],lines[19][1])
+                check(lines+[hatch],pens=[.71]*len(lines)+[.51])
+                with self.assertRaises(ValueError):
+                    check(lines+[hatch],pens=[.71]*(len(lines)+1))
+                wrong=[.71]*len(lines)
+                wrong[8]=.51
+                with self.assertRaises(ValueError):
+                    check(lines,pens=wrong)
+                for i in range(2,len(lines)):
+                    with self.subTest(mode=mode,missing=i),self.assertRaises(ValueError):
+                        check(lines[:i]+lines[i+1:])
+                tip,elbow=lines[-2]
+                shifted=[((a[0]+1,a[1]),(b[0]+1,b[1])) for a,b in lines[-5:]]
+                for bad in (lines+[lines[5]],lines+[lines[-2]],
+                            lines[:-5]+shifted,lines[:-5]+lines[-2:],
+                            lines[:5]+[(lines[5][0],lines[-6][1])]+lines[-5:],
+                            lines[:-2]+[(tip,(elbow[0]+12,elbow[1])),lines[-1]],
+                            lines[:-5]+[(tip,elbow),(elbow,(tip[0]+5,tip[1]+5))]):
+                    with self.subTest(mode=mode,count=len(bad)),self.assertRaises(ValueError):
+                        check(bad)
+                word,box,axis=rows[-1]
+                with self.assertRaises(ValueError):
+                    check(lines,rows[:-1]+[(word,tuple(x+20 for x in box),axis)])
+                with self.assertRaises(ValueError):
+                    check(lines,rows[:-1]+[(word,box,V)])
+                with self.assertRaises(ValueError):
+                    check(lines[:-1]+[(elbow,(elbow[0]+PT*4,elbow[1]))])
+
+                # Aligned, unbroken leader. Its arrow tip and both arc
+                # tangencies stay unchanged. Shift only the text normal
+                # to its baseline to prove a stray diagonal cannot pass.
+                q=1/math.sqrt(2)
+                origin=(elbow[0]-7*q*PT,elbow[1]-9*q*PT)
+                middle=tuple(x+2.5*q*PT for x in origin)
+                bbox=tuple(x-8 for x in middle)+tuple(x+8 for x in middle)
+                data=rows[:-1]+[(word,bbox,(q,q))]+title
+                def aligned(o):
+                    anchors=origins(data)
+                    anchors[len(rows)-1]=o
+                    check_print(data,lines[:-1],'1:1',mode,'420x297',420*PT,297*PT,anchors)
+                aligned(origin)
+                with self.assertRaises(ValueError):
+                    aligned((origin[0]-q*PT,origin[1]+q*PT))
 
     def test_feature_specific_errors(self):
         for site,wrong in [('outerround','6'),('innerround','R6'),('angley','26.565°'),
