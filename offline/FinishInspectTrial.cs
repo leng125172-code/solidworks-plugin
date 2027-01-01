@@ -85,11 +85,16 @@ namespace SWOffline {
                 if(round && i==(inner?4:3)){
                     Check(curve.IsCircle(),phase+"Arc");
                     var c=(double[])curve.CircleParams;
-                    var range=edge.GetCurveParams3();
-                    var mid=(double[])curve.Evaluate2((range.UMinValue+range.UMaxValue)/2,0);
                     double y=inner?15:6,z=inner?21:10,u=(inner?1:-1)*run/Math.Sqrt(2);
+                    bool OnTrim(double offset){
+                        double yy=y+offset,zz=z-offset;
+                        var hit=edge.GetClosestPointOn(origin[0]+.033,origin[1]+yy*.001,origin[2]+zz*.001) as double[];
+                        Check(hit!=null && hit.Length>=3 && hit.Take(3).All(v=>!double.IsInfinity(v) &&
+                            !double.IsNaN(v)),phase+"TrimWitness");
+                        return At(hit,33,yy,zz);
+                    }
                     Check(At(c,33,y,z) && Near(Math.Abs(c[3]),1) && Near(c[6]*1000,run) &&
-                        At(mid,33,y+u,z-u),phase+"Fillet");
+                        OnTrim(u) && !OnTrim(-u),phase+"Fillet");
                 }else Check(curve.IsLine(),phase+"Line");
                 return i;
             }

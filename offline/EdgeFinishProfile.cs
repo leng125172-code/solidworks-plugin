@@ -33,6 +33,18 @@ namespace SWOffline.Layout {
         internal double Degrees=>Math.Atan2(Mode=="ANGLE_Z"?Run:Rise,Mode=="ANGLE_Z"?Rise:Run)*180/Math.PI;
         // The midpoint of a chord lies off the actual fillet.
         internal static Point Pick(Edge edge)=>edge.Sweep==0?(edge.A+edge.B)*.5:edge.Mid;
+        // Periodic parameter intervals can put the arithmetic mean on the
+        // complementary arc. Only a unique hit on the trimmed quadrant counts.
+        internal static Edge Fillet(Point a,Point b,Point center,double radius,Func<Point,double> distance){
+            Edge arc;
+            try{
+                arc=SlotFragments.JoinTrimmed(new[]{SlotFragments.BoundedArc(a,b,center,radius,distance)});
+            }catch(InvalidDataException ex){
+                throw new InvalidDataException("J60 无法确认圆角实体边的有效弧段。",ex);
+            }
+            Need(Math.Abs(arc.Sweep-Math.PI/2)<1e-7,"圆角实体边不是四分之一圆弧。");
+            return arc;
+        }
         internal int ReferenceIndex{
             get{
                 Need(Mode=="ANGLE_Y" || Mode=="ANGLE_Z","未指定角度参考边。");

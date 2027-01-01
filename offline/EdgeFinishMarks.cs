@@ -36,9 +36,10 @@ namespace SWOffline.Layout {
                 var c=(ICurve)e.GetCurve();
                 if(c.IsLine())return new Edge(a,b);
                 Need(c.IsCircle(),"非圆弧修边。");
-                var u=e.GetCurveParams3();
-                var mid=Local((double[])c.Evaluate2((u.UMinValue+u.UMaxValue)/2,0));
-                return new Edge(a,b,Local((double[])c.CircleParams),Math.PI/2,mid);
+                var circle=c.CircleParams as double[];
+                Need(circle!=null && circle.Length>=7 && Near((circle[0]-min[0])*1000,p.Length/2),
+                    "圆角中心偏离剖面。");
+                return EdgeFinishReader.Fillet(e,a,b,circle,min);
             }
             IEdge[] Read(){
                 var list=cut.GetFaceHatches() as object[];

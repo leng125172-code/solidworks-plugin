@@ -13,6 +13,18 @@ namespace SWOffline.Layout {
         static bool Axial(double[] v,int i)=>v!=null && v.Length>=i+3 &&
             Near(Math.Abs(v[i]),1) && Near(v[i+1],0) && Near(v[i+2],0);
         static double Norm(Point d)=>Math.Sqrt(d.Dot(d));
+        internal static Edge Fillet(IEdge edge,Point a,Point b,double[] c,double[] lo){
+            if(c==null || c.Length<7 || !c.Take(7).All(Point.Finite) || !Axial(c,3))
+                throw new InvalidDataException("J60 圆角轴线不符。");
+            var center=new Point((c[1]-lo[1])*1000,(c[2]-lo[2])*1000);
+            return EdgeFinishProfile.Fillet(a,b,center,c[6]*1000,q=>{
+                double x=c[0],y=lo[1]+q.X*.001,z=lo[2]+q.Y*.001;
+                var hit=edge.GetClosestPointOn(x,y,z) as double[];
+                if(hit==null || hit.Length<3)return double.NaN;
+                double dx=hit[0]-x,dy=hit[1]-y,dz=hit[2]-z;
+                return Math.Sqrt(dx*dx+dy*dy+dz*dz)*1000;
+            });
+        }
         internal static EdgeFinishProfile Read(IBody2 body,Action<string> diagnostic=null){
             // Only the self-built fixture probe records these bounded numeric witnesses.
             EdgeFinishProfile Reject(string reason,params double[] values){
@@ -50,14 +62,9 @@ namespace SWOffline.Layout {
                     else if(curve.IsCircle()){
                         var c=curve.CircleParams as double[];
                         if(!Axial(c,3) || c.Length<7 || End(X(c))!=i || !(c[6]>0))return Reject("circleAxis");
-                        var range=e.GetCurveParams3();
-                        var mid=curve.Evaluate2((range.UMinValue+range.UMaxValue)/2,0) as double[];
-                        if(mid==null || End(X(mid))!=i)return Reject("midpointPlane");
-                        var center=YZ(c);
-                        double radius=c[6]*1000;
-                        if(!Near(Norm(u-t),Math.Sqrt(2)*radius) ||
-                            new[]{u,t,YZ(mid)}.Any(p=>!Near(Norm(p-center),radius)))return Reject("circleRadius",radius,Norm(u-t),Norm(YZ(mid)-center));
-                        sections[i].Add(new Edge(u,t,center,Math.PI/2,YZ(mid)));
+                        if(!Near(Norm(u-t),Math.Sqrt(2)*c[6]*1000))return Reject("chord");
+                        try{sections[i].Add(Fillet(e,u,t,c,lo));}
+                        catch(InvalidDataException){return Reject("boundedArc");}
                     }else return Reject("curve");
                 }
                 double area=face.GetArea()*1e6;
