@@ -792,8 +792,8 @@ function Assert-NotchDrawingExit($Report) {
         throw 'Changed notch drawing files'
     }
 }
-# These front-pocket failures needed manual recovery. The pinned files permit
-# replacing only the failed installation. Neither run certifies a CAD exit.
+# Only R180 and R181 needed manual recovery. R182 must have a clean native
+# exit. These pins permit replacing a failed installation, never acceptance.
 function Get-R3RecoveryPins([string]$Run) {
     if($Run -ceq '6e1f01f4e48d4f1995d297a7f69620f1'){
         return @{
@@ -823,7 +823,44 @@ function Get-R3RecoveryPins([string]$Run) {
             Post='1fb631aef514c9c841471caf1444f68b508a892733c19605edcf5d1be6729ae5'
         }
     }
+    if($Run -ceq 'c247640781ae419e80ea997373b3bd23'){
+        return @{
+            Round=182
+            Blocker='P03'
+            Fixture='d95d27b00ac24601976b9f45ed74bf40'
+            Archive='fc268dc2b6ca8d202a7caf1905601163197552d410b764f92f8e379590ce3554'
+            Receipt='3fede8dea32a894a1b12230851d313f51869ab037a721657aa8b9e056b4738b8'
+            Output='28976aed09abb004ed16c9380c8f5e36911b0ca704df6ecffaf549c1fd7c9634'
+        }
+    }
     throw 'Unknown R3 recovery run'
+}
+function Assert-R3BlockedExit($Report,$Controller,$Pins) {
+    $t=$Report.trial
+    if($Controller.runId -cne $StepRun -or $Controller.probeCleanup -isnot [bool] -or !$Controller.probeCleanup -or
+       $Report.runId -cne $StepRun -or $Report.status -cne 'failed' -or $Report.failedAt -cne 'engr3frontpart' -or
+       $Report.eventCheck -cne 'clear' -or $Report.revision -cne '29.5.1' -or $Report.mode -cne 'engr3frontpart' -or
+       $Report.phase -cne 'done' -or $Report.inputPolicy -cne 'dedicated-win10' -or
+       $Report.closeMethod -cne 'WM_CLOSE' -or !$Report.unloadedAt -or !$Report.detachedAt -or !$Report.closeRequestedAt -or
+       $Report.observationSeconds -lt 10 -or $Report.monitorCorePercent -lt 0 -or $Report.monitorCorePercent -ge 50 -or
+       $Report.remainingPids -isnot [array] -or $Report.remainingPids.Count -or
+       $Report.monitorPids -isnot [array] -or $Report.monitorPids.Count -or
+       $t.stage -cne 'r3frontDeliveryBlocked' -or $t.entryPoint -cne 'SLDPRT' -or $t.fixtureId -cne $Pins.Fixture -or
+       $t.r3frontGeometry -cne 'verified' -or $t.r3frontSide -cne 'Front' -or $t.r3frontDatumPrompt -cne 'verified' -or
+       $t.r3frontCheck -cne 'r3frontWorkReview' -or $t.r3frontReviewButton -cne 'blocked' -or
+       $t.r3frontBlockers -cne $Pins.Blocker -or $t.r3frontDiscard -cne 'clean' -or
+       $t.r3frontSource -cne 'unchanged' -or $t.PSObject.Properties['r3frontRetained']){
+        throw 'Unconfirmed R3 blocked delivery or exit'
+    }
+    foreach($k in 'monitorsBefore','loadCode','beforeUnload','unloadCode','beforeClose','exitCode','remaining'){
+        if(($Report.$k -isnot [int] -and $Report.$k -isnot [long]) -or $Report.$k -ne 0){throw "Unsafe R3 $k"}
+    }
+    foreach($k in 'frameReady','loaded','installModule','unloaded','closed','exitRequested','exitOk'){
+        if($Report.$k -isnot [bool] -or !$Report.$k){throw "Missing R3 $k"}
+    }
+    foreach($k in 'errorReport','moduleBeforeLoad','preloaded'){
+        if($Report.$k -isnot [bool] -or $Report.$k){throw "Unexpected R3 $k"}
+    }
 }
 function Assert-R3Recovery($Report) {
     $pins=Get-R3RecoveryPins $StepRun
@@ -841,16 +878,27 @@ function Assert-R3Recovery($Report) {
     Assert-Plain $fixture
     $digests=@{
         "$evidenceRoot\output.log"=$pins.Output
-        "$evidenceRoot\return.json"=$pins.Response
-        "$evidenceRoot\checkdocs.json"=$pins.Documents
-        "$evidenceRoot\close.json"=$pins.Close
-        "$evidenceRoot\post.json"=$pins.Post
         "$fixture\demo.SLDPRT"=$t.partHash
         "$install\SWPlateAssistant.dll"=$Report.engineerHash
         "$install\templates.json"=$Report.templateHash
     }
+    if($pins.Round -in 180,181){
+        $digests["$evidenceRoot\return.json"]=$pins.Response
+        $digests["$evidenceRoot\checkdocs.json"]=$pins.Documents
+        $digests["$evidenceRoot\close.json"]=$pins.Close
+        $digests["$evidenceRoot\post.json"]=$pins.Post
+    }
     foreach($path in $digests.Keys){
         if((Digest $path) -ne $digests[$path]){throw 'Changed R3 recovery evidence'}
+    }
+    if(@(Get-ChildItem -LiteralPath $fixture -Force).Count -ne 1 -or
+       @(Get-ScheduledTask -ErrorAction Stop | Where-Object TaskName -like "swpa-r$($pins.Round)-*").Count){
+        throw 'Unexpected R3 files or tasks'
+    }
+    if($pins.Round -eq 182){
+        $controller=Get-Content -Raw -LiteralPath "$evidenceRoot\output.log" -Encoding UTF8|ConvertFrom-Json
+        Assert-R3BlockedExit $Report $controller $pins
+        return
     }
     $close=Get-Content -Raw -LiteralPath "$evidenceRoot\close.json"|ConvertFrom-Json
     $post=Get-Content -Raw -LiteralPath "$evidenceRoot\post.json"|ConvertFrom-Json
@@ -863,9 +911,7 @@ function Assert-R3Recovery($Report) {
        $close.run -cne $StepRun -or $close.after -cne 'total=0' -or
        $close.unload -ne 0 -or !$close.request -or $post.runId -cne $StepRun -or $post.files -ne 1 -or
        $post.part -ne $t.partHash -or $post.installed -ne $Report.engineerHash -or
-       $post.processes -ne 0 -or $post.faults -ne 0 -or $post.routes -ne 0 -or $post.tasks -ne 0 -or
-       @(Get-ChildItem -LiteralPath $fixture -Force).Count -ne 1 -or
-       @(Get-ScheduledTask -ErrorAction Stop | Where-Object TaskName -like "swpa-r$($pins.Round)-*").Count){
+       $post.processes -ne 0 -or $post.faults -ne 0 -or $post.routes -ne 0 -or $post.tasks -ne 0){
         throw 'Unsafe R3 recovery'
     }
 }
@@ -971,7 +1017,7 @@ $retained139=$StepRun -eq 'a0fc0c0b3f9c43bd9b2249f5cb194a61'
 $recoveredR3=$false
 if($PinnedR3Recovery){
     $pins=Get-R3RecoveryPins $StepRun
-    $recoveredR3=$PreviousHash -eq $pins.Archive -and $PinnedR3Recovery -eq $pins.Receipt
+    $recoveredR3=($pins.Round -in 180,181) -and $PreviousHash -eq $pins.Archive -and $PinnedR3Recovery -eq $pins.Receipt
 }
 $recovered170=$StepRun -ceq 'ab9ed5c276454b549196fa1a427c3571' -and $PinnedNotchFailure
 if($r.runId -ne $StepRun -or $r.phase -ne 'done' -or (!$retained139 -and !$recovered170 -and !$recoveredR3 -and $r.exitCode -ne 0) -or

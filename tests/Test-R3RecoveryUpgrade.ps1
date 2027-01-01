@@ -17,7 +17,7 @@ $path=(Resolve-Path -LiteralPath $UpgradeScript).ProviderPath
 $evidenceRoot=Split-Path -Parent $path
 $ast=[System.Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$parseErrors)
 if($parseErrors.Count){throw 'Upgrade script parse failure'}
-foreach($name in 'Assert-Quiet','Assert-Plain','Digest','Get-R3RecoveryPins','Assert-R3Recovery'){
+foreach($name in 'Assert-Quiet','Assert-Plain','Digest','Get-R3RecoveryPins','Assert-R3BlockedExit','Assert-R3Recovery'){
     $definitions=@($ast.EndBlock.Statements | Where-Object {
         $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -ceq $name
     })
@@ -31,13 +31,39 @@ $original=$json | ConvertFrom-Json
 # Independent archive expectations. A valid hash from the other recovery
 # must not be accepted by the gate for this run.
 $archives=@{
+    'c247640781ae419e80ea997373b3bd23'='fc268dc2b6ca8d202a7caf1905601163197552d410b764f92f8e379590ce3554'
     '6e1f01f4e48d4f1995d297a7f69620f1'='963bd77a4cf56179f8433ff7e57a186e0047dedf78afdece97c916e7752ab9a8'
     'ba595dff009d4ee1bc9ed409f5677863'='76a19b9bf9ea1d2c8cc8103744a50bf1e07fa77453ecf7af936d1ed8d29a7d3d'
 }
 if($StepRun -cnotin $archives.Keys){throw 'Unknown preflight run'}
 $PreviousHash=$archives[$StepRun]
 Assert-R3Recovery $original
-foreach($key in 'r3frontBlockers','r3frontRetained','fixtureId','partHash'){
+$pins=Get-R3RecoveryPins $StepRun
+$trialKeys='r3frontBlockers','fixtureId','partHash'
+if($pins.Round -eq 182){
+    $trialKeys+='r3frontDiscard','r3frontSource','r3frontReviewButton'
+    # Exercise exit semantics independently of the immutable receipt hash.
+    $controller=Get-Content -Raw -LiteralPath "$evidenceRoot\output.log" -Encoding UTF8|ConvertFrom-Json
+    Assert-R3BlockedExit $original $controller $pins
+    $mutations=@{
+        exitCode=1; remainingPids=@(42); monitorPids=@(42); eventCheck='fault'; errorReport=$true
+        beforeUnload=1; beforeClose=1; unloadCode=1; exitOk=$false; closeMethod='other'
+    }
+    foreach($key in $mutations.Keys){
+        $changed=$json|ConvertFrom-Json
+        $changed.$key=$mutations[$key]
+        $rejected=$false
+        try{Assert-R3BlockedExit $changed $controller $pins}catch{$rejected=$true}
+        if(!$rejected){throw "Accepted unsafe $key"}
+    }
+    $controller.probeCleanup=$false
+    $rejected=$false
+    try{Assert-R3BlockedExit $original $controller $pins}catch{$rejected=$true}
+    if(!$rejected){throw 'Accepted missing probe cleanup'}
+}else{
+    $trialKeys+='r3frontRetained'
+}
+foreach($key in $trialKeys){
     $changed=$json|ConvertFrom-Json
     $changed.trial.$key='0'*64
     $rejected=$false
