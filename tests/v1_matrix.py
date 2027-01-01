@@ -36,6 +36,9 @@ PACKAGES={
 # immutable IDs and output hashes also catch bare IDs and renamed artifacts
 # on a clean checkout without access to the local reports directory.
 NON_RELEASE_RUNS={
+    'a17d4eb4c2d84c5c8e41404828a867c8',  # R200 P08
+    '9e6aed2ef5ea41f48d7871f3f2ef8508',  # R201 P08
+    'e528a4bb49964ec492d069fc2c9e1cf4',  # R203 P08
     'ee04e67b278044199fdd23634d8350c2',  # R197 P02
     'dc4fa209f04f42f4b3864dbbbf8a9ad2',  # R191 P01
     '3304e66d611b42ec844a69dfe320a6aa',  # R192 P01
@@ -77,6 +80,12 @@ NON_RELEASE_RUNS={
     '54451effd1704615bd5920298e0748b9','e12ea0a377b94d24aa842cdbd5d52736',
 }
 NON_RELEASE_HASHES={
+    'c6f45e13ff4a1ff955c7c93f2d334ec393d62df9c7686fe00f1b45fbd61cd3f7',  # R200 P08
+    'd992b7e5b0d4d7fc36f8acb633525b5165d2455bafa26d66acc6786bd40b4db4',  # R200 P08
+    'a120cfd7df3b30eab34360cdd9b8c0d02a75e884d1004bf86cc7137ba90b96a5',  # R201 P08
+    '81cfc9846a0d5f7bc1e47348b7ef684e42d0d3d1f70949c413cd70dd87e3b21f',  # R201 P08
+    '1900de24aa774b509c470e1c62c4257b58f1913a174b0d8a8c8df5ad73492074',  # R203 P08
+    '10f494bd721be1aeb1ecf85a49275087f9ab9545e775934b63c9eeb7d17b8278',  # R203 P08
     '3e5f37bca52f6805520db4d65881a9282c20367aa8a5d2e35bb719902e963eda',  # R197 P02
     'af7b2bde5e334c8710a1f31078413901cb6025a98524fd14cc6a833bce12d103',  # R197 P02
     '5026fdc3537b4cefc63c6865c16dd585bf5d9b6167127b5be6e5ec881f318a84',  # R191
@@ -192,6 +201,7 @@ FINISH_MODES={'eng'+site+suffix:code
               for suffix in ('part','drawing')}
 FINISH_MODE=re.compile(r'(?<![a-z0-9])('+'|'.join(FINISH_MODES)+r')(?![a-z0-9])',re.I)
 SLOT_HISTORY={
+    '安装版/R200+R201+R202+R203':('P08','9ac9d7422fc194af1c48a4a7545398810fb35dd3c40531e9a7aee86be6472759'),
     '安装版/R196+R197+R198+R199':('P02','b88d38922e6f7c8ff7150a5c0b09885e00136e107be7fdc5535d65bf5d78b710'),
     '安装版/R191+R192+R193+R194+R195':('P01','19f3d14452312741002a7375c7b8ebba01d5d3c19480edc23ea6b1b5b6bc991f'),
     '安装版/R185+R186':('N22','bb614b9d2a99ae3947bcee85a7237a27b0b2f67dd30d4f4b473d866f3d0c26e3'),
@@ -203,6 +213,20 @@ SLOT_HISTORY={
 # Run, guest receipt, host log, native drawing and PDF. These originals
 # cannot be relabelled as a different sample or a frozen release run.
 SLOT_SHORT_IDS={
+    'a17d4eb4c2d84c5c8e41404828a867c8',  # R200 P08
+    'c6f45e13ff4a1ff955c7c93f2d334ec393d62df9c7686fe00f1b45fbd61cd3f7',  # R200 P08
+    'd992b7e5b0d4d7fc36f8acb633525b5165d2455bafa26d66acc6786bd40b4db4',  # R200 P08
+    '9e6aed2ef5ea41f48d7871f3f2ef8508',  # R201 P08
+    'a120cfd7df3b30eab34360cdd9b8c0d02a75e884d1004bf86cc7137ba90b96a5',  # R201 P08
+    '81cfc9846a0d5f7bc1e47348b7ef684e42d0d3d1f70949c413cd70dd87e3b21f',  # R201 P08
+    '21dbedaf93ef45e8bf94befd1cbe962d',  # R202 P08
+    '062be73b20fbb9473831d9c8234463cf82379c7a8e3e89f0a7d77f716fdccc7c',  # R202 P08
+    '3b41db450c3a8653a39d262f52fc99e542044a8bb7256dc948a97611b5f82ddd',  # R202 P08
+    '77c40538a335ab60948fa088914ff351e15188ae3ac37ebc4c75c32673d14702',  # R202 P08
+    '110e62215cdf518d8793b26da57ede26dd4f7a6db7ef78fb86a7008d2ad88564',  # R202 P08
+    'e528a4bb49964ec492d069fc2c9e1cf4',  # R203 P08
+    '1900de24aa774b509c470e1c62c4257b58f1913a174b0d8a8c8df5ad73492074',  # R203 P08
+    '10f494bd721be1aeb1ecf85a49275087f9ab9545e775934b63c9eeb7d17b8278',  # R203 P08
     '33e012ea26a340a8857d2045870c4929',  # R196 P02
     '6c2375c6c0e0111253d1a607e6307d64c391af1defda10022065903772ff3f85',  # R196 P02
     'cd0235f68d6d93fc7f3ca192b81fe6794d9e36cdc3eacebe3e9534c9262ce82e',  # R196 P02

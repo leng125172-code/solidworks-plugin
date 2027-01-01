@@ -48,6 +48,17 @@ class MatrixTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'changed slot short run'):
             check([dict(r,改模重开='部分') if r['ID']=='P01' else r for r in load()])
 
+    def test_boss_save_failure_is_not_a_delivery(self):
+        row=next(r for r in load() if r['ID']=='P08')
+        self.assertIn('R203',row['证据版本'])
+        self.assertEqual((row['状态'],row['SLDPRT'],row['SLDDRW']),('失败','失败','部分'))
+        for pair in row['测试证据'].split():
+            mode,run=pair.split('@')
+            with self.assertRaisesRegex(ValueError,'diagnostic or reference|isolated slot'):
+                check_origin({'运行编号':run},('P08','SLDPRT'))
+        with self.assertRaisesRegex(ValueError,'changed slot short run'):
+            check([dict(r,SLDPRT='部分',状态='部分通过') if r['ID']=='P08' else r for r in load()])
+
     def test_drawing_error_survives_successful_retry(self):
         row=next(r for r in load() if r['ID']=='P02')
         self.assertIn('R197',row['证据版本'])

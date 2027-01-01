@@ -2,7 +2,7 @@
 
 [目标、证据和里程碑](V1Scope.md) · [完整 45 列 CSV](V1Matrix.csv)
 
-共 129 项。已通过 0，部分通过 72，未开发 52，失败 5，原生通过 0，待人工验收 0，待研发云验收 0。行数包括独立样件与专项检查，不代表功能完成率。
+共 129 项。已通过 0，部分通过 72，未开发 51，失败 6，原生通过 0，待人工验收 0，待研发云验收 0。行数包括独立样件与专项检查，不代表功能完成率。
 
 D 为历史安装包，C 为先行包。参考和探针仅供定位。基线 commit 指首次台账或参考源，不能代替构建 commit。待核表示没有可靠绑定。两入口分别记录运行和原生关联。完整字段和哈希见 CSV。通过项的运行编号见对应验收记录。
 
@@ -128,7 +128,7 @@ P02 的“水平 6，竖向 3”按参考页的 Y、Z 坐标读。安装版 A-A 
 |P03|外圆角|外缘 R6|待验 / 待验|—|REF-P|未开发|[F7](Features.md#L7) [S58](StructureTests.md#L58)|
 |P04|内圆角|台阶根部 R5|待验 / 待验|—|REF-P|未开发|[F7](Features.md#L7) [S58](StructureTests.md#L58)|
 |P07|台阶|台阶宽 20，高 12|待验 / 待验|—|REF-P|未开发|[F14](Features.md#L14) [S58](StructureTests.md#L58)|
-|P08|凸台|Ø24，高 12|待验 / 待验|—|REF-P|未开发|[F14](Features.md#L14) [S58](StructureTests.md#L58)|
+|P08|凸台|Ø24，高 12|部分 / 失败|几何、尺寸、语义、原生关联、SLDDRW关联、主视、侧视、轴测、剖面、重复执行、PDF|安装版/R200+R201+R202+R203|失败|[F14](Features.md#L14) [S58](StructureTests.md#L58)|
 |P09|型腔|40 × 24，深 10|待验 / 待验|—|REF-P|未开发|[F14](Features.md#L14) [S58](StructureTests.md#L58)|
 |P10|减重腔|两处 26 × 30，底厚 4|待验 / 待验|—|REF-P|未开发|[F14](Features.md#L14) [S58](StructureTests.md#L58)|
 |P11|加强筋|筋厚 4，高 14|待验 / 待验|—|REF-P|未开发|[F14](Features.md#L14) [S58](StructureTests.md#L58)|
