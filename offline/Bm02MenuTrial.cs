@@ -132,7 +132,7 @@ namespace SWOffline {
             var thickness=PlateCoordinates.All(views.Side).Single();
             // A thread callout's display dimension need not equal its pilot
             // diameter. Associate each note with its actual rim, in X order.
-            // TC-TAP-04 has one visible linked note per site. Its hidden
+            // TC-TAP-04 has one native linked group per site. Its hidden
             // Wizard and cut dimensions are sources, never standalone labels.
             var pairs=compound?CompoundNotes.Pairs(views.Main):Array.Empty<CompoundNotes.Pair>();
             var sources=CompoundNotes.Sources(pairs);
@@ -199,11 +199,11 @@ namespace SWOffline {
                 if(compound){
                     var pair=pairs[notes[i].index];
                     CompoundNotes.Check(pair,bores[i]);
-                    shot=DisplayReader.ReadNote(pair.Note);
+                    shot=pair.Read();
                     // Signature(view) tracks dimensions only. Also compare the
                     // visible annotation across working, reopened and repeat copies.
                     var p=(double[])((IAnnotation)pair.Note.GetAnnotation()).GetPosition();
-                    linked[i]=pair.Note.PropertyLinkedText.Replace("\r","")+"|"+Math.Round(p[0],6)+"|"+Math.Round(p[1],6);
+                    linked[i]=pair.Signature.Replace("\r","")+"|"+Math.Round(p[0],6)+"|"+Math.Round(p[1],6);
                 }else shot=DisplayReader.Read(note);
                 var raw=String.Concat(shot.Text.Select(t=>t.Text));
                 raw=fine?Bm02PitchMark(raw):raw.Replace(" ","");

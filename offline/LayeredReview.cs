@@ -17,6 +17,17 @@ namespace SWOffline.Layout {
             if(a.Arcs==2)return text+"，圆心距 "+N(a.Pitch)+"，"+N(a.Degrees)+"°";
             return text;
         }
+        internal LayeredReview(ArcSlotProfile slot){
+            if(slot.Type!=Kind.Through)throw new System.IO.InvalidDataException("G52 请核对圆弧槽贯穿状态。");
+            Form="圆弧槽";
+            Location="圆心 "+N(slot.Center.X)+" / "+N(slot.Center.Y);
+            Size="分布 R"+N(slot.Radius)+"，槽宽 "+N(slot.Width)+"\r\n起角 "+
+                N(LayerRecord.Bearing(slot.StartDegrees))+"°，逆时针 "+N(slot.Degrees)+
+                "°，终角 "+N(LayerRecord.Bearing(slot.StartDegrees+slot.Degrees))+"°";
+            Faces="贯穿，板厚 "+N(slot.Depth);
+            Web="—";
+            Section="主视、侧视";
+        }
         internal LayeredReview(SlotProfile site){
             var lower=site.Layers.First();var upper=site.Layers.Last();
             Location=(lower.Open?"圆心 ":"中心 ")+N(lower.Center.X)+" / "+N(lower.Center.Y);

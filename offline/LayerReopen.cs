@@ -40,9 +40,11 @@ namespace SWOffline {
                     !boxes.Skip(i+1).Any(b=>boxes[i].Conflicts(b,5)),"G73 综合板视图越界、重叠或侵入图框。");
             var reopened=new Draft{Document=doc,Profile=profile,Layers=plate,PartConfiguration=config,
                 HoleStamp=design.Stamp,Count=AllSignatures(views,doc.GetPathName()).Length,IsoMode=views.Iso.GetDisplayMode2()};
+            // Match the stored shape to the newly read body before accepting
+            // native marks. An equal dimension count cannot prove an equal arc.
+            LayerSeal(reopened,false);
             CheckLayerCuts(views,plate,cuts,reopened,create:false);
             LayeredMarks.Apply(application,doc,views,plate,false,zones,profile.clearanceMm,design.Stamp);
-            LayerSeal(reopened,false);
             return LayerReferences(views,plate);
         }
     }

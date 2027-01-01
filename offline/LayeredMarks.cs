@@ -165,6 +165,8 @@ namespace SWOffline.Layout {
                 Place(side,'D',cut.FlankAngle,x+ray.X*13,y+ray.Y*13,ray,bottom,flank);
             }
             views.Thickness(doc,create,sidePairs);
+            if(plate.ArcSlots.Length==1)
+                return unresolved+ArcSlotMarks.Apply(app,doc,views,plate.ArcSlots[0],origin,plate.Thickness,create,zones,gap);
             var mainRims=new LayeredRims(views.Main,origin,plate.Thickness);
             var backRims=plate.NeedsBack?new LayeredRims(views.Back,origin,0):null;
             var locations=LayeredLocations.Read(plate);

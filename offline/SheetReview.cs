@@ -89,9 +89,13 @@ namespace SWOffline.Layout {
                     }
                     if(ann.Visible!=(int)swAnnotationVisibilityState_e.swAnnotationVisible || ann.GetLeaderCount()!=1)
                         report.Add("组合孔注不可见或引线数量异常　"+label,ann);
-                    // Use the mouth only for the native hole type. All geometry,
-                    // selection and font checks belong to the visible linked note.
-                    Inspect(pair.Mouth,label,ann,DisplayReader.ReadNote(pair.Note));
+                    var cut=(IAnnotation)pair.Cut.GetAnnotation();
+                    if(cut.IsDangling() || cut.GetLeaderCount()!=0 ||
+                       cut.Visible!=(int)swAnnotationVisibilityState_e.swAnnotationVisible)
+                        report.Add("组合孔注下行缺失或有独立引线　"+label,cut);
+                    else if(!unsafeFont && DimensionStyle.UnsafePdfAnnotation(cut))
+                        report.Add(DimensionStyle.PdfWarning+"　"+label,cut);
+                    Inspect(pair.Mouth,label,ann,pair.Read());
                 }
                 void Inspect(IDisplayDimension d,string label,IAnnotation ann,DisplayReader.Snapshot snapshot){
                     anchors.Add(ann);
@@ -115,8 +119,14 @@ namespace SWOffline.Layout {
                             drillRefs.TryGetValue(label,out double verified) && Math.Abs(verified-dim.SystemValue)<1e-12 &&
                             (reference?NominalText.DrillReference(fragments,verified,drillDigits,nativeParentheses:!ordinate):
                                 StepWitness.DiameterText(fragments,verified,true) || StepWitness.DiameterText(fragments,verified,false));
+                        // Radius is a centre-to-centre linear dimension. Only a verified
+                        // arc-slot witness may carry its R prefix, never a generic number.
+                        bool arcRadius=layered && !reference && !overridden && dim!=null && drillRefs!=null &&
+                            type==swDimensionType_e.swLinearDimension && view.Type!=(int)swDrawingViewTypes_e.swDrawingSectionView &&
+                            drillRefs.TryGetValue(ArcSlotProjection.RadiusKey(label),out double pitch) && Math.Abs(pitch-dim.SystemValue)<1e-12 &&
+                            ArcSlotProjection.RadiusText(fragments,dim.SystemValue);
                         if(dim==null || overridden ||
-                            (!drill && !NominalText.Matches(fragments,dim.SystemValue,reference) &&
+                            (!drill && !arcRadius && !NominalText.Matches(fragments,dim.SystemValue,reference) &&
                              !(reference && !ordinate && NominalText.Through(fragments,dim.SystemValue,true))))
                             report.Add("P03 线性或坐标尺寸显示与关联值不符或无法核对，请检查精度、单位和覆盖值　"+label,ann);
                     }

@@ -18,6 +18,35 @@ namespace SWOffline.Layout {
             }
         }
         internal readonly SlotProfile[] Sites;
+        internal readonly ArcSlotProfile[] ArcSlots=Array.Empty<ArcSlotProfile>();
+        // The cutting volume must account for the entire stock difference.
+        // A surviving web, a second cut or an open contour is a different part.
+        internal static LayeredPlate FromArc(double width,double height,double thickness,double solidVolume,ArcSlotProfile arc)
+            =>new LayeredPlate(arc,width,height,thickness,solidVolume);
+        LayeredPlate(ArcSlotProfile arc,double width,double height,double thickness,double solidVolume){
+            double stock=width*height*thickness;
+            Require(arc!=null && width>Tol && height>Tol && thickness>Tol && Point.Finite(stock) &&
+                solidVolume>0 && solidVolume<stock && arc.Type==Kind.Through && Near(arc.Depth,thickness),
+                "贯穿圆弧槽或毛坯参数无效。");
+            double removed=arc.Area*thickness;
+            Require(Math.Abs(stock-solidVolume-removed)<=Math.Min(.005,removed*1e-7),
+                "圆弧槽切除体积不符，请核对其他加工结构。");
+            // The swept disk is bounded by its two end caps and any cardinal
+            // extrema on the actual sweep. Do not use the whole parent circle.
+            double r=arc.Width/2;
+            void Check(Point p)=>Require(p.X>r+Tol && p.Y>r+Tol && width-p.X>r+Tol && height-p.Y>r+Tol,
+                "圆弧槽与板边相交，不能按封闭槽标注。");
+            Check(arc.Start);Check(arc.End);
+            for(int degree=0;degree<360;degree+=90){
+                if((degree-arc.StartDegrees+360)%360>arc.Degrees+Tol)continue;
+                double angle=degree*Math.PI/180;
+                Check(arc.Center+new Point(Math.Cos(angle),Math.Sin(angle))*arc.Radius);
+            }
+            Width=width;Height=height;Thickness=thickness;
+            Sites=Array.Empty<SlotProfile>();
+            Bores=Array.Empty<BoreGeometry>();
+            ArcSlots=new[]{arc};
+        }
         internal readonly BoreGeometry[] Bores;
         internal BoreGeometry[] ModelBores(double[] origin)=>Bores.Select(b=>new BoreGeometry{
             X=BoreGeometry.Mm(origin[0]+b.X*.001),Y=BoreGeometry.Mm(origin[1]+b.Y*.001),Size=b.Size
@@ -35,6 +64,11 @@ namespace SWOffline.Layout {
             bool Same(Layer a,Layer b)=>Near(a.Low,b.Low) && Near(a.High,b.High) &&
                 a.Boundary.Length==b.Boundary.Length && a.Boundary.All(e=>b.Boundary.Count(e.Same)==1);
             return other!=null && Near(Width,other.Width) && Near(Height,other.Height) && Near(Thickness,other.Thickness) &&
+                ArcSlots.Length==other.ArcSlots.Length && ArcSlots.Zip(other.ArcSlots,(a,b)=>
+                    a.Type==b.Type && Near(a.Center.X,b.Center.X) && Near(a.Center.Y,b.Center.Y) &&
+                    Near(a.Start.X,b.Start.X) && Near(a.Start.Y,b.Start.Y) && Near(a.End.X,b.End.X) &&
+                    Near(a.End.Y,b.End.Y) && Near(a.Radius,b.Radius) && Near(a.Width,b.Width) &&
+                    Near(a.Degrees,b.Degrees) && Near(a.Depth,b.Depth) && Near(a.Web,b.Web)).All(v=>v) &&
                 Bores.Length==other.Bores.Length && Bores.Zip(other.Bores,(a,b)=>Near(a.X,b.X) && Near(a.Y,b.Y)
                     && SameSize(a.Size,b.Size)).All(v=>v) &&
                 Sites.Length==other.Sites.Length && Sites.Zip(other.Sites,(a,b)=>a.Type==b.Type &&

@@ -35,6 +35,10 @@ internal static class LayerRecordCases {
         assert(!lh.Matches(rh) && Read(lh)!=Read(rh),
             "left and right threads must differ even with identical pilot and revision");
         var record=Read(plate);
+        // Frozen digest generated from the pre-arc Layers/1 fixture.
+        assert(ScheduleSeal.Digest(record)=="v1-2F4F0A2932B3E9853D2CADE634BBCBE5658D072DEA2E90AEBE7519D8AD462AD1",
+            "existing slot and stepped bore seal survives the arc-slot extension");
+        ArcSeal(assert);
         assert(record==Read(Fixture(true,1e-9)),"record survives reversed traversal and numeric noise");
         assert(record!=Read(Fixture(dx:1)) && record!=Read(Fixture(rear:true)) &&
             record!=Read(Fixture(depth:6)),"same slot size, changed station, face or web");
@@ -48,5 +52,30 @@ internal static class LayerRecordCases {
             "delimiters in design fields");
         try{LayerRecord.Create(plate," ",null,14,2);assert(false,"empty config");}
         catch(InvalidDataException ex){assert(ex.Message.StartsWith("G73 "),"reject missing configuration");}
+    }
+    static void ArcSeal(Action<bool,string> assert){
+        LayeredPlate Plate(double x=75,double y=60,double start=330,double sweep=110,
+                           double width=8,double radius=40,double depth=15,bool reverse=false){
+            var walls=ArcSlotCases.Sample(new Point(x,y),radius,width,start,sweep,depth);
+            var area=radius*width*sweep*Math.PI/180+Math.PI*width*width/4;
+            var arc=new ArcSlotProfile(depth,0,depth,area,area,area*depth,reverse?walls.Reverse().ToArray():walls);
+            return LayeredPlate.FromArc(160,120,depth,160*120*depth-arc.Area*depth,arc);
+        }
+        string Record(LayeredPlate p)=>LayerRecord.Create(p,"A",null,9,2);
+        var original=Plate();
+        string stored=Record(original);
+        var review=new LayeredReview(original.ArcSlots.Single());
+        assert(review.Form=="圆弧槽" && review.Location=="圆心 75 / 60" && review.Faces=="贯穿，板厚 15" &&
+            review.Web=="—" && review.Section=="主视、侧视" &&
+            new[]{"分布 R40","槽宽 8","起角 330°","逆时针 110°","终角 80°"}.All(review.Size.Contains),
+            "TC-SLOT-02 review shows stock-local origin, centreline arc, direction, width and through depth");
+        assert(stored.StartsWith("Layers/2|") && stored==Record(Plate(reverse:true,x:75+1e-9)) &&
+            Record(Plate(start:0))==Record(Plate(start:360-1e-9)),
+            "arc seals survive wall order, coordinate noise and the zero crossing");
+        foreach(var changed in new[]{Plate(x:76),Plate(y:61),Plate(start:331),Plate(sweep:111),
+            Plate(width:8.2),Plate(radius:41),Plate(depth:16),Plate(start:80,sweep:250)}){
+            assert(!original.Matches(changed) && ScheduleSeal.Digest(Record(changed))!=ScheduleSeal.Digest(stored),
+                "reject stale arc centre, bearing, sweep, width, radius, depth or complementary trim");
+        }
     }
 }

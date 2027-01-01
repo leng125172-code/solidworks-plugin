@@ -17,8 +17,8 @@ namespace SWOffline {
         // Create ONLY the starting SLDDRW. The installed command owns every
         // subsequent edit and export. No changes to the source after SaveAs.
         void PreparePlateInput(ref IModelDoc2 input,IModelDoc2 part,string path,string template,string format,string id,bool conflict=false,double bm02Stock=15){
-            bool bm02=id=="bm02",seedWidth=id!="h13";
-            double width=bm02?250:120,height=bm02?150:90;
+            bool arcSlot=id=="arcslot",bm02=id=="bm02",seedWidth=id!="h13";
+            double width=arcSlot?160:bm02?250:120,height=arcSlot?120:bm02?150:90;
             var seed=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFiles),
                 "SWPlateAssistant","templates.json");
             var store=new ProfileStore(Probe.ProfilePath());
@@ -46,7 +46,15 @@ namespace SWOffline {
             }
             IView main;
             SheetPlan plan=null;
-            if(seedWidth){
+            if(arcSlot){
+                Check(store.UsingSeed && !conflict,"arcslotInputProfile");
+                var layoutArc=LayeredSheet.Choose(width,height,15,false,profile.widthMm,profile.heightMm,profile.Zones(),
+                    profile.autoScale,profile.scaleNumerator/profile.scaleDenominator);
+                plan=SheetPlan.FromLayered(layoutArc);
+                main=Add(1,plan.X*.001,plan.Y*.001,plan.Scale);
+                PlateViews.ShowSideEdges(Add(4,plan.SideX*.001,plan.Y*.001,plan.Scale));
+                PlateViews.SetIsoLines(Add(7,plan.IsoX*.001,plan.IsoY*.001,plan.IsoScale),profile.isoHiddenLines);
+            }else if(seedWidth){
                 // Seed the existing drawing with the production plate layout and a
                 // single overall width. The installed command must retain the three views.
                 var body=(IBody2)((object[])((IPartDoc)part).GetBodies2(0,false)).Single();
@@ -78,7 +86,7 @@ namespace SWOffline {
             var edges=Visible(main);
             var datum=new[]{PlateBorder(edges,0,0),PlateBorder(edges,1,0)};
             var far=new[]{PlateBorder(edges,0,width),PlateBorder(edges,1,height)};
-            var rims=BoreReader.Openings(Holes(edges),BoreReader.Read(main));
+            var rims=arcSlot?null:BoreReader.Openings(Holes(edges),BoreReader.Read(main));
             double seedX=.170,seedY=.110;
             if(seedWidth){
                 var bounds=new ViewEnvelope(main);
@@ -89,7 +97,13 @@ namespace SWOffline {
                 seedX=plan.X*.001;
                 seedY=Math.Max(((double[])main.GetOutline())[1]-.028,(plan.Y-height*.5*plan.Scale-33)*.001);
             }
-            Check(rims.Length==(bm02 && !conflict?2:seedWidth?1:12) && PlateCoordinates.Fill(app,doc,main,0,datum[0],rims,seedX,seedY,profile.widthMm-10,
+            if(arcSlot){
+                var solid=(IBody2)((object[])((IPartDoc)part).GetBodies2(0,false)).Single();
+                var arc=LayeredReader.Read(app,solid).ArcSlots.Single();
+                var arcRims=new LayeredRims(main,LayeredReader.Bounds(solid,-1),15);
+                Check(PlateCoordinates.Fill(app,doc,main,0,arcRims.Datum(0),arcRims.ArcSlot(app,arc).Inner,
+                    seedX,seedY,profile.widthMm-10,profile.clearanceMm,strictEdges:true)=="created",id+"InputX");
+            }else Check(rims.Length==(bm02 && !conflict?2:seedWidth?1:12) && PlateCoordinates.Fill(app,doc,main,0,datum[0],rims,seedX,seedY,profile.widthMm-10,
                     profile.clearanceMm,datumEdges:datum,farEdges:far)=="created",id+"InputX");
             doc.ClearSelection2(true);
             int err=0,warn=0;
@@ -114,10 +128,10 @@ namespace SWOffline {
         }
 
         string[] PlateAnchors(IModelDoc2 doc,string id,out string measuredX,bool conflict=false){
-            bool bm02=id=="bm02",seedWidth=id!="h13";
+            bool arcSlot=id=="arcslot",bm02=id=="bm02",seedWidth=id!="h13";
             var layout=new PlateViews((IDrawingDoc)doc,allowSections:seedWidth && (!bm02 || (facts.TryGetValue("bm02Bound",out var bound) && bound=="tap-depth-2")));
             var x=PlateCoordinates.Axis(layout.Main,0);
-            var expectedX=conflict?new[]{0d,35}:bm02?new[]{0d,35,90}:seedWidth?new[]{0d,id=="h07"?75d:105d}:new[]{0d,15,45,75,105,120};
+            var expectedX=conflict?new[]{0d,35}:bm02?new[]{0d,35,90}:seedWidth?new[]{0d,arcSlot || id=="h07"?75d:105d}:new[]{0d,15,45,75,105,120};
             var values=x.Select(d=>BoreGeometry.Mm(d.GetDimension2(0).SystemValue)).ToArray();
             Check(values.SequenceEqual(expectedX) && x.All(d=>!d.GetOverride() &&
                 !((IAnnotation)d.GetAnnotation()).IsDangling()),id+"ExistingX");
@@ -127,7 +141,7 @@ namespace SWOffline {
             // checked separately by InspectH07, including after reopening.
             if(seedWidth){
                 var edgeWidth=PlateCoordinates.All(layout.Main).Single(d=>!d.IsHoleCallout() &&
-                    BoreGeometry.Mm(d.GetDimension2(0).SystemValue)==(bm02?250:120));
+                    BoreGeometry.Mm(d.GetDimension2(0).SystemValue)==(arcSlot?160:bm02?250:120));
                 Check(!edgeWidth.GetOverride() && !((IAnnotation)edgeWidth.GetAnnotation()).IsDangling(),id+"ExistingWidth");
                 x.Add(edgeWidth);
             }

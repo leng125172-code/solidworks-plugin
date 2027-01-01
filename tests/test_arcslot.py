@@ -1,0 +1,97 @@
+"""Reject invalid TC-SLOT-02 installed menu receipts without CAD or file transfers."""
+from hashlib import sha256
+import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+from check_arcslot import check_words
+from check_engineer import verify_product
+from check_installed_h07 import BY_MODE, check_files
+
+
+ROOT=Path(__file__).resolve().parents[1]
+
+
+class ArcSlotMenu(unittest.TestCase):
+    def receipt(self,drawing):
+        mode='engarcslotdrawing' if drawing else 'engarcslotpart'
+        trial=dict(stage='passed',commandIds='51,52,53',fixtureId='c'*32,draftPair='saved',
+                   entryPoint='SLDDRW' if drawing else 'SLDPRT',arcslotReopened='3',arcslotSource='unchanged',
+                   arcslotReviewButton='available',arcslotDelivery='SLDDRW+PDF',arcslotFormats='default',
+                   arcslotSheetMm='210x297',arcslotDatumPrompt='verified',arcslotSavePrompt='verified')
+        if drawing:
+            trial.update(arcslotInput='unchanged',arcslotInitial='3/0/0',arcslotKeptX='0,75',
+                         arcslotRepeat='unchanged',arcslotOpenLock='absent')
+        for name,key in BY_MODE[mode].items():
+            trial[key]=sha256(name.encode()).hexdigest()
+        for prefix in ('arcslotWork','arcslotSaved'):
+            trial.update({prefix+k:v for k,v in dict(X='0,75',Y='0,40,60',Views='3',
+                          Marks='R40/8/110/330/Through',References='verified').items()})
+        return dict(mode=mode,runId='a'*32,status='passed',phase='done',revision='29.5.1',
+                    engineerHash='A'*64,probeHash='B'*64,installModule=True,preloaded=False,
+                    loaded=True,unloaded=True,exitRequested=True,closed=True,exitOk=True,probeCleanup=True,
+                    beforeUnload=0,beforeClose=0,remaining=0,exitCode=0,loadCode=0,unloadCode=0,
+                    errorReport=False,eventCheck='clear',monitorCorePercent=2,monitorsBefore=0,
+                    remainingPids=[],monitorPids=[],observationSeconds=10,commandIds='51,52,53',
+                    detachedAt='2026-12-31T00:00:00+08:00',closeMethod='WM_CLOSE',inputPolicy='dedicated-win10',
+                    moduleBeforeLoad=False,templateHash='C'*64,arcslotFilesVerified=True,trial=trial)
+
+    def test_receipts(self):
+        for drawing in (False,True):
+            row=self.receipt(drawing)
+            def verify(d):
+                verify_product(d,row['mode'],'A'*64)
+            verify(row)
+            for key in row['trial']:
+                invalid=row['trial'].copy()
+                del invalid[key]
+                with self.subTest(key=key),self.assertRaises(ValueError):
+                    verify(dict(row,trial=invalid))
+            for key,value in dict(arcslotWorkMarks='R44/8/110/330/Through',arcslotSavedY='0,60',
+                                  arcslotSavedMarks='R40/8/250/330/Through',arcslotInput='changed',
+                                  arcslotRepeat='wrong',arcslotDiscard='clean',arcslotCheck='S25',h07Bound='H07',
+                                  arcslotDrawingSha256=row['trial']['partHash']).items():
+                with self.subTest(key=key),self.assertRaises(ValueError):
+                    verify(dict(row,trial={**row['trial'],key:value}))
+            for key,value in dict(arcslotFilesVerified=1,probeHash='A'*64,beforeRegister=0,
+                                  templateHash='',remainingPids=[1],moduleBeforeLoad=True).items():
+                with self.subTest(key=key),self.assertRaises(ValueError):
+                    verify({**row,key:value})
+
+    def test_driver_receipt(self):
+        code=(ROOT/'sw.sh').read_text().split("<<'PYTHON'\n",1)[1].split('\nPYTHON\n',1)[0]
+        with TemporaryDirectory() as tmp:
+            path=Path(tmp)/'receipt.json'
+            for drawing in (False,True):
+                row=self.receipt(drawing)
+                for valid in (True,False):
+                    if not valid:
+                        row['trial']['arcslotSavedReferences']='unverified'
+                    path.write_text(json.dumps(row))
+                    run=subprocess.run([sys.executable,'-B','-',str(path),row['mode'],row['runId'],'win10'],
+                                       cwd=ROOT,input=code,text=True,capture_output=True,timeout=10)
+                    self.assertEqual(valid,run.returncode==0,run.stderr)
+
+    def test_files(self):
+        for drawing in (False,True):
+            row=self.receipt(drawing)
+            with TemporaryDirectory() as tmp:
+                root=Path(tmp)
+                for name in BY_MODE[row['mode']]:
+                    (root/name).parent.mkdir(exist_ok=True)
+                    (root/name).write_bytes(name.encode())
+                check_files(root,row['trial'],row['mode'])
+                (root/'demo.SLDPRT').write_bytes(b'changed')
+                with self.assertRaises(ValueError):
+                    check_files(root,row['trial'],row['mode'])
+
+    def test_printed(self):
+        words=[('R40',(10,15,18,19)),('110°',(20,25,30,29)),('8',(30,35,33,39)),('贯穿',(34,35,40,39))]
+        check_words(words)
+        for bad in (words[1:],words+words[:1],words+[('A-A',(1,2,3,4))],
+                    words[:-1]+[('贯穿',(50,65,70,69))],[('R36',(10,15,18,19))]+words[1:]):
+            with self.assertRaises(ValueError):
+                check_words(bad)

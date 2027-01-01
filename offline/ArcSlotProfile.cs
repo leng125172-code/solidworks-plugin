@@ -9,6 +9,10 @@ namespace SWOffline.Layout {
     // Start to End follows the actual trimmed rails counterclockwise, even
     // across 0 degrees or for a sweep greater than 180 degrees.
     internal sealed class ArcSlotProfile {
+        // A three-point angle cannot distinguish a reflex sector without
+        // further evidence. Reject it before starting a working drawing.
+        internal bool CanMarkSector=>Type==SlotProfile.Kind.Through && Degrees>0 && Degrees<180-1e-6;
+
         internal sealed class Wall {
             internal readonly Edge[] Lower,Upper;
             internal readonly double Area;

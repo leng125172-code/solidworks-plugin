@@ -29,6 +29,41 @@ namespace SWOffline.Layout {
                 return On(p) && Math.Abs(Math.Abs(p[5])-1)<1e-8;
             }).ToArray();
         }
+        internal sealed class ArcRims {
+            internal readonly ArcSlotProjection Plan;
+            internal readonly IEdge[] Inner,Outer,Start,End;
+            internal readonly IVertex InnerStart,OuterStart,OuterEnd,InnerEnd;
+
+            internal ArcRims(ISldWorks app,ArcSlotProfile slot,IEdge[] source,Edge[] segments){
+                Plan=new ArcSlotProjection(slot,segments);
+                IEdge[] Chain(ArcSlotProjection.Chain chain)=>chain.Pieces.Select(i=>source[i]).ToArray();
+                Inner=Chain(Plan.Inner);Outer=Chain(Plan.Outer);Start=Chain(Plan.Start);End=Chain(Plan.End);
+                IVertex Vertex((int Index,bool Start) p)=>(IVertex)(p.Start?
+                    source[p.Index].GetStartVertex():source[p.Index].GetEndVertex());
+                IVertex Contact((int,bool) rail,(int,bool) cap){
+                    var a=Vertex(rail);var b=Vertex(cap);
+                    if(a==null || b==null || app.IsSame(a,b)!=1)
+                        throw new InvalidDataException("S24 圆弧槽相切位置缺少唯一共享顶点。");
+                    return a;
+                }
+                InnerStart=Contact(Plan.Inner.A,Plan.Start.A);
+                OuterStart=Contact(Plan.Outer.A,Plan.Start.B);
+                InnerEnd=Contact(Plan.Inner.B,Plan.End.A);
+                OuterEnd=Contact(Plan.Outer.B,Plan.End.B);
+            }
+        }
+        internal ArcRims ArcSlot(ISldWorks app,ArcSlotProfile slot){
+            // Only the dedicated single-slot route can require full rim coverage.
+            // Ordinary window/slot checks retain their stricter quarter-turn rules.
+            var segments=curves.Select(e=>{
+                var c=(ICurve)e.GetCurve();
+                var t=e.GetCurveParams3();
+                var midpoint=XY((double[])c.Evaluate2((t.UMinValue+t.UMaxValue)/2,0));
+                return new Edge(XY(Pos(e.GetStartVertex())),XY(Pos(e.GetEndVertex())),
+                    XY((double[])c.CircleParams),0,midpoint);
+            }).ToArray();
+            return new ArcRims(app,slot,curves,segments);
+        }
         internal IEdge[] Arc(Edge expected){
             var pieces=curves.Where(e=>{
                 var p=(double[])((ICurve)e.GetCurve()).CircleParams;

@@ -441,7 +441,7 @@ namespace SWOffline.Layout {
                 var arrow=((IAnnotation)pair.Note.GetAnnotation()).GetLeaderPointsAtIndex(0) as double[];
                 if(rims==null || !rims.Leader(bore,arrow,out _,out _,out _))
                     throw new InvalidDataException($"H48 X={bore.X} Y={bore.Y} 组合孔箭头未落在加工面外圆。");
-                var mark=new Mark(pair.Mouth,DisplayReader.ReadNote(pair.Note));
+                var mark=new Mark(pair.Mouth,pair.Read());
                 if(mark.Review.Count!=0 || rims?.Hit(bore.X,bore.Y,mark.Lines)!=null)
                     throw new InvalidDataException($"H48 X={bore.X} Y={bore.Y} 组合孔引线或显示需复核。");
             }

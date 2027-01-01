@@ -104,6 +104,7 @@ namespace SWOffline {
         // Called only after the native section witnesses and exact counts pass.
         // Only the verified vertex-to-stock references may use rounded values.
         static System.Collections.Generic.Dictionary<string,double> LayerReferences(PlateViews views,LayeredPlate plate){
+            if(plate.ArcSlots.Length==1)return ArcSlotMarks.RadiusReferences(views,plate.ArcSlots[0]);
             if(!plate.Bores.Any(b=>b.Size.NeedsSection))return null;
             var values=new System.Collections.Generic.Dictionary<string,double>(StringComparer.Ordinal);
             foreach(var v in views.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView))

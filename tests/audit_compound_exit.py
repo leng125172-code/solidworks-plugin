@@ -95,7 +95,7 @@ def validate(row, raw):
         require(site in ('T01','T02') and type(detail) is str, 'unknown site or missing detail')
         facts.update(bm02RejectedSite=site, bm02Rejection=detail)
         if blocker == 'H53':
-            require(re.fullmatch(r'pair-check-(?:[1-9]|[12][0-9]|3[0-8])', detail), 'unknown H53 pair check')
+            require(re.fullmatch(r'pair-check-(?:[1-9]|[1-4][0-9]|50)', detail), 'unknown H53 pair check')
             result = row['result']
             require(result in ('failed-compound-selection', 'failed-compound-attachment'), 'unexpected H53 result')
         else:

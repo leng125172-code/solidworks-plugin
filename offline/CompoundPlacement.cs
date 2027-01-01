@@ -75,7 +75,7 @@ namespace SWOffline.Layout {
             Footprint outline,double w,double h,double gap,SheetZones zones,
             ViewEnvelope[] neighbors,Func<IList<Footprint>,bool> hitsRim,Action afterMove,Action<Footprint> measure){
             var rejected=new List<CalloutPlacement.Obstacle>();
-            var result=CalloutPlacement.Search(doc,pair.Mouth,pair.Note,fixedItems,
+            var result=CalloutPlacement.Search(doc,pair.Mouth,pair,fixedItems,
                 outline,w,h,gap,out _,zones,neighbors,hitsRim,true,otherNotes,rejected.Add,afterMove,measure);
             if(result==CalloutPlacement.Result.NeedsReview){
                 string reasons=String.Join("、",rejected.GroupBy(x=>x).OrderByDescending(g=>g.Count())

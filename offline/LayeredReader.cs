@@ -121,7 +121,9 @@ namespace SWOffline.Layout {
                 "临时毛坯差集失败，请核对实体。");
             if(arcSlots.HasMouth){
                 var measured=ArcSlotReader.ReadCuts(arcSlots,result.Cast<IBody2>().ToArray(),min,size);
-                throw new InvalidDataException(ArcSlotRoute.Review(measured));
+                if(result.Length!=1 || measured.Length!=1 || !measured[0].CanMarkSector)
+                    throw new InvalidDataException(ArcSlotRoute.Review(measured));
+                return LayeredPlate.FromArc(size[0]*1000,size[1]*1000,size[2]*1000,volume,measured[0]);
             }
             var cuts=new List<LayeredPlate.Void>();
             var bores=new List<BoreGeometry>();

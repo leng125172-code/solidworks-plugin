@@ -8,7 +8,7 @@ host=${SW_TEST_HOST:-win10}
 if [[ ("$1" == engh13part || "$1" == engh13drawing || "$1" == engh13change) && "$host" != win10 ]]; then
    echo 'Installed H13 requires the dedicated Win10 desktop' >&2; exit 2
 fi
-if [[ ("$1" == engassembly || "$1" =~ ^engbm02conflict(drawing)?$ || "$1" =~ ^engbm02(tap|lh|fine|depth|thin|compound|suppressed)?(part|drawing)$ || "$1" =~ ^engh(07|08|12)(part|drawing)$) && ( "$host" != win10 || -n ${SW_H13_PROFILE_SHA256:-} ) ]]; then
+if [[ ("$1" == engassembly || "$1" =~ ^engarcslot(part|drawing)$ || "$1" =~ ^engbm02conflict(drawing)?$ || "$1" =~ ^engbm02(tap|lh|fine|depth|thin|compound|suppressed)?(part|drawing)$ || "$1" =~ ^engh(07|08|12)(part|drawing)$) && ( "$host" != win10 || -n ${SW_H13_PROFILE_SHA256:-} ) ]]; then
    echo 'Installed trial requires dedicated Win10 and factory defaults' >&2; exit 2
 fi
 cd "$(dirname "$0")"
@@ -44,12 +44,12 @@ capture_trial() {
 import json,sys,re,os
 with open(sys.argv[1],encoding='utf-8-sig') as file:
     result=json.load(file)
-installed_mode=re.fullmatch(r'engh(?:07|08|12|13)(?:part|drawing)|engh13change|engbm02conflict(?:drawing)?|engbm02(?:tap|lh|fine|depth|thin|compound|suppressed)?(?:part|drawing)',sys.argv[2])
+installed_mode=re.fullmatch(r'engarcslot(?:part|drawing)|engh(?:07|08|12|13)(?:part|drawing)|engh13change|engbm02conflict(?:drawing)?|engbm02(?:tap|lh|fine|depth|thin|compound|suppressed)?(?:part|drawing)',sys.argv[2])
 def installed_delivery(data):
     trial=data.get('trial')
     if not isinstance(trial,dict):
         return False
-    site='bm02' if sys.argv[2].startswith('engbm02') else sys.argv[2][3:6]
+    site='arcslot' if sys.argv[2].startswith('engarcslot') else 'bm02' if sys.argv[2].startswith('engbm02') else sys.argv[2][3:6]
     for key in data.keys() | trial.keys():
         match=re.match(r'^(?:h|bm)[0-9]+',key,re.I)
         if match and match[0]!=site:
@@ -59,7 +59,15 @@ def installed_delivery(data):
                   draftPair='saved',h13Delivery='SLDDRW+PDF',h13Reopened='3',h13Source='unchanged')
     digests=['h13PdfSha256','h13DrawingSha256','partHash']
     conflict=sys.argv[2] in ('engbm02conflict','engbm02conflictdrawing')
-    if conflict:
+    if site=='arcslot':
+        sys.path.insert(0,'tests')
+        from check_arcslot import verify_delivery
+        verify_delivery(data,sys.argv[2])
+        expected={}
+        digests=['partHash','arcslotPdfSha256','arcslotDrawingSha256']
+        if sys.argv[2].endswith('drawing'):
+            digests.append('arcslotInputSha256')
+    elif conflict:
         expected=dict(stage='passed',entryPoint='SLDPRT',bm02ConflictInput='35/30/20/M12',
                       bm02DatumPrompt='verified',bm02ConflictCode='H20',bm02ConflictSite='35/30',
                       bm02ConflictDelivery='none',bm02ConflictDocuments='1',bm02Source='unchanged')
@@ -289,11 +297,11 @@ case "$1" in
    fi ;;
 
 
- engmenu|engassembly|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engbm02conflict|engbm02conflictdrawing|engbm02part|engbm02suppressedpart|engbm02suppresseddrawing|engbm02lhpart|engbm02lhdrawing|engbm02finepart|engbm02finedrawing|engbm02depthpart|engbm02depthdrawing|engbm02thinpart|engbm02thindrawing|engbm02compoundpart|engbm02compounddrawing|engbm02tappart|engbm02drawing|engbm02tapdrawing|engh07part|engh07drawing|engh08part|engh08drawing|engh12part|engh12drawing|engh13part|engh13drawing|engh13change|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test)
+ engmenu|engassembly|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engbm02conflict|engbm02conflictdrawing|engbm02part|engbm02suppressedpart|engbm02suppresseddrawing|engbm02lhpart|engbm02lhdrawing|engbm02finepart|engbm02finedrawing|engbm02depthpart|engbm02depthdrawing|engbm02thinpart|engbm02thindrawing|engbm02compoundpart|engbm02compounddrawing|engbm02tappart|engbm02drawing|engbm02tapdrawing|engarcslotpart|engarcslotdrawing|engh07part|engh07drawing|engh08part|engh08drawing|engh12part|engh12drawing|engh13part|engh13drawing|engh13change|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test)
    capture_trial "$1" ;;
  status|remove)
    sshcmd "powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\\Local\\SWOffline\\task.ps1 $1" | tee "reports/$1.log" ;;
- *) echo "usage: ./sw.sh build|engineer|engmenu|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engbm02conflict|engbm02conflictdrawing|engbm02part|engbm02suppressedpart|engbm02suppresseddrawing|engbm02lhpart|engbm02lhdrawing|engbm02finepart|engbm02finedrawing|engbm02depthpart|engbm02depthdrawing|engbm02thinpart|engbm02thindrawing|engbm02compoundpart|engbm02compounddrawing|engbm02tappart|engbm02drawing|engbm02tapdrawing|engh07part|engh07drawing|engh08part|engh08drawing|engh12part|engh12drawing|engh13part|engh13drawing|engh13change|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test|status|remove"; exit 2;;
+ *) echo "usage: ./sw.sh build|engineer|engmenu|engcoordgap|engrepeat|engtitlesave|engtitleload|engbundle|engholes|engtemplate|engclose|engxspace|engspace|engmissingdim|engblock|engreview|engstepped|engpanel|engpartpanel|engslots|engsave|engload|review|titleblock|titlesave|titleload|fontprobe|a4auto|a4part|profilesave|profileload|precision|largepart|frompart|views|partpanel|partwindow|panel|window|partslots|missingdim|slotguard|closeslot|tripleslot|parallelslot|offsetslot|dualslot|slotmix|slots|stepcontrol|stepload|stepcancel|stepcopy|stepcoords|stepnotes|stepdrain|steppending|steppreview|stepreopen|stepexit|stepped|bores|h13|engbm02conflict|engbm02conflictdrawing|engbm02part|engbm02suppressedpart|engbm02suppresseddrawing|engbm02lhpart|engbm02lhdrawing|engbm02finepart|engbm02finedrawing|engbm02depthpart|engbm02depthdrawing|engbm02thinpart|engbm02thindrawing|engbm02compoundpart|engbm02compounddrawing|engbm02tappart|engbm02drawing|engbm02tapdrawing|engarcslotpart|engarcslotdrawing|engh07part|engh07drawing|engh08part|engh08drawing|engh12part|engh12drawing|engh13part|engh13drawing|engh13change|holes|coordgap|teeslot|partteeslot|dovetail|partdovetail|deepchannel|partdeepchannel|crosschannel|partcrosschannel|layered|partlayered|layeredpair|partlayeredpair|draftonly|mixed|dense|drawing|baseline|sysclose|syscom|systest|com|test|status|remove"; exit 2;;
 esac
 exit $?
 }

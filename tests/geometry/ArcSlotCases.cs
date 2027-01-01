@@ -23,7 +23,7 @@ internal static class ArcSlotCases {
         var top=new[]{Reverse(Trim(c,r,start,stop))};
         return new Wall(bottom,top,r*Rad*(stop-start)*depth);
     }
-    static Wall[] Sample(Point c,double r,double w,double from,double sweep,double depth){
+    internal static Wall[] Sample(Point c,double r,double w,double from,double sweep,double depth){
         var to=from+sweep;
         return new[]{
             Face(c,r-w/2,from,to,depth),
@@ -48,6 +48,38 @@ internal static class ArcSlotCases {
         assert(actual.Type==Kind.Through && Near(15,actual.Depth) && NearPoint(origin,actual.Center) &&
             Near(40,actual.Radius) && Near(8,actual.Width) && Near(330,actual.StartDegrees) && Near(110,actual.Degrees),
             "TC-SLOT-02 measured STEP through arc slot radius, width and 0 degree crossing");
+        void Projection(ArcSlotProfile s,Edge[] edges){
+            var p=new ArcSlotProjection(s,edges);
+            Point Endpoint((int Index,bool Start) end)=>end.Start?edges[end.Index].A:edges[end.Index].B;
+            var along=Direction(s.StartDegrees);
+            var exit=Direction(s.StartDegrees+s.Degrees);
+            assert(NearPoint(Endpoint(p.Inner.A),s.Start-along*(s.Width/2)) &&
+                NearPoint(Endpoint(p.Outer.A),s.Start+along*(s.Width/2)) &&
+                NearPoint(Endpoint(p.Inner.B),s.End-exit*(s.Width/2)) &&
+                NearPoint(Endpoint(p.Outer.B),s.End+exit*(s.Width/2)),
+                "arc-slot rail ends must be actual contact vertices, never STEP seams");
+            assert(NearPoint(Endpoint(p.Start.A),Endpoint(p.Inner.A)) && NearPoint(Endpoint(p.Start.B),Endpoint(p.Outer.A)) &&
+                NearPoint(Endpoint(p.End.A),Endpoint(p.Inner.B)) && NearPoint(Endpoint(p.End.B),Endpoint(p.Outer.B)) &&
+                NearPoint(p.Bisector,Direction(s.StartDegrees+s.Degrees/2)),"arc-slot oriented caps and sector");
+        }
+        var drawn=measured.SelectMany(w=>w.Upper).Reverse().ToArray();
+        Projection(actual,drawn);
+        Projection(actual,measured.SelectMany(w=>w.Lower).Select(Reverse).ToArray());
+        assert(new ArcSlotProjection(actual,drawn).PhaseAxis==1 && Near(actual.Start.Y,40),"arc-slot phase ordinate");
+        void RejectDrawing(Edge[] edges){
+            try{new ArcSlotProjection(actual,edges);}
+            catch(InvalidDataException){assert(true,"arc-slot projected mismatch rejected");return;}
+            assert(false,"arc-slot invalid projection accepted");
+        }
+        RejectDrawing(drawn.Skip(1).ToArray());
+        RejectDrawing(drawn.Concat(drawn.Take(1)).ToArray());
+        RejectDrawing(drawn.Select((e,i)=>i==0?new Edge(e.A,e.B,e.Center,0,e.Center*2-e.Mid):e).ToArray());
+        RejectDrawing(drawn.Concat(new[]{Trim(origin,36,120,155)}).ToArray());
+        RejectDrawing(drawn.Concat(new[]{Trim(new Point(30,15),4,55,75)}).ToArray());
+        assert(ArcSlotProjection.RadiusText(new[]{"R","40"},.04) && ArcSlotProjection.RadiusText(new[]{"R40.00"},.04) &&
+            !ArcSlotProjection.RadiusText(new[]{"R4","0"},.04) && !ArcSlotProjection.RadiusText(new[]{"R44"},.04) &&
+            !ArcSlotProjection.RadiusText(new[]{"40"},.04) && !ArcSlotProjection.RadiusText(new[]{"R40°"},.04),
+            "arc-slot radius requires a single model-linked value and a radius prefix");
         Circle RimCircle(double[] row){
             var delta=At(row,2)-At(row,8);
             return new Circle(At(row,8),Math.Sqrt(delta.Dot(delta)));
@@ -90,6 +122,7 @@ internal static class ArcSlotCases {
             var walls=Sample(origin,40,8,a,sweep,depth);
             var area=Area(40,8,sweep);
             var slot=new ArcSlotProfile(15,levels.Item1,levels.Item2,area,area,area*depth,walls.Reverse().ToArray());
+            Projection(slot,walls.SelectMany(w=>w.Lower).Reverse().ToArray());
             if(a==330 && sweep==110 && slot.Type!=Kind.Through){
                 if(slot.Type==Kind.FrontBlind){
                     var note=ArcSlotRoute.Review(oneFace.Match(new[]{slot}));
@@ -116,6 +149,31 @@ internal static class ArcSlotCases {
         var split=new[]{sample[3],Face(origin,36,330,375,15),sample[1],sample[2],Face(origin,36,375,440,15)};
         var joined=new ArcSlotProfile(15,0,15,cap,cap,cap*15,split);
         assert(joined.InnerWalls.SequenceEqual(new[]{1,4}) && Near(joined.Degrees,110),"cylindrical seam split across faces");
+        LayeredPlate Stock(ArcSlotProfile arc,double w=160,double h=120,double extra=0)=>
+            LayeredPlate.FromArc(w,h,15,w*h*15-arc.Area*15-extra,arc);
+        var arcPlate=Stock(actual);
+        assert(arcPlate.Matches(Stock(joined)) && !arcPlate.NeedsBack && arcPlate.ArcSlots.Length==1 &&
+            arcPlate.Sites.Length==0 && arcPlate.Bores.Length==0 && LayeredSections.Read(arcPlate).Length==0,
+            "one measured through arc slot survives a seam change without invented openings or sections");
+        ArcSlotProfile Profile(Point c,double radius,double width,double from,double sweep,double depth=15){
+            double area=Area(radius,width,sweep);
+            return new ArcSlotProfile(15,0,depth,area,area,depth*area,Sample(c,radius,width,from,sweep,depth));
+        }
+        assert(actual.CanMarkSector && !Profile(origin,40,8,0,180).CanMarkSector &&
+            !Profile(origin,40,8,80,250).CanMarkSector && !Profile(origin,40,8,330,110,12).CanMarkSector,
+            "do not create a working drawing for blind, semicircular or reflex slots");
+        foreach(var other in new[]{Profile(origin+new Point(.2,0),40,8,330,110),Profile(origin,40.1,8,330,110),
+            Profile(origin,40,7.9,330,110),Profile(origin,40,8,331,110),Profile(origin,40,8,330,111)})
+            assert(!arcPlate.Matches(Stock(other)),"arc slot edit must invalidate the confirmed geometry");
+        foreach(var rejected in new Func<LayeredPlate>[]{()=>Stock(actual,extra:.02),()=>Stock(actual,w:119),
+            ()=>Stock(Profile(origin,40,8,330,110,12)),()=>Stock(Profile(origin,40,8,5,200),h:100),
+            ()=>LayeredPlate.FromArc(160,120,15,100,null),()=>Stock(actual,h:double.NaN)}){
+            bool stopped=false;
+            try{rejected();}catch(InvalidDataException){stopped=true;}
+            assert(stopped,"arc plate rejects unaccounted cuts, insufficient stock and missing through evidence");
+        }
+        assert(Stock(Profile(new Point(20,60),40,8,330,110)).ArcSlots.Length==1,
+            "untrimmed parent circle may extend past stock while the whole slot remains internal");
 
         void Reject(string name,Wall[] walls,double low=0,double high=15,double? area=null,double? volume=null){
             try{new ArcSlotProfile(15,low,high,area??cap,area??cap,volume??(area??cap)*(high-low),walls);}

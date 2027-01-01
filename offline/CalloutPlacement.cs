@@ -13,12 +13,12 @@ namespace SWOffline.Layout {
         static Obstacle DisplayIssue(Mark m)=>m.Review.Contains("unsupported-note-extent") ||
             m.Review.Contains("missing-note-extent")?Obstacle.Extent:
             m.Review.Any(x=>x.Contains("line"))?Obstacle.Line:Obstacle.Display;
-        static Mark Read(IDisplayDimension d,INote note)=>
-            new Mark(d,note==null?DisplayReader.Read(d):DisplayReader.ReadNote(note));
+        static Mark Read(IDisplayDimension d,CompoundNotes.Pair note)=>
+            new Mark(d,note==null?DisplayReader.Read(d):note.Read());
         static IEnumerable<(Mark mark,bool hole)> Anchors(IList<IDisplayDimension> others,
             IList<CompoundNotes.Pair> compounds){
             foreach(var other in others)yield return (Read(other,null),other.IsHoleCallout());
-            if(compounds!=null)foreach(var p in compounds)yield return (Read(p.Mouth,p.Note),true);
+            if(compounds!=null)foreach(var p in compounds)yield return (Read(p.Mouth,p),true);
         }
         static bool Clear(Mark mark,IEnumerable<(Mark mark,bool hole)> others,
                           Footprint view,double w,double h,double gap,SheetZones zones,ViewEnvelope[] neighbors,
@@ -49,15 +49,20 @@ namespace SWOffline.Layout {
             Func<IList<Footprint>,bool> hitsRim=null,bool separateRows=false,IList<CompoundNotes.Pair> compounds=null)=>
             Search(doc,item,null,others,view,w,h,gap,out attempts,zones,neighbors,hitsRim,separateRows,compounds);
 
-        internal static Result Search(IModelDoc2 doc,IDisplayDimension item,INote note,
+        internal static Result Search(IModelDoc2 doc,IDisplayDimension item,CompoundNotes.Pair note,
             IList<IDisplayDimension> others,Footprint view,double w,double h,double gap,out int attempts,
             SheetZones zones,ViewEnvelope[] neighbors,Func<IList<Footprint>,bool> hitsRim,
             bool separateRows,IList<CompoundNotes.Pair> compounds,Action<Obstacle> reject=null,Action afterMove=null,Action<Footprint> measure=null){
             attempts=0;
-            var ann=note==null?(IAnnotation)item.GetAnnotation():(IAnnotation)note.GetAnnotation();
-            string linked=note?.PropertyLinkedText;
+            var ann=note==null?(IAnnotation)item.GetAnnotation():(IAnnotation)note.Note.GetAnnotation();
+            string linked=note?.Linked;
+            var offset=note?.RowOffset()??default;
+            bool Aligned(){
+                var delta=note.RowOffset()-offset;
+                return delta.Dot(delta)<1e-6;
+            }
             bool Attached()=>item.IsHoleCallout() && !ann.IsDangling() &&
-                (note==null || (ann.GetLeaderCount()==1 && !String.IsNullOrEmpty(linked) && note.PropertyLinkedText==linked));
+                (note==null || (ann.GetLeaderCount()==1 && !String.IsNullOrEmpty(linked) && note.Linked==linked && Aligned()));
             if(!Attached()){reject?.Invoke(Obstacle.Reference);return Result.NeedsReview;}
             var initial=Read(item,note);
             var anchors=Anchors(others,compounds).ToArray();

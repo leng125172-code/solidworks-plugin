@@ -57,13 +57,13 @@ namespace SWOffline {
 
         void DraftTrial(IModelDoc2 original,IView view,string source,string folder,bool withNotes,bool multiple,bool stepped=false,bool slot=false,bool previewOnly=false,string control=null){
             int singleIndex=SingleBoreIndex(control);
-            bool singleBore=singleIndex!=0;
+            bool singleBore=singleIndex!=0,arcSlot=ArcSlotMode(control);
             var bm02Kind=Bm02Mode(control);
             bool bm02=bm02Kind!=Bm02Kind.None;
-            bool existingPlate=control=="engh13drawing" || ((singleBore || bm02) && control.EndsWith("drawing",StringComparison.Ordinal));
+            bool existingPlate=control=="engh13drawing" || ((singleBore || arcSlot || bm02) && control.EndsWith("drawing",StringComparison.Ordinal));
             bool exportAll=control=="engh07drawing";
-            string plateId=bm02?"bm02":singleBore?control.Substring(3,3):"h13";
-            bool installedPlate=singleBore || bm02 || existingPlate || control=="engh13part";
+            string plateId=arcSlot?"arcslot":bm02?"bm02":singleBore?control.Substring(3,3):"h13";
+            bool installedPlate=singleBore || arcSlot || bm02 || existingPlate || control=="engh13part";
             const string title="安装板助手 · 出图、补标与另存";
             var root=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline");
             var pid=app.GetProcessID();
@@ -78,8 +78,9 @@ namespace SWOffline {
             string missingLabel=null;
             void Click(string caption)=>ClickKnown(caption,IntPtr.Zero);
             void ClickKnown(string caption,IntPtr confirmed){
+                bool arcStart=arcSlot && caption=="预览尺寸";
                 bool layeredStart=LayeredMode(control) && caption=="预览尺寸";
-                string expectedTitle=layeredStart?"安装板助手 · 槽层复核":title;
+                string expectedTitle=arcStart?"安装板助手 · 圆弧槽复核":layeredStart?"安装板助手 · 槽层复核":title;
                 IntPtr dialog=IntPtr.Zero,button=IntPtr.Zero;
                 // The production command runs on the CAD UI thread before
                 // the corresponding button is available.
@@ -91,16 +92,18 @@ namespace SWOffline {
                     if(dialog!=IntPtr.Zero && (button=FindButton(dialog,caption))!=IntPtr.Zero)break;
                 }
                 try {
-                    if(layeredStart){
+                    if(arcStart || layeredStart){
                         bool recognized=false;
                         if(dialog!=IntPtr.Zero)EnumChildWindows(dialog,(child,state)=>{
                             var text=new System.Text.StringBuilder(512);
                             if(IsWindowVisible(child) && SendMessageTimeout(child,13,new IntPtr(512),text,2,500,out var length)!=IntPtr.Zero &&
-                                text.ToString().Contains("共 10 处结构") && text.ToString().Contains("规划 4 个原生剖视") &&
-                                text.ToString().Contains("在副本预览，复核后另存"))recognized=true;
+                                (arcStart?text.ToString().Contains("共 1 处结构") && text.ToString().Contains("以毛坯 X、Y 最小端为零点") &&
+                                    text.ToString().Contains("起角和终角以 X 正向为 0°"):text.ToString().Contains("共 10 处结构") && text.ToString().Contains("规划 4 个原生剖视") &&
+                                text.ToString().Contains("在副本预览，复核后另存")))recognized=true;
                             return true;
                         },IntPtr.Zero);
-                        Check(recognized,"layeredConfirmPlan");
+                        Check(recognized,arcStart?"arcslotConfirmPlan":"layeredConfirmPlan");
+                        if(arcStart)facts["arcslotDatumPrompt"]="verified";
                     }
                     if(control=="noSide"){
                         bool found=false;
@@ -133,9 +136,9 @@ namespace SWOffline {
                         }
                         expectDelivery=null;
                     }
-                    if((singleBore || bm02) && button!=IntPtr.Zero && (caption=="标尺寸和孔注" || caption==PlatePrompts.Save)){
+                    if((singleBore || arcSlot || bm02) && button!=IntPtr.Zero && (caption=="标尺寸和孔注" || caption==PlatePrompts.Save)){
                         bool saving=caption==PlatePrompts.Save;
-                        string[] required=saving?new[]{"原文件","保存位置"}:
+                        string[] required=arcSlot?new[]{"3 个视图","11 项尺寸","保存位置"}:saving?new[]{"原文件","保存位置"}:
                             new[]{"左边为 X 零点","下边为 Y 零点","不能用插件另存","出图、补标与另存"};
                         bool readable=false;
                         EnumChildWindows(dialog,(child,state)=>{
@@ -253,7 +256,8 @@ namespace SWOffline {
             if(installedPlate){
                 int sourceCount=existingPlate?2:1;
                 var model13=existingPlate?(IModelDoc2)view.ReferencedDocument:original;
-                string[] InspectPlate(IModelDoc2 document,bool delivered)=>bm02?
+                string[] InspectPlate(IModelDoc2 document,bool delivered)=>arcSlot?
+                    InspectArcSlot(document,model13,delivered):bm02?
                     InspectBm02(document,model13,delivered,bm02Kind):singleIndex==7?
                     InspectH07(document,model13,delivered):singleBore?
                     InspectSingleBore(document,model13,delivered,singleIndex):InspectH13(document,model13,delivered);
@@ -265,7 +269,7 @@ namespace SWOffline {
                     return kept;
                 }
                 Check(product!=null && app.GetDocumentCount()==sourceCount && ReferenceEquals(app.IActiveDoc2,original),plateId+"InstalledSource");
-                Run("标尺寸和孔注");WaitDone();
+                Run(arcSlot?"预览尺寸":"标尺寸和孔注");WaitDone();
                 var work13=app.IActiveDoc2;
                 var temporary=Directory.GetFiles(folder,"SWDraft-*.SLDDRW").Single();
                 var output13=Path.Combine(folder,"demo-复核");
@@ -340,7 +344,7 @@ namespace SWOffline {
                         Check(OwnDelivery() && !saved13.GetSaveFlag(),plateId+"RepeatOwner");
                         facts[plateId+"OpenLock"]=File.Exists(lock13)?"present":"absent";
                         Check(RealPair(true),plateId+"RepeatFiles");
-                        Run("标尺寸和孔注");WaitDone();
+                        Run(arcSlot?"预览尺寸":"标尺寸和孔注");WaitDone();
                         var again13=app.IActiveDoc2;
                         var repeatPath13=Directory.GetFiles(output13,"SWDraft-*.SLDDRW").Single();
                         Check(again13 is IDrawingDoc && again13.GetPathName()==repeatPath13 &&
@@ -369,7 +373,7 @@ namespace SWOffline {
                 if(existingPlate)facts[plateId+"KeptX"]=CheckAnchors(original);
                 facts["draftPair"]="saved";
                 facts[plateId+"Delivery"]=exportAll?"SLDDRW+PDF+DWG+DXF":"SLDDRW+PDF";
-                facts[plateId+"Reopened"]=(singleBore || bm02)?facts[plateId+"SavedViews"]:"3";
+                facts[plateId+"Reopened"]=(singleBore || arcSlot || bm02)?facts[plateId+"SavedViews"]:"3";
                 facts[plateId+"PdfSha256"]=hashes[1];
                 facts[plateId+"DrawingSha256"]=hashes[0];
                 if(exportAll){
@@ -945,7 +949,8 @@ namespace SWOffline {
                 if(plateId=="bm02" && codes.Contains("H53")){
                     var site=System.Text.RegularExpressions.Regex.Match(msg,@"(?m)^H53 X=(35|90) Y=30 ");
                     if(site.Success)facts["bm02RejectedSite"]=site.Groups[1].Value=="35"?"T01":"T02";
-                    var reasons=new[]{"关联缺失","未关联整圆","重复引用","合注缺失或重复","外圆引用不唯一","有未核实的隐藏孔注","孔壁不唯一","孔壁没有所属特征","下段没有对应向导","切除特征不匹配","切除尺寸不唯一","切除深度或角度不匹配","引线未指向外圆","源尺寸被改写","保护沉孔前后缀不匹配","尺寸引用已改变","显示值与模型引用不符","加工面或旋向未核实","找不到唯一圆边","无法选择圆边","无法生成源尺寸","入口定义未核实","下段向导定义未核实","无法选择引线圆边","无法合并原生引用","引线缺少外圆目标","引线所选圆边与入口不符","引线所选视图不符","无法核实合注字高","合注不可见","合注引线数量不符","合注尺寸格式不符","合注引线样式未设置","合注未能绑定外圆","合注无法选中","合注无法增选外圆","合注没有选中外圆","合注无法定位"};
+                    var reasons=new[]{"关联缺失","未关联整圆","重复引用","合注缺失或重复","外圆引用不唯一","有未核实的隐藏孔注","孔壁不唯一","孔壁没有所属特征","下段没有对应向导","切除特征不匹配","切除尺寸不唯一","切除深度或角度不匹配","引线未指向外圆","源尺寸被改写","保护沉孔前后缀不匹配","尺寸引用已改变","显示值与模型引用不符","加工面或旋向未核实","找不到唯一圆边","无法选择圆边","无法生成源尺寸","入口定义未核实","下段向导定义未核实","无法选择引线圆边","无法合并原生引用","引线缺少外圆目标","引线所选圆边与入口不符","引线所选视图不符","无法核实合注字高","合注不可见","合注引线数量不符","合注尺寸格式不符","合注引线样式未设置","合注未能绑定外圆","合注无法选中","合注无法增选外圆","合注没有选中外圆","合注无法定位",
+                        "水平线与引线未相接","水平线未分隔上下两行","合注组标识不唯一","合注成组选择失败","上下行未同步移动","下行未绑定主视图","下行创建失败","下行有独立引线","下行范围无效","水平线短于下行","下行无法定位","旧合注缺少分隔线"};
                     int reason=Array.FindIndex(reasons,r=>msg.Contains("组合螺纹孔"+r+"，"));
                     facts["bm02Rejection"]="pair-check-"+(reason+1);
                 }

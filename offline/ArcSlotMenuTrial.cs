@@ -1,0 +1,124 @@
+using System;
+using System.IO;
+using System.Linq;
+using SolidWorks.Interop.sldworks;
+using SolidWorks.Interop.swconst;
+using SWOffline.Layout;
+using SWOffline.Profiles;
+using Pt=SWOffline.Layout.Point;
+
+namespace SWOffline {
+    public sealed partial class DrawingTrial {
+        static bool ArcSlotMode(string mode)=>mode=="engarcslotpart" || mode=="engarcslotdrawing";
+
+        // Native counterpart of examples/arc-slot.step. Only the blank part
+        // and (for the drawing route) existing width and X group are seeded.
+        void MakeArcSlot(IModelDoc2 part,string path){
+            var fixture=Path.GetFileName(Path.GetDirectoryName(path));
+            bool Owned()=>part is IPartDoc && ReferenceEquals(app.IActiveDoc2,part) &&
+                String.IsNullOrEmpty(part.GetPathName()) && !File.Exists(path);
+            object[] Bodies()=>((IPartDoc)part).GetBodies2((int)swBodyType_e.swSolidBody,false) as object[];
+            var sm=part.SketchManager;
+            Check(Owned() && Guid.TryParseExact(fixture,"N",out _) && (Bodies()?.Length??0)==0 &&
+                sm.ActiveSketch==null,"arcslotBlank");
+            part.ConfigurationManager.ActiveConfiguration.Name="Plate";
+            var front=(IFeature)part.FirstFeature();
+            while(front!=null && front.GetTypeName2()!="RefPlane")front=(IFeature)front.GetNextFeature();
+            Check(front!=null && front.Select2(false,0),"arcslotPlane");
+            sm.InsertSketch(true);
+            Check(sm.ActiveSketch!=null && sm.CreateCornerRectangle(0,0,0,.160,.120,0)!=null,"arcslotRect");
+            sm.InsertSketch(true);
+            Check(part.FeatureManager.FeatureExtrusion2(true,false,false,0,0,.015,0,false,false,false,false,
+                0,0,false,false,false,false,true,true,true,0,0,false)!=null && Owned(),"arcslotStock");
+            part.ClearSelection2(true);
+            var stock=(IBody2)Bodies().Single();
+            var face=((object[])stock.GetFaces()).Cast<IFace2>().Single(f=>
+                ((ISurface)f.GetSurface()).IsPlane() && ((double[])f.Normal)[2]>.999999);
+            Check(((IEntity)face).Select4(false,null),"arcslotFace");
+            sm.InsertSketch(true);
+            var transform=sm.ActiveSketch.ModelToSketchTransform;
+            var math=(IMathUtility)app.GetMathUtility();
+            Pt Local(Pt p){
+                var vertex=(IMathPoint)math.CreatePoint(new[]{p.X*.001,p.Y*.001,.015});
+                var xyz=(double[])((IMathPoint)vertex.MultiplyTransform(transform)).ArrayData;
+                Check(Math.Abs(xyz[2])<1e-8,"arcslotSketchPlane");
+                return new Pt(xyz[0],xyz[1]);
+            }
+            Pt Unit(double angle)=>new Pt(Math.Cos(angle*Math.PI/180),Math.Sin(angle*Math.PI/180));
+            var c=new Pt(75,60);
+            Pt At(double r,double a)=>c+Unit(a)*r;
+            void Arc(Pt start,Pt end,Pt mid){
+                var a=Local(start);var b=Local(end);var m=Local(mid);
+                Check(sm.Create3PointArc(a.X,a.Y,0,b.X,b.Y,0,m.X,m.Y,0)!=null,"arcslotSketchArc");
+            }
+            bool old=sm.AddToDB;
+            try{
+                sm.AddToDB=true;
+                Arc(At(44,-30),At(44,80),At(44,25));
+                Arc(At(44,80),At(36,80),At(40,80)+Unit(170)*4);
+                Arc(At(36,80),At(36,-30),At(36,25));
+                Arc(At(36,-30),At(44,-30),At(40,-30)+Unit(-120)*4);
+            }finally{sm.AddToDB=old;}
+            sm.InsertSketch(true);
+            Check(part.FeatureManager.FeatureCut3(true,false,false,(int)swEndConditions_e.swEndCondThroughAll,
+                0,.015,0,false,false,false,false,0,0,false,false,false,false,false,true,true,false,false,false,0,0,false)!=null,"arcslotCut");
+            part.ForceRebuild3(false);
+            Check(Owned() && part.ConfigurationManager.ActiveConfiguration.Name=="Plate","arcslotOwner");
+            Save(part,path);
+            Check(!part.GetSaveFlag() && part.GetPathName()==path && ReferenceEquals(app.IActiveDoc2,part),"arcslotSavedSource");
+            facts["fixtureId"]=fixture;
+            facts["partHash"]=LayeredHash(path);
+        }
+
+        string[] InspectArcSlot(IModelDoc2 doc,IModelDoc2 part,bool delivered){
+            var drawing=(IDrawingDoc)doc;
+            var views=new PlateViews(drawing);
+            var phase=delivered?"arcslotSaved":"arcslotWork";
+            Check(views.All.Count==3 && views.Side!=null && views.Iso!=null &&
+                views.All.All(v=>v.ReferencedConfiguration=="Plate" && ReferenceEquals(v.ReferencedDocument,part)),phase+"Views");
+            var body=(IBody2)((object[])((IPartDoc)part).GetBodies2(0,false)).Single();
+            var plate=LayeredReader.Read(app,body,ModelHoleSchedule.HasSchedule(part,"Plate"));
+            bool Near(double a,double b)=>Math.Abs(a-b)<1e-5;
+            Check(plate!=null && plate.ArcSlots.Length==1 && plate.Sites.Length==0 && plate.Bores.Length==0 &&
+                Near(plate.Width,160) && Near(plate.Height,120) && Near(plate.Thickness,15),phase+"Stock");
+            var slot=plate.ArcSlots.Single();
+            Check(slot.Type==SlotProfile.Kind.Through && Near(slot.Depth,15) && Near(slot.Web,0) &&
+                Near(slot.Center.X,75) && Near(slot.Center.Y,60) && Near(slot.Radius,40) && Near(slot.Width,8) &&
+                Near(slot.StartDegrees,330) && Near(slot.Degrees,110),phase+"Shape");
+            var main=PlateCoordinates.All(views.Main);
+            Check(main.Count==10 && PlateCoordinates.All(views.Side).Count==1 && PlateCoordinates.All(views.Iso).Count==0 &&
+                views.All.SelectMany(v=>PlateCoordinates.All(v)).All(d=>!d.GetOverride() && !d.IsHoleCallout() &&
+                    !((IAnnotation)d.GetAnnotation()).IsDangling()),phase+"Dimensions");
+            var seed=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFiles),
+                "SWPlateAssistant","templates.json");
+            var store=new ProfileStore(Probe.ProfilePath());
+            var set=store.Load(seed);
+            var profile=set.profiles.Single(p=>p.name==set.Default);
+            var zones=Probe.MatchZones(drawing,profile);
+            Check(store.UsingSeed && zones!=null,phase+"Template");
+            var design=new ModelHoleSchedule.LayerDesign(part,"Plate",plate);
+            Check(LayeredMarks.Apply(app,doc,views,plate,false,zones,profile.clearanceMm,design.Stamp)==0,phase+"References");
+            var refs=ArcSlotMarks.RadiusReferences(views,slot);
+            var report=SheetReview.Read(drawing,zones,profile.clearanceMm,layered:true,drillRefs:refs);
+            Check(report.Count==11 && report.Findings.Count==0,phase+"Review");
+            string N(double n)=>n.ToString("0.######",System.Globalization.CultureInfo.InvariantCulture);
+            string Axis(int axis)=>String.Join(",",PlateCoordinates.Axis(views.Main,axis).Select(d=>N(d.GetDimension2(0).SystemValue*1000)));
+            var angular=main.Single(d=>d.Type2==(int)swDimensionType_e.swAngularDimension);
+            var width=main.Single(d=>d.Type2==(int)swDimensionType_e.swLinearDimension && Near(d.GetDimension2(0).SystemValue*1000,8));
+            var record=LayerRecord.Create(plate,"Plate",design.Stamp,report.Count,views.Iso.GetDisplayMode2());
+            if(delivered)Probe.AuditArcSlotRecord(doc,record);
+            facts[phase+"Views"]=N(views.All.Count);
+            facts[phase+"X"]=Axis(0);facts[phase+"Y"]=Axis(1);
+            facts[phase+"Marks"]="R"+N(refs.Values.Single()*1000)+"/"+N(width.GetDimension2(0).SystemValue*1000)+
+                "/"+N(angular.GetDimension2(0).SystemValue*180/Math.PI)+"/"+N(slot.StartDegrees)+"/"+slot.Type;
+            facts[phase+"References"]="verified";
+            facts["arcslotSheetMm"]=N(profile.widthMm)+"x"+N(profile.heightMm);
+            return views.Positions().Concat(new[]{record,facts["arcslotSheetMm"]})
+                .Concat(views.All.Select(v=>Signature(v).Replace("@"+Path.GetFileName(doc.GetPathName())+" ","@drawing "))).ToArray();
+        }
+    }
+    public sealed partial class Probe {
+        internal static void AuditArcSlotRecord(IModelDoc2 doc,string record)=>
+            VerifyDesignDigest(doc,SectionDesign.Layers,record,false,"G73");
+    }
+}

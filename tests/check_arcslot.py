@@ -1,0 +1,61 @@
+"""TC-SLOT-02 installed menu receipts. Printed labels are not print acceptance."""
+import re
+from check_drawing import require
+
+
+def verify_delivery(data,mode):
+    require(mode in ('engarcslotpart','engarcslotdrawing') and data.get('mode')==mode,'arc slot command')
+    trial=data['trial']
+    require(data.get('arcslotFilesVerified') is True and data.get('inputPolicy')=='dedicated-win10' and
+            data.get('moduleBeforeLoad') is False and data.get('closeMethod')=='WM_CLOSE' and data.get('detachedAt') and
+            not any(k in data for k in ('inputChanged','beforeRegister','registerRequestedAt','registeredAt','failedAt')),
+            'arc slot installed session')
+    require(not any(re.match(r'^(?:h|bm)\d',k,re.I) for record in (data,trial) for k in record),'foreign receipt')
+    for key in ('templateHash','probeHash'):
+        require(isinstance(data.get(key),str) and re.fullmatch('[0-9A-F]{64}',data[key]),key)
+    for record,key in ((data,'runId'),(trial,'fixtureId')):
+        require(isinstance(record.get(key),str) and re.fullmatch('[a-f0-9]{32}',record[key]),key)
+    require(data['runId']!=trial['fixtureId'],'run and fixture identity')
+    drawing=mode.endswith('drawing')
+    require(trial.get('stage')=='passed' and trial.get('draftPair')=='saved' and
+            trial.get('entryPoint')==('SLDDRW' if drawing else 'SLDPRT'),'arc slot menu and output')
+    fields=dict(DatumPrompt='verified',SavePrompt='verified',Reopened='3',Source='unchanged',
+                ReviewButton='available',Formats='default',Delivery='SLDDRW+PDF')
+    for phase in ('Work','Saved'):
+        fields.update({phase+k:v for k,v in dict(Views='3',X='0,75',Y='0,40,60',Marks='R40/8/110/330/Through',
+                                                  References='verified').items()})
+    hashes=['partHash','arcslotPdfSha256','arcslotDrawingSha256']
+    if drawing:
+        fields.update(Input='unchanged',Initial='3/0/0',KeptX='0,75',Repeat='unchanged')
+        hashes.append('arcslotInputSha256')
+        require(trial.get('arcslotOpenLock') in ('present','absent'),'drawing reopened')
+    for key,value in fields.items():
+        require(trial.get('arcslot'+key)==value,'arcslot'+key)
+    require(trial.get('arcslotSheetMm') in ('210x297','420x297'),'arc slot sheet')
+    allowed={'arcslot'+k for k in fields}|set(hashes)|{'arcslotSheetMm'}
+    if drawing:
+        allowed.add('arcslotOpenLock')
+    require(not any((k.lower().startswith('arcslot') and k not in allowed) or k in ('deliveryBlocked','draftDiscard')
+                    for k in trial),'unexpected arc slot evidence')
+    require(all(isinstance(trial.get(k),str) and re.fullmatch('[a-f0-9]{64}',trial[k]) for k in hashes)
+            and len({trial[k] for k in hashes})==len(hashes),'arc slot file digest')
+
+
+def check_words(words):
+    # Require the actual linked dimensions on the exported sheet. Accept adjacent
+    # separate PDF words only along the same local text line (including rotated text).
+    def nearby(a,b):
+        ax,ay,bx,by=a
+        cx,cy,dx,dy=b
+        return ((abs((ax+bx-cx-dx)/2)<1 and max(ay,cy)-min(by,dy)<2.5) or
+                (abs((ay+by-cy-dy)/2)<1 and max(ax,cx)-min(bx,dx)<2.5))
+    tokens=[(re.sub(r'\s','',s).replace(',','.'),box) for s,box in words]
+    for expression in (r'R40(?:\.0+)?',r'110(?:\.0+)?°',r'8(?:\.0+)?贯穿'):
+        hits=set()
+        for i,(token,box) in enumerate(tokens):
+            if re.fullmatch(expression,token):
+                hits.add((i,))
+            if i+1<len(tokens) and nearby(box,tokens[i+1][1]) and re.fullmatch(expression,token+tokens[i+1][0]):
+                hits.add((i,i+1))
+        require(len(hits)==1,'printed arc slot '+expression)
+    require(not re.search(r'([A-Z])\s*[-–—−]\s*\1',' '.join(t for t,_ in tokens)),'arc slot section caption')

@@ -202,7 +202,7 @@ namespace SWOffline {
                     Require(!expected.ContainsKey(label),"组合孔注标识重复。");
                     expected.Add(label,"原组合孔注");
                 }
-                return pair.Key+"|"+pair.Note.PropertyLinkedText+"|"+Math.Round(pos[0],6)+"|"+Math.Round(pos[1],6);
+                return pair.Key+"|"+pair.Signature+"|"+Math.Round(pos[0],6)+"|"+Math.Round(pos[1],6);
             })).OrderBy(s=>s,StringComparer.Ordinal).ToArray();
         }
         internal static void CopyOpenFile(string source,string dest){

@@ -91,6 +91,45 @@ namespace SWOffline.Layout {
             return new Footprint(new Point(x,y),w,h,0);
         }
 
+        // Native line records are in metres. A horizontal stroke inside a
+        // diameter or counterbore symbol is not a leader. Require a unique
+        // horizontal edge connected to the diagonal at its endpoint.
+        internal static bool TryShelf(IEnumerable<double[]> lines,out Point left,out Point right){
+            left=right=default;
+            if(lines==null)return false;
+            var horizontals=new List<(Point a,Point b)>();
+            var ends=new List<Point>();
+            foreach(var l in lines){
+                if(l==null || l.Length!=10 || !l.All(Point.Finite) || l.Skip(4).Any(x=>Math.Abs(x)>1e6))return false;
+                var a=new Point(l[4]*1000,l[5]*1000);
+                var b=new Point(l[7]*1000,l[8]*1000);
+                if(Math.Abs(a.Y-b.Y)<.05){
+                    if(Math.Abs(a.X-b.X)>3)horizontals.Add(a.X<b.X?(a,b):(b,a));
+                }else if(Math.Abs(a.X-b.X)>.05 && (a-b).Dot(a-b)>25){
+                    ends.Add(a);ends.Add(b);
+                }
+            }
+            bool Touch(Point p)=>ends.Any(e=>(p-e).Dot(p-e)<.01);
+            var shelves=horizontals.Where(h=>Touch(h.a)!=Touch(h.b)).ToArray();
+            if(shelves.Length!=1)return false;
+            (left,right)=shelves[0];
+            return true;
+        }
+
+        // RawPosition is the lower text origin. Recheck after moving and
+        // reopening; neither style flags nor link expressions prove layout.
+        internal static bool Straddles(Point left,Point right,(Point Origin,double Height)[] rows){
+            if(rows==null || rows.Length<2)return false;
+            double y=(left.Y+right.Y)/2;
+            for(int i=0;i<rows.Length;i++){
+                var (origin,h)=rows[i];
+                double distance=(origin.Y+h/2-y)*(i==0?1:-1);
+                if(!(origin.X>=left.X-.3 && origin.X<right.X && Point.Finite(h) && h>0 &&
+                    Math.Abs(distance-2.5)<1))return false;
+            }
+            return true;
+        }
+
         internal static Footprint LinkedText(Footprint box,double[] leader,
             (Point Origin,double Height)[] text,out Footprint diagonal){
             diagonal=null;

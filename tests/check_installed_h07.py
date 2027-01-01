@@ -27,7 +27,7 @@ SPECS={
     'h12':('0,105','0,15,90','105,15,14','D8:Z14,D14:Z4,SHOULDER90,TIP118','3.596558','4'),
 }
 BY_MODE={}
-for site in SPECS:
+for site in (*SPECS,'arcslot'):
     pair={'demo.SLDPRT':'partHash',STEM+'.SLDDRW':site+'DrawingSha256',STEM+'.pdf':site+'PdfSha256'}
     BY_MODE['eng'+site+'part']=pair
     BY_MODE['eng'+site+'drawing']={**pair,'demo.SLDDRW':site+'InputSha256'}
@@ -38,7 +38,7 @@ SHEETS={'210x297':(210,297),'420x297':(420,297)}
 
 def verify_delivery(data,mode=MODE):
     trial=data['trial']
-    require(mode in BY_MODE and data.get('mode')==mode,'single bore mode')
+    require(mode in BY_MODE and mode[3:6] in SPECS and data.get('mode')==mode,'single bore mode')
     site=mode[3:6]
     x,y,rim,marks,remaining,segments_count=SPECS[site]
     require(not any(re.match(r'h[0-9]{2}',k,re.I) and not k.startswith(site)
@@ -145,7 +145,7 @@ def audit(stage,out,fetch=False):
     from check_engineer import verify_product
     mode=out.name
     require(mode in BY_MODE and host_alias()=='win10','installed Win10 single bore mode')
-    site=mode[3:6]
+    site='arcslot' if mode.startswith('engarcslot') else mode[3:6]
     raw=(out/'result.json').read_bytes()
     data=json.loads(raw)
     verify_product(data,mode,sha256((stage/'SWPlateAssistant.dll').read_bytes()).hexdigest().upper())
@@ -176,7 +176,10 @@ def audit(stage,out,fetch=False):
                                        text=True,errors='replace',timeout=15),trial[site+'SheetMm'])
     pdf=(dest/(STEM+'.pdf')).read_bytes()
     require(sha256(pdf).hexdigest()==trial[site+'PdfSha256'],site+' PDF changed')
-    if site=='h07':
+    if site=='arcslot':
+        from check_arcslot import check_words
+        check_words(pdf_words(pdf))
+    elif site=='h07':
         check_pdf(pdf)
     else:
         check_single_pdf(pdf,int(site[1:]))

@@ -15,6 +15,21 @@ internal static class CalloutSearchCases {
             CalloutSearch.NoteBounds(new[]{.3,0,0,.2,.2,0})==null &&
             CalloutSearch.NoteBounds(new[]{0d,0,0,double.MaxValue,.2,0})==null,
             "invalid note envelopes cannot grant clearance");
+        double[] Line(double x,double y,double tx,double ty)=>new[]{0d,0,0,0,x*.001,y*.001,0,tx*.001,ty*.001,0};
+        var shelf=Line(59,112,74,112);
+        var diagonal130=Line(119,127,74,112);
+        var symbol=Line(60,109,66,109);
+        assert(CalloutSearch.TryShelf(new[]{diagonal130,symbol,shelf},out var lo,out var hi) &&
+            Math.Abs(lo.X-59)<1e-6 && Math.Abs(hi.X-74)<1e-6,"native shelf joins leader, not symbol");
+        assert(CalloutSearch.TryShelf(new[]{Line(74,112,59,112),Line(74,112,119,127)},out _,out _),
+            "reversed line records");
+        foreach(var bad in new[]{new[]{diagonal130,symbol},new[]{diagonal130,shelf,shelf},new[]{diagonal130,Line(59,112,73,112)},
+            new[]{diagonal130,shelf,new double[9]},new[]{diagonal130,Line(59,double.NaN,74,112)}})
+            assert(!CalloutSearch.TryShelf(bad,out _,out _),"missing, detached, malformed or duplicate shelf");
+        bool Split(double top,double lower)=>CalloutSearch.Straddles(lo,hi,new[]{
+            (new Point(59,112+top-1.75),3.5),(new Point(59,112+lower-1.75),3.5),(new Point(63,112+lower-1.75),3.5)});
+        assert(Split(2.5,-2.5) && !Split(6.726,2.21) && !Split(6.709,2.195) && !Split(-2.5,2.5) &&
+            !Split(2.5,-.4) && !Split(2.5,0),"both R130 rows above the horizontal must block delivery");
         var all=CalloutSearch.NoteBounds(new[]{.05845,.17035,0,.11930,.19381,0});
         var leader127=new[]{.11937,.17013,0,.07427,.18697,0};
         var rows127=new[]{(new Point(58.5,190),3.5),(new Point(58.5,183.5),3.5)};

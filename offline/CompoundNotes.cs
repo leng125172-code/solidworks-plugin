@@ -9,12 +9,12 @@ using static SWOffline.Layout.BoreGeometry;
 namespace SWOffline.Layout {
     // A cut entry and a Wizard thread have different owners. Only their
     // native dimensions supply values. Never reconstitute them from text.
-    internal static class CompoundNotes {
+    internal static partial class CompoundNotes {
         const int Hidden=(int)swAnnotationVisibilityState_e.swAnnotationHidden;
         const int Above=(int)swDimensionTextParts_e.swDimensionTextCalloutAbove;
         const int Prefix=(int)swDimensionTextParts_e.swDimensionTextPrefix;
         const int Suffix=(int)swDimensionTextParts_e.swDimensionTextSuffix;
-        internal sealed class Pair {
+        internal sealed partial class Pair {
             internal INote Note;
             internal IDisplayDimension Pilot,Mouth;
             internal string Key=>"Compound-"+Pilot.GetNameForSelection();
@@ -52,7 +52,10 @@ namespace SWOffline.Layout {
         internal static Pair[] Pairs(IView view,IEnumerable<IDisplayDimension> dimensions=null){
             var hidden=(dimensions??PlateCoordinates.All(view)).Where(d=>d.IsHoleCallout() && Ann(d).Visible==Hidden).ToArray();
             var notes=(view.GetNotes() as object[]??Array.Empty<object>()).OfType<INote>().ToArray();
-            var linkedPilots=notes.Select(n=>CompoundPilotName(n.PropertyLinkedText)).Where(n=>n!=null).ToArray();
+            var groups=ReadGroups(notes);
+            var linkedPilots=groups.Select(g=>CompoundPilotName(g.Linked)).ToArray();
+            Require(linkedPilots.All(n=>n!=null),"尺寸引用已改变");
+            Require(!notes.Any(n=>CompoundPilotName(n.PropertyLinkedText)!=null),"旧合注缺少分隔线");
             if(linkedPilots.Length>0){
                 // Do not rely solely on the ordinary display dimension walk
                 // for hidden sources. Restrict enumeration to this view.
@@ -71,13 +74,13 @@ namespace SWOffline.Layout {
             if(!hidden.Any(d=>Before(d)=="<hw-threaddesc>"))return Array.Empty<Pair>();
             var result=new List<Pair>();
             foreach(var pilot in hidden.Where(d=>Before(d)=="<hw-threaddesc>")){
-                string first="\""+pilot.GetNameForSelection()+"\"\n";
-                var linked=notes.Where(n=>(n.PropertyLinkedText??"").Replace("\r\n","\n").StartsWith(first,StringComparison.Ordinal)).ToArray();
+                var linked=groups.Where(g=>CompoundPilotName(g.Linked)==pilot.GetNameForSelection()).ToArray();
                 Require(linked.Length==1,"合注缺失或重复");
-                var target=Edge((IAnnotation)linked[0].GetAnnotation());
+                var target=Edge((IAnnotation)linked[0].Note.GetAnnotation());
                 var mouths=hidden.Where(d=>Same(Edge(Ann(d)),target)).ToArray();
                 Require(mouths.Length==1,"外圆引用不唯一");
-                result.Add(new Pair{Note=linked[0],Pilot=pilot,Mouth=mouths[0]});
+                linked[0].Pilot=pilot;linked[0].Mouth=mouths[0];
+                result.Add(linked[0]);
             }
             var pairs=result.ToArray();
             Sources(pairs); // A hidden source cannot belong to two visible pairs.
@@ -118,18 +121,14 @@ namespace SWOffline.Layout {
             return expr;
         }
         internal static bool At(Pair pair,BoreGeometry bore,double z)=>BoreNotes.IsOpening(Edge(Ann(pair.Mouth)),bore,z);
-        // The default underline in SW 2021 sits below BOTH rows. Request
-        // centre attachment explicitly. Some builds return only the style
-        // in GetLeaderStyle; its value alone cannot prove shelf placement.
         const int Underline=(int)swLeaderStyle_e.swUNDERLINED;
-        const int Centered=Underline | (int)swLeaderStyle_e.swAttachLeaderCenter;
         internal static void Check(Pair pair,BoreGeometry bore){
             var a=(IAnnotation)pair.Note.GetAnnotation();
             var m=pair.Mouth;var d=pair.Pilot;
             Require(a.Visible==(int)swAnnotationVisibilityState_e.swAnnotationVisible,"合注不可见");
             Require(a.GetLeaderCount()==1,"合注引线数量不符");
             var style=a.GetLeaderStyle();
-            Require(style==Centered || style==Underline,"合注引线样式未设置");
+            Require(style==Underline,"合注引线样式未设置");
             Require(Same(Edge(a),Edge(Ann(m))),"引线未指向外圆");
             Require(pair.Note.IncludeDimPrefixSuffixTolerance,"合注尺寸格式不符");
             Require(new[]{d,m}.All(t=>t.IsHoleCallout() && !t.ShowParenthesis && !t.GetOverride() &&
@@ -139,10 +138,22 @@ namespace SWOffline.Layout {
             if(bore.Size.EntryKind==HoleDesign.Entry.Protective)
                 Require(Before(m)=="<HOLE-SPOT><MOD-DIAM>" && After(m)=="","保护沉孔前后缀不匹配");
             var expr=Expression(pair,bore);
-            var data=a.GetDisplayData() as IDisplayData;
-            Require(pair.Note.PropertyLinkedText?.Replace("\r\n","\n")==expr.Replace("\r\n","\n"),"尺寸引用已改变");
-            Require(data!=null && CompoundLinked(bore.Size,expr,pair.Note.PropertyLinkedText,
-                Enumerable.Range(0,data.GetTextCount()).Select(i=>data.GetTextAtIndex(i)).ToArray()),"显示值与模型引用不符");
+            var cut=(IAnnotation)pair.Cut.GetAnnotation();
+            Require(cut.Visible==(int)swAnnotationVisibilityState_e.swAnnotationVisible && !cut.IsDangling() &&
+                cut.GetLeaderCount()==0 && pair.Cut.IncludeDimPrefixSuffixTolerance,"下行有独立引线");
+            var shot=pair.Read();
+            Require(pair.Linked?.Replace("\r\n","\n")==expr.Replace("\r\n","\n"),"尺寸引用已改变");
+            Require(shot.Issues.Count==0 && CompoundLinked(bore.Size,expr,pair.Linked,
+                shot.Text.Select(f=>f.Text).ToArray()),"显示值与模型引用不符");
+            CheckShelf(shot,pair.Cut.GetExtent() as double[]);
+        }
+        static void CheckShelf(DisplayReader.Snapshot shot,double[] extent){
+            Require(CalloutSearch.TryShelf(shot.Lines,out var left,out var right),"水平线与引线未相接");
+            Require(extent?.Length==6 && extent[3]>extent[0] && extent[0]*1000>=left.X-.3 &&
+                extent[3]*1000<=right.X+.3,"水平线短于下行");
+            Require(CalloutSearch.Straddles(left,right,shot.Text.Select(
+                t=>(new Point(t.RawPosition[0]*1000,t.RawPosition[1]*1000),t.RawHeight*1000)).ToArray()),
+                "水平线未分隔上下两行");
         }
         internal static Pair Create(IModelDoc2 doc,IView view,BoreGeometry bore,double x,double y,
                                     PlateRims rims,bool lift,CompoundPlacement.Trace trace){
@@ -178,6 +189,8 @@ namespace SWOffline.Layout {
             if(spec.EntryKind==HoleDesign.Entry.Protective)pair.Mouth.SetText(Suffix,"");
             doc.ForceRebuild3(false);
             var expr=Expression(pair,bore);
+            var rows=expr.Replace("\r\n","\n").Split('\n');
+            Require(rows.Length==2,"尺寸引用已改变");
             doc.ClearSelection2(true);
             try{
                 var mouth=Edge(Ann(pair.Mouth));
@@ -199,19 +212,20 @@ namespace SWOffline.Layout {
                         "引线所选视图不符");
                     trace.Pick=PlateRims.PickMatches(request,selection.GetSelectionPoint2(1,-1) as double[])?4:3;
                 }else Require(view.SelectEntity(mouth,false),"无法选择引线圆边");
-                pair.Note=doc.InsertNote(expr) as INote;
+                pair.Note=doc.InsertNote(rows[0]) as INote;
             }finally{doc.ClearSelection2(true);}
             Require(pair.Note!=null,"无法合并原生引用");
             pair.Note.IncludeDimPrefixSuffixTolerance=true;
             var annotation=(IAnnotation)pair.Note.GetAnnotation();
             // The shelf must belong to the linked note so that moving it
             // cannot strand a separate line on the drawing.
-            Require(annotation.SetLeader3(Centered,(int)swLeaderSide_e.swLS_SMART,
+            Require(annotation.SetLeader3(Underline,(int)swLeaderSide_e.swLS_SMART,
                 true,false,false,false)==0,"合注引线样式未设置");
             Require(annotation.SetPosition2(x,y,0),"合注无法定位");
             Ann(pair.Pilot).Visible=Hidden;
             Ann(pair.Mouth).Visible=Hidden;
             doc.ForceRebuild3(false);
+            BindEntry(doc,view,pair,rows);
             Check(pair,bore);
             return pair;
         }
