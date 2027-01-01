@@ -201,10 +201,20 @@ internal static class CalloutSearchCases {
             assert(a3.Leader(item.hole,raw,out var actualTip,out var actualBend,out _),"R139 tagged rim");
             var error=actualBend-new Point(86.9339,item.displayY);
             var expected=a3.UpperTip(item.hole,target).Value;
+            var targets=a3.BendTargets(item.hole,target).ToArray();
+            assert(targets.Length==7 && targets.Distinct().Count()==7 && targets.First().Equals(target) &&
+                targets.All(t=>{
+                    var delta=t-target;
+                    var drift=a3.UpperTip(item.hole,t).Value-expected;
+                    return delta.Dot(delta)<=6.250001 && drift.Dot(drift)<1e-12;
+                }),"TC-TAP-04 bounded alternate bends keep the same outer rim attachment");
             var miss=actualTip-expected;
             assert(error.Dot(error)>.01 && miss.Dot(miss)<1e-6,
                 "R139 move the native bend to the selected ray, never the display line");
         }
+        assert(!a3.BendTargets(chamferTap,a3.Center(chamferTap)).Any() &&
+            !a3.BendTargets(protectiveTap,new Point(60,120)).Any(),
+            "TC-TAP-04 no invented target for an invalid pick");
         var wrongRay=new Point(31.56278145,30.65994596)-a3.Center(chamferTap);
         var wrong=wrongRay*(1.75/Math.Sqrt(wrongRay.Dot(wrongRay)));
         assert(Math.Abs(wrong.X+.95)<.005 && Math.Abs(wrong.Y+1.47)<.005,

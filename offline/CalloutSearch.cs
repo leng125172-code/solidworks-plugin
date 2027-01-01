@@ -32,6 +32,20 @@ namespace SWOffline.Layout {
             if(!Point.Finite(distance) || distance<=radius || direction.Y<=0)return null;
             return center+direction*(radius/distance);
         }
+        // Keep the original radial pick. A fresh sheet can quantize a bend
+        // differently from a reopened one. Probe only nearby positions on
+        // that ray, before the regular clearance and printed-vector checks.
+        internal IEnumerable<Point> BendTargets(BoreGeometry bore,Point landing){
+            if(!UpperTip(bore,landing).HasValue)yield break;
+            var axis=Center(bore);
+            var direction=landing-axis;
+            double length=Math.Sqrt(direction.Dot(direction));
+            yield return landing;
+            foreach(double step in new[]{-.5,.5,-1.25,1.25,-2.5,2.5}){
+                if(length+step<=bore.Size.Outer*Scale/2)continue;
+                yield return landing+direction*(step/length);
+            }
+        }
         // Select4 with a drawing view uses the paper point to locate the
         // leader on the selected circle. Entity validation stays in model XYZ.
         internal double[] UpperPick(BoreGeometry bore,Point landing){

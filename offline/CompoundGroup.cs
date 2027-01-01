@@ -149,7 +149,6 @@ namespace SWOffline.Layout {
                 // locates the text by its top left. Correct the measured offset
                 // before centering the second row or creating the native group.
                 var top=(IAnnotation)pair.Note.GetAnnotation();
-                var anchor=(double[])top.GetPosition();
                 // DisplayData line endpoints are quantized independently of
                 // the actual attachment. Move and verify in leader coordinates.
                 Point Bend(){
@@ -157,11 +156,16 @@ namespace SWOffline.Layout {
                         "引线未指向外圆");
                     return bend;
                 }
-                var delta=(landing.Value-Bend())*.001;
-                Require(top.SetPosition2(anchor[0]+delta.X,anchor[1]+delta.Y,anchor[2]),"合注无法定位");
-                doc.ForceRebuild3(false);
-                var residual=Bend()-landing.Value;
-                Require(residual.Dot(residual)<.01,"合注无法定位");
+                bool placed=false;
+                foreach(var target in rims.BendTargets(bore,landing.Value)){
+                    var anchor=(double[])top.GetPosition();
+                    var delta=(target-Bend())*.001;
+                    Require(top.SetPosition2(anchor[0]+delta.X,anchor[1]+delta.Y,anchor[2]),"合注无法定位");
+                    doc.ForceRebuild3(false);
+                    var residual=Bend()-target;
+                    if(residual.Dot(residual)<.01){placed=true;break;}
+                }
+                Require(placed,"合注无法定位");
                 Require(CalloutSearch.TryShelf(DisplayReader.ReadNote(pair.Note).Lines,out left,out right),
                     "水平线与引线未相接");
             }
