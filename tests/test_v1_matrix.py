@@ -5,17 +5,46 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from v1_matrix import DOC, NATIVE, HUMAN, CLOUD, UNKNOWN, check, load, render
+from v1_matrix import DOC, NATIVE, HUMAN, CLOUD, UNKNOWN, check, check_origin, load, render
 
 
 class MatrixTests(unittest.TestCase):
     def test_published(self):
         rows=load()
         self.assertEqual((DOC/'V1Matrix.md').read_text(),render(rows))
-        self.assertEqual(len(rows),125)
+        self.assertEqual(len(rows),129)
         plate=next(r for r in rows if r['ID']=='H13')
         self.assertEqual(plate['视图要求'],'主侧轴＋坐标引线')
         self.assertEqual(len(rows[0]),45)
+
+    def test_independent_slots_and_pocket_sides(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from v1_atlas import cases
+        rows=load()
+        by_id={row['ID']:row for row in rows}
+        for code,site in [('N20','arcslot'),('N21','notch'),('N22','r3front'),('N23','r3rear')]:
+            for suffix in ('part','drawing'):
+                mode='eng'+site+suffix
+                with redirect_stdout(StringIO()) as out:
+                    cases([mode])
+                self.assertEqual(out.getvalue().split()[3],code)
+                self.assertEqual(len(out.getvalue().splitlines()),1)
+        for target,foreign in [('B03','N21'),('N23','N22'),('X14','N22'),('N20','N21')]:
+            source=by_id[foreign]['测试证据']
+            for evidence in (source,source.split()[0].split('@')[1].upper()):
+                with self.subTest(target=target,evidence=evidence),self.assertRaisesRegex(ValueError,'slot'):
+                    check([dict(r,测试证据=evidence) if r['ID']==target else r for r in rows])
+        for key in ('构建commit','安装包SHA256','DLL_SHA256','探针SHA256','测试证据','改模重开'):
+            value='部分' if key=='改模重开' else by_id['N20'][key]
+            with self.subTest(key=key),self.assertRaisesRegex(ValueError,'slot'):
+                check([dict(r,**{key:value}) if r['ID']=='N21' else r for r in rows])
+        for evidence in (dict(mode='engnotchdrawing'),
+                         dict(arcslotDrawingSha256='79f59de4acb260016da2c17d73feef61a0f70a2243e7f5588d00ac533d5bec3b'),
+                         dict(guestSha256='b76f2cff2f47b97f04231e1a65d6631795afb164de7e19f1a4864b2d02289a79'),
+                         dict(PDF_SHA256='5ca838b339c54fc8341705fe50eb2537d28c120773dac8fea60f1f6b683ccf62')):
+            with self.assertRaisesRegex(ValueError,'isolated slot'):
+                check_origin(evidence,('B03','PDF'))
 
     def test_no_silent_scope_or_evidence_change(self):
         rows=load()
@@ -73,6 +102,9 @@ class MatrixTests(unittest.TestCase):
                 ({},dict(运行编号='ENGNOTCHPART-DCD4C764088A4F6DA3464CF0E7E24527')),
                 ({},dict(runId='c5d60fab976c4dca8c81db927605faa3')),
                 ({},dict(runId='6e1f01f4e48d4f1995d297a7f69620f1')),
+                ({},dict(runId='c247640781ae419e80ea997373b3bd23')),
+                ({},dict(guestSha256='3fede8dea32a894a1b12230851d313f51869ab037a721657aa8b9e056b4738b8')),
+                ({},dict(log='28976aed09abb004ed16c9380c8f5e36911b0ca704df6ecffaf549c1fd7c9634')),
                 ({},dict(证据SHA256='681dc055eadbccd839567d050e1369d1966d3bc8d7abc150d6af2602c4469e5a')),
                 ({},dict(证据SHA256='0cdff9f425a7acf4634456f686e56d80aa15e143c60fadfd4a1edf300ece6f42')),
                 ({},dict(证据SHA256='79a66c8c96aee909e0e34aefe4d40647eaf9323f5ef3e67b26166933f69a9a73')),

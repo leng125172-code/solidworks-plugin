@@ -19,7 +19,10 @@ GATES=NATIVE+HUMAN+CLOUD
 PROVENANCE='证据版本 基线commit 构建commit 安装包SHA256 DLL_SHA256 探针SHA256 测试证据 验收记录SHA256'.split()
 FIELDS=SPEC+GATES+PROVENANCE+['状态']
 STATES='已通过 部分通过 未开发 失败 原生通过 待人工验收 待研发云验收'.split()
-SCOPE='28cbe85da1a203cc55bcc9d557f749364d4dc70d5df730ef625be43d76567e56'
+BASE_SCOPE='28cbe85da1a203cc55bcc9d557f749364d4dc70d5df730ef625be43d76567e56'
+SCOPE='8f3cdb86c07c4a73883d504b0572e3153a8022d81cb03f06a0ca3f91c291b5b5'
+SLOT_CASES={'N20':'arcslot','N21':'notch','N22':'r3front','N23':'r3rear'}
+SLOT_MODES={'eng'+site+suffix:code for code,site in SLOT_CASES.items() for suffix in ('part','drawing')}
 UNKNOWN='待核'
 # Inner installer archives, not the outer engineering handoff ZIP.
 PACKAGES={
@@ -33,6 +36,7 @@ PACKAGES={
 # immutable IDs and output hashes also catch bare IDs and renamed artifacts
 # on a clean checkout without access to the local reports directory.
 NON_RELEASE_RUNS={
+    'c247640781ae419e80ea997373b3bd23',
     'ba595dff009d4ee1bc9ed409f5677863',
     # Failed deliveries and PDF negative controls. Clean shutdown alone
     # cannot establish a successful drawing, even if trial.stage passed.
@@ -65,6 +69,9 @@ NON_RELEASE_RUNS={
     '54451effd1704615bd5920298e0748b9','e12ea0a377b94d24aa842cdbd5d52736',
 }
 NON_RELEASE_HASHES={
+    # R182: P03 blocked before delivery. Clean exit is not acceptance.
+    '3fede8dea32a894a1b12230851d313f51869ab037a721657aa8b9e056b4738b8',
+    '28976aed09abb004ed16c9380c8f5e36911b0ca704df6ecffaf549c1fd7c9634',
     # Failed deliveries and PDF negative controls. Clean shutdown alone
     # cannot establish a successful drawing, even if trial.stage passed.
     '8c8ebf2022ccad71f8914bbe21cd75639f090e0f47a829e2deaeea14ee61f18d',
@@ -143,6 +150,47 @@ NON_RELEASE_SOURCE=re.compile(
     r'H13-(?:preview|pilot)-only\.pdf|H13-(?:axes|reopened|review)-only\.txt|'
     r'(?:PrintReference|CornerProof|V1Atlas|R2-vs-native-preview)\.pdf)(?![a-z0-9])',re.I)
 
+# Historical short runs document partial coverage only. Bind the reported
+# gates and build to their exact case. Raw records live outside Git.
+SLOT_HISTORY={
+    '安装版/R159+R160':('N20','b8b575a24a00558558cb7b347decfc7393d8c59b2f42bee2f1c7db361623f469'),
+    '安装版/R177+R179':('N21','180e61c9b766220a30bc17c51a9d00eb0ba299c3f7d4d50eecc8d56a0db4dae3'),
+    '安装版/R182-P03':('N22','a18e420e5c8b78b1028e1bbed7d3662dfb9bea04083536f987aba09a8985de57'),
+}
+# Run, guest receipt, host log, native drawing and PDF. These originals
+# cannot be relabelled as a different sample or a frozen release run.
+SLOT_SHORT_IDS={
+    # R159 engarcslotpart
+    'dbeb9163b3a941509232297d62b733cb',
+    '65073d1195ae7c41627069701b776108c1386b0030c4acd2ac49dce1c67e924f',
+    '63f2cbb9bb32aedad55065d0357bf6efac5f35fdcec7c257ca8695613a3b6e75',
+    '6b778bbd2ec1a3fcd7833d008a6abbcad6de9d3315260665242fb613813bf2a3',
+    '79f59de4acb260016da2c17d73feef61a0f70a2243e7f5588d00ac533d5bec3b',
+    # R160 engarcslotdrawing
+    'cd61f6050c0342688fb148b5839f91e7',
+    '1f4ece6b5ce1f393d1c5e8d677c42c8a07514744a9dfd35c5d971068bdea1ca9',
+    '398bb2b87c36ed6abd445a13018c440a3ca8740ee797509e99b569783fa82b60',
+    '1162fde3a898ce58e3dc9d239ad9fbbe25dd273569d76e18486cbfa5cb4d9357',
+    '4fb25545242ab6ee48fa16362ba66c53eec50eeb9a7f21e3414e7ad2b532ca4c',
+    # R177 engnotchpart
+    '09103ffe68b047b29915897d8f034e4c',
+    '2b7535d7db45fbb0d78774c3cc9b1e2f9a5b932cf09c6810101345cf372f874b',
+    '2d7a69cb1f436f3bab42928c591cf40d8d826bceee3031f7fcc31bf10e6f99dc',
+    '5ca838b339c54fc8341705fe50eb2537d28c120773dac8fea60f1f6b683ccf62',
+    '732c3e28c86848fd3ce9e25cf6c8662e837ea0a754b200e235e159afdd762fe0',
+    # R179 engnotchdrawing
+    '7301d546e6284c978ef8a5d133143183',
+    'b76f2cff2f47b97f04231e1a65d6631795afb164de7e19f1a4864b2d02289a79',
+    'd0003369a1b9a96bbb217fca5f5e414e1d8cbb9d6b81f28bb9668ee7b856eab8',
+    '8df7ce9c747d566079badb33d66025956220b5c0cd94ec3fffdedaffa45557a0',
+    '126e5e4795cd468b9b5146f478eb9bc43455a6b4203030d0e94a0a1f79b132fa',
+    # R182 engr3frontpart
+    'c247640781ae419e80ea997373b3bd23',
+    '3fede8dea32a894a1b12230851d313f51869ab037a721657aa8b9e056b4738b8',
+    '28976aed09abb004ed16c9380c8f5e36911b0ca704df6ecffaf549c1fd7c9634',
+}
+SLOT_MODE=re.compile(r'(?<![a-z0-9])('+'|'.join(SLOT_MODES)+r')(?![a-z0-9])',re.I)
+IDENTIFIER=re.compile(r'(?<![a-f0-9])(?:[a-f0-9]{64}|[a-f0-9]{32})(?![a-f0-9])',re.I)
 
 def load():
     with (DOC/'V1Matrix.csv').open(encoding='utf-8',newline='') as f:
@@ -169,15 +217,19 @@ def digest(value,size=64):
 def check_origin(record,where):
     # Only inspect provenance. Expected results and comparison notes may
     # legitimately cite the reference sheet or discuss a rejected preview.
-    for field in ('证据版本','测试证据','运行编号','证据文件','模式','mode','scope','runId',
-                  '证据SHA256','PDF_SHA256','SLDDRW_SHA256','notchDrawingSha256','notchPdfSha256',
-                  'guestSha256','log','h13PreviewSha256','h13PilotSha256'):
-        value=record.get(field)
+    code=where[0] if isinstance(where,tuple) else where
+    for field,value in record.items():
+        if not (field in ('证据版本','测试证据','运行编号','证据文件','模式','mode','scope','runId','log')
+                or field.lower().endswith('sha256')):
+            continue
         if not isinstance(value,str):
             continue
-        ids=re.findall(r'(?<![a-f0-9])(?:[a-f0-9]{64}|[a-f0-9]{32})(?![a-f0-9])',value.lower())
+        ids=IDENTIFIER.findall(value.lower())
         require(not NON_RELEASE_SOURCE.search(value) and NON_RELEASE_RUNS.isdisjoint(ids)
                 and NON_RELEASE_HASHES.isdisjoint(ids),(where,field,'diagnostic or reference evidence'))
+        require(SLOT_SHORT_IDS.isdisjoint(ids) and
+                all(SLOT_MODES[m]==code for m in SLOT_MODE.findall(value.lower())),
+                (where,field,'isolated slot evidence'))
 
 
 def verify_record(row,passed):
@@ -219,6 +271,14 @@ def verify_record(row,passed):
 def check_result(row):
     code=row['ID']
     state=row['状态']
+    origin=row['证据版本']+' '+row['测试证据']
+    require(all(SLOT_MODES[m]==code for m in SLOT_MODE.findall(origin.lower())),(code,'slot mode'))
+    if row['证据版本'] in SLOT_HISTORY:
+        expected,stamp=SLOT_HISTORY[row['证据版本']]
+        raw=json.dumps(row,ensure_ascii=False,sort_keys=True).encode()
+        require(code==expected and sha256(raw).hexdigest()==stamp,(code,'changed slot short run'))
+    else:
+        require(SLOT_SHORT_IDS.isdisjoint(IDENTIFIER.findall(origin.lower())),(code,'slot short run reused'))
     for key in PROVENANCE:
         if key.endswith(('commit','SHA256')):
             require(row[key]==UNKNOWN or digest(row[key],40 if key.endswith('commit') else 64),(code,key))
@@ -271,6 +331,10 @@ def check(rows):
         refs.update(r['来源'].split())
         check_result(r)
     require(len({r['ID'] for r in rows})==len(rows) and scope(rows)==SCOPE,'scope change or duplicate ID')
+    require(scope([r for r in rows if r['ID'] not in SLOT_CASES])==BASE_SCOPE,'changed original scope')
+    benchmarks=(ROOT/'docs/PlateBenchmarks.md').read_text().splitlines()
+    for case in ('TC-SLOT-02','TC-SLOT-03'):
+        require(case in refs and '## '+case in benchmarks,'missing case '+case)
     for prefix,path in SOURCES.items():
         lines=path.read_text().splitlines()
         for i,s in enumerate(lines,1):
@@ -290,7 +354,9 @@ def render(rows):
         out+=['','## '+m,'','|编号|类型|逐项预期|补标 / 新建|局部记录|版本或样件|状态|来源|','|---|---|---|---|---|---|---|---|']
         for r in rows:
             if r['里程碑']!=m: continue
-            links=' '.join('U' if v=='U' else f'[{v}]({SOURCES[v[0]].name if v[0]!="E" else "../examples/README.md"}#L{v[1:]})' for v in r['来源'].split())
+            links=' '.join('U' if v=='U' else f'[{v}](PlateBenchmarks.md#{v.lower()})'
+                           if v.startswith('TC-') else f'[{v}]({SOURCES[v[0]].name if v[0]!="E" else "../examples/README.md"}#L{v[1:]})'
+                           for v in r['来源'].split())
             seen='、'.join(k+('失败' if r[k]=='失败' else '') for k in GATES
                           if k not in ('SLDDRW','SLDPRT') and r[k] in ('部分','失败')) or '—'
             entries=r['SLDDRW']+' / '+r['SLDPRT']

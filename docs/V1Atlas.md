@@ -14,9 +14,11 @@
 |8、15–16|P01–P12|边缘、通道与实体轮廓。图 8 对应原 slots-4.png，使用矢量原页|
 |17–29|X、N、Q、V|按清单另备扩展样件、双入口原生测试、专项反例和跨项验收|
 
+第 22 页的 N20、N21、N22、N23 依次对应圆弧槽、四向开口 U 槽、正面与背面 R3 盲腔。各自使用独立样件，不能替代 B03 综合板。用 `python3 tests/v1_atlas.py --cases engarcslotpart engnotchdrawing engr3frontpart engr3reardrawing` 查询入口和图号。
+
 ## 验证
 
-1. 启动前运行 `python3 tests/v1_atlas.py --cases holes frompart draftonly`。直接用 `tests/run_plate.sh` 也会先核对 PDF、清单、参考源哈希及 125 个图号的字段，并列出对应测试。文件漂移或行内容不符会在调用 CAD 前停止。没有映射的控制试验仅作专项记录。
+1. 启动前运行 `python3 tests/v1_atlas.py --cases holes frompart draftonly`。直接用 `tests/run_plate.sh` 也会先核对 PDF、清单、参考源哈希及 129 个图号的字段，并列出对应测试。文件漂移或行内容不符会在调用 CAD 前停止。没有映射的控制试验仅作专项记录。
 2. 使用 FreeCAD Python 运行 `examples/grooves.py` 后运行 `tests/check_reference_solids.py`。对第 8 页的 12 个 STEP 逐一读回核对，不依赖生成时的 JSON。运行 `dotnet run --project tests/geometry -c Release` 验证孔槽截面。两者均只提供几何证据。
 3. 逐项对同一模型、配置、方向与尺寸做原生实测。七孔板 N05 不替代 H13，单独交叉孔 P06 不能由普通孔板证明。对未开发项保留原状态。复核原生尺寸和关联后再查 PDF 与实印。按矩阵的 45 个字段留证，图册只展示其中的检查要点。
 

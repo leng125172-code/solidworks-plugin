@@ -84,7 +84,7 @@ def build(dest):
     buf=c=None
     record=9+len(pages)
     begin('自动出图与智能标注   /   验收图册','工程师复核版     ·     01')
-    put(46,146,'125 项检查     /     两个原生入口     /     A3 主册与 A4 试印附页',18,teal)
+    put(46,146,f'{sum(len(group) for _,group in pages)} 项检查     /     两个原生入口     /     A3 主册与 A4 试印附页',18,teal)
     rect(45,179,1100,56,'#E8F4F2')
     put(62,214,'先按图号核对模型，再分别从已有工程图补标和零件新建。每个入口独立记录运行编号、原生关联和实印结果。',16)
     for i,(num,title,desc) in enumerate([
@@ -205,6 +205,7 @@ def cases(modes):
     extras={'engh07part':['H07'],'engh07drawing':['H07'],'engh13part':['H13'],'engh13drawing':['H13'],'engh13change':['H04','H05','H13'],'h13':['H13'],'a4auto':['N01'],'layered':layered,'partlayered':layered,'layeredpair':layered,'partlayeredpair':layered,'draftonly':['V18','V19'],'mixed':['V18'],
             'teeslot':['G02'],'partteeslot':['G02'],'dovetail':['G03'],'partdovetail':['G03'],
             'deepchannel':['P05'],'partdeepchannel':['P05'],'crosschannel':['P06'],'partcrosschannel':['P06']}
+    extras.update({mode:[code] for mode,code in matrix.SLOT_MODES.items()})
     by_id={row['ID']:(n,row) for n,(_,group) in enumerate(plan(),9) for row in group}
     for mode in modes:
         if mode in by_id:
