@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 
 from check_drawing import require
 from check_slots import segments
+from check_r3 import R3_MODES, R3_SITES, check_r3_pdf
 from check_single_pdf import check_single_pdf
 from h13_callouts import check_rows
 from h13_threads import pdf_words
@@ -27,7 +28,7 @@ SPECS={
     'h12':('0,105','0,15,90','105,15,14','D8:Z14,D14:Z4,SHOULDER90,TIP118','3.596558','4'),
 }
 BY_MODE={}
-for site in (*SPECS,'arcslot','notch'):
+for site in (*SPECS,'arcslot','notch',*R3_SITES):
     pair={'demo.SLDPRT':'partHash',STEM+'.SLDDRW':site+'DrawingSha256',STEM+'.pdf':site+'PdfSha256'}
     BY_MODE['eng'+site+'part']=pair
     BY_MODE['eng'+site+'drawing']={**pair,'demo.SLDDRW':site+'InputSha256'}
@@ -145,7 +146,7 @@ def audit(stage,out,fetch=False):
     from check_engineer import verify_product
     mode=out.name
     require(mode in BY_MODE and host_alias()=='win10','installed Win10 single bore mode')
-    site='notch' if mode.startswith('engnotch') else 'arcslot' if mode.startswith('engarcslot') else mode[3:6]
+    site=mode[3:].removesuffix('drawing').removesuffix('part')
     raw=(out/'result.json').read_bytes()
     data=json.loads(raw)
     verify_product(data,mode,sha256((stage/'SWPlateAssistant.dll').read_bytes()).hexdigest().upper())
@@ -176,7 +177,9 @@ def audit(stage,out,fetch=False):
                                        text=True,errors='replace',timeout=15),trial[site+'SheetMm'])
     pdf=(dest/(STEM+'.pdf')).read_bytes()
     require(sha256(pdf).hexdigest()==trial[site+'PdfSha256'],site+' PDF changed')
-    if site=='notch':
+    if mode in R3_MODES:
+        check_r3_pdf(pdf,trial[site+'SavedScale'])
+    elif site=='notch':
         from check_notch import check_notch_pdf, check_notch_scale
         check_notch_pdf(pdf)
         check_notch_scale(pdf,trial['notchSavedScale'])

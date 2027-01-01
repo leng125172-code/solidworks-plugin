@@ -5,6 +5,7 @@ import json
 import re
 from pathlib import Path
 from check_drawing import require
+from check_r3 import R3_MODES
 
 BM02_POSITIVES=('engbm02part','engbm02lhpart','engbm02lhdrawing','engbm02finepart','engbm02finedrawing','engbm02depthpart','engbm02depthdrawing','engbm02thinpart','engbm02thindrawing','engbm02compoundpart','engbm02compounddrawing','engbm02tappart','engbm02drawing','engbm02tapdrawing',
                 'engbm02suppressedpart','engbm02suppresseddrawing')
@@ -19,7 +20,7 @@ def verify_product(data,mode,digest):
     if mode not in BM02_CONFLICTS:
         require(not any(k.lower().startswith('bm02conflict') for row in (data,data['trial']) for k in row),
                 'unexpected BM-02 conflict evidence')
-    require((direct or mode in ('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly',*ARC_SLOTS,*NOTCHES,*BM02_CONFLICTS,*BM02_POSITIVES,*SINGLE_BORES,'engh13part','engh13drawing','engh13change','engclose','engslots','engtemplate','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel')) and data['mode']==mode and
+    require((direct or mode in ('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly',*ARC_SLOTS,*NOTCHES,*R3_MODES,*BM02_CONFLICTS,*BM02_POSITIVES,*SINGLE_BORES,'engh13part','engh13drawing','engh13change','engclose','engslots','engtemplate','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel')) and data['mode']==mode and
             data['status']=='passed' and data['phase']=='done' and data['revision']=='29.5.1','product session')
     require(re.fullmatch('[A-F0-9]{64}',digest) and data['engineerHash']==digest and
             digest!=data['probeHash'],'installed assembly')
@@ -141,6 +142,9 @@ def verify_product(data,mode,digest):
         verify_conflict(data)
     elif mode in BM02_POSITIVES:
         from check_installed_bm02 import verify_delivery
+        verify_delivery(data,mode)
+    elif mode in R3_MODES:
+        from check_r3 import verify_delivery
         verify_delivery(data,mode)
     elif mode in NOTCHES:
         from check_notch import verify_delivery
