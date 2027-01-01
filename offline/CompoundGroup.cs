@@ -130,7 +130,7 @@ namespace SWOffline.Layout {
             Require(ReadGroups(members).Count(g=>g.Note.TagName==TopTag+id)==1,"下行未绑定主视图");
             var extent=pair.Cut.GetExtent() as double[];
             Require(extent?.Length==6 && extent[3]>extent[0],"下行范围无效");
-            double target=(extent[3]-extent[0])*1000;
+            double lowerWidth=(extent[3]-extent[0])*1000;
             // SW 2021 SP5.1 can truncate PDF export on NBSP. Keep ordinary
             // spaces outside the live reference and remeasure the native shelf.
             Point left=default,right=default;
@@ -138,7 +138,7 @@ namespace SWOffline.Layout {
                 var actual=DisplayReader.ReadNote(pair.Note);
                 Require(CalloutSearch.TryShelf(actual.Lines,out left,out right),"水平线与引线未相接");
                 double width=right.X-left.X;
-                if(width>=target+.3)break;
+                if(width>=lowerWidth+.3)break;
                 Require(pass<4,"水平线短于下行");
                 var pad=new string(' ',8+pass*3);
                 pair.Note.PropertyLinkedText=pad+rows[0]+pad;
