@@ -10,13 +10,15 @@ param(
     [ValidateNotNullOrEmpty()][string]$PinnedCompoundFacts,
     [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedArcReceipt,
     [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedPdfFailure,
-    [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedNotchFailure
+    [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedNotchFailure,
+    [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedNotchDrawing
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 if(($PinnedCompoundReceipt -or $PinnedCompoundFacts) -and !$PinnedBM02Hash){
     throw 'Compound exit requires a BM02 source hash'
 }
+if($PinnedNotchDrawing -and ($PinnedNotchFailure -or $PinnedPdfFailure -or $PinnedArcReceipt -or $PinnedBM02Hash -or $PinnedH13Hash -or $PinnedH07Hash)){throw 'Mixed notch drawing handoff'}
 if($PinnedNotchFailure -and ($PinnedPdfFailure -or $PinnedArcReceipt -or $PinnedBM02Hash -or $PinnedH13Hash -or $PinnedH07Hash)){throw 'Mixed notch failure handoff'}
 if($PinnedPdfFailure -and ($PinnedArcReceipt -or $PinnedBM02Hash -or $PinnedH13Hash -or $PinnedH07Hash)){throw 'Mixed PDF failure handoff'}
 if($PinnedArcReceipt -and ($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash)){
@@ -740,6 +742,54 @@ function Assert-PdfFailureExit($Report) {
         throw 'PDF failure evidence or installed files changed'
     }
 }
+# Pin the verified drawing supplement. This only permits upgrading an idle
+# installation. The other entry point, printing and the V1 matrix are separate.
+function Assert-NotchDrawingExit($Report) {
+    Assert-Quiet
+    foreach($dir in @($base,"$base\fixtures",$install)){Assert-Plain $dir}
+    $file="$base\result.json"
+    if($StepRun -cne '7301d546e6284c978ef8a5d133143183' -or
+       $PreviousHash -ne '5bcda6b489b3b8b2ba3a7c501034edb090f9929a84036ddb6e8d16e89c3ea1f1' -or
+       $PinnedNotchDrawing -ne 'b76f2cff2f47b97f04231e1a65d6631795afb164de7e19f1a4864b2d02289a79' -or (Digest $file) -ne $PinnedNotchDrawing -or
+       (ConvertTo-Json $Report -Depth 12 -Compress) -cne
+       (ConvertTo-Json (Get-Content -LiteralPath $file -Raw -Encoding UTF8|ConvertFrom-Json) -Depth 12 -Compress)){
+        throw 'Changed notch drawing handoff'
+    }
+    $t=$Report.trial
+    if($Report.runId -cne $StepRun -or $Report.mode -cne 'engnotchdrawing' -or
+       $Report.status -cne 'passed' -or $Report.phase -cne 'done' -or $Report.eventCheck -cne 'clear' -or
+       $Report.revision -cne '29.5.1' -or $Report.inputPolicy -cne 'dedicated-win10' -or
+       !$Report.notchFilesVerified -or !$Report.loaded -or !$Report.unloaded -or !$Report.closed -or
+       !$Report.exitRequested -or !$Report.exitOk -or $Report.errorReport -or $Report.moduleBeforeLoad -or
+       $Report.closeMethod -cne 'WM_CLOSE' -or $Report.observationSeconds -lt 10 -or
+       $Report.remainingPids.Count -or $Report.monitorPids.Count -or
+       $t.entryPoint -cne 'SLDDRW' -or $t.stage -cne 'passed' -or $t.draftPair -cne 'saved' -or
+       $t.notchDelivery -cne 'SLDDRW+PDF' -or $t.notchReopened -cne '3' -or
+       $t.notchSource -cne 'unchanged' -or $t.notchInput -cne 'unchanged' -or
+       $t.notchRepeat -cne 'unchanged' -or $t.notchKeptX -cne '0,48,67' -or
+       $t.notchWorkReferences -cne 'verified' -or $t.notchSavedReferences -cne 'verified' -or
+       $t.fixtureId -cne '01bc642ba08e45bb8d7573cd7366fcbf'){
+        throw 'Unsafe notch drawing session'
+    }
+    foreach($k in 'remaining','exitCode','beforeUnload','beforeClose','unloadCode','loadCode'){
+        if(($Report.$k -isnot [int] -and $Report.$k -isnot [long]) -or $Report.$k -ne 0){throw "Unsafe notch drawing $k"}
+    }
+    $fixture="$base\fixtures\$($t.fixtureId)"
+    $name='demo-'+[char]0x590D+[char]0x6838
+    $out=Join-Path $fixture $name
+    Assert-Plain $fixture
+    Assert-Plain $out
+    if(@(Get-ChildItem -LiteralPath $fixture -Force).Count -ne 3 -or
+       @(Get-ChildItem -LiteralPath $out -Force).Count -ne 2 -or
+       (Digest "$fixture\demo.SLDPRT") -ne $t.partHash -or
+       (Digest "$fixture\demo.SLDDRW") -ne $t.notchInputSha256 -or
+       (Digest "$out\$name.pdf") -ne $t.notchPdfSha256 -or
+       (Digest "$out\$name.SLDDRW") -ne $t.notchDrawingSha256 -or
+       (Digest "$install\SWPlateAssistant.dll") -ne $Report.engineerHash -or
+       (Digest "$install\templates.json") -ne $Report.templateHash){
+        throw 'Changed notch drawing files'
+    }
+}
 function Assert-ArcExit($Report) {
     $t=$Report.trial
     Assert-Quiet
@@ -833,7 +883,7 @@ function Assert-ArcExit($Report) {
     }
 }
 Assert-Quiet
-if($PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure){
+if($PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure -or $PinnedNotchDrawing){
     Assert-Plain $base
     Assert-Plain "$base\result.json"
 }
@@ -842,7 +892,7 @@ $retained139=$StepRun -eq 'a0fc0c0b3f9c43bd9b2249f5cb194a61'
 $recovered170=$StepRun -ceq 'ab9ed5c276454b549196fa1a427c3571' -and $PinnedNotchFailure
 if($r.runId -ne $StepRun -or $r.phase -ne 'done' -or (!$retained139 -and !$recovered170 -and $r.exitCode -ne 0) -or
    $r.eventCheck -ne 'clear'){throw 'Previous desktop session not complete'}
-if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure){
+if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure -or $PinnedNotchDrawing){
     # Only the clean exit of the last session matters for upgrade safety.
     # A retired menu run is never evidence of a successful H13 delivery.
     # task.ps1 attaches probeCleanup to stdout after result.json is finalized.
@@ -853,7 +903,9 @@ if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -
         if(Test-Path -LiteralPath $key){throw 'Unexpected probe registration'}
     }
 }
-if($PinnedNotchFailure){
+if($PinnedNotchDrawing){
+    Assert-NotchDrawingExit $r
+}elseif($PinnedNotchFailure){
     Assert-NotchFailureExit $r
 }elseif($PinnedPdfFailure){
     Assert-PdfFailureExit $r
@@ -926,7 +978,7 @@ foreach($version in 'current','previous'){
 if($PinnedH07Hash -and (Digest "$PSScriptRoot\previous\SWPlateAssistant.dll") -ne $r.engineerHash){
     throw 'Previous package does not match the H07 installed build'
 }
-if(($PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure) -and ((Digest "$PSScriptRoot\previous\SWPlateAssistant.dll") -ne $r.engineerHash -or
+if(($PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure -or $PinnedNotchDrawing) -and ((Digest "$PSScriptRoot\previous\SWPlateAssistant.dll") -ne $r.engineerHash -or
                         (Digest "$PSScriptRoot\previous\templates.json") -ne $r.templateHash)){
     throw 'Previous package does not match the installed build'
 }
@@ -934,6 +986,7 @@ Invoke-Package previous Verify
 if($PinnedArcReceipt){Assert-ArcExit $r}
 if($PinnedPdfFailure){Assert-PdfFailureExit $r}
 if($PinnedNotchFailure){Assert-NotchFailureExit $r}
+if($PinnedNotchDrawing){Assert-NotchDrawingExit $r}
 if($retained139){
     Assert-Retained139 $r
     if(Get-ScheduledTask -ErrorAction Stop | Where-Object TaskName -like 'swpa-r139-*'){
