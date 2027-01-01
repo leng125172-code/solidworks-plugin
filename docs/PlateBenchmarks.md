@@ -716,3 +716,129 @@ R184 在 4 个视图、12 项尺寸中定位到 1 项冲突。余厚 (10) 的文
 * R207 深孔按 X+ 进刀生成四视图，XZ 剖面两个材料区各 396 mm²。工作图与重开图均核对 66、40、16、Ø4、8、20 及原生引用。R204 的排版拦截记录保留。
 * 两轮均从已安装插件的零件新建入口另存 SLDDRW 与 PDF，纸幅 A3，主视比例 2:1。零件原件哈希未变，卸载和关闭前均为零文档，卸载及退出码均为 0，无残留或新增故障。
 * 两轮宿主 PDF 检查均返回 1，报错 `channel printed span 8H`。水平 8 mm 的文字中心相对尺寸线中点偏移分别为 −7.989 mm、−7.982 mm。此版检查要求文字位于两端点内且居中。原生引用核验和文件导出不能代替 PDF 复核。两行保留失败，已有图补标、改模重开、实印及研发云均待验。
+
+## P06、P05 · 通道孔注与引线复核
+
+### R208 · engcrosschannelpart
+
+运行 `3d0649a609f340dfb86239ac4d6a954a`，构建 `9a88fbc35fb8c3ca6eec71caf98ce9ab2fc23c56`，控制脚本 `d347153e65a7b86d741a1997b95da84686a6eec3`。
+
+| 文件 | SHA-256 |
+|---|---|
+| 安装 ZIP | `1bf2e5ef166e42d4b33b510abc86f11b71ae78eeb2b58d92476ed1804a78b431` |
+| 安装 DLL | `6f80e2ea0913fa1b20cddc4a2d59364fb7d6f9c930cd81e97e1c2c2a9101edbe` |
+| 探针 | `c737eab485f7921ee714d0ee583e6809cb86faf9f0e5924b1ef218545382e3f1` |
+| 零件 | `7b821ddfb778fadda4403c8beda9cadff61458f63c32cb9d801b125c4f84d78b` |
+| 来宾记录 | `ebf96f28b280ea0c057c3319c4c446f3e75b2b11e9e25cec6ba5c583b74b9672` |
+| 控制器日志 | `eb218579981bec3df4ae9a3629c69c3641e5609788f708ccb216cd0a20c9ea89` |
+| 宿主检查 | `af9251bbf48b43b9dfb57844722cb2f40a29a5ebb6e52bba58dc56d2a5bc4f7f` |
+| Drawing | `5c451c9cca209182d9153948fa23ea33d94e43e5d056a315906c1b10fb725b39` |
+| Pdf | `6a41141c32d89a7dad5bd7609acc9ff8537bc9d0d41c33fae5284d4401583267` |
+| 同份 PDF 再检 | `b61718486860a7d21839b4d882cc1c0fa53165e65fa828236e9a6423b3f32ca7` |
+| spans | `a188d9b08474ac4393e7963d9de3ebd77b2e4cdd3d4767af123c8dcf4e3b91a7` |
+
+R208 原检查未识别数字与后缀间的空格。接受空格后，同份 PDF 再检报“4 贯穿 X+端”字形压线。宿主返回 1，保留失败。
+
+### R209 · engcrosschannelpart
+
+运行 `4cbf4889505c4a7a822a49f87ddc05bc`，构建 `7f3e2b52001338df121483d52b1f2b3cf74db44f`，控制脚本 `7f3e2b52001338df121483d52b1f2b3cf74db44f`。
+
+| 文件 | SHA-256 |
+|---|---|
+| 安装 ZIP | `b139af6e668dc8ac079614ab6024057df06a9017a826d18d786fdf9afe608bd7` |
+| 安装 DLL | `ddee39744a35a3594c1bc4a72aa35bec304a25218401b5d3455da6b1a21bb246` |
+| 探针 | `2e9baf8a13d10b71e7d71012f4751c0194b46d19afa075f989e5f1d8fd394495` |
+| 零件 | `fd02d84efb5850b9ae447ea47b234b6ca9ef1400b0ebf51e087e29c7163fbc89` |
+| 来宾记录 | `f79c292b52098a91288a0830fadbe4a85a0cf743d29dded9b376bd3a71f8ea9d` |
+| 控制器日志 | `b0e5400c28aea8b5353eebae82dbc8cb66fb5d9aef42072fb5a0883998d3cfbf` |
+| 宿主检查 | `634258d9c1bb2498eb8d60b4dc7df43c00707d34cddd21e7622ca6b829222b84` |
+| Drawing | `4cbe5870c1a3aef10f5462abd6ec80ab12e0d0056837e0c897c8af610f06afbf` |
+| Pdf | `5717b3ef42a4f9e9cdbc28a99453d4caaff28ed91fc3f89c639fbaae547fbabc` |
+| 同份 PDF 再检 | `5e18ba5cb4d5f5a9751c8518fb187169ce191d8688d8d11cd90e9a9b7e88da48` |
+| strokes | `50b3dba7a73873b2c07a58c74558abafc8ca75282a3c91bed693d906b330eb39` |
+
+R209 原检查未识别折线引线。接受折线后，同份 PDF 再检报引线穿过板厚尺寸线或剖切线所在区域。宿主返回 1，保留失败。
+
+### R210 · engcrosschannelpart
+
+运行 `49493620a8ef408a999cba9384406410`，构建 `519a62cb243061bdd415535670d9de62899a6b33`，控制脚本 `519a62cb243061bdd415535670d9de62899a6b33`。
+
+| 文件 | SHA-256 |
+|---|---|
+| 安装 ZIP | `c458ebbdefd9d4e03d5250b3a1c828eaa49beed0415c260ba488479282c2f9d6` |
+| 安装 DLL | `f0d361f442709b7daee6ef2fc81eb3d519c639af90aab8073dd94c79437e751b` |
+| 探针 | `9100dae403f649e90a432a0b978e97f54692710c716ab48cf178eb6ae33945a0` |
+| 零件 | `26b8aa89fabc2363c8fe882848e015681278bdedd31db32fa70c78d27dd566f3` |
+| 来宾记录 | `0b7e8eaa562258a9f345d161824c6382d1d62039138ffe889420beec1388083c` |
+| 控制器日志 | `39659fc04d95e5294bbed77fc3eb563e166e848ac896bd28e094599fca284bf8` |
+| 宿主检查 | `bd555f1c3be3473818636997ce295a83650028c9c909c275bdf9fb6b9bc8d143` |
+| Drawing | `415438201d927028089dbd37af0334ec1cd5010ef546d09ef3f6d29d6c46e61c` |
+| Pdf | `12c559e74c8b7ccf96d5a086083e13445e4967b14165006207142b87099bd7ee` |
+
+宿主短测返回 0，按相同入口重读已交付的 PDF 和回执，定向复核通过。历史失败回执保留。
+
+### R211 · engcrosschanneldrawing
+
+运行 `f8bf3ad46af44cd4870d24a17e370109`，构建 `519a62cb243061bdd415535670d9de62899a6b33`，控制脚本 `519a62cb243061bdd415535670d9de62899a6b33`。
+
+| 文件 | SHA-256 |
+|---|---|
+| 安装 ZIP | `c458ebbdefd9d4e03d5250b3a1c828eaa49beed0415c260ba488479282c2f9d6` |
+| 安装 DLL | `f0d361f442709b7daee6ef2fc81eb3d519c639af90aab8073dd94c79437e751b` |
+| 探针 | `9100dae403f649e90a432a0b978e97f54692710c716ab48cf178eb6ae33945a0` |
+| 零件 | `d7b01a6f5d4da9294a7f015d4f9578993710c96cb11d16d91a935737e9c534e9` |
+| 原工程图 | `aa8a4b45c974754ee892d879a68fc943862eab2448f4363918b65bf81a0205b7` |
+| 来宾记录 | `0b8d4c6d47d19ab5ba9b03f15af9ec0422b1aba1d977fcde19deb22aa7e4a86e` |
+| 控制器日志 | `573901d78905636b9f430f472d24ecfb8e01236bdb2b7ad53e6bc55ec554a724` |
+| 宿主检查 | `3b702fcffa5d89029e3009c366a336685ea857dc6144f18dfc951a8a8d296fbb` |
+| Drawing | `e9377e3119d8dcb6a8b5c539f162f3db4f0b11d4679eaa6b52d8ffe24869216d` |
+| Pdf | `fce075176bff68980fbb1252f08a6f790a45da8382c620cb8a739a20bf117e1c` |
+
+宿主短测返回 0，按相同入口重读已交付的 PDF 和回执，定向复核通过。历史失败回执保留。补标保留原有 66 mm，重复执行无新增，原工程图哈希一致。
+
+### R212 · engdeepchannelpart
+
+运行 `ae49f3d3833848b78e3ef358b3d4358c`，构建 `519a62cb243061bdd415535670d9de62899a6b33`，控制脚本 `519a62cb243061bdd415535670d9de62899a6b33`。
+
+| 文件 | SHA-256 |
+|---|---|
+| 安装 ZIP | `c458ebbdefd9d4e03d5250b3a1c828eaa49beed0415c260ba488479282c2f9d6` |
+| 安装 DLL | `f0d361f442709b7daee6ef2fc81eb3d519c639af90aab8073dd94c79437e751b` |
+| 探针 | `9100dae403f649e90a432a0b978e97f54692710c716ab48cf178eb6ae33945a0` |
+| 零件 | `0730f5df2158420c91784ac05aeb018411aa522e69e0bc4286156dc18d5130ec` |
+| 来宾记录 | `0465099a476e009d8a888d4a42ced0c3549cb1e088df528a78565bc06bdf9588` |
+| 控制器日志 | `b1cc8478afbb062a0f7d44a3c3603b33b4066eeeb0a76c10262bb579baf28821` |
+| 宿主检查 | `58a21ff2aad3441a2dedfc0d7b24b6af777d89e8f456cce10204e2c49efc6abe` |
+| Drawing | `e2cbd36e0f4da422a2df21f6c8b46dd5bdeb0d790270ee8717bbc67c21c4442f` |
+| Pdf | `e14b32e64dcf2aa8584b965f42f9d07c69b1b6fde24a2312e87460adc61b525b` |
+
+宿主短测返回 0，按相同入口重读已交付的 PDF 和回执，定向复核通过。历史失败回执保留。
+
+### R213 · engdeepchanneldrawing
+
+运行 `8a516dfd823740188ac90d4c3ca30226`，构建 `519a62cb243061bdd415535670d9de62899a6b33`，控制脚本 `519a62cb243061bdd415535670d9de62899a6b33`。
+
+| 文件 | SHA-256 |
+|---|---|
+| 安装 ZIP | `c458ebbdefd9d4e03d5250b3a1c828eaa49beed0415c260ba488479282c2f9d6` |
+| 安装 DLL | `f0d361f442709b7daee6ef2fc81eb3d519c639af90aab8073dd94c79437e751b` |
+| 探针 | `9100dae403f649e90a432a0b978e97f54692710c716ab48cf178eb6ae33945a0` |
+| 零件 | `98b321de6dda86421e36db5f66264bd70731aada1fba58ce895cdeccd7f2e091` |
+| 原工程图 | `6c75c191ca65167c828835b2be380502e16cab2316bf41e1ffba6a51a98ecaec` |
+| 来宾记录 | `8cb6b1072d034f8710f04638be8423d308cb15d2833ed75f66a1a02568f38dcb` |
+| 控制器日志 | `a7c0278f093431de8223a02bc7eff40dce0d2f9e58752a4ba5c6f70fb497e218` |
+| 宿主检查 | `27b46897dfadbab11980218ff4c878a7623d5e348e4eb64c984196d26c95a25a` |
+| Drawing | `f35b3bd5186effba73063e5af4ec5c85677ba9a9ec4595e95fb20efffdfc58e9` |
+| Pdf | `0f5118451c40713972d896c5d25c450c6c996abd8d884c3fc446b83e793feaff` |
+
+宿主短测返回 0，按相同入口重读已交付的 PDF 和回执，定向复核通过。历史失败回执保留。补标保留原有 66 mm，重复执行无新增，原工程图哈希一致。
+
+以上均为已安装插件的自建样件短测。SLDDRW 与 PDF 已另存，原零件哈希不变。工作图和重开图均核验原生引用，纸幅 A3，主视 2:1。卸载及关闭前均为零文档，卸载和退出返回 0，无残留或新增故障。
+
+P06 含五视图，X+、Y+ 面进刀。XY 剖面四个材料区各 540 mm²，尺寸 66、40、16、Ø4、8、20、Ø6、33、8。
+
+P05 含四视图，X+ 面进刀。XZ 剖面两个材料区各 396 mm²，尺寸 66、40、16、Ø4、8、20。
+
+普通重开不计改模重开。未验证 A4、公司模板、改模联动、工程师视觉复核、实际打印和研发云。定向短测不计作最终冻结验收。
+
+将交付原 PDF 按 144 dpi 渲染成灰度整页，比较未裁剪的像素字节。两入口在各自样件上逐像素相同。交叉孔 R210/R211 的像素 SHA-256 为 `69e1bd1b195e858af668c74dac4f1c162eba6ac9c4888be7e3f1143f617fb021`，深孔 R212/R213 为 `046d978f2f414c12711a963b05642e8ee15c2f8eb8a5209a3361adb885fc04ec`。整图复看时，深孔左剖切标记 A 接近 40 mm 尺寸线，需在实际打印时复核间距。此次采用自建图框，标题栏材料未指定，不能用于生产。

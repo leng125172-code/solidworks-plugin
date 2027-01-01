@@ -59,19 +59,22 @@ class MatrixTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'changed slot short run'):
             check([dict(r,SLDPRT='部分',状态='部分通过') if r['ID']=='P08' else r for r in load()])
 
-    def test_channel_retries_keep_host_pdf_and_earlier_failures(self):
+    def test_channel_retries_preserve_diagnostics_and_short_runs(self):
         rows=load()
-        for code,version in [('P05','安装版/R204+R207'),('P06','安装版/R205+R206')]:
+        for code,version,status,drawing,pdf in [
+                ('P05', '安装版/R204+R207+R212+R213', '部分通过', '部分', '部分'),
+                ('P06', '安装版/R205+R206+R208+R209+R210+R211', '部分通过', '部分', '部分'),
+        ]:
             row=next(r for r in rows if r['ID']==code)
             self.assertEqual((row['证据版本'],row['SLDPRT'],row['SLDPRT关联']),(version,'部分','部分'))
-            self.assertEqual((row['状态'],row['SLDDRW'],row['PDF']),('失败','待验','失败'))
+            self.assertEqual((row['状态'],row['SLDDRW'],row['PDF']),(status,drawing,pdf))
             pairs=row['测试证据'].split()
-            self.assertEqual(len(pairs),2)
+            self.assertEqual(len(pairs),len(version.split('+')))
             for pair in pairs:
-                with self.assertRaisesRegex(ValueError,'diagnostic or reference'):
-                    check_origin({'运行编号':pair.split('@')[1].upper()},(code,'SLDPRT'))
+                with self.assertRaisesRegex(ValueError,'diagnostic or reference|isolated slot'):
+                    check_origin({'运行编号':pair.split('@')[1].upper()},(code,'PDF'))
             with self.assertRaisesRegex(ValueError,'changed slot short run'):
-                check([dict(r,PDF='部分',状态='部分通过') if r['ID']==code else r for r in rows])
+                check([dict(r,PDF='已通过') if r['ID']==code else r for r in rows])
 
         with self.assertRaisesRegex(ValueError,'diagnostic or reference'):
             check_origin({'证据SHA256':'68ab65b4ac8d2980adacd0c262c170116ae2a1a593b1041560a10085c20f60cc'},('P06','几何'))
