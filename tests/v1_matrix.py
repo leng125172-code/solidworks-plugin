@@ -33,6 +33,7 @@ PACKAGES={
 # immutable IDs and output hashes also catch bare IDs and renamed artifacts
 # on a clean checkout without access to the local reports directory.
 NON_RELEASE_RUNS={
+    'ba595dff009d4ee1bc9ed409f5677863',
     # Failed deliveries and PDF negative controls. Clean shutdown alone
     # cannot establish a successful drawing, even if trial.stage passed.
     '19cbde0f8e8244e59f710abe3d1c9c3e',
@@ -82,6 +83,11 @@ NON_RELEASE_HASHES={
     '8e0bf0ac70c821c11a72932965df85797f8b98943ee33370ddd18a63cd45999e',
     '829f7ffd54e39053c13d80c9f0661b22d12467b7c9b15cbaa2b997aa7996b973',
     '2a28f0bb98001a5be08d22fd97a31198387112c1d086de2a90d8e1d06872be79',
+    # R181: G67 front pocket edge selection, separate recovery.
+    'c7fbfcd6d0ed9e31854791297844c9949daa178faa61081cb87ccc056dd6948a',
+    '97b87e89b638d4b306149f5a345990a6cf1a64b9621cb993d15e31a06e0bd82d',
+    '1d4358e221a1c69f9a1c908ac1e3ddb9fdb2a6a8cc106760bea559335bdd28ba',
+    '1fb631aef514c9c841471caf1444f68b508a892733c19605edcf5d1be6729ae5',
     # R180: G64 on the front pocket, separate recovery.
     '681dc055eadbccd839567d050e1369d1966d3bc8d7abc150d6af2602c4469e5a',
     '0cdff9f425a7acf4634456f686e56d80aa15e143c60fadfd4a1edf300ece6f42',

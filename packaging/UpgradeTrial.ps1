@@ -792,47 +792,81 @@ function Assert-NotchDrawingExit($Report) {
         throw 'Changed notch drawing files'
     }
 }
-# R180 was interrupted at a known section error. This path can only approve
-# replacing that exact failed installation. It cannot certify a CAD exit.
+# These front-pocket failures needed manual recovery. The pinned files permit
+# replacing only the failed installation. Neither run certifies a CAD exit.
+function Get-R3RecoveryPins([string]$Run) {
+    if($Run -ceq '6e1f01f4e48d4f1995d297a7f69620f1'){
+        return @{
+            Round=180
+            Blocker='G64'
+            Fixture='9f59926bbceb41438a8a38659044d3c8'
+            Archive='963bd77a4cf56179f8433ff7e57a186e0047dedf78afdece97c916e7752ab9a8'
+            Receipt='681dc055eadbccd839567d050e1369d1966d3bc8d7abc150d6af2602c4469e5a'
+            Output='0cdff9f425a7acf4634456f686e56d80aa15e143c60fadfd4a1edf300ece6f42'
+            Response='2ee187a5d5637c14b0a25722903cf6040daf43e594415d356d5ba2e50b5a3893'
+            Documents='7d0b9af936d6bcb93391ca3a87f52e7e3f4440aad0b65327fa8c8cc04b2fb949'
+            Close='79a66c8c96aee909e0e34aefe4d40647eaf9323f5ef3e67b26166933f69a9a73'
+            Post='367c5c4ec5945782b6f96a33ab6ad4b1ba392b8c3600ef091e152107df4b29d2'
+        }
+    }
+    if($Run -ceq 'ba595dff009d4ee1bc9ed409f5677863'){
+        return @{
+            Round=181
+            Blocker='G67'
+            Fixture='673d0e1b807b46dfadca54990aa68a03'
+            Archive='76a19b9bf9ea1d2c8cc8103744a50bf1e07fa77453ecf7af936d1ed8d29a7d3d'
+            Receipt='c7fbfcd6d0ed9e31854791297844c9949daa178faa61081cb87ccc056dd6948a'
+            Output='97b87e89b638d4b306149f5a345990a6cf1a64b9621cb993d15e31a06e0bd82d'
+            Response='3b4e006d74cb7c1e8f7d6018a8124d6e0d2ad8587b129d82d26a0bcc943a8ca0'
+            Documents='8d8c6b83474ba0220a614ea1baba560f1e533095b87c0aa35257950539fb0e9d'
+            Close='1d4358e221a1c69f9a1c908ac1e3ddb9fdb2a6a8cc106760bea559335bdd28ba'
+            Post='1fb631aef514c9c841471caf1444f68b508a892733c19605edcf5d1be6729ae5'
+        }
+    }
+    throw 'Unknown R3 recovery run'
+}
 function Assert-R3Recovery($Report) {
+    $pins=Get-R3RecoveryPins $StepRun
     Assert-Quiet
     foreach($dir in @($base,"$base\fixtures",$install,$evidenceRoot)){Assert-Plain $dir}
     $file="$base\result.json"
-    if($StepRun -cne '6e1f01f4e48d4f1995d297a7f69620f1' -or
-       $PreviousHash -ne '963bd77a4cf56179f8433ff7e57a186e0047dedf78afdece97c916e7752ab9a8' -or
-       $PinnedR3Recovery -ne '681dc055eadbccd839567d050e1369d1966d3bc8d7abc150d6af2602c4469e5a' -or
+    if($PreviousHash -ne $pins.Archive -or $PinnedR3Recovery -ne $pins.Receipt -or
        (Digest $file) -ne $PinnedR3Recovery -or
        (ConvertTo-Json $Report -Depth 12 -Compress) -cne
        (ConvertTo-Json (Get-Content -LiteralPath $file -Raw -Encoding UTF8|ConvertFrom-Json) -Depth 12 -Compress)){
-        throw 'Changed R180 handoff'
+        throw 'Changed R3 handoff'
     }
     $t=$Report.trial
-    $fixture="$base\fixtures\9f59926bbceb41438a8a38659044d3c8"
+    $fixture="$base\fixtures\$($pins.Fixture)"
     Assert-Plain $fixture
     $digests=@{
-        "$evidenceRoot\output.log"='0cdff9f425a7acf4634456f686e56d80aa15e143c60fadfd4a1edf300ece6f42'
-        "$evidenceRoot\return.json"='2ee187a5d5637c14b0a25722903cf6040daf43e594415d356d5ba2e50b5a3893'
-        "$evidenceRoot\checkdocs.json"='7d0b9af936d6bcb93391ca3a87f52e7e3f4440aad0b65327fa8c8cc04b2fb949'
-        "$evidenceRoot\close.json"='79a66c8c96aee909e0e34aefe4d40647eaf9323f5ef3e67b26166933f69a9a73'
-        "$evidenceRoot\post.json"='367c5c4ec5945782b6f96a33ab6ad4b1ba392b8c3600ef091e152107df4b29d2'
+        "$evidenceRoot\output.log"=$pins.Output
+        "$evidenceRoot\return.json"=$pins.Response
+        "$evidenceRoot\checkdocs.json"=$pins.Documents
+        "$evidenceRoot\close.json"=$pins.Close
+        "$evidenceRoot\post.json"=$pins.Post
         "$fixture\demo.SLDPRT"=$t.partHash
         "$install\SWPlateAssistant.dll"=$Report.engineerHash
         "$install\templates.json"=$Report.templateHash
     }
     foreach($path in $digests.Keys){
-        if((Digest $path) -ne $digests[$path]){throw 'Changed R180 recovery evidence'}
+        if((Digest $path) -ne $digests[$path]){throw 'Changed R3 recovery evidence'}
     }
     $close=Get-Content -Raw -LiteralPath "$evidenceRoot\close.json"|ConvertFrom-Json
     $post=Get-Content -Raw -LiteralPath "$evidenceRoot\post.json"|ConvertFrom-Json
     if($Report.runId -cne $StepRun -or $Report.status -cne 'failed' -or $Report.failedAt -cne 'drain' -or
        $Report.eventCheck -cne 'clear' -or $Report.revision -cne '29.5.1' -or $Report.mode -cne 'engr3frontpart' -or
-       $t.r3frontBlockers -cne 'G64' -or $close.run -cne $StepRun -or $close.after -cne 'total=0' -or
+       $Report.phase -cne 'done' -or $Report.inputPolicy -cne 'dedicated-win10' -or
+       $t.stage -cne 'r3frontCommandError' -or $t.r3frontRetained -cne 'unconfirmed-command' -or
+       $t.fixtureId -cne $pins.Fixture -or $t.r3frontBlockers -cne $pins.Blocker -or
+       $close.docs -cne 'total=1 part dirty=False active=True' -or $close.closedCount -ne 0 -or
+       $close.run -cne $StepRun -or $close.after -cne 'total=0' -or
        $close.unload -ne 0 -or !$close.request -or $post.runId -cne $StepRun -or $post.files -ne 1 -or
        $post.part -ne $t.partHash -or $post.installed -ne $Report.engineerHash -or
        $post.processes -ne 0 -or $post.faults -ne 0 -or $post.routes -ne 0 -or $post.tasks -ne 0 -or
        @(Get-ChildItem -LiteralPath $fixture -Force).Count -ne 1 -or
-       @(Get-ScheduledTask -ErrorAction Stop | Where-Object TaskName -like 'swpa-r180-*').Count){
-        throw 'Unsafe R180 recovery'
+       @(Get-ScheduledTask -ErrorAction Stop | Where-Object TaskName -like "swpa-r$($pins.Round)-*").Count){
+        throw 'Unsafe R3 recovery'
     }
 }
 function Assert-ArcExit($Report) {
@@ -934,9 +968,13 @@ if($PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailur
 }
 $r=Get-Content "$base\result.json" -Raw -Encoding UTF8 | ConvertFrom-Json
 $retained139=$StepRun -eq 'a0fc0c0b3f9c43bd9b2249f5cb194a61'
-$recovered180=$StepRun -ceq '6e1f01f4e48d4f1995d297a7f69620f1' -and $PinnedR3Recovery
+$recoveredR3=$false
+if($PinnedR3Recovery){
+    $pins=Get-R3RecoveryPins $StepRun
+    $recoveredR3=$PreviousHash -eq $pins.Archive -and $PinnedR3Recovery -eq $pins.Receipt
+}
 $recovered170=$StepRun -ceq 'ab9ed5c276454b549196fa1a427c3571' -and $PinnedNotchFailure
-if($r.runId -ne $StepRun -or $r.phase -ne 'done' -or (!$retained139 -and !$recovered170 -and !$recovered180 -and $r.exitCode -ne 0) -or
+if($r.runId -ne $StepRun -or $r.phase -ne 'done' -or (!$retained139 -and !$recovered170 -and !$recoveredR3 -and $r.exitCode -ne 0) -or
    $r.eventCheck -ne 'clear'){throw 'Previous desktop session not complete'}
 if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure -or $PinnedNotchDrawing -or $PinnedR3Recovery){
     # Only the clean exit of the last session matters for upgrade safety.

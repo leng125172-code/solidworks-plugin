@@ -17,7 +17,7 @@ $path=(Resolve-Path -LiteralPath $UpgradeScript).ProviderPath
 $evidenceRoot=Split-Path -Parent $path
 $ast=[System.Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$parseErrors)
 if($parseErrors.Count){throw 'Upgrade script parse failure'}
-foreach($name in 'Assert-Quiet','Assert-Plain','Digest','Assert-R3Recovery'){
+foreach($name in 'Assert-Quiet','Assert-Plain','Digest','Get-R3RecoveryPins','Assert-R3Recovery'){
     $definitions=@($ast.EndBlock.Statements | Where-Object {
         $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -ceq $name
     })
@@ -28,9 +28,14 @@ Assert-Plain $base
 Assert-Plain "$base\result.json"
 $json=Get-Content -LiteralPath "$base\result.json" -Raw -Encoding UTF8
 $original=$json | ConvertFrom-Json
-
-
-$PreviousHash='963bd77a4cf56179f8433ff7e57a186e0047dedf78afdece97c916e7752ab9a8'
+# Independent archive expectations. A valid hash from the other recovery
+# must not be accepted by the gate for this run.
+$archives=@{
+    '6e1f01f4e48d4f1995d297a7f69620f1'='963bd77a4cf56179f8433ff7e57a186e0047dedf78afdece97c916e7752ab9a8'
+    'ba595dff009d4ee1bc9ed409f5677863'='76a19b9bf9ea1d2c8cc8103744a50bf1e07fa77453ecf7af936d1ed8d29a7d3d'
+}
+if($StepRun -cnotin $archives.Keys){throw 'Unknown preflight run'}
+$PreviousHash=$archives[$StepRun]
 Assert-R3Recovery $original
 foreach($key in 'r3frontBlockers','r3frontRetained','fixtureId','partHash'){
     $changed=$json|ConvertFrom-Json
@@ -38,6 +43,14 @@ foreach($key in 'r3frontBlockers','r3frontRetained','fixtureId','partHash'){
     $rejected=$false
     try{Assert-R3Recovery $changed}catch{$rejected=$true}
     if(!$rejected){throw "Accepted changed $key"}
+}
+foreach($other in $archives.Keys){
+    if($other -ceq $StepRun){continue}
+    $PreviousHash=$archives[$other]
+    $rejected=$false
+    try{Assert-R3Recovery $original}catch{$rejected=$true}
+    if(!$rejected){throw 'Accepted archive from a different run'}
+    $PreviousHash=$archives[$StepRun]
 }
 foreach($key in 'PreviousHash','PinnedR3Recovery','StepRun'){
     $value=Get-Variable -Name $key -ValueOnly
