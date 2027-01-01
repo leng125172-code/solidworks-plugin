@@ -37,8 +37,8 @@ namespace SWOffline.Layout {
                         // The first arc identifies the slot. Inclined closed slots
                         // are located by the midpoint of both verified arc centres.
                         Point? at=!span.Open && span.Axis=='A'?(Point?)span.Anchor:null;
-                        if(!span.Open)X(span.First,at);
-                        Y(span.First,at);
+                        if(!span.Open || span.Axis=='Y')X(span.First,at);
+                        if(!span.Open || span.Axis=='X')Y(span.First,at);
                         return;
                     }
                     Edge Side(bool vertical,double at){

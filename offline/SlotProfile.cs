@@ -10,28 +10,38 @@ namespace SWOffline.Layout {
         internal enum Kind { Through,FrontBlind,RearBlind,Opposed,Stepped,Dovetail,Tee }
         internal sealed class Layer {
             internal readonly double Low,High,Length,Width,Pitch,Degrees,Radius;
-            internal readonly Point Center;
+            internal readonly Point Center,Exit;
             internal readonly bool Open;
             internal readonly int Arcs;
             internal readonly Edge[] Boundary;
             internal readonly WindowCorners Window;
             internal double Area=>Window!=null?Window.Area:Open?(Length-Radius)*Width+Math.PI*Radius*Radius/2:
                 Length*Width-(4-Math.PI)*Radius*Radius;
-            internal Layer(double low,double high,Edge[] edges,double stockWidth){
+            internal Layer(double low,double high,Edge[] edges,double stockWidth,double stockHeight=double.NaN){
                 Low=low;High=high;Boundary=edges.ToArray();
                 var arcs=edges.Where(e=>e.Sweep!=0).ToArray();
                 Arcs=arcs.Length;
                 Require(edges.All(e=>Point.Finite(e.Sweep)));
                 if(Arcs==1){
-                    // U-slot exiting the right stock edge. Other exits need rotation.
+                    // A notch has one real semicircle and two rails. The
+                    // fourth line closes the removed solid on the stock edge.
                     var a=arcs[0];var p=a.Center;
-                    Radius=p.X-a.Mid.X;
-                    Width=Radius*2;Length=stockWidth-a.Mid.X;
-                    Require(edges.Length==4 && Radius>0 && Length>Radius && Close(a.Sweep,Math.PI) && Close(a.Mid.Y,p.Y));
-                    Point L(int sign)=>new Point(p.X,p.Y+sign*Radius);
-                    Point R(int sign)=>new Point(stockWidth,L(sign).Y);
-                    foreach(var expected in new[]{new Edge(L(1),R(1)),new Edge(L(-1),R(-1)),
-                        new Edge(R(-1),R(1)),new Edge(L(-1),L(1),p,Math.PI,a.Mid)})
+                    var direction=p-a.Mid;
+                    bool horizontal=Math.Abs(direction.Y)<1e-6;
+                    Radius=Math.Abs(horizontal?direction.X:direction.Y);
+                    Require(edges.Length==4 && Radius>1e-6 && Close(a.Sweep,Math.PI) &&
+                        (horizontal || Math.Abs(direction.X)<1e-6));
+                    Exit=horizontal?new Point(Math.Sign(direction.X),0):new Point(0,Math.Sign(direction.Y));
+                    Degrees=horizontal?0:90;
+                    // Old callers supplying only width can only certify a
+                    // right-hand mouth. Four-way reading needs both extents.
+                    Require(Exit.X==1 || (Point.Finite(stockHeight) && stockHeight>0));
+                    var mouth=EdgeNotch.Mouth(p,Exit,stockWidth,stockHeight);
+                    Width=Radius*2;Length=(mouth-a.Mid).Dot(Exit);
+                    Require(Length>Radius+1e-6);
+                    var n=new Point(-Exit.Y,Exit.X)*Radius;
+                    foreach(var expected in new[]{new Edge(p+n,mouth+n),new Edge(p-n,mouth-n),
+                        new Edge(mouth-n,mouth+n),new Edge(p-n,p+n,p,Math.PI,p-Exit*Radius)})
                         Require(edges.Count(expected.Same)==1);
                     Center=p;Open=true;
                     return;

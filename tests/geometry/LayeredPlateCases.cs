@@ -32,7 +32,7 @@ internal static class LayeredPlateCases {
         var notchBoundary=Slice(3).Boundary;
         var end=notchBoundary.Single(e=>e.Sweep!=0);
         var rails=notchBoundary.Where(e=>e.Sweep==0 && e.A.X!=e.B.X).ToArray();
-        bool Enter(Edge[] segments,Point a,Point b)=>RightNotch.Candidate(width,height,segments,a,b,end.Center,5);
+        bool Enter(Edge[] segments,Point a,Point b)=>EdgeNotch.Candidate(width,height,segments,a,b,end.Center,5);
         assert(Enter(rails,end.A,end.B) && Enter(rails.Select(e=>new Edge(e.B,e.A)).ToArray(),end.B,end.A),
             "B03 routes from an exterior semicircle in either direction");
         assert(!Enter(rails.Take(1).ToArray(),end.A,end.B) && !Enter(rails.Concat(rails).ToArray(),end.A,end.B),

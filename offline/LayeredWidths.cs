@@ -49,11 +49,12 @@ namespace SWOffline.Layout {
                     }
                     if(layer.Arcs==2)Pair(lines,layer.Width);
                     else{
-                        // The closing line of the right-hand opening is virtual.
+                        // The closing line of an opening is virtual.
                         // Four ordinates locate a square-corner opening. Keep only
                         // a reference width to carry its through designation.
                         if(s.Type!=Kind.Through || layer.Arcs!=0)
-                            Pair(lines.Where(e=>Math.Abs(e.A.Y-e.B.Y)<1e-6).ToArray(),layer.Width);
+                            Pair(lines.Where(e=>layer.Exit.Y!=0?Math.Abs(e.A.X-e.B.X)<1e-6:
+                                Math.Abs(e.A.Y-e.B.Y)<1e-6).ToArray(),layer.Width);
                         if(layer.Arcs==4 || (layer.Arcs==0 && s.Type!=Kind.Dovetail && s.Type!=Kind.Tee))
                             Pair(lines.Where(e=>Math.Abs(e.A.X-e.B.X)<1e-6).ToArray(),layer.Length);
                     }

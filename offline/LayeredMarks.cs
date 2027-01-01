@@ -129,8 +129,22 @@ namespace SWOffline.Layout {
             }
             var box=new ViewEnvelope(views.Main);
             IEdge Stock(double y)=>Find(new Edge(new Point(0,y),new Point(plate.Width,y)),false);
-            Place(views.Main,'X',plate.Width,(box.Left+box.Right)/2,box.Top+13,new Point(0,1),Stock(plate.Height));
-            Place(views.Main,'Y',plate.Height,box.Left-14,(box.Bottom+box.Top)/2,new Point(1,0),Stock(0),Stock(plate.Height));
+            var openings=plate.Sites.SelectMany(s=>s.Layers).Where(l=>l.Exit.Y!=0).ToArray();
+            if(openings.Length==0){
+                Place(views.Main,'X',plate.Width,(box.Left+box.Right)/2,box.Top+13,new Point(0,1),Stock(plate.Height));
+                Place(views.Main,'Y',plate.Height,box.Left-14,(box.Bottom+box.Top)/2,new Point(1,0),Stock(0),Stock(plate.Height));
+            }else{
+                // The notched horizontal perimeter cannot serve as one edge.
+                // Use the two real, parallel stock edges at opposing corners.
+                if(openings.Any(l=>l.Exit.Y>0)){
+                    var sideEdges=new LayeredRims(views.Main,origin,plate.Thickness);
+                    Place(views.Main,'X',plate.Width,(box.Left+box.Right)/2,box.Top+13,new Point(0,1),
+                        sideEdges.Datum(0),sideEdges.Datum(0,plate.Width));
+                }else Place(views.Main,'X',plate.Width,(box.Left+box.Right)/2,box.Top+13,new Point(0,1),Stock(plate.Height));
+                var ends=new LayeredRims(views.Main,origin,plate.Thickness);
+                Place(views.Main,'Y',plate.Height,box.Left-14,(box.Bottom+box.Top)/2,new Point(1,0),
+                    ends.Datum(1),ends.Datum(1,plate.Height));
+            }
             // A through dovetail opens at both stock ends. Its floor and
             // flank are real, visible side edges, unlike hidden pocket floors.
             var depths=LayeredDepths.Read(plate);
@@ -224,8 +238,10 @@ namespace SWOffline.Layout {
                 var layer=plate.Sites[width.Site].Layers;
                 var rim=width.Back?layer.First():layer.Last();
                 double run=(length/2+rim.Radius)*m[12]+7;
-                if(rim.Open || center.X>=plate.Width/2)run=-run;
-                if(width.Axis=='X')run=(center.Y>=plate.Height/2?-1:1)*Math.Abs(run);
+                // Open rails extend toward the mouth. Place width beyond the
+                // closed end regardless of rail order or the opening side.
+                if(rim.Open)run*=-(rim.Exit.X+rim.Exit.Y);
+                else if(width.Axis=='X'?center.Y>=plate.Height/2:center.X>=plate.Width/2)run=-run;
                 Measure(v,width.Axis,width.Value,x+m[0]*along.X/length*run,y+along.Y/length*run,
                     new Point(m[0]*along.X/length,along.Y/length),false,width,
                     new[]{Find(width.A,width.Back)},new[]{Find(width.B,width.Back)});
@@ -235,8 +251,8 @@ namespace SWOffline.Layout {
                 var rims=span.Back?backRims:mainRims;
                 var m=(double[])v.ModelToViewTransform.ArrayData;
                 var a=rims.Arc(span.First);
-                var b=span.Open?new[]{rims.Right(plate.Width,Math.Max(span.First.A.Y,span.First.B.Y))}:rims.Arc(span.Second);
-                var center=span.Open?new Point(plate.Width-span.Value/2,span.Anchor.Y):span.Anchor;
+                var b=span.Open?new[]{rims.Lip(span)}:rims.Arc(span.Second);
+                var center=span.Open?(span.First.Mid+span.Mouth)*.5:span.Anchor;
                 double x=m[9]*1000+(origin[0]*1000+center.X)*m[0]*m[12];
                 double y=m[10]*1000+(origin[1]*1000+center.Y)*m[4]*m[12];
                 var w=widths.Single(item=>item.Site==span.Site && item.Back==span.Back);

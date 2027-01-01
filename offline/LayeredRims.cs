@@ -81,25 +81,18 @@ namespace SWOffline.Layout {
             if(hits.Length!=1)throw new InvalidDataException("J31 清角腔口直边或毛坯边缺失、重复。");
             return hits[0];
         }
-        internal IEdge Datum(int axis){
-            // A dovetail interrupts the left edge. Use only the segment that
-            // actually meets the engineer-confirmed lower left stock corner.
-            bool Starts(Point a,Point b)=>Length(a)<1e-6 && (axis==0?
-                Math.Abs(b.X)<1e-6 && b.Y>1e-6:Math.Abs(b.Y)<1e-6 && b.X>1e-6);
-            var hits=lines.Where(e=>{
-                var a=XY(Pos(e.GetStartVertex()));var b=XY(Pos(e.GetEndVertex()));
-                return Starts(a,b) || Starts(b,a);
-            }).ToArray();
-            if(hits.Length!=1)throw new InvalidDataException("G59 无法唯一确认毛坯零点处的基准边。");
+        internal IEdge Datum(int axis,double at=0){
+            // Interrupted edges can carry the overall width and height only
+            // when they start at a verified corner on the actual stock line.
+            var hits=lines.Where(e=>EdgeNotch.Corner(
+                new Edge(XY(Pos(e.GetStartVertex())),XY(Pos(e.GetEndVertex()))),axis,at)).ToArray();
+            if(hits.Length!=1)throw new InvalidDataException("G59 无法唯一确认毛坯角点处的基准边。");
             return hits[0];
         }
-        internal IEdge Right(double width,double top){
-            var hits=lines.Where(e=>{
-                var a=XY(Pos(e.GetStartVertex()));var b=XY(Pos(e.GetEndVertex()));
-                return Math.Abs(a.X-width)<1e-6 && Math.Abs(b.X-width)<1e-6 &&
-                    Math.Abs(Math.Min(a.Y,b.Y)-top)<1e-6 && Math.Max(a.Y,b.Y)>top+1e-6;
-            }).ToArray();
-            if(hits.Length!=1)throw new InvalidDataException("G58 未找到唯一的开口上侧板边。");
+        internal IEdge Lip(LayeredLengths.Span span){
+            var hits=lines.Where(e=>span.Supports(
+                new Edge(XY(Pos(e.GetStartVertex())),XY(Pos(e.GetEndVertex()))))).ToArray();
+            if(hits.Length!=1)throw new InvalidDataException("G58 未找到唯一的开口相邻板边。");
             return hits[0];
         }
     }

@@ -490,6 +490,7 @@ UndercutCases.Run(Assert);
 UndercutDesignCases.Run(Assert);
 LayeredPlateCases.Run(Assert);
 RightNotchCases.Run(Assert);
+EdgeNotchCases.Run(Assert);
 LayerRecordCases.Run(Assert);
 DensePlateCases.Run(Assert);
 MixedBlindCases.Run(Assert);

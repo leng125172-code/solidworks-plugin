@@ -63,7 +63,7 @@ namespace SWOffline.Layout {
                                 notch=edges.Where((e,i)=>curves[i].IsCircle()).Any(e=>{
                                     var data=(double[])((ICurve)e.GetCurve()).CircleParams;
                                     return data!=null && data.Length>=7 && WindowContour.AxialCylinder(data) &&
-                                        RightNotch.Candidate((max[0]-min[0])*1000,(max[1]-min[1])*1000,
+                                        EdgeNotch.Candidate((max[0]-min[0])*1000,(max[1]-min[1])*1000,
                                             railsAtEdge,A(e),B(e),Local(data),data[6]*1000);
                                 });
                             }
@@ -237,7 +237,7 @@ namespace SWOffline.Layout {
                     groups[index].Add(lower);
                 }
                 for(int i=0;i<groups.Length;i++)
-                    layers.Add(new SlotProfile.Layer(levels[i],levels[i+1],groups[i].ToArray(),width));
+                    layers.Add(new SlotProfile.Layer(levels[i],levels[i+1],groups[i].ToArray(),width,size[1]*1000));
                 if(flats.Length==3)
                     Need(Near(flats[1].GetArea()*1e6,Math.Abs(layers[1].Area-layers[0].Area)),"台肩面积不符。");
             }

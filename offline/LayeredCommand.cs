@@ -18,7 +18,7 @@ namespace SWOffline {
                         (plate.NeedsBack?$"背视比例 {plan.RearScale:0.###}。":"")+
                         (arc?"起角和终角以 X 正向为 0°，逆时针量取。请核对主视图中的圆弧槽及侧视图中的板厚。":
                         $"规划 {plan.Cuts.Length} 个原生剖视，保留 {plan.Cuts.Count(c=>c.ExistingLabel!=null)} 个，新增 {plan.Cuts.Count(c=>c.ExistingLabel==null)} 个。"+
-                        "背视 X 向左递增。在副本预览，复核后另存。\r\n斜向闭槽取槽中心，横竖闭槽取首端圆心，开口槽取圆心高度，窗口取左下边，燕尾槽取下口边。"))};
+                        "背视 X 向左递增。在副本预览，复核后另存。\r\n斜向闭槽取槽中心，横竖闭槽取首端圆心，左右开口槽取圆心 Y，上下开口槽取圆心 X，窗口取左下边，燕尾槽取下口边。"))};
                 var grid=new DataGridView{Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,
                     AllowUserToDeleteRows=false,AllowUserToResizeRows=false,RowHeadersVisible=false,
                     SelectionMode=DataGridViewSelectionMode.FullRowSelect,MultiSelect=false,

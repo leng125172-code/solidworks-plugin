@@ -20,7 +20,19 @@ namespace SWOffline.Layout {
             internal readonly char Axis;
             internal readonly Edge First,Second;
             internal readonly double Value,Total,Angle;
-            internal readonly Point Anchor;
+            internal readonly Point Anchor,Mouth;
+            // Select only a real stock segment continuing from the high lip
+            // (+Y on left/right edges, +X on top/bottom edges).
+            internal bool Supports(Edge line){
+                if(!Open || line.Sweep!=0)return false;
+                double Along(Point p)=>Axis=='X'?p.X:p.Y;
+                double Cross(Point p)=>Axis=='X'?p.Y:p.X;
+                double at=Along(Mouth);
+                double high=Math.Max(Cross(First.A),Cross(First.B));
+                return Math.Abs(Along(line.A)-at)<1e-6 && Math.Abs(Along(line.B)-at)<1e-6 &&
+                    Math.Abs(Math.Min(Cross(line.A),Cross(line.B))-high)<1e-6 &&
+                    Math.Max(Cross(line.A),Cross(line.B))>high+1e-6;
+            }
 
             internal Span(int site,bool back,Layer l,LayeredPlate plate){
                 Site=site;Back=back;Open=l.Open;
@@ -37,10 +49,11 @@ namespace SWOffline.Layout {
                 double rad=Angle*Math.PI/180;
                 var u=new Point(Math.Cos(rad),Math.Sin(rad));
                 Axis=Math.Abs(u.X)<1e-9?'Y':Math.Abs(u.Y)<1e-9?'X':'A';
-                if(Axis!='Y' && u.X<0)u=u*(-1);
+                if(Open)u=l.Exit;
+                else if(Axis!='Y' && u.X<0)u=u*(-1);
                 var normal=new Point(-u.Y,u.X)*l.Radius;
                 var start=l.Center-u*(l.Pitch/2);
-                var end=Open?new Point(plate.Width,start.Y):l.Center+u*(l.Pitch/2);
+                var end=Open?EdgeNotch.Mouth(start,u,plate.Width,plate.Height):l.Center+u*(l.Pitch/2);
                 First=Match(new Edge(start-normal,start+normal,start,Math.PI,start-u*l.Radius));
                 Match(new Edge(start-normal,end-normal));
                 Match(new Edge(start+normal,end+normal));
@@ -48,7 +61,8 @@ namespace SWOffline.Layout {
                     // The virtual closing edge of the cut is not a second arc.
                     Match(new Edge(end-normal,end+normal));
                     Anchor=First.Center;
-                    Value=Total=plate.Width-First.Mid.X;
+                    Mouth=end;
+                    Value=Total=(end-First.Mid).Dot(u);
                 }else{
                     Second=Match(new Edge(end-normal,end+normal,end,Math.PI,end+u*l.Radius));
                     Anchor=(First.Center+Second.Center)*.5;

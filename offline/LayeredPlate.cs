@@ -101,15 +101,23 @@ namespace SWOffline.Layout {
                     double radians=l.Degrees*Math.PI/180;
                     double dx=l.Arcs==2?l.Radius+l.Pitch*Math.Abs(Math.Cos(radians))/2:l.Length/2;
                     double dy=l.Arcs==2?l.Radius+l.Pitch*Math.Abs(Math.Sin(radians))/2:l.Width/2;
-                    double x0=l.Center.X-(l.Open?l.Radius:dx),x1=l.Open?x0+l.Length:l.Center.X+dx;
+                    double x0=l.Center.X-dx,x1=l.Center.X+dx;
                     double y0=l.Center.Y-dy,y1=l.Center.Y+dy;
-                    Require(y0>Tol && height-y1>Tol,"槽或窗口接触板件上下边。");
-                    if(profile.Type==Kind.Dovetail)
-                        Require(Near(x0,0) && Near(x1,width),"燕尾槽必须沿 X 双端贯通。");
-                    else if(l.Open)
-                        Require(x0>Tol && Near(x1,width) && profile.Type==Kind.Through,
-                            "请核对右侧开口位置及贯穿状态。");
-                    else Require(x0>Tol && width-x1>Tol,"封闭轮廓与板边相交或相切。");
+                    if(l.Open){
+                        double reach=l.Length-l.Radius;
+                        double Low(double c,double u)=>c-(u<0?reach:l.Radius);
+                        double High(double c,double u)=>c+(u>0?reach:l.Radius);
+                        x0=Low(l.Center.X,l.Exit.X);x1=High(l.Center.X,l.Exit.X);
+                        y0=Low(l.Center.Y,l.Exit.Y);y1=High(l.Center.Y,l.Exit.Y);
+                        bool Margin(double gap,bool exit)=>exit?Near(gap,0):gap>Tol;
+                        Require(profile.Type==Kind.Through && Margin(x0,l.Exit.X<0) && Margin(width-x1,l.Exit.X>0) &&
+                            Margin(y0,l.Exit.Y<0) && Margin(height-y1,l.Exit.Y>0),"请核对开口槽位置及贯穿状态。");
+                    }else{
+                        Require(y0>Tol && height-y1>Tol,"槽或窗口接触板件上下边。");
+                        if(profile.Type==Kind.Dovetail)
+                            Require(Near(x0,0) && Near(x1,width),"燕尾槽必须沿 X 双端贯通。");
+                        else Require(x0>Tol && width-x1>Tol,"封闭轮廓与板边相交或相切。");
+                    }
                     left=Math.Min(left,x0);right=Math.Max(right,x1);
                     bottom=Math.Min(bottom,y0);top=Math.Max(top,y1);
                 }
