@@ -44,9 +44,22 @@ class MatrixTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'diagnostic or reference|isolated slot'):
                 check_origin({'运行编号':run.upper()},('P01','SLDPRT'))
             with self.assertRaisesRegex(ValueError,'slot short run reused'):
-                check([dict(r,测试证据=run) if r['ID']=='P02' else r for r in load()])
+                check([dict(r,证据版本='REF-P',测试证据=run) if r['ID']=='P02' else r for r in load()])
         with self.assertRaisesRegex(ValueError,'changed slot short run'):
             check([dict(r,改模重开='部分') if r['ID']=='P01' else r for r in load()])
+
+    def test_drawing_error_survives_successful_retry(self):
+        row=next(r for r in load() if r['ID']=='P02')
+        self.assertIn('R197',row['证据版本'])
+        self.assertEqual((row['状态'],row['SLDDRW']),('失败','失败'))
+        for pair in row['测试证据'].split():
+            mode,run=pair.split('@')
+            with self.assertRaisesRegex(ValueError,'isolated finish'):
+                check_origin({'mode':mode},('P01','SLDDRW'))
+            with self.assertRaisesRegex(ValueError,'diagnostic or reference|isolated slot'):
+                check_origin({'运行编号':run},('P02','SLDDRW'))
+        with self.assertRaisesRegex(ValueError,'changed slot short run'):
+            check([dict(r,SLDDRW='部分',状态='部分通过') if r['ID']=='P02' else r for r in load()])
 
     def test_independent_slots_and_pocket_sides(self):
         from contextlib import redirect_stdout

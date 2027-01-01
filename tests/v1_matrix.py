@@ -36,6 +36,7 @@ PACKAGES={
 # immutable IDs and output hashes also catch bare IDs and renamed artifacts
 # on a clean checkout without access to the local reports directory.
 NON_RELEASE_RUNS={
+    'ee04e67b278044199fdd23634d8350c2',  # R197 P02
     'dc4fa209f04f42f4b3864dbbbf8a9ad2',  # R191 P01
     '3304e66d611b42ec844a69dfe320a6aa',  # R192 P01
     '44202b7568664f698804f2e80649f95a',  # R193 P01
@@ -76,6 +77,8 @@ NON_RELEASE_RUNS={
     '54451effd1704615bd5920298e0748b9','e12ea0a377b94d24aa842cdbd5d52736',
 }
 NON_RELEASE_HASHES={
+    '3e5f37bca52f6805520db4d65881a9282c20367aa8a5d2e35bb719902e963eda',  # R197 P02
+    'af7b2bde5e334c8710a1f31078413901cb6025a98524fd14cc6a833bce12d103',  # R197 P02
     '5026fdc3537b4cefc63c6865c16dd585bf5d9b6167127b5be6e5ec881f318a84',  # R191
     '88628f34421cdfd6f8eadf98151cfda3d156130876a536cd01ba54e85ce5bdf7',  # R191
     '19d139c447842bcc5540506f1be911dc632203f6c529b456c4a4498f56d37255',  # R192
@@ -189,6 +192,7 @@ FINISH_MODES={'eng'+site+suffix:code
               for suffix in ('part','drawing')}
 FINISH_MODE=re.compile(r'(?<![a-z0-9])('+'|'.join(FINISH_MODES)+r')(?![a-z0-9])',re.I)
 SLOT_HISTORY={
+    '安装版/R196+R197+R198+R199':('P02','b88d38922e6f7c8ff7150a5c0b09885e00136e107be7fdc5535d65bf5d78b710'),
     '安装版/R191+R192+R193+R194+R195':('P01','19f3d14452312741002a7375c7b8ebba01d5d3c19480edc23ea6b1b5b6bc991f'),
     '安装版/R185+R186':('N22','bb614b9d2a99ae3947bcee85a7237a27b0b2f67dd30d4f4b473d866f3d0c26e3'),
     '安装版/R187+R189+R190':('N23','3c150900610f958e956712af751324180b7d3f78749b20c0fca834bafcc7f075'),
@@ -199,6 +203,25 @@ SLOT_HISTORY={
 # Run, guest receipt, host log, native drawing and PDF. These originals
 # cannot be relabelled as a different sample or a frozen release run.
 SLOT_SHORT_IDS={
+    '33e012ea26a340a8857d2045870c4929',  # R196 P02
+    '6c2375c6c0e0111253d1a607e6307d64c391af1defda10022065903772ff3f85',  # R196 P02
+    'cd0235f68d6d93fc7f3ca192b81fe6794d9e36cdc3eacebe3e9534c9262ce82e',  # R196 P02
+    '2ed177809d415e115ac1a3ef6ea3323885d9133c9caffca923eb04b1f781a767',  # R196 P02
+    'a6b49166a71b120aea4f1f2c236bd1789cae15a0fa7f67a99f4902aa2a466aac',  # R196 P02
+    'ee04e67b278044199fdd23634d8350c2',  # R197 P02
+    '3e5f37bca52f6805520db4d65881a9282c20367aa8a5d2e35bb719902e963eda',  # R197 P02
+    'af7b2bde5e334c8710a1f31078413901cb6025a98524fd14cc6a833bce12d103',  # R197 P02
+    'ae0cd5f11d0044e9a1e9e58f6c663f51',  # R198 P02
+    '036a8abff776f459abffaccca9ac16836d1461fcf1e3c8d51869b5b78694c185',  # R198 P02
+    '91909dc27b183c8dcfec18420bfac643e5a56c51b3345902bfe62afffc4f8c75',  # R198 P02
+    'bcf01d160cc8a90e2ac11b5b6ae190ddfe1876233aa1cb7a0c2949aa95f4074a',  # R198 P02
+    '2e1f5a1147e555ae8c4a8eba0262aa56a0b1ec87b215240c6066787f33d098ed',  # R198 P02
+    '2d68db13d0704526deee00fda2bd428f5cb5b5e80ae21a36ba7b694dc41cbdd9',  # R198 P02
+    'd1192cee8ee2409fb39128834213f875',  # R199 P02
+    'fb82e5b0b03117bd18c2f3bbe5579a7e01074e1cc12ee1e1c9526ba7c8cd6499',  # R199 P02
+    '95f13af5eee183e189716bc95f1e228a80b27ab0b78f5d3ed0950adfa73269fb',  # R199 P02
+    'bb190385cf0a1df5b67f4c8c69262c0ea804f1a67578be53171da538f9dc80f6',  # R199 P02
+    '15e496673850af5cbc6ddfa1fd99ed598e8f484f66d6eb2b37cf6cc83ed09cd9',  # R199 P02
     'dc4fa209f04f42f4b3864dbbbf8a9ad2',  # R191 P01
     '5026fdc3537b4cefc63c6865c16dd585bf5d9b6167127b5be6e5ec881f318a84',  # R191 P01
     '88628f34421cdfd6f8eadf98151cfda3d156130876a536cd01ba54e85ce5bdf7',  # R191 P01
