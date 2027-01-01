@@ -273,3 +273,9 @@ B05 的横截宽为 10 mm，同一槽在 X=75 的斜交截宽约为 11.547 mm。
 双入口均须在副本预览和另存重开后核对 X、Y 的原生中心标记引用。检查记录应含 `layeredSlotCenter=75,100`。改模平移槽后验证两轴随动，重复执行不得多建标记。中心标记悬空、重复或引用无法核实时应停在 G73，不得替换成自由点。原生关联、双入口交付和打印仍待实测。
 
 `PYTHONPATH=tests python3 -B -m unittest test_layered_pdf test_layered_report` 使用 Pycairo、Noto Sans CJK SC 和模拟传输。合成文字样张没有原生视图，不能作为工程图或视觉签收证据。
+
+## 圆角与倒角的安装版短测
+
+第 15 页的 P01、P02、P03、P04 依次对应 `eqbevel`、`difbevel`、`outerround`、`innerround`。第 18 页的 X10 对应 `angley` 和 `anglez`，两者在同一种斜面上分别取 Y、Z 起量，仍须另验同一零件副本换边后改模重开。使用 `eng` 前缀和 `part` 或 `drawing` 后缀查询，例如 `python3 tests/v1_atlas.py --cases engeqbevelpart enganglezdrawing`。在专用 Win10 已安装对应构建后，使用 `bash tests/run_installed.sh "$stage" engeqbevelpart` 单独运行一个入口。每次只运行一个 CAD 会话，保留失败记录。
+
+样件配置 Plate 显式声明 SWP_EdgeFinish。已有工程图入口只预置三个视图和 66 mm 总长尺寸，插件负责生成关联剖面和标注。复验时核对起量边、剖面材料及见证边，分别检查等距倒角的两个 3 mm 投影。脚本和几何验证本身不改变矩阵的原生验收状态。

@@ -206,6 +206,7 @@ def cases(modes):
             'teeslot':['G02'],'partteeslot':['G02'],'dovetail':['G03'],'partdovetail':['G03'],
             'deepchannel':['P05'],'partdeepchannel':['P05'],'crosschannel':['P06'],'partcrosschannel':['P06']}
     extras.update({mode:[code] for mode,code in matrix.SLOT_MODES.items()})
+    extras.update({mode:[code] for mode,code in matrix.FINISH_MODES.items()})
     by_id={row['ID']:(n,row) for n,(_,group) in enumerate(plan(),9) for row in group}
     for mode in modes:
         if mode in by_id:

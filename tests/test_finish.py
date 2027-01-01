@@ -1,0 +1,195 @@
+"""Contract tests with scalar inputs only. No generated sheet or native acceptance."""
+from hashlib import sha256
+import unittest
+
+from check_finish import FINISH_MODES, check_print, verify_delivery
+
+
+# Independent expected receipts for both paths through each case.
+EXAMPLES={
+    'eqbevel':('LEGS','3/3','VH'),
+    'difbevel':('LEGS','6/3','VH'),
+    'outerround':('OUTER','R6','R'),
+    'innerround':('INNER','20/12/R5','VHR'),
+    'angley':('ANGLE_Y','6/26.5651°','VA'),
+    'anglez':('ANGLE_Z','3/63.4349°','HA'),
+}
+
+
+def receipt(mode):
+    drawing=mode.endswith('drawing')
+    site=mode[3:-7] if drawing else mode[3:-4]
+    design,marks,_=EXAMPLES[site]
+    fields=dict(Geometry='verified',Design=design,Reopened='4',Source='unchanged',ReviewButton='available',
+                Delivery='SLDDRW+PDF',Formats='default',SheetMm='420x297',DatumPrompt='verified',SavePrompt='verified')
+    hashes=['partHash',site+'DrawingSha256',site+'PdfSha256']
+    if drawing:
+        fields.update(Input='unchanged',Initial='1/0/0',KeptWidth='66',Repeat='unchanged',OpenLock='absent')
+        hashes.append(site+'InputSha256')
+    for phase in ('Work','Saved'):
+        fields.update({phase+k:v for k,v in dict(Views='4',Scale='1:1',Marks='66/40/16/'+marks,
+                                                  Section='A/1',References='verified').items()})
+    trial=dict(stage='passed',entryPoint='SLDDRW' if drawing else 'SLDPRT',draftPair='saved',
+               commandIds='51,52,53',fixtureId='c'*32)
+    trial.update({site+k:v for k,v in fields.items()})
+    trial.update({key:sha256(key.encode()).hexdigest() for key in hashes})
+    return {'mode':mode,'runId':'a'*32,'commandIds':'51,52,53','probeHash':'B'*64,
+            'inputPolicy':'dedicated-win10','detachedAt':'2027-01-01T00:00:00+08:00','closeMethod':'WM_CLOSE',
+            'moduleBeforeLoad':False,'templateHash':'C'*64,site+'FilesVerified':True,'trial':trial}
+
+
+H,V,O=(1,0),(0,-1),(.6,.8)
+PT=72/25.4
+
+
+def tokens(site,w=420):
+    x=(w-60)*PT
+    items=[('66',(220,140,230,155),H),('40',(300,285,315,295),V),('16',(405,190,415,205),H),
+           ('A',(220,70,225,82),H),('A',(220,220,225,232),H),('A-A',(395,120,410,132),H)]
+    _,marks,directions=EXAMPLES[site]
+    for i,(text,axis) in enumerate(zip(marks.split('/'),directions)):
+        items.append((text,(400,270+30*i,435,285+30*i),dict(V=V,H=H,R=O,A=O)[axis]))
+    lines=[((225-33*PT,155),(225+33*PT,155)),((315,290-20*PT),(315,290+20*PT))]
+    title=[('比例',(x,710,x+15,725),H),('1 : 1',(x+1,740,x+14,752),H)]
+    return items,lines,title
+
+
+class FinishMenu(unittest.TestCase):
+    def test_both_entries(self):
+        self.assertEqual(set(FINISH_MODES),{'eng'+site+entry for site in EXAMPLES for entry in ('part','drawing')})
+        for mode in FINISH_MODES:
+            row=receipt(mode)
+            site=mode[3:].removesuffix('part').removesuffix('drawing')
+            verify_delivery(row,mode)
+            for key in row['trial']:
+                with self.subTest(mode=mode,missing=key),self.assertRaises(ValueError):
+                    verify_delivery(dict(row,trial={k:v for k,v in row['trial'].items() if k!=key}),mode)
+            for key,value in dict(Design='guessed',Geometry='unknown',SavedScale='2:1',SavedMarks='66/40/16',
+                                  WorkReferences='missing',WorkSection='B/1',SavedViews='3',Source='changed',
+                                  KeptWidth='90',SheetMm='297x420',Input='changed',Repeat='duplicate',
+                                  PdfSha256=row['trial']['partHash'],DrawingSha256='0'*64).items():
+                with self.subTest(mode=mode,key=key),self.assertRaises(ValueError):
+                    verify_delivery(dict(row,trial={**row['trial'],site+key:value}),mode)
+            for key,value in {'beforeRegister':0,'failedAt':'review','moduleBeforeLoad':True,'inputChanged':False,
+                              'inputPolicy':'win11','r3frontFilesVerified':True,'otherFilesVerified':True,
+                              'closeMethod':'killed','runId':row['trial']['fixtureId']}.items():
+                with self.subTest(mode=mode,key=key),self.assertRaises(ValueError):
+                    verify_delivery({**row,key:value},mode)
+            for other in set(FINISH_MODES)-{mode}:
+                with self.assertRaises(ValueError):
+                    verify_delivery(dict(row,trial=receipt(other)['trial']),mode)
+
+    def test_expected_axes_and_counts(self):
+        for site in EXAMPLES:
+            rows,lines,title=tokens(site)
+            def check(items):
+                check_print(items+title,lines,'1:1','eng'+site+'part','420x297',420*PT,297*PT)
+            check(rows)
+            for i,(text,box,direction) in enumerate(rows):
+                bad=[[],[rows[i]]*2,[('6' if text!='6' else '3',box,direction)]]
+                if text.isdigit():
+                    bad.append([(text,box,H if direction==V else V)])
+                for replacement in bad:
+                    with self.subTest(site=site,index=i,replacement=replacement),self.assertRaises(ValueError):
+                        check(rows[:i]+replacement+rows[i+1:])
+            for other in set(EXAMPLES)-{site}:
+                with self.assertRaises(ValueError):
+                    check(tokens(other)[0])
+
+    def test_feature_specific_errors(self):
+        for site,wrong in [('outerround','6'),('innerround','R6'),('angley','26.565°'),
+                           ('anglez','63.4349'),('angley','63.4349°'),('anglez','116.5651°')]:
+            rows,lines,title=tokens(site)
+            _,box,direction=rows[-1]
+            with self.subTest(site=site,text=wrong),self.assertRaises(ValueError):
+                check_print(rows[:-1]+[(wrong,box,direction)]+title,lines,'1:1',
+                            'eng'+site+'drawing','420x297',420*PT,297*PT)
+
+    def test_sheet_scale_and_clearance(self):
+        for w in (210,420):
+            rows,lines,title=tokens('difbevel',w)
+            mode='engdifbeveldrawing'
+            def check(items=rows,segments=lines,scale='1:1',metadata=title,sheet=str(w)+'x297'):
+                check_print(items+metadata,segments,scale,mode,sheet,w*PT,297*PT)
+            check()
+            check(segments=[(b,a) for a,b in lines])
+            check(items=rows+[('1 : 1',(395,135,410,148),H)])
+            # A frame index or a title-block number cannot stand in for the 6 mm Y leg.
+            for extra in [('6',(150,2,165,15),V),('6',((w-80)*PT,740,(w-76)*PT,755),V)]:
+                check(items=rows+[extra])
+                with self.assertRaises(ValueError):
+                    check(items=rows[:-2]+[extra,rows[-1]])
+            for i in range(2):
+                with self.assertRaises(ValueError):
+                    check(segments=lines+[lines[i]])
+                with self.assertRaises(ValueError):
+                    check(segments=[lines[i]])
+                (x,y),end=lines[i]
+                with self.assertRaises(ValueError):
+                    check(segments=[lines[1-i],((x+i-1,y-i),end)])
+            for bad in (dict(scale='2:1'),dict(scale='0:1'),dict(metadata=[]),
+                        dict(sheet='420x297' if w==210 else '210x297'),
+                        dict(items=rows+[('B-B',(320,400,340,415),H)]),
+                        dict(items=rows+[('2:1',(395,135,410,148),H)]),
+                        dict(items=rows+[('贯穿',(380,400,410,415),H)]),
+                        dict(items=rows[:-1]+[('3',rows[2][1],H)])):
+                with self.subTest(width=w,error=bad),self.assertRaises(ValueError):
+                    check(**bad)
+
+    def test_installed_gate(self):
+        from check_engineer import verify_product
+        session=dict(status='passed',phase='done',revision='29.5.1',engineerHash='D'*64,loaded=True,
+                     installModule=True,preloaded=False,probeCleanup=True,loadCode=0,unloaded=True,unloadCode=0,
+                     beforeUnload=0,beforeClose=0,remaining=0,exitCode=0,monitorCorePercent=1,monitorsBefore=0,
+                     exitRequested=True,closed=True,exitOk=True,errorReport=False,eventCheck='clear',
+                     remainingPids=[],monitorPids=[],observationSeconds=10)
+        for mode in FINISH_MODES:
+            row=dict(receipt(mode),**session)
+            site=mode[3:].removesuffix('part').removesuffix('drawing')
+            def verify(data):
+                verify_product(data,mode,'D'*64)
+            verify(row)
+            for key,value in {'revision':'29.5.0','probeCleanup':False,'beforeClose':1,'exitCode':1,
+                              'remainingPids':[1],'monitorPids':[2],'eventCheck':'failed','unloaded':False,
+                              'arcslotFilesVerified':True,'notchFilesVerified':True,'h07FilesVerified':True,
+                              'r3rearFilesVerified':True,'bm02Retained':False,site+'FilesVerified':1}.items():
+                with self.subTest(mode=mode,key=key),self.assertRaises(ValueError):
+                    verify(dict(row,**{key:value}))
+            for key in ('notchSavedMarks','r3frontDelivery','h07WorkViews','arcslotKeptX','deliveryBlocked'):
+                with self.subTest(mode=mode,key=key),self.assertRaises(ValueError):
+                    verify(dict(row,trial={**row['trial'],key:'verified'}))
+            # New marks must not be accepted in an unrelated menu session either.
+            menu=dict(session,probeHash='B'*64,mode='engmenu',commandIds='51,52,53',
+                      trial=dict(stage='passed',commandIds='51,52,53',settings='opened-cancelled'))
+            verify_product(menu,'engmenu','D'*64)
+            for foreign in (dict(menu,**{site+'FilesVerified':True}),
+                            dict(menu,trial={**menu['trial'],site+'Geometry':'verified'})):
+                with self.subTest(site=site),self.assertRaises(ValueError):
+                    verify_product(foreign,'engmenu','D'*64)
+
+    def test_installed_pair_and_source_digests(self):
+        from check_installed_h07 import BY_MODE, STEM, check_files
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        for mode in FINISH_MODES:
+            trial=receipt(mode)['trial']
+            site=mode[3:].removesuffix('part').removesuffix('drawing')
+            paths={'demo.SLDPRT':'partHash',STEM+'.SLDDRW':site+'DrawingSha256',STEM+'.pdf':site+'PdfSha256'}
+            if mode.endswith('drawing'):
+                paths['demo.SLDDRW']=site+'InputSha256'
+            self.assertEqual(BY_MODE[mode],paths)
+            # Hash-only test markers. These files contain no geometry or PDF.
+            with TemporaryDirectory() as tmp:
+                folder=Path(tmp)
+                (folder/'demo-复核').mkdir()
+                for name,key in paths.items():
+                    (folder/name).write_bytes(key.encode())
+                check_files(folder,trial,mode)
+                for name,key in paths.items():
+                    (folder/name).write_bytes(b'changed')
+                    with self.subTest(mode=mode,name=name),self.assertRaises(ValueError):
+                        check_files(folder,trial,mode)
+                    (folder/name).write_bytes(key.encode())
+                (folder/(STEM+'.extra')).write_bytes(b'extra')
+                with self.assertRaises(ValueError):
+                    check_files(folder,trial,mode)

@@ -17,6 +17,23 @@ class MatrixTests(unittest.TestCase):
         self.assertEqual(plate['视图要求'],'主侧轴＋坐标引线')
         self.assertEqual(len(rows[0]),45)
 
+    def test_finish_modes_are_bound_to_the_right_benchmark(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from check_finish import FINISH_MODES as installed
+        from v1_atlas import cases
+        from v1_matrix import FINISH_MODES
+        self.assertEqual(set(installed),set(FINISH_MODES))
+        out=StringIO()
+        with redirect_stdout(out):
+            cases(installed)
+        self.assertEqual([line.split()[3] for line in out.getvalue().splitlines()],
+                         [FINISH_MODES[m] for m in installed])
+        for mode,code in FINISH_MODES.items():
+            other='P01' if code!='P01' else 'P02'
+            with self.subTest(mode=mode),self.assertRaisesRegex(ValueError,'finish mode'):
+                check([dict(r,测试证据=mode.upper()) if r['ID']==other else r for r in load()])
+
     def test_independent_slots_and_pocket_sides(self):
         from contextlib import redirect_stdout
         from io import StringIO

@@ -170,6 +170,11 @@ NON_RELEASE_SOURCE=re.compile(
 
 # Historical short runs document partial coverage only. Bind the reported
 # gates and build to their exact case. Raw records live outside Git.
+FINISH_MODES={'eng'+site+suffix:code
+              for site,code in [('eqbevel','P01'),('difbevel','P02'),('outerround','P03'),
+                                ('innerround','P04'),('angley','X10'),('anglez','X10')]
+              for suffix in ('part','drawing')}
+FINISH_MODE=re.compile(r'(?<![a-z0-9])('+'|'.join(FINISH_MODES)+r')(?![a-z0-9])',re.I)
 SLOT_HISTORY={
     '安装版/R185+R186':('N22','bb614b9d2a99ae3947bcee85a7237a27b0b2f67dd30d4f4b473d866f3d0c26e3'),
     '安装版/R187+R189+R190':('N23','3c150900610f958e956712af751324180b7d3f78749b20c0fca834bafcc7f075'),
@@ -317,6 +322,7 @@ def check_result(row):
     state=row['状态']
     origin=row['证据版本']+' '+row['测试证据']
     require(all(SLOT_MODES[m]==code for m in SLOT_MODE.findall(origin.lower())),(code,'slot mode'))
+    require(all(FINISH_MODES[m]==code for m in FINISH_MODE.findall(origin.lower())),(code,'finish mode'))
     if row['证据版本'] in SLOT_HISTORY:
         expected,stamp=SLOT_HISTORY[row['证据版本']]
         raw=json.dumps(row,ensure_ascii=False,sort_keys=True).encode()

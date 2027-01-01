@@ -1,4 +1,4 @@
-param([ValidateSet('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engbm02conflict','engbm02conflictdrawing','engbm02part','engbm02suppressedpart','engbm02suppresseddrawing','engbm02lhpart','engbm02lhdrawing','engbm02finepart','engbm02finedrawing','engbm02depthpart','engbm02depthdrawing','engbm02thinpart','engbm02thindrawing','engbm02compoundpart','engbm02compounddrawing','engbm02pdferrordrawing','engbm02tappart','engbm02drawing','engbm02tapdrawing','engarcslotpart','engarcslotdrawing','engnotchpart','engnotchdrawing','engr3frontpart','engr3frontdrawing','engr3rearpart','engr3reardrawing','engh07part','engh07drawing','engh08part','engh08drawing','engh12part','engh12drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing','baseline','sysclose','syscom','systest','com','test')]$Mode='test',[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')),[ValidatePattern('^[a-f0-9]{32}$')][string]$SavedId,[ValidatePattern('^[a-f0-9]{64}$')][string]$SavedHash,[switch]$DedicatedDesktop,[ValidatePattern('^[A-Fa-f0-9]{64}$')][string]$H13ProfileHash)
+param([ValidateSet('engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engbm02conflict','engbm02conflictdrawing','engbm02part','engbm02suppressedpart','engbm02suppresseddrawing','engbm02lhpart','engbm02lhdrawing','engbm02finepart','engbm02finedrawing','engbm02depthpart','engbm02depthdrawing','engbm02thinpart','engbm02thindrawing','engbm02compoundpart','engbm02compounddrawing','engbm02pdferrordrawing','engbm02tappart','engbm02drawing','engbm02tapdrawing','engarcslotpart','engarcslotdrawing','engnotchpart','engnotchdrawing','engr3frontpart','engr3frontdrawing','engr3rearpart','engr3reardrawing','engeqbevelpart','engeqbeveldrawing','engdifbevelpart','engdifbeveldrawing','engouterroundpart','engouterrounddrawing','enginnerroundpart','enginnerrounddrawing','engangleypart','engangleydrawing','enganglezpart','enganglezdrawing','engh07part','engh07drawing','engh08part','engh08drawing','engh12part','engh12drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing','baseline','sysclose','syscom','systest','com','test')]$Mode='test',[ValidatePattern('^[a-f0-9]{32}$')][string]$RunId=([guid]::NewGuid().ToString('N')),[ValidatePattern('^[a-f0-9]{32}$')][string]$SavedId,[ValidatePattern('^[a-f0-9]{64}$')][string]$SavedHash,[switch]$DedicatedDesktop,[ValidatePattern('^[A-Fa-f0-9]{64}$')][string]$H13ProfileHash)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 . "$PSScriptRoot\ExitCheck.ps1"
@@ -43,10 +43,12 @@ $installedNotch=$Mode -in 'engnotchpart','engnotchdrawing'
 $r3Front=$Mode -in 'engr3frontpart','engr3frontdrawing'
 $r3Rear=$Mode -in 'engr3rearpart','engr3reardrawing'
 $installedR3=$r3Front -or $r3Rear
+$installedFinish=$Mode -cmatch '^eng(eqbevel|difbevel|outerround|innerround|angley|anglez)(part|drawing)\z'
+if($installedFinish){$singleId=$Matches[1]}
 $installedSingle=$Mode -in 'engh07part','engh07drawing','engh08part','engh08drawing','engh12part','engh12drawing'
 $installedBM02=$Mode -in 'engbm02part','engbm02suppressedpart','engbm02suppresseddrawing','engbm02lhpart','engbm02lhdrawing','engbm02finepart','engbm02finedrawing','engbm02depthpart','engbm02depthdrawing','engbm02thinpart','engbm02thindrawing','engbm02compoundpart','engbm02compounddrawing','engbm02pdferrordrawing','engbm02tappart','engbm02drawing','engbm02tapdrawing'
 $bm02Conflict=$Mode -in 'engbm02conflict','engbm02conflictdrawing'
-$defaultPlate=$installedSingle -or $installedBM02 -or $installedArcSlot -or $installedNotch -or $installedR3
+$defaultPlate=$installedSingle -or $installedBM02 -or $installedArcSlot -or $installedNotch -or $installedR3 -or $installedFinish
 if($installedArcSlot){$singleId='arcslot'}
 if($installedNotch){$singleId='notch'}
 if($r3Front){$singleId='r3front'}
@@ -54,7 +56,7 @@ if($r3Rear){$singleId='r3rear'}
 if($installedBM02){$singleId='bm02'}
 if($installedSingle){$singleId=$Mode.Substring(3,3)}
 $installedH13=$Mode -in 'engh13part','engh13drawing','engh13change'
-$engineer=$Mode -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engbm02conflict','engbm02conflictdrawing','engbm02part','engbm02suppressedpart','engbm02suppresseddrawing','engbm02lhpart','engbm02lhdrawing','engbm02finepart','engbm02finedrawing','engbm02depthpart','engbm02depthdrawing','engbm02thinpart','engbm02thindrawing','engbm02compoundpart','engbm02compounddrawing','engbm02pdferrordrawing','engbm02tappart','engbm02drawing','engbm02tapdrawing','engarcslotpart','engarcslotdrawing','engnotchpart','engnotchdrawing','engr3frontpart','engr3frontdrawing','engr3rearpart','engr3reardrawing','engh07part','engh07drawing','engh08part','engh08drawing','engh12part','engh12drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload'
+$engineer=$Mode -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engbm02conflict','engbm02conflictdrawing','engbm02part','engbm02suppressedpart','engbm02suppresseddrawing','engbm02lhpart','engbm02lhdrawing','engbm02finepart','engbm02finedrawing','engbm02depthpart','engbm02depthdrawing','engbm02thinpart','engbm02thindrawing','engbm02compoundpart','engbm02compounddrawing','engbm02pdferrordrawing','engbm02tappart','engbm02drawing','engbm02tapdrawing','engarcslotpart','engarcslotdrawing','engnotchpart','engnotchdrawing','engr3frontpart','engr3frontdrawing','engr3rearpart','engr3reardrawing','engeqbevelpart','engeqbeveldrawing','engdifbevelpart','engdifbeveldrawing','engouterroundpart','engouterrounddrawing','enginnerroundpart','enginnerrounddrawing','engangleypart','engangleydrawing','enganglezpart','enganglezdrawing','engh07part','engh07drawing','engh08part','engh08drawing','engh12part','engh12drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload'
 $r.probeHash=(Get-FileHash -Algorithm SHA256 -LiteralPath $dll).Hash
 $r.startedAt=[DateTimeOffset]::Now.ToString('o')
 . "$PSScriptRoot\ExitMonitor.ps1"
@@ -86,7 +88,7 @@ try {
     if([ExitMonitor]::Seen -or !$session -or (Get-Process SLDWORKS,LogonUI -ea 0)){throw 'Session busy'}
     if($env:__COMPAT_LAYER){throw 'Expected native desktop'}
     Remove-Item entry.txt,connected.txt,disconnected.txt,draft-detached.txt -ea 0
-    if($Mode -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engbm02conflict','engbm02conflictdrawing','engbm02part','engbm02suppressedpart','engbm02suppresseddrawing','engbm02lhpart','engbm02lhdrawing','engbm02finepart','engbm02finedrawing','engbm02depthpart','engbm02depthdrawing','engbm02thinpart','engbm02thindrawing','engbm02compoundpart','engbm02compounddrawing','engbm02pdferrordrawing','engbm02tappart','engbm02drawing','engbm02tapdrawing','engarcslotpart','engarcslotdrawing','engnotchpart','engnotchdrawing','engr3frontpart','engr3frontdrawing','engr3rearpart','engr3reardrawing','engh07part','engh07drawing','engh08part','engh08drawing','engh12part','engh12drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing'){
+    if($Mode -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engbm02conflict','engbm02conflictdrawing','engbm02part','engbm02suppressedpart','engbm02suppresseddrawing','engbm02lhpart','engbm02lhdrawing','engbm02finepart','engbm02finedrawing','engbm02depthpart','engbm02depthdrawing','engbm02thinpart','engbm02thindrawing','engbm02compoundpart','engbm02compounddrawing','engbm02pdferrordrawing','engbm02tappart','engbm02drawing','engbm02tapdrawing','engarcslotpart','engarcslotdrawing','engnotchpart','engnotchdrawing','engr3frontpart','engr3frontdrawing','engr3rearpart','engr3reardrawing','engeqbevelpart','engeqbeveldrawing','engdifbevelpart','engdifbeveldrawing','engouterroundpart','engouterrounddrawing','enginnerroundpart','enginnerrounddrawing','engangleypart','engangleydrawing','enganglezpart','enganglezdrawing','engh07part','engh07drawing','engh08part','engh08drawing','engh12part','engh12drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing'){
         . "$PSScriptRoot\Templates.ps1"
         $templates="$PSScriptRoot\templates.json"
         if($installedH13 -or $defaultPlate -or $bm02Conflict -or $Mode -eq 'engassembly'){
@@ -269,7 +271,7 @@ try {
     if(!$r.loaded -or (Test-Path disconnected.txt)){throw 'Load callback check failed'}
     }
     if($Mode -notin 'baseline','sysclose','syscom','com'){
-    if($Mode -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engbm02conflict','engbm02conflictdrawing','engbm02part','engbm02suppressedpart','engbm02suppresseddrawing','engbm02lhpart','engbm02lhdrawing','engbm02finepart','engbm02finedrawing','engbm02depthpart','engbm02depthdrawing','engbm02thinpart','engbm02thindrawing','engbm02compoundpart','engbm02compounddrawing','engbm02pdferrordrawing','engbm02tappart','engbm02drawing','engbm02tapdrawing','engarcslotpart','engarcslotdrawing','engnotchpart','engnotchdrawing','engr3frontpart','engr3frontdrawing','engr3rearpart','engr3reardrawing','engh07part','engh07drawing','engh08part','engh08drawing','engh12part','engh12drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing'){
+    if($Mode -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engbm02conflict','engbm02conflictdrawing','engbm02part','engbm02suppressedpart','engbm02suppresseddrawing','engbm02lhpart','engbm02lhdrawing','engbm02finepart','engbm02finedrawing','engbm02depthpart','engbm02depthdrawing','engbm02thinpart','engbm02thindrawing','engbm02compoundpart','engbm02compounddrawing','engbm02pdferrordrawing','engbm02tappart','engbm02drawing','engbm02tapdrawing','engarcslotpart','engarcslotdrawing','engnotchpart','engnotchdrawing','engr3frontpart','engr3frontdrawing','engr3rearpart','engr3reardrawing','engeqbevelpart','engeqbeveldrawing','engdifbevelpart','engdifbeveldrawing','engouterroundpart','engouterrounddrawing','enginnerroundpart','enginnerrounddrawing','engangleypart','engangleydrawing','enganglezpart','enganglezdrawing','engh07part','engh07drawing','engh08part','engh08drawing','engh12part','engh12drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing'){
         Assert-QuietTrial
         Save-State 'drawing'
         $trialMode=if($Mode -eq 'stepexit'){'stepped'}else{$Mode}
@@ -288,6 +290,10 @@ try {
     $r.trialEnded=[DateTimeOffset]::Now.ToString('o');Save-State 'drain'
     if($Mode -in 'engbm02compoundpart','engbm02compounddrawing','engbm02pdferrordrawing' -and $r.trial['bm02Retained']){$owned=$false;throw 'Unconfirmed compound fixture or window'}
     if($installedNotch -and $r.trial['notchRetained']){$owned=$false;throw 'Unconfirmed notch fixture or dialog'}
+    if($installedFinish -and $r.trial[$singleId+'Retained']){
+        $owned=$false
+        throw 'Unconfirmed edge finish fixture or dialog'
+    }
     if($installedR3 -and $r.trial.Keys -match '^r3(front|rear)?Retained$'){
         $owned=$false
         throw 'Unconfirmed R3 fixture or dialog'
@@ -338,7 +344,7 @@ try {
     }
     }
     }
-    if($Mode -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engbm02conflict','engbm02conflictdrawing','engbm02part','engbm02suppressedpart','engbm02suppresseddrawing','engbm02lhpart','engbm02lhdrawing','engbm02finepart','engbm02finedrawing','engbm02depthpart','engbm02depthdrawing','engbm02thinpart','engbm02thindrawing','engbm02compoundpart','engbm02compounddrawing','engbm02pdferrordrawing','engbm02tappart','engbm02drawing','engbm02tapdrawing','engarcslotpart','engarcslotdrawing','engnotchpart','engnotchdrawing','engr3frontpart','engr3frontdrawing','engr3rearpart','engr3reardrawing','engh07part','engh07drawing','engh08part','engh08drawing','engh12part','engh12drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing' -and $r.trial['stage'] -ne 'passed'){$r.phase=$Mode;throw 'Drawing trial failed'}
+    if($Mode -in 'engmenu','engcoordgap','engrepeat','engtitlesave','engtitleload','engbundle','engholes','engassembly','engbm02conflict','engbm02conflictdrawing','engbm02part','engbm02suppressedpart','engbm02suppresseddrawing','engbm02lhpart','engbm02lhdrawing','engbm02finepart','engbm02finedrawing','engbm02depthpart','engbm02depthdrawing','engbm02thinpart','engbm02thindrawing','engbm02compoundpart','engbm02compounddrawing','engbm02pdferrordrawing','engbm02tappart','engbm02drawing','engbm02tapdrawing','engarcslotpart','engarcslotdrawing','engnotchpart','engnotchdrawing','engr3frontpart','engr3frontdrawing','engr3rearpart','engr3reardrawing','engeqbevelpart','engeqbeveldrawing','engdifbevelpart','engdifbeveldrawing','engouterroundpart','engouterrounddrawing','enginnerroundpart','enginnerrounddrawing','engangleypart','engangleydrawing','enganglezpart','enganglezdrawing','engh07part','engh07drawing','engh08part','engh08drawing','engh12part','engh12drawing','engh13part','engh13drawing','engh13change','engtemplate','engclose','engxspace','engspace','engmissingdim','engblock','engreview','engstepped','engpanel','engpartpanel','engslots','engsave','engload','review','titleblock','titlesave','titleload','fontprobe','a4auto','a4part','profilesave','profileload','precision','largepart','frompart','views','panel','window','partpanel','partwindow','partslots','missingdim','slotguard','closeslot','tripleslot','parallelslot','offsetslot','dualslot','slotmix','slots','stepcontrol','stepload','stepcancel','stepcopy','stepcoords','stepnotes','stepdrain','steppending','steppreview','stepreopen','stepexit','stepped','bores','h13','holes','coordgap','teeslot','partteeslot','dovetail','partdovetail','deepchannel','partdeepchannel','crosschannel','partcrosschannel','layered','partlayered','layeredpair','partlayeredpair','draftonly','mixed','dense','drawing' -and $r.trial['stage'] -ne 'passed'){$r.phase=$Mode;throw 'Drawing trial failed'}
     if($Mode -eq 'engbm02pdferrordrawing'){$r.phase='negativeNotReproduced';throw 'Negative fixture did not reproduce PDF failure'}
     if($Mode -in 'h13','engh13part','engh13drawing' -and $r.trial['h13Bound'] -cne '12'){$r.phase=$Mode;throw 'Incomplete H13 binding'}
     if($installedH13 -or $defaultPlate -or $bm02Conflict){
@@ -418,12 +424,24 @@ try {
                 $r.trial.Keys -match '^(h[0-9]|bm[0-9]|notch(Check|Blockers|Discard|Retained|Preview|Auxiliary)|draftDiscard)'){
                 throw 'Unexpected edge notch evidence'
             }
-        }elseif($installedR3){
+        }elseif($installedR3 -or $installedFinish){
             $required=@{stage='passed';entryPoint='SLDPRT';draftPair='saved';commandIds=$r.commandIds}
             $digests=@('partHash',($singleId+'PdfSha256'),($singleId+'DrawingSha256'))
             $views=if($r3Rear){'5'}else{'4'}
             $required[$singleId+'Geometry']='verified'
-            $required[$singleId+'Side']=if($r3Rear){'Rear'}else{'Front'}
+            if($installedFinish){
+                $spec=@{
+                    eqbevel=@('LEGS','3/3')
+                    difbevel=@('LEGS','6/3')
+                    outerround=@('OUTER','R6')
+                    innerround=@('INNER','20/12/R5')
+                    angley=@('ANGLE_Y',('6/26.5651'+[char]176))
+                    anglez=@('ANGLE_Z',('3/63.4349'+[char]176))
+                }[$singleId]
+                $required[$singleId+'Design']=$spec[0]
+            }else{
+                $required[$singleId+'Side']=if($r3Rear){'Rear'}else{'Front'}
+            }
             $required[$singleId+'DatumPrompt']='verified'
             $required[$singleId+'SavePrompt']='verified'
             $required[$singleId+'ReviewButton']='available'
@@ -434,36 +452,41 @@ try {
             $scale=$r.trial[$singleId+'WorkScale']
             $sheetMm=$r.trial[$singleId+'SheetMm']
             if($scale -isnot [string] -or $scale -cnotmatch '^[1-9][0-9]*:[1-9][0-9]*\z' -or
-               $sheetMm -isnot [string] -or $sheetMm -cnotin '210x297','420x297'){throw 'Invalid R3 sheet or scale'}
+               $sheetMm -isnot [string] -or $sheetMm -cnotin '210x297','420x297'){throw 'Invalid section sheet or scale'}
             $required[$singleId+'SheetMm']=$sheetMm
             foreach($phase in 'Work','Saved'){
                 $prefix=$singleId+$phase
                 $required[$prefix+'Scale']=$scale
                 $required[$prefix+'Views']=$views
-                $required[$prefix+'X']='0,17'
-                $required[$prefix+'Y']='0,26'
-                $required[$prefix+'Marks']='36/22/4-R3'
-                $required[$prefix+'Depth']='6/(10)'
-                $required[$prefix+'Section']='A/1/988'
-                $web=$r.trial[$prefix+'WebDisplay']
-                if($web -isnot [string] -or $web -cnotin 'text','native'){throw 'Unverified R3 reference text'}
-                $required[$prefix+'WebDisplay']=$web
+                if($installedFinish){
+                    $required[$prefix+'Marks']='66/40/16/'+$spec[1]
+                    $required[$prefix+'Section']='A/1'
+                }else{
+                    $required[$prefix+'X']='0,17'
+                    $required[$prefix+'Y']='0,26'
+                    $required[$prefix+'Marks']='36/22/4-R3'
+                    $required[$prefix+'Depth']='6/(10)'
+                    $required[$prefix+'Section']='A/1/988'
+                    $web=$r.trial[$prefix+'WebDisplay']
+                    if($web -isnot [string] -or $web -cnotin 'text','native'){throw 'Unverified R3 reference text'}
+                    $required[$prefix+'WebDisplay']=$web
+                }
                 $required[$prefix+'References']='verified'
             }
             if($Mode.EndsWith('drawing')){
                 $required.entryPoint='SLDDRW'
                 $required[$singleId+'Input']='unchanged'
                 $required[$singleId+'Initial']='1/0/0'
-                $required[$singleId+'KeptWidth']='90'
+                $required[$singleId+'KeptWidth']=if($installedFinish){'66'}else{'90'}
                 $required[$singleId+'Repeat']='unchanged'
                 $openLock=$r.trial[$singleId+'OpenLock']
-                if($openLock -cnotin 'present','absent'){throw 'Missing R3 drawing reopen check'}
+                if($openLock -cnotin 'present','absent'){throw 'Missing section drawing reopen check'}
                 $required[$singleId+'OpenLock']=$openLock
                 $digests+=($singleId+'InputSha256')
             }
             $allowed=@($required.Keys)+$digests+@('fixtureId')
             if($r.moduleBeforeLoad -ne $false -or @($r.trial.Keys | Where-Object {$_ -cnotin $allowed}).Count){
-                throw 'Unexpected R3 evidence'
+                throw 'Unexpected section evidence'
             }
         }elseif($defaultPlate){
             $spec=switch($singleId){
