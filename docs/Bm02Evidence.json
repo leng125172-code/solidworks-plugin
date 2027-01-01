@@ -1490,6 +1490,65 @@
       "bm02WorkMarks": "M6:C1X45,M6:CB10Z5",
       "bm02SavedMarks": "M6:C1X45,M6:CB10Z5",
       "pdfFailure": "shelf-below-both-rows-X35-X90"
+    },
+    {
+      "round": 131,
+      "mode": "engbm02compoundpart",
+      "result": "failed-compound-pdf",
+      "productCommit": "1ebb96b9e8dd3c41f5680f6bbf2f5d6987b7a3b6",
+      "controllerCommit": "1ebb96b9e8dd3c41f5680f6bbf2f5d6987b7a3b6",
+      "runId": "2ddab309bccc41b1a9161baa111072ce",
+      "fixtureId": "38a583962ec646d8bddbce283dc48b9f",
+      "sha256": {
+        "receipt": "2eb9534941c945f601757aff08044dc8a065d70af72b49d1091ae04d979cde43",
+        "package": "4de522bdd2e3fbd1221adecf0e22009d0c8ed49f3429b89f74f557806e4ee05a",
+        "plugin": "20c78e9d35085835678320da8947e781ceeede86982490c4066690ea5d83804d",
+        "template": "d9a98e78c5c3eb0a2b9e158db307437973f5270391da3b5808b99a1332234572",
+        "probe": "fa731340ff90da2c4a748472afdacbcfc2cf6d5250f714d85b54159f71f3056a",
+        "demo-复核/demo-复核.SLDDRW": "d79965d23f2aca3e1f555ee83889e5f25bb2e3b2b286a58ff342116fe696af26",
+        "demo-复核/demo-复核.pdf": "9cac4f5605e764c4cdabfcb1e705a43892fd92165763a8f7ffc77200384df53c",
+        "demo.SLDPRT": "97bfa31ccb66ae8cfbf4d215bd2c9ac19412f2fd06378a21cb55c5db8d7b68ab"
+      },
+      "guestStatus": "passed",
+      "stage": "passed",
+      "entryPoint": "SLDPRT",
+      "bm02Bound": "tap-compound-2",
+      "bm02Source": "unchanged",
+      "bm02WorkMarks": "M6:C1X45,M6:CB10Z5",
+      "bm02SavedMarks": "M6:C1X45,M6:CB10Z5",
+      "pdfFailure": "shelf-below-both-rows-X35-X90"
+    },
+    {
+      "round": 132,
+      "mode": "engbm02compounddrawing",
+      "result": "failed-compound-pdf",
+      "productCommit": "1ebb96b9e8dd3c41f5680f6bbf2f5d6987b7a3b6",
+      "controllerCommit": "1ebb96b9e8dd3c41f5680f6bbf2f5d6987b7a3b6",
+      "runId": "121b58fdbdf144018d1d6c438b1a22e2",
+      "fixtureId": "6413948efad6480081d4b8a084734a6d",
+      "sha256": {
+        "receipt": "af7058d8c679f47ab68467747063dc96fa500f83f3f3b40b6deae7b2f918551a",
+        "package": "4de522bdd2e3fbd1221adecf0e22009d0c8ed49f3429b89f74f557806e4ee05a",
+        "plugin": "20c78e9d35085835678320da8947e781ceeede86982490c4066690ea5d83804d",
+        "template": "d9a98e78c5c3eb0a2b9e158db307437973f5270391da3b5808b99a1332234572",
+        "probe": "fa731340ff90da2c4a748472afdacbcfc2cf6d5250f714d85b54159f71f3056a",
+        "demo-复核/demo-复核.SLDDRW": "440659fbfa6d70aa0c967f5af660edbb31bdefc20974f2cd05c3a0e0f0f7bc87",
+        "demo-复核/demo-复核.pdf": "a5f262d18786674697de3f2b6c025d0e95160aa81af3525b7fa20220f395b524",
+        "demo.SLDDRW": "6049f52753be3151cf5a1c58393e36aeffd1d2b3201886ed2429e12b0d5cb307",
+        "demo.SLDPRT": "c7cabe4b535ceb70148e36b9a60320e759e00dbfc9a615e939810b419a38acb6"
+      },
+      "guestStatus": "passed",
+      "stage": "passed",
+      "entryPoint": "SLDDRW",
+      "bm02Bound": "tap-compound-2",
+      "bm02Source": "unchanged",
+      "bm02Initial": "4/0/0",
+      "bm02Input": "unchanged",
+      "bm02KeptX": "0,35,90",
+      "bm02Repeat": "unchanged",
+      "bm02WorkMarks": "M6:C1X45,M6:CB10Z5",
+      "bm02SavedMarks": "M6:C1X45,M6:CB10Z5",
+      "pdfFailure": "shelf-below-both-rows-X35-X90"
     }
   ]
 }
