@@ -17,7 +17,7 @@ $path=(Resolve-Path -LiteralPath $UpgradeScript).ProviderPath
 $evidenceRoot=Split-Path -Parent $path
 $ast=[System.Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$parseErrors)
 if($parseErrors.Count){throw 'Upgrade script parse failure'}
-foreach($name in 'Assert-Quiet','Assert-Plain','Digest','Get-R3RecoveryPins','Assert-R3BlockedExit','Assert-R3Recovery'){
+foreach($name in 'Assert-Quiet','Assert-Plain','Digest','Get-R3RecoveryPins','Assert-R3BlockedExit','Test-R3AssistedExit','Assert-R3Recovery'){
     $definitions=@($ast.EndBlock.Statements | Where-Object {
         $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -ceq $name
     })
@@ -46,6 +46,13 @@ if($StepRun -cnotin $archives.Keys){throw 'Unknown preflight run'}
 $PreviousHash=$archives[$StepRun]
 Assert-R3Recovery $original
 $pins=Get-R3RecoveryPins $StepRun
+if($null -eq $original.exitCode -and !(Test-R3AssistedExit $pins $PreviousHash $PinnedR3Recovery)){
+    throw 'Receipt cannot reach the assisted exit gate'
+}
+if((Test-R3AssistedExit $pins ('0'*64) $PinnedR3Recovery) -or
+   (Test-R3AssistedExit $pins $PreviousHash ('0'*64))){
+    throw 'Assisted exit accepted a mismatched handoff'
+}
 $trialKeys='fixtureId','partHash'
 if($pins.Round -eq 205){$trialKeys='error','detail','stage','entryPoint'}
 elseif($pins.Round -eq 184){$trialKeys+='r3frontWorkWebDisplay','r3frontWorkIssues','r3frontWorkReviewCount'}

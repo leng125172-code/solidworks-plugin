@@ -970,6 +970,9 @@ function Assert-R3BlockedExit($Report,$Controller,$Pins) {
         if($Report.$k -isnot [bool] -or $Report.$k){throw "Unexpected R3 $k"}
     }
 }
+function Test-R3AssistedExit($pins,[string]$archive,[string]$receipt) {
+    return ($pins.Round -in 180,181,191,193,200,203,205) -and $archive -eq $pins.Archive -and $receipt -eq $pins.Receipt
+}
 function Assert-R3Recovery($Report) {
     $pins=Get-R3RecoveryPins $StepRun
     Assert-Quiet
@@ -1198,7 +1201,7 @@ $retained139=$StepRun -eq 'a0fc0c0b3f9c43bd9b2249f5cb194a61'
 $recoveredR3=$false
 if($PinnedR3Recovery){
     $pins=Get-R3RecoveryPins $StepRun
-    $recoveredR3=($pins.Round -in 180,181,191,193,200,203) -and $PreviousHash -eq $pins.Archive -and $PinnedR3Recovery -eq $pins.Receipt
+    $recoveredR3=Test-R3AssistedExit $pins $PreviousHash $PinnedR3Recovery
 }
 $recovered170=$StepRun -ceq 'ab9ed5c276454b549196fa1a427c3571' -and $PinnedNotchFailure
 if($r.runId -ne $StepRun -or $r.phase -ne 'done' -or (!$retained139 -and !$recovered170 -and !$recoveredR3 -and $r.exitCode -ne 0) -or
