@@ -1822,6 +1822,42 @@
       "entryPoint": "SLDPRT",
       "bm02RejectedSite": "T01",
       "bm02Rejection": "pair-check-38"
+    },
+    {
+      "round": 142,
+      "mode": "engbm02compoundpart",
+      "result": "failed-compound-command-timeout",
+      "productCommit": "dd98bcf60a64b7743fbf7646f0c1164fd6213daf",
+      "controllerCommit": "dd98bcf60a64b7743fbf7646f0c1164fd6213daf",
+      "runId": "07f19cccc3284b16b15472cfc20e9474",
+      "fixtureId": "5e836f539ad8477d882bb803bd60fd30",
+      "sha256": {
+        "receipt": "3ce59b6cafbd995f1e6bb00702eefcf74d01e74fc82be1db5ded390c0d35fde2",
+        "package": "aaf2c3dfc87e87fce4bd705a450087d29ecdf03cc11ec42955edc78be22a6bc7",
+        "plugin": "e6842f0cae0fdb2d4898164ae2ce0fa79aded0c9e20f09000d380127d6a93f76",
+        "probe": "a2f3864db0f39b7b0fb3b0ba6afcb6be3b69d5bc61855a7d3b392613174f272c",
+        "template": "d9a98e78c5c3eb0a2b9e158db307437973f5270391da3b5808b99a1332234572",
+        "demo.SLDPRT": "7e4ca9ebe5ddd6ac0a679dec38fd8d85be96849925189b3788c356208c5e8133",
+        "demo-复核/demo-复核.SLDDRW": "2eda549632ad173a7d3b6c5d81f18627a51d61f2e94e9f7aecb20aa41c9ed619",
+        "demo-复核/demo-复核.pdf": "5fda51ca137d8b071618d8b95d96cdcceb072974af1a7fdfbf55f30cbf132f5e",
+        "windowClasses": "41379c19e3174d4daf2d013059b82d834c75df043b95ffae413894a128d5ce39",
+        "separateClose": "43b20f4433296379a1e97fc50715386c6896b70e908753971e3542b80569f9a0",
+        "afterClose": "eaeea629a59d08e126242974bbe1f6d34ce6bf581cf161c4bc0649e7fddb31cf",
+        "pdfRejection": "9e09837db5037826229f6af7fcf267084af429df862974ed8f34e965bf208142"
+      },
+      "stage": "commandTimeout",
+      "bm02Bound": "tap-compound-2",
+      "bm02DatumPrompt": "verified",
+      "bm02Source": "unverified",
+      "entryPoint": "SLDPRT",
+      "bm02Retained": "unconfirmed-save",
+      "bm02WorkReferences": "verified",
+      "failedAt": "drain",
+      "closed": false,
+      "remaining": 1,
+      "separateCloseRequested": true,
+      "separateExitCode": null,
+      "remainingAfterSeparateClose": 0
     }
   ]
 }

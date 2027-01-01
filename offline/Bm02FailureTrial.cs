@@ -8,7 +8,8 @@ using SolidWorks.Interop.sldworks;
 namespace SWOffline {
     public sealed partial class DrawingTrial {
         // Allow only the known product warning (while dismissing it), the
-        // original frame and the CAD balloon seen on the dedicated desktop.
+        // original frame and the exact helper classes observed in this CAD
+        // process. EnumWindows can see helpers absent from the UIA desktop.
         static bool CompoundWindows(int pid,IntPtr frame,IntPtr warning){
             bool foundFrame=false,foundWarning=warning==IntPtr.Zero;
             return EnumWindows((h,state)=>{
@@ -26,7 +27,9 @@ namespace SWOffline {
                     foundWarning=true;
                     return IsWindowEnabled(h);
                 }
-                return name.ToString()=="swBalloonTip" && IsWindowEnabled(h);
+                string helper=name.ToString();
+                return (helper=="swBalloonTip" || helper=="swThumbnailWnd" ||
+                    helper=="Internet Explorer_Hidden") && IsWindowEnabled(h);
             },IntPtr.Zero) && foundFrame && foundWarning;
         }
 

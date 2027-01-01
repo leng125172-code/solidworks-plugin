@@ -35,17 +35,19 @@ namespace SWOffline {
         }
         static string LayeredHash(string path)=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
         static bool EnumWindows(Func<IntPtr,IntPtr,bool> visit,IntPtr state)=>visit(1,state) &&
-            (!warning || visit(2,state)) && visit(3,state) && (scenario!="popup" || visit(4,state));
+            (!warning || visit(2,state)) && visit(3,state) && visit(5,state) && visit(6,state) &&
+            (scenario!="popup" || visit(4,state));
         static bool IsWindowVisible(IntPtr h)=>true;
-        static bool IsWindowEnabled(IntPtr h)=>h!=1 || !warning;
+        static bool IsWindowEnabled(IntPtr h)=>h==1?!warning:h!=5 || scenario!="disabled-helper";
         static int GetWindowThreadProcessId(IntPtr h,out int owner){owner=1;return 1;}
-        static int GetClassName(IntPtr h,StringBuilder b,int capacity)=>b.Append(h==1?"Afx:Frame":h==3?"swBalloonTip":"#32770").Length;
+        static int GetClassName(IntPtr h,StringBuilder b,int capacity)=>b.Append(h==1?"Afx:Frame":h==3?"swBalloonTip":
+            h==5?"swThumbnailWnd":h==6?(scenario=="lookalike"?"Internet Explorer_Hidden2":"Internet Explorer_Hidden"):"#32770").Length;
         static bool Bm02IssuePrompt(IntPtr h,Func<string,bool> known)=>scenario!="other" &&
             known("PDF 导出未通过（错误 1，警告 0）。本次未交付，请检查导出设置。");
 
         public static void FailedSaveCases(Action<bool,string> assert){
             foreach(bool seeded in new[]{false,true})
-            foreach(var test in new[]{"clean","popup","other","pid","busy","inactive","wrong-path","dirty","changed","extra",
+            foreach(var test in new[]{"clean","popup","disabled-helper","lookalike","other","pid","busy","inactive","wrong-path","dirty","changed","extra",
                 "file","empty","reference","refused","late-edit","late-popup","late-hash","missing-issue","ambiguous",
                 "other-code","work-hash","other-object","wrong-fixture","dirty-work","edit-during-check"}){
                 scenario=test;
@@ -99,7 +101,7 @@ namespace SWOffline {
                         paths.All(File.Exists) && !f.ContainsKey("bm02CleanupError") &&
                         f.ContainsKey("bm02Retained")!=clean && f.ContainsKey("bm02FailureClosed")==clean &&
                         (clean?trial.app.open.Count==0 && f["bm02FailureWorkSha256"]==LayeredHash(work.PathName):true) &&
-                        (warning==new[]{"other","popup","missing-issue","ambiguous","other-code"}.Contains(test)),"compound failed save "+seeded+"/"+test);
+                        (warning==new[]{"other","popup","disabled-helper","lookalike","missing-issue","ambiguous","other-code"}.Contains(test)),"compound failed save "+seeded+"/"+test);
                 }finally{root.Delete(true);}
             }
         }
