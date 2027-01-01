@@ -79,6 +79,7 @@ if($original.status -ceq 'failed'){
     }elseif($original.mode -ceq 'engbm02compoundpart'){
         Reject mode 'engbm02part'
         Reject line 328
+        if($original.line -eq 329){Reject line 327}else{Reject line 329}
         Reject engineerHash ('0'*64)
         Reject templateHash ('0'*64)
         Reject probeHash ('0'*64)
@@ -126,7 +127,7 @@ if($original.status -ceq 'failed'){
                 Reject-CompoundShape $id $PinnedCompoundFacts
             }
             $prefix=($PinnedCompoundFacts.Split(':')[0..2] -join ':')+':'
-            foreach($badDetail in 'H53:T01:pair-check-0','H53:T01:pair-check-51','H53:T03:pair-check-24',
+            foreach($badDetail in 'H53:T01:pair-check-0','H53:T01:pair-check-55','H53:T03:pair-check-24',
                 'B14:T01:absent','B14:absent:pair-check-24','B14::','B14:absent','B14:Absent:absent',
                 'B18:absent:absent','H53:absent:absent',
                 'H53:T01:Rim-1/neighbor-0/below-0/aim-0','B18:T02:pair-check-24',

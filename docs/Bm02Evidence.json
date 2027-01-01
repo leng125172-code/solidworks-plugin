@@ -1549,6 +1549,31 @@
       "bm02WorkMarks": "M6:C1X45,M6:CB10Z5",
       "bm02SavedMarks": "M6:C1X45,M6:CB10Z5",
       "pdfFailure": "shelf-below-both-rows-X35-X90"
+    },
+    {
+      "round": 133,
+      "mode": "engbm02compoundpart",
+      "result": "failed-compound-attachment",
+      "productCommit": "79eab7d982e732b0bb995263a804397968a26d93",
+      "controllerCommit": "79eab7d982e732b0bb995263a804397968a26d93",
+      "runId": "7757ee0a23424be1b4841d389802c653",
+      "fixtureId": "ed972a44a21a41448fc2f8e97727e257",
+      "sha256": {
+        "receipt": "8f17af8df050e9832e3d196f4f70488d2b29c8d74817c67bbbb42c67ecaa0ae5",
+        "package": "45080f817ec848ae875bf1e632dda95feae959090bf08c41da7db25c04fe787e",
+        "plugin": "e5b83317bcb3189a5b744eee2c38e36de11a6027b11dabd5509ea57e0a4bcd24",
+        "probe": "32b059e2a8fdc5613ebded4db617c938ab559bd4bb72e9c2fd237f04e4d5d35c",
+        "template": "d9a98e78c5c3eb0a2b9e158db307437973f5270391da3b5808b99a1332234572",
+        "demo.SLDPRT": "aa256d80e5508d5d0fcbcdb5e68671d4838777116976f98edcab7f2421e71d8f"
+      },
+      "stage": "bm02CommandError",
+      "bm02Bound": "tap-compound-2",
+      "bm02Blockers": "H53",
+      "bm02DatumPrompt": "verified",
+      "bm02Source": "unchanged",
+      "entryPoint": "SLDPRT",
+      "bm02RejectedSite": "T01",
+      "bm02Rejection": "pair-check-43"
     }
   ]
 }

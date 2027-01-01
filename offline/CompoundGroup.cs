@@ -12,6 +12,32 @@ namespace SWOffline.Layout {
         internal sealed partial class Pair {
             internal INote Cut;
             internal string Linked=>(Note.PropertyLinkedText??String.Empty).Trim(' ','\u00a0')+"\n"+Cut.PropertyLinkedText;
+            // SetPosition2 addresses a single annotation even after CreateGroup.
+            // Select just the leader. Never force an independent second move.
+            internal bool MoveTo(IModelDoc2 doc,double x,double y){
+                var top=(IAnnotation)Note.GetAnnotation();
+                var pos=(double[])top.GetPosition();
+                if(Math.Abs(pos[0]-x)<1e-9 && Math.Abs(pos[1]-y)<1e-9)return true;
+                doc.ClearSelection2(true);
+                try{
+                    if(!top.Select3(false,null))return false;
+                    var selection=(ISelectionMgr)doc.SelectionManager;
+                    int count=selection.GetSelectedObjectCount2(-1);
+                    if(count<1 || count>2)return false;
+                    bool head=false,child=false;
+                    for(int i=1;i<=count;i++){
+                        var obj=selection.GetSelectedObject6(i,-1);
+                        var member=obj as INote ?? (obj as IAnnotation)?.GetSpecificAnnotation() as INote;
+                        if(member==null)return false;
+                        if(member.TagName==Note.TagName)head=true;
+                        else if(member.TagName==Cut.TagName)child=true;
+                        else return false;
+                    }
+                    if(!head || (count==2 && !child))return false;
+                    doc.Extension.MoveOrCopy(false,1,true,pos[0],pos[1],pos[2],x,y,pos[2]);
+                    return true;
+                }finally{doc.ClearSelection2(true);}
+            }
             internal Point RowOffset(){
                 var a=(double[])((IAnnotation)Note.GetAnnotation()).GetPosition();
                 var b=(double[])((IAnnotation)Cut.GetAnnotation()).GetPosition();
@@ -68,11 +94,13 @@ namespace SWOffline.Layout {
             var p=(double[])top.GetPosition();
             var q=(double[])lower.GetPosition();
             foreach(double dy in new[]{.0005,0d}){
-                Require(top.SetPosition2(p[0],p[1]+dy,p[2]),"合注无法定位");
+                Require(pair.MoveTo(doc,p[0],p[1]+dy),"合注移动选择失败");
                 doc.ForceRebuild3(false);
                 var a=(double[])top.GetPosition();var b=(double[])lower.GetPosition();
-                Require(Math.Abs(a[0]-p[0])<1e-6 && Math.Abs(a[1]-p[1]-dy)<1e-6 &&
-                    Math.Abs(b[0]-q[0])<1e-6 && Math.Abs(b[1]-q[1]-dy)<1e-6,"上下行未同步移动");
+                Require(Math.Abs(a[0]-p[0])<1e-6 && Math.Abs(a[1]-p[1]-dy)<1e-6,
+                    dy==0?"合注上行未复位":"合注上行未到位");
+                Require(Math.Abs(b[0]-q[0])<1e-6 && Math.Abs(b[1]-q[1]-dy)<1e-6,
+                    dy==0?"合注下行未复位":"上下行未同步移动");
             }
         }
         static void BindEntry(IModelDoc2 doc,IView view,Pair pair,string[] rows){

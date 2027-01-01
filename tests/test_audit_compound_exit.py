@@ -109,11 +109,11 @@ class CompoundExit(unittest.TestCase):
                 audit.audit()
 
     def test_h53_boundaries_and_result(self):
-        for i in range(1, 51):
+        for i in range(1, 55):
             result = 'failed-compound-selection' if i == 24 else 'failed-compound-attachment'
             pin = self.diagnostic('H53', 'T02', f'pair-check-{i}', result)
             self.assertEqual(pin['bm02Rejection'], f'pair-check-{i}')
-        for detail in ('pair-check-0', 'pair-check-51', 'pair-check-01', 'pair-check-38\n',
+        for detail in ('pair-check-0', 'pair-check-55', 'pair-check-01', 'pair-check-38\n',
                        'Rim-1/neighbor-0/below-1/aim-0'):
             with self.subTest(detail=detail), self.assertRaisesRegex(ValueError, 'unknown H53'):
                 self.diagnostic('H53', 'T01', detail, self.row['result'])
@@ -134,6 +134,13 @@ class CompoundExit(unittest.TestCase):
                                    ('B18', 'T01', layout+trace.replace('refresh-2', 'refresh-3'))]:
             with self.subTest(code=code, site=site, detail=detail), self.assertRaises(ValueError):
                 self.diagnostic(code, site, detail, result)
+
+    def test_desktop_error_site_is_controller_specific(self):
+        for n, expected, shifted in ((132,327,329),(133,329,327)):
+            row = dict(self.row, round=n)
+            self.validate(dict(self.report, line=expected), row)
+            with self.assertRaisesRegex(ValueError, 'unexpected line'):
+                self.validate(dict(self.report, line=shifted), row)
 
     def test_historical_rounds_require_embedded_pin(self):
         for n in (84, 117, 120, 123):

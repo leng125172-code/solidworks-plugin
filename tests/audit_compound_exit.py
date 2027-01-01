@@ -95,7 +95,7 @@ def validate(row, raw):
         require(site in ('T01','T02') and type(detail) is str, 'unknown site or missing detail')
         facts.update(bm02RejectedSite=site, bm02Rejection=detail)
         if blocker == 'H53':
-            require(re.fullmatch(r'pair-check-(?:[1-9]|[1-4][0-9]|50)', detail), 'unknown H53 pair check')
+            require(re.fullmatch(r'pair-check-(?:[1-9]|[1-4][0-9]|5[0-4])', detail), 'unknown H53 pair check')
             result = row['result']
             require(result in ('failed-compound-selection', 'failed-compound-attachment'), 'unexpected H53 result')
         else:
@@ -108,7 +108,7 @@ def validate(row, raw):
                   session=1, inputPolicy='dedicated-win10', revision='29.5.1', commandIds=COMMAND,
                   templateHash=TEMPLATE.upper(), engineerHash=hashes['plugin'].upper(),
                   probeHash=hashes['probe'].upper(), eventCheck='clear', closeMethod='WM_CLOSE',
-                  line=327, hresult=-2146233087, monitorDuringClose=None, remainingPids=[],
+                  line=329 if row["round"] >= 133 else 327, hresult=-2146233087, monitorDuringClose=None, remainingPids=[],
                   monitorPids=[], observationSeconds=10)
     fields.update(dict.fromkeys('frameReady loaded unloaded installModule closed exitOk exitRequested probeCleanup'.split(), True))
     fields.update(dict.fromkeys('errorReport preloaded moduleBeforeLoad'.split(), False))
@@ -178,6 +178,8 @@ def audit():
     require(sys.argv[1:] == [str(n), run, h['receipt'], pin['bm02Blockers'], *location],
             'pass the independently reviewed round, run ID, output.log SHA256, blocker, site and detail')
     facts = ':'.join([pin['fixtureId'], pin['probeHash'], pin['engineerHash'], pin['bm02Blockers'], *location])
+    if n >= 133:
+        facts += ':329'
     return (f"-StepRun '{run}' -PinnedBM02Hash '{pin['partHash']}' "
             f"-PinnedCompoundReceipt '{pin['guestReceipt']}' -PinnedCompoundFacts '{facts}'")
 

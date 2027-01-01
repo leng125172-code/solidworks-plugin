@@ -85,9 +85,10 @@ namespace SWOffline.Layout {
                 moves=CalloutSearch.TightRows(initial.Text,obstacles,gap).Concat(moves)
                     .Concat(CalloutSearch.Alternatives(initial.Text,views,obstacles,zones,w,h,gap));
             }
+            bool Move(double x,double y)=>note==null?ann.SetPosition2(x,y,origin[2]):note.MoveTo(doc,x,y);
             foreach(var delta in moves){
                 attempts++;
-                bool moved=ann.SetPosition2(origin[0]+delta.X*.001,origin[1]+delta.Y*.001,origin[2]);
+                bool moved=Move(origin[0]+delta.X*.001,origin[1]+delta.Y*.001);
                 doc.ForceRebuild3(false);
                 if(!moved){reject?.Invoke(Obstacle.Move);continue;}
                 afterMove?.Invoke();
@@ -97,7 +98,7 @@ namespace SWOffline.Layout {
                 if(Clear(Read(item,note),Anchors(others,compounds),view,w,h,gap,zones,neighbors,hitsRim,separateRows,reject))
                     return Result.Placed;
             }
-            if(!ann.SetPosition2(origin[0],origin[1],origin[2]))
+            if(!Move(origin[0],origin[1]))
                 throw new InvalidOperationException("Discard working copy: rollback refused");
             doc.ForceRebuild3(false);
             var actual=(double[])ann.GetPosition();

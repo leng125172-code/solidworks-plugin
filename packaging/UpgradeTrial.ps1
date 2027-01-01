@@ -208,7 +208,10 @@ function Resolve-BM02CompoundFailurePin {
        $PinnedCompoundFacts.Length -gt 640){throw 'Missing or invalid TC-TAP-04 audit parameters'}
     # fixture:probe DLL:installed DLL:blocker:site:diagnostic
     $fields=$PinnedCompoundFacts.Split(':')
-    if($fields.Count -ne 6 -or $fields[0] -cnotmatch '^[a-f0-9]{32}\z' -or
+    # R133 added two desktop controller lines. The host pins that layout
+    # explicitly. Keep exact failure locations for prior controllers.
+    $newLayout=$fields.Count -eq 7 -and $fields[6] -ceq '329'
+    if((!$newLayout -and $fields.Count -ne 6) -or $fields[0] -cnotmatch '^[a-f0-9]{32}\z' -or
        $fields[0] -ceq $StepRun -or $fields[1] -cnotmatch '^[A-Fa-f0-9]{64}\z' -or
        $fields[2] -cnotmatch '^[A-Fa-f0-9]{64}\z' -or $fields[1] -eq $fields[2] -or
        $fields[3] -cnotin 'B14','B18','H53' -or
@@ -225,8 +228,8 @@ function Resolve-BM02CompoundFailurePin {
             throw 'B14 requires explicit absence of site and diagnostic'
         }
     }elseif($fields[3] -ceq 'H53'){
-        # CapturePlateIssue has 38 known pair checks. Never accept 0 (unknown).
-        if($fields[5] -cnotmatch '^pair-check-(?:[1-9]|[1-4][0-9]|50)\z'){
+        # CapturePlateIssue has 54 known pair checks. Never accept 0 (unknown).
+        if($fields[5] -cnotmatch '^pair-check-(?:[1-9]|[1-4][0-9]|5[0-4])\z'){
             throw 'Unknown H53 diagnostic'
         }
     }else{
@@ -249,6 +252,7 @@ function Resolve-BM02CompoundFailurePin {
     $pin=@{guestReceipt=$PinnedCompoundReceipt.ToUpperInvariant()
            probeHash=$fields[1].ToUpperInvariant();engineerHash=$fields[2].ToUpperInvariant()
            fixtureId=$fields[0];partHash=$PinnedBM02Hash.ToLowerInvariant();bm02Blockers=$fields[3]}
+    if($newLayout){$pin.desktopLine=329}
     if($fields[3] -cne 'B14'){
         $pin.bm02RejectedSite=$fields[4]
         $pin.bm02Rejection=$fields[5]
@@ -292,7 +296,8 @@ function Assert-BM02Session($Report,[bool]$Delivered) {
                $Report.monitorSamples.Count -ne 7 -or $Report.monitorCorePercent -ne 1.126 -or
                $Report.observationSeconds -ne 10){throw 'Unexpected B18 session'}
         }elseif($compoundFailure){
-            if(($Report.line -isnot [int] -and $Report.line -isnot [long]) -or $Report.line -ne 327 -or
+            $failureLine=if($compoundFailure.ContainsKey('desktopLine')){$compoundFailure.desktopLine}else{327}
+            if(($Report.line -isnot [int] -and $Report.line -isnot [long]) -or $Report.line -ne $failureLine -or
                ($Report.hresult -isnot [int] -and $Report.hresult -isnot [long]) -or
                $Report.session -ne 1 -or $Report.observationSeconds -ne 10){
                 throw 'Unexpected TC-TAP-04 desktop failure'
