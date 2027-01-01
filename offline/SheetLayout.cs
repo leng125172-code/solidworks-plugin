@@ -11,7 +11,9 @@ namespace SWOffline.Layout {
         public readonly List<Footprint> Lines=new List<Footprint>();
         public readonly List<string> Review=new List<string>();
         readonly bool hole,linear,throughWidth,verticalText;
+        internal readonly DisplayReader.Fragment SingleText;
         public Mark(IDisplayDimension d,DisplayReader.Snapshot data):this(data){
+            if(data.Text.Count==1)SingleText=data.Text[0];
             hole=d.IsHoleCallout();
             var type=(swDimensionType_e)d.Type2;
             linear=!hole && (type==swDimensionType_e.swLinearDimension ||

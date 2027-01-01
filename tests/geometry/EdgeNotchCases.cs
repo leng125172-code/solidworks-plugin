@@ -68,6 +68,18 @@ internal static class EdgeNotchCases {
                 "broken line keeps user clearance");
             var trial=new EdgeNotch.Placement();
             var touching=Line(12.26,1,18,1);
+            var padded=new Footprint(Rotate(6.13,1.75),18.26,3.5,vertical?Math.PI/2:0);
+            var pad=EdgeNotch.Pad;
+            double Inset(string text)=>EdgeNotch.Padding(text,18.26,3.5,12.26,18.26);
+            var inset=Inset(pad+"10 贯穿"+pad);
+            assert(inset==1.75 && Inset("10 贯穿")==0 && Inset(pad+"10 贯穿")==0 &&
+                EdgeNotch.Padding(pad+"10 贯穿"+pad,18.26,3.5,18.26,18.26)==0,"only measured symmetric blanks");
+            bool Pass(Footprint l,double gap=.75)=>EdgeNotch.PaddedClear(padded,new[]{l},inset,gap);
+            assert(Pass(Line(-6,1,-3,1)) && Pass(Line(15.26,1,20,1)) &&
+                !Pass(Line(-6,1,-3,1),1.8),"R175 end contact protected by measured blanks");
+            assert(!Pass(Line(-6,1,-2.9,1)) && !Pass(Line(-3,0,6,11)) &&
+                !Pass(Line(-3,-4,-3,1)) && !Pass(touching) && !Pass(Line(-1,-1,12,-1)),
+                "R175 slanted leader, inset crossing, underline and R169 witnesses remain blocked");
             trial.Observe(new Point(30,40),new Point(31,40),new[]{label},broken.Append(touching).ToArray());
             var first=trial.ToString();
             trial.Observe(new Point(1,2),new Point(1,2),new[]{label},broken);

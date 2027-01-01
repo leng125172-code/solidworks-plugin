@@ -13,6 +13,37 @@ namespace SWOffline.Layout {
         static IEdge[] Visible(IView view)=>((object[])view.GetVisibleEntities2(view.RootDrawingComponent.Component,
             (int)swViewEntityType_e.swViewEntityType_Edge)).Cast<IEdge>().Where(e=>((ICurve)e.GetCurve()).IsLine()).ToArray();
 
+        // Measure the advance ratio in the annotation's own typeface. Recheck
+        // on open without changing the saved dimension or document settings.
+        static double BlankInset(IDisplayDimension d,Mark mark){
+            var f=mark.SingleText;
+            if(f==null || f.Text!=EdgeNotch.Pad+f.Text.Trim()+EdgeNotch.Pad ||
+                d.OffsetText || d.GetBrokenLeader2()!=(int)swDisplayDimensionLeaderText_e.swBrokenLeaderAlignedText)return 0;
+            var ann=(IAnnotation)d.GetAnnotation();
+            if(ann.GetTextFormatCount()!=1 || !(ann.GetTextFormat(0) is ITextFormat style) ||
+                string.IsNullOrWhiteSpace(style.TypeFaceName) || style.Bold || style.Italic)return 0;
+            try{
+                using(var family=new System.Drawing.FontFamily(style.TypeFaceName))
+                using(var font=new System.Drawing.Font(family,100,System.Drawing.GraphicsUnit.Pixel))
+                using(var bitmap=new System.Drawing.Bitmap(1,1))
+                using(var g=System.Drawing.Graphics.FromImage(bitmap))
+                using(var format=System.Drawing.StringFormat.GenericTypographic){
+                    format.FormatFlags|=System.Drawing.StringFormatFlags.MeasureTrailingSpaces |
+                        System.Drawing.StringFormatFlags.NoFontFallback;
+                    double Width(string s)=>g.MeasureString(s,font,System.Drawing.PointF.Empty,format).Width;
+                    return EdgeNotch.Padding(f.Text,f.RawWidth*1000,f.RawHeight*1000,Width(f.Text.Trim()),Width(f.Text));
+                }
+            }catch(ArgumentException){return 0;}
+        }
+
+        internal static bool ClearNotchText(IDisplayDimension d,Mark mark,double gap,double cap=double.MaxValue){
+            if(mark.Review.Count!=0)return false;
+            if(EdgeNotch.WidthClear(mark.Text,mark.Lines,gap))return true;
+            double inset=Math.Min(cap,BlankInset(d,mark));
+            return inset>0 && mark.Text.Count==1 &&
+                EdgeNotch.PaddedClear(mark.Text[0],mark.Lines,inset,gap);
+        }
+
         // Only newly created dimensions may move. Re-read the actual display
         // after each trial and restore the initial position on unresolved conflict.
         internal static bool Arrange(IModelDoc2 doc,IDisplayDimension d,Mark[] fixedMarks,ViewEnvelope[] others,
@@ -109,9 +140,10 @@ namespace SWOffline.Layout {
                 bool notchWidth=through && plate.Sites[widthMark.Site].Layers[0].Open;
                 var inline=notchWidth && create?new EdgeNotch.Placement():null;
                 var offset=inline==null?null:new EdgeNotch.Placement();
-                bool ClearWidth(Mark mark,EdgeNotch.Placement record=null){
+                double nativeInset=double.MaxValue;
+                bool ClearWidth(IDisplayDimension dim,Mark mark,EdgeNotch.Placement record=null){
                     bool aligned=mark.Text.All(t=>t.Aligned(axis=='X'));
-                    bool clear=mark.Review.Count==0 && EdgeNotch.WidthClear(mark.Text,mark.Lines,gap);
+                    bool clear=ClearNotchText(dim,mark,gap,nativeInset);
                     record?.Record(mark.Text,mark.Lines,aligned,clear);
                     return aligned && clear;
                 }
@@ -142,7 +174,7 @@ namespace SWOffline.Layout {
                 if(ReferenceEquals(v,views.Side))sidePairs.Add(d=>Targets(d) && Correct(d));
                 var existing=PlateCoordinates.All(v).Where(Targets).ToArray();
                 if(existing.Length==1 && Correct(existing[0])){
-                    if(notchWidth && !ClearWidth(new Mark(existing[0],DisplayReader.Read(existing[0])))){
+                    if(notchWidth && !ClearWidth(existing[0],new Mark(existing[0],DisplayReader.Read(existing[0])))){
                         // Keep the editable copy available for manual adjustment.
                         // Review, delivery and reopen all require a clean reread.
                         if(create)unresolved++;
@@ -174,6 +206,15 @@ namespace SWOffline.Layout {
                             d.SetBrokenLeader2(false,(int)swDisplayDimensionLeaderText_e.swBrokenLeaderAlignedText);
                         }
                         doc.ForceRebuild3(false);
+                        if(notchWidth){
+                            var plain=new Mark(d,DisplayReader.Read(d)).SingleText;
+                            d.SetText((int)swDimensionTextParts_e.swDimensionTextPrefix,EdgeNotch.Pad);
+                            d.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix," 贯穿"+EdgeNotch.Pad);
+                            doc.ForceRebuild3(false);
+                            var padded=new Mark(d,DisplayReader.Read(d)).SingleText;
+                            nativeInset=plain!=null && padded!=null && padded.Text==EdgeNotch.Pad+plain.Text+EdgeNotch.Pad?
+                                EdgeNotch.Padding(padded.Text,padded.RawWidth*1000,padded.RawHeight*1000,plain.RawWidth,padded.RawWidth):0;
+                        }
                     }
                     if(open){
                         d.GetDimension2(0).SetArcEndCondition(1,(int)swArcEndCondition_e.swArcEndConditionMax);
@@ -198,7 +239,7 @@ namespace SWOffline.Layout {
                             if(notchWidth)offsetLabels=EdgeNotch.OffsetLabels(axis,anchor,exit*(-1),extent);
                         }
                     }
-                    bool Inspect(Mark mark)=>ClearWidth(mark,d.OffsetText?offset:inline);
+                    bool Inspect(Mark mark)=>ClearWidth(d,mark,d.OffsetText?offset:inline);
                     if(!Arrange(doc,d,fixedMarks,others,zones,gap,slide,
                         inside:notchWidth?(Func<Mark,bool>)Inspect:null,endLabels:labels,offsetLabels:offsetLabels,
                         inlineInfo:inline,offsetInfo:offset)){

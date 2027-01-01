@@ -13,6 +13,18 @@ namespace SWOffline.Layout {
         internal static Point Mouth(Point c,Point exit,double width,double height)=>
             exit.X!=0?new Point(exit.X>0?width:0,c.Y):new Point(c.X,exit.Y>0?height:0);
 
+        // SW terminates its broken line exactly at the typographic box.
+        // Count only explicitly present outer blanks. The numeric reference
+        // and the internal space before the suffix always stay protected.
+        internal const string Pad="   ";
+        internal static double Padding(string label,double width,double h,double plain,double padded){
+            if(label==null || label!=Pad+label.Trim()+Pad || !label.Trim().EndsWith("贯穿",StringComparison.Ordinal) ||
+                !Point.Finite(width) || !Point.Finite(h) || !Point.Finite(plain) || !Point.Finite(padded) ||
+                width<=0 || h<=0 || plain<=0 || padded<=plain)return 0;
+            // Keep one third of each measured blank inside the protected box.
+            return Math.Min(h*.5,width*(padded-plain)/(3*padded));
+        }
+
         // R169: the two extension lines of the width itself reached into
         // the suffix. Check native line segments too, including the line
         // below the text. Allow for the descenders absent from RawHeight.
@@ -25,6 +37,23 @@ namespace SWOffline.Layout {
                 var height=Math.Min(t.High(true)-t.Low(true),t.High(false)-t.Low(false));
                 var margin=Math.Max(gap,.30*height+.1);
                 if(lines.Any(l=>t.Conflicts(l,margin)))return false;
+            }
+            return true;
+        }
+
+        internal static bool PaddedClear(Footprint text,System.Collections.Generic.IList<Footprint> lines,
+                                         double inset,double gap){
+            bool x=text.Aligned(true);
+            if(!x && !text.Aligned(false) || !(inset>0 && 2*inset<text.High(x)-text.Low(x)))return false;
+            // R175. Only an outward, parallel segment ending exactly at the
+            // padded boundary can use that whitespace. Never trim a witness
+            // line's exclusion zone, or allow a diagonal across the label.
+            var content=text.TrimEnds(inset);
+            if(!WidthClear(new[]{content},lines,gap))return false;
+            foreach(var l in lines){
+                if(WidthClear(new[]{text},new[]{l},gap))continue;
+                if(!l.AlongWidth(!x) || (Math.Abs(l.High(x)-text.Low(x))>Tol &&
+                    Math.Abs(l.Low(x)-text.High(x))>Tol))return false;
             }
             return true;
         }

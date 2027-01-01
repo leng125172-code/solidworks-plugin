@@ -133,7 +133,7 @@ namespace SWOffline {
                         string Box(Footprint f)=>String.Join(",",N(f.Low(true)),N(f.Low(false)),N(f.High(true)),N(f.High(false)));
                         var pos=(double[])((IAnnotation)dim.GetAnnotation()).GetPosition();
                         return N(pos[0]*1000)+","+N(pos[1]*1000)+"@"+dim.GetBrokenLeader2()+
-                            "/"+mark.Review.Count+"/"+EdgeNotch.WidthClear(mark.Text,mark.Lines,profile.clearanceMm)+
+                            "/"+mark.Review.Count+"/"+LayeredMarks.ClearNotchText(dim,mark,profile.clearanceMm)+
                             "/T:"+String.Join(";",mark.Text.Take(4).Select(Box))+
                             "/L:"+String.Join(";",mark.Lines.Take(12).Select(Box));
                     }
