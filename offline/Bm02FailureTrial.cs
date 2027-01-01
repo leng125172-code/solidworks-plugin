@@ -28,10 +28,8 @@ namespace SWOffline {
                     return IsWindowEnabled(h);
                 }
                 string helper=name.ToString();
-                if(disabledHelpers && warning!=IntPtr.Zero)
-                    return (helper=="swBalloonTip" || helper=="Internet Explorer_Hidden") && !IsWindowEnabled(h);
                 return (helper=="swBalloonTip" || helper=="swThumbnailWnd" ||
-                    helper=="Internet Explorer_Hidden") && IsWindowEnabled(h);
+                    helper=="Internet Explorer_Hidden") && IsWindowEnabled(h)==!(disabledHelpers && warning!=IntPtr.Zero);
             },IntPtr.Zero) && foundFrame && foundWarning;
         }
 

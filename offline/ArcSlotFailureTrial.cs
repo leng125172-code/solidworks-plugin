@@ -42,9 +42,12 @@ namespace SWOffline {
                     var a=(double[])((IVertex)edge.GetStartVertex()).GetPoint();
                     var b=(double[])((IVertex)edge.GetEndVertex()).GetPoint();
                     var c=(double[])curve.CircleParams;
-                    var m=(double[])curve.Evaluate2((p.UMinValue+p.UMaxValue)/2,0);
+                    double u=(p.UMinValue+p.UMaxValue)/2;
+                    var m=(double[])curve.Evaluate2(u,0);
+                    var bounded=(double[])edge.Evaluate2(u,0);
+                    var closest=(double[])edge.GetClosestPointOn(bounded[0],bounded[1],bounded[2]);
                     var data=a.Take(3).Concat(b.Take(3)).Concat(c.Take(7)).Concat(m.Take(3))
-                        .Concat(new[]{p.UMinValue,p.UMaxValue});
+                        .Concat(bounded.Take(3)).Concat(closest.Take(3)).Concat(new[]{p.UMinValue,p.UMaxValue});
                     facts["arcslotTrim"+index++]=String.Join(",",data.Select(n=>n.ToString("R",System.Globalization.CultureInfo.InvariantCulture)));
                 }
             }catch(Exception ex){facts["arcslotTraceError"]=ex.GetType().Name;}

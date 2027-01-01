@@ -35,10 +35,12 @@ namespace SWOffline {
         }
         static string LayeredHash(string path)=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
         static bool EnumWindows(Func<IntPtr,IntPtr,bool> visit,IntPtr state)=>visit(1,state) &&
-            (!warning || visit(2,state)) && visit(3,state) && visit(5,state) && visit(6,state) &&
+            (!warning || visit(2,state)) && visit(3,state) && (scenario=="no-thumb" || visit(5,state)) && visit(6,state) &&
             (scenario!="popup" || visit(4,state));
+        static bool arcWarning;
         static bool IsWindowVisible(IntPtr h)=>true;
-        static bool IsWindowEnabled(IntPtr h)=>h==1?!warning:h!=5 || scenario!="disabled-helper";
+        static bool IsWindowEnabled(IntPtr h)=>h==1?!warning:
+            arcWarning && (h==3 || h==5 || h==6)?scenario=="enabled" && h==5:h!=5 || scenario!="disabled-helper";
         static int GetWindowThreadProcessId(IntPtr h,out int owner){owner=1;return 1;}
         static int GetClassName(IntPtr h,StringBuilder b,int capacity)=>b.Append(h==1?"Afx:Frame":h==3?"swBalloonTip":
             h==5?"swThumbnailWnd":h==6?(scenario=="lookalike"?"Internet Explorer_Hidden2":"Internet Explorer_Hidden"):"#32770").Length;
@@ -46,6 +48,14 @@ namespace SWOffline {
             known("PDF 导出未通过（错误 1，警告 0）。本次未交付，请检查导出设置。");
 
         public static void FailedSaveCases(Action<bool,string> assert){
+            warning=true;
+            arcWarning=true;
+            foreach(var test in new[]{"clean","no-thumb","enabled","popup","lookalike"}){
+                scenario=test;
+                assert(CompoundWindows(1,1,2,true)==(test=="clean" || test=="no-thumb") &&
+                    !CompoundWindows(1,1,0,true),"arc-slot rejection windows "+test);
+            }
+            arcWarning=false;
             foreach(bool seeded in new[]{false,true})
             foreach(var test in new[]{"clean","popup","disabled-helper","lookalike","other","pid","busy","inactive","wrong-path","dirty","changed","extra",
                 "file","empty","reference","refused","late-edit","late-popup","late-hash","missing-issue","ambiguous",
