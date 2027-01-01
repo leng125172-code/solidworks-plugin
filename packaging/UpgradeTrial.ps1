@@ -7,12 +7,16 @@ param(
     [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedH07Hash,
     [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedBM02Hash,
     [ValidateNotNullOrEmpty()][string]$PinnedCompoundReceipt,
-    [ValidateNotNullOrEmpty()][string]$PinnedCompoundFacts
+    [ValidateNotNullOrEmpty()][string]$PinnedCompoundFacts,
+    [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedArcReceipt
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 if(($PinnedCompoundReceipt -or $PinnedCompoundFacts) -and !$PinnedBM02Hash){
     throw 'Compound exit requires a BM02 source hash'
+}
+if($PinnedArcReceipt -and ($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash)){
+    throw 'Arc slot exit requires its own evidence'
 }
 if(($PinnedH07Hash -and $PinnedH13Hash) -or ($PinnedBM02Hash -and ($PinnedH07Hash -or $PinnedH13Hash))){
     throw 'Only one previous fixture can be pinned'
@@ -568,8 +572,61 @@ function Assert-BM02Delivery($Report) {
         $seen[$sha]=$true
     }
 }
+# A failed installed arc-slot run permits upgrade only after a separately
+# audited, byte-pinned clean exit. It is never a successful drawing receipt.
+function Assert-ArcExit($Report) {
+    $t=$Report.trial
+    Assert-Quiet
+    foreach($dir in @($base,"$base\fixtures",$install)){Assert-Plain $dir}
+    $file="$base\result.json"
+    if((Digest $file) -ne $PinnedArcReceipt -or
+       (ConvertTo-Json -InputObject $Report -Compress -Depth 12) -cne
+       (ConvertTo-Json -InputObject (Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json) -Compress -Depth 12)){
+        throw 'Arc slot exit receipt changed'
+    }
+    $strings=@{runId=$StepRun;mode='engarcslotpart';status='failed';phase='done';failedAt='engarcslotpart'
+        inputPolicy='dedicated-win10';revision='29.5.1';eventCheck='clear';closeMethod='WM_CLOSE'}
+    foreach($k in $strings.Keys){
+        if($Report.$k -isnot [string] -or $Report.$k -cne $strings[$k]){throw "Unexpected arc slot $k"}
+    }
+    $yes='loaded','unloaded','closed','frameReady','installModule','exitRequested','exitOk'
+    foreach($k in ($yes+@('errorReport','preloaded','moduleBeforeLoad'))){
+        if($Report.$k -isnot [bool] -or $Report.$k -ne ($k -in $yes)){throw "Unexpected arc slot $k"}
+    }
+    foreach($k in 'monitorsBefore','beforeClose','beforeUnload','loadCode','unloadCode','exitCode','remaining'){
+        if(($Report.$k -isnot [int] -and $Report.$k -isnot [long]) -or $Report.$k -ne 0){throw "Unsafe arc slot $k"}
+    }
+    if($Report.remainingPids -isnot [array] -or $Report.remainingPids.Count -or
+       $Report.monitorPids -isnot [array] -or $Report.monitorPids.Count -or
+       $Report.process -lt 1 -or $Report.session -lt 1 -or $Report.monitorSamples.Count -lt 3 -or
+       $Report.monitorCorePercent -lt 0 -or $Report.monitorCorePercent -ge 50 -or
+       $Report.observationSeconds -lt 10 -or $null -ne $Report.monitorDuringClose -or
+       $Report.hresult -ne -2146233087 -or $Report.line -lt 1 -or
+       $Report.commandIds -cnotmatch '^[1-9][0-9]*(,[1-9][0-9]*){2}\z' -or
+       $Report.probeHash -notmatch '^[a-f0-9]{64}\z' -or $Report.probeHash -eq $Report.engineerHash){
+        throw 'Unsafe arc slot session'
+    }
+    $facts=@{stage='arcslotCommandError';entryPoint='SLDPRT';arcslotSource='unchanged';arcslotBlockers='S25'
+        commandIds=$Report.commandIds;arcslotDatumPrompt='verified';error='InvalidOperationException';hr='-2146233079'}
+    foreach($k in $facts.Keys){
+        if($t.$k -isnot [string] -or $t.$k -cne $facts[$k]){throw "Unexpected arc slot $k"}
+    }
+    if(@($t.PSObject.Properties.Name).Count -ne ($facts.Count+3) -or
+       $t.arcslotRejection -cnotmatch '^center-(missing|empty|other|local|offset|position|group|link)\z' -or
+       $t.fixtureId -cnotmatch '^[a-f0-9]{32}\z' -or $t.partHash -cnotmatch '^[a-f0-9]{64}\z'){
+        throw 'Unclassified arc slot failure'
+    }
+    $fixture=Join-Path "$base\fixtures" $t.fixtureId
+    Assert-Plain $fixture
+    if(@(Get-ChildItem -LiteralPath $fixture -Force).Count -ne 1 -or
+       (Digest "$fixture\demo.SLDPRT") -ne $t.partHash -or
+       (Digest "$install\SWPlateAssistant.dll") -ne $Report.engineerHash -or
+       (Digest "$install\templates.json") -ne $Report.templateHash){
+        throw 'Arc slot source or installed package changed'
+    }
+}
 Assert-Quiet
-if($PinnedH07Hash -or $PinnedBM02Hash){
+if($PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt){
     Assert-Plain $base
     Assert-Plain "$base\result.json"
 }
@@ -577,7 +634,7 @@ $r=Get-Content "$base\result.json" -Raw | ConvertFrom-Json
 $retained139=$StepRun -eq 'a0fc0c0b3f9c43bd9b2249f5cb194a61'
 if($r.runId -ne $StepRun -or $r.phase -ne 'done' -or (!$retained139 -and $r.exitCode -ne 0) -or
    $r.eventCheck -ne 'clear'){throw 'Previous desktop session not complete'}
-if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash){
+if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt){
     # Only the clean exit of the last session matters for upgrade safety.
     # A retired menu run is never evidence of a successful H13 delivery.
     # task.ps1 attaches probeCleanup to stdout after result.json is finalized.
@@ -588,7 +645,9 @@ if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash){
         if(Test-Path -LiteralPath $key){throw 'Unexpected probe registration'}
     }
 }
-if($retained139){
+if($PinnedArcReceipt){
+    Assert-ArcExit $r
+}elseif($retained139){
     Assert-Retained139 $r
 }elseif($PinnedBM02Hash){
     if($r.status -ceq 'passed'){Assert-BM02Delivery $r}else{Assert-BM02Failure $r}
@@ -655,11 +714,12 @@ foreach($version in 'current','previous'){
 if($PinnedH07Hash -and (Digest "$PSScriptRoot\previous\SWPlateAssistant.dll") -ne $r.engineerHash){
     throw 'Previous package does not match the H07 installed build'
 }
-if($PinnedBM02Hash -and ((Digest "$PSScriptRoot\previous\SWPlateAssistant.dll") -ne $r.engineerHash -or
+if(($PinnedBM02Hash -or $PinnedArcReceipt) -and ((Digest "$PSScriptRoot\previous\SWPlateAssistant.dll") -ne $r.engineerHash -or
                         (Digest "$PSScriptRoot\previous\templates.json") -ne $r.templateHash)){
-    throw 'Previous package does not match the BM02 installed build'
+    throw 'Previous package does not match the installed build'
 }
 Invoke-Package previous Verify
+if($PinnedArcReceipt){Assert-ArcExit $r}
 if($retained139){
     Assert-Retained139 $r
     if(Get-ScheduledTask -ErrorAction Stop | Where-Object TaskName -like 'swpa-r139-*'){
