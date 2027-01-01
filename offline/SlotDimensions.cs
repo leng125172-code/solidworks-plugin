@@ -103,19 +103,19 @@ namespace SWOffline.Layout {
             rails=loops.Select(ids=>ids.Where(i=>trims[i].Sweep==0).Select(i=>inner[i]).ToArray()).ToArray();
             Ends=inner.Where(e=>((ICurve)e.GetCurve()).IsCircle()).ToArray();
             sides=inner.Except(Ends).ToArray();
-            if(innerEdges>=8){
-                // Require matching lower rim, vertical walls and a full-depth cut.
-                var bottom=((object[])body.GetEdges()).Cast<IEdge>().Where(e=>e.GetStartVertex()!=null &&
-                    e.GetEndVertex()!=null && Near(P(e.GetStartVertex())[2],lo[2]) && Near(P(e.GetEndVertex())[2],lo[2]))
-                    .Select(Trim).ToArray();
-                Check(bottom.Length==edges.Length && trims.All(t=>bottom.Count(t.Same)==1),"W04 上下槽或窗边不一致。");
-                Check(faces.All(f=>{
-                    var surface=(ISurface)f.GetSurface();
-                    if(surface.IsCylinder())return Near(Math.Abs(((double[])surface.CylinderParams)[5]),1);
-                    double z=Math.Abs(((double[])f.Normal)[2]);
-                    return Near(z,0)||Near(z,1);
-                }),"W05 非直壁轮廓需人工确认。");
-            }
+            // Even one slot needs an independent lower rim. A translated exit
+            // can have the same projected area and removed volume as the entry.
+            var bottom=((object[])body.GetEdges()).Cast<IEdge>().Where(e=>e.GetStartVertex()!=null &&
+                e.GetEndVertex()!=null && Near(P(e.GetStartVertex())[2],lo[2]) && Near(P(e.GetEndVertex())[2],lo[2]))
+                .Select(Trim).ToArray();
+            var top=trims.Concat(Datum.Concat(Far).Select(Trim)).ToArray();
+            Check(WindowContour.MatchingRims(top,bottom),"W04 上下槽或窗边不一致。");
+            Check(faces.All(f=>{
+                var surface=(ISurface)f.GetSurface();
+                if(surface.IsCylinder())return WindowContour.AxialCylinder(surface.CylinderParams as double[]);
+                double z=Math.Abs(((double[])f.Normal)[2]);
+                return Near(z,0)||Near(z,1);
+            }),"W05 非直壁轮廓需人工确认。");
             var layers=profiles.Select(t=>new SlotProfile.Layer(0,(hi[2]-lo[2])*1000,t,hi[0]*1000)).ToArray();
             var layer=layers[0];
             var mass=(double[])body.GetMassProperties(1);

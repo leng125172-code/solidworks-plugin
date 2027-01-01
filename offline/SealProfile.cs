@@ -36,7 +36,7 @@ namespace SWOffline.Layout {
         internal void Bind(string config,string record){
             var f=(record??"").Split('|');
             Need(!String.IsNullOrWhiteSpace(config) && f.Length==6 && f[0]=="V1" && f[1]==config &&
-                f[2].Trim()==f[2] && f[2].Length>0 && f[3]=="SEAL" && f[4]==(Back?"-Z":"+Z") &&
+                SectionDesign.HasRevision(f[2]) && f[3]=="SEAL" && f[4]==(Back?"-Z":"+Z") &&
                 !record.Any(char.IsControl),"请核对 SWP_Seal 配置、版本、密封用途与加工面。");
             var sizes=f[5].Split(',');
             var dims=new[]{Stock,Bore,Thickness,Inner,Outer,Depth};

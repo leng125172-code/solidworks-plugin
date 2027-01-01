@@ -27,7 +27,7 @@ namespace SWOffline.Layout {
         // A countersink-shaped B-Rep alone cannot establish a chamfer.
         // Keep this separate from straight taps and their depth variables.
         internal static bool BoundCompound(Spec s)=>s.Purpose==HoleDesign.Use.Thread &&
-            !String.IsNullOrWhiteSpace(s.Basis) && s.Basis!="-" && s.Tolerance=="6H" &&
+            HoleDesign.DesignBasis(s.Basis) && s.Tolerance=="6H" &&
             s.Face!=Side.Both && s.Outer>s.Nominal && s.Nominal>s.Pilot && s.Pilot>0 &&
             s.Pitch>0 && s.Pitch<s.Nominal && s.Stock>s.Depth && s.Depth>0 && s.ThreadDepth>0 &&
             Math.Abs(s.ThreadDepth+s.Depth-s.Stock)<1.0001e-6 &&
@@ -103,7 +103,7 @@ namespace SWOffline.Layout {
         }
 
         internal static bool BoundTap(Spec s)=>s.Purpose==HoleDesign.Use.Thread &&
-            !String.IsNullOrWhiteSpace(s.Basis) && s.Tolerance=="6H" &&
+            HoleDesign.DesignBasis(s.Basis) && s.Tolerance=="6H" &&
             s.Nominal>s.Pilot && s.Pilot>0 && s.Pitch>0 && s.Pitch<s.Nominal &&
             s.ThreadDepth>0 && (s.Type==Kind.Through?s.ThreadDepth==s.Stock:
                 s.Type==Kind.Blind && s.ThreadDepth<=s.Depth && s.Depth<s.Stock);
@@ -184,11 +184,11 @@ namespace SWOffline.Layout {
                 if(!(a==line && b=="" || a=="" && b==line))return Rows.Invalid;
                 return s.Purpose==HoleDesign.Use.Pin?Rows.Pin:Rows.Straight;
             }
-            if(s.Purpose!=HoleDesign.Use.Thread || String.IsNullOrEmpty(s.Tolerance))return Rows.Invalid;
+            if(s.Purpose!=HoleDesign.Use.Thread || !HoleDesign.DesignBasis(s.Basis) || String.IsNullOrEmpty(s.Tolerance))return Rows.Invalid;
             string pilot=through?"<MOD-DIAM><hw-thrutapdrldia><hw-thru>":
                 "<MOD-DIAM><hw-tapdrldia><HOLE-DEPTH><hw-tapdrldepth>";
             bool Thread(string row){
-                if(!String.IsNullOrWhiteSpace(s.Basis) && s.Pitch>0)
+                if(s.Pitch>0)
                     row=row.Replace("<hw-threaddesc>X"+Num(s.Pitch)+"-","<hw-threaddesc>-");
                 string tail=through?"<hw-thru>":"<HOLE-DEPTH><hw-threaddepth>";
                 return row=="<hw-threaddesc>-<hw-threadclass>"+tail ||
@@ -204,7 +204,7 @@ namespace SWOffline.Layout {
         // Supply pitch only from the bound schedule when the descriptor
         // renders just the nominal size. Never derive it from the pilot.
         internal static string CenterTap(Spec s,string above,string prefix,string displayed){
-            if(s.LeftHand || s.Purpose!=HoleDesign.Use.Thread || String.IsNullOrWhiteSpace(s.Basis) ||
+            if(s.LeftHand || s.Purpose!=HoleDesign.Use.Thread || !HoleDesign.DesignBasis(s.Basis) ||
                !(s.Pitch>0) || Definition(s,above,prefix+Supplement(s))!=Rows.PilotFirst)return null;
             var text=Compact(displayed);
             if(!text.StartsWith("M"+Num(s.Nominal)+"-",StringComparison.Ordinal))return null;
@@ -216,7 +216,7 @@ namespace SWOffline.Layout {
         // Keep the Wizard variables in both rows. The drill point belongs to
         // the pilot, and must never be appended to the thread depth.
         internal static (string thread,string pilot) ThreadRows(Spec s,string above,string center,string displayed){
-            if(s.LeftHand || s.Purpose!=HoleDesign.Use.Thread || string.IsNullOrWhiteSpace(s.Basis) || !(s.Pitch>0) ||
+            if(s.LeftHand || s.Purpose!=HoleDesign.Use.Thread || !HoleDesign.DesignBasis(s.Basis) || !(s.Pitch>0) ||
                Definition(s,above,center+Supplement(s))!=Rows.PilotFirst)
                 throw new InvalidDataException("H41 螺纹或底孔缺少关联定义。");
             var thread=CenterTap(s,above,center,displayed)??center;

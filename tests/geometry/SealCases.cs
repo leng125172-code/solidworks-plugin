@@ -29,7 +29,7 @@ internal static class SealCases {
             string record="V1|A|R1|SEAL|"+side+"|62,24,12,40,48,3";
             seat.Bind("A",record);
             seat.Bind("A",record.Replace(",3",",3.000"));
-            foreach(string bad in new[]{null,"",record+"|",record.Replace("V1","V2"),record.Replace("R1",""),
+            foreach(string bad in new[]{null,"",record+"|",record.Replace("V1","V2"),record.Replace("R1",""),record.Replace("R1","-"),
                 record.Replace("R1"," R1"),record.Replace("R1","R\n1"),record.Replace("SEAL","OIL"),
                 record.Replace(side,rear?"+Z":"-Z"),record+",3",record.Replace(",3",""),record.Replace(",3",",3e0")})
                 Reject(()=>seat.Bind("A",bad),"incorrect design purpose, face, revision or format");

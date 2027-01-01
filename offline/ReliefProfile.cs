@@ -39,7 +39,7 @@ namespace SWOffline.Layout {
         internal void Bind(string config,string record){
             var f=record?.Split('|');
             Need(f!=null && f.Length==6 && f[0]=="V1" && f[1]==config && !string.IsNullOrWhiteSpace(config) &&
-                !string.IsNullOrWhiteSpace(f[2]) && f[2]==f[2].Trim() && f[3]=="RELIEF" && f[4]=="+Z" &&
+                SectionDesign.HasRevision(f[2]) && f[3]=="RELIEF" && f[4]=="+Z" &&
                 !record.Any(char.IsControl),"请核对 SWP_Relief 设计版本、用途、配置和加工面。");
             var dims=new[]{Length,Width,Thickness,Left,Bottom,SpanX,SpanY,Radius,Depth};
             var values=f[5].Split(',');

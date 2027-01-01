@@ -42,7 +42,7 @@ internal static class ReliefCases {
             Reject(()=>SlotFragments.Join(new[]{half,tail,half},true),"duplicated relief arc");
             Reject(()=>SlotFragments.Join(new[]{new Edge(a,b,c,0,c-(mid-c))},true),"inward fillet");
         }
-        foreach(var bad in new[]{null,"",record.Replace("R3",""),record.Replace("RELIEF","OIL"),
+        foreach(var bad in new[]{null,"",record.Replace("R3",""),record.Replace("R3","-"),record.Replace("RELIEF","OIL"),
             record.Replace("+Z","-Z"),record.Replace("V1","V2"),record.Replace("3,10","3,6"),
             record.Replace("40,24","46,30"),record.Replace("13,8","13,32"),record+",1"})
             Reject(()=>p.Bind("A",bad),"invalid relief design record");

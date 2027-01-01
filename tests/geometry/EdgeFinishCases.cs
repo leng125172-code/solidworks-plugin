@@ -34,7 +34,7 @@ internal static class EdgeFinishCases {
         concave[4]=new Edge(new(20,21),new(15,16),new(15,21),Math.PI/2,new(18.535533905932738,17.464466094067262));
         void Check(EdgeFinishProfile p,string record,double area,Edge[] edges){
             p.Bind("A",record);
-            foreach(var bad in new[]{null,"",record.Replace("V1","V2"),record.Replace("R3",""),
+            foreach(var bad in new[]{null,"",record.Replace("V1","V2"),record.Replace("R3",""),record.Replace("R3","-"),
                 record.Replace("+Z","-Z"),record.Replace("R3","R\n3"),record.Replace("66,40","40,66"),
                 record.Replace("40,16","40,17"),record+",1",record.Substring(0,record.LastIndexOf(','))})
                 Reject(()=>p.Bind("A",bad),"invalid edge treatment record");

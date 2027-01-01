@@ -5,6 +5,10 @@ using SWOffline.Layout;
 
 internal static class AxialSectionCases {
     internal static void Run(Action<bool,string> assert){
+        foreach(string v in new[]{null,""," ","/","--","…"," R3","R3 ","R\n3"})
+            assert(!SectionDesign.HasRevision(v),"missing section revision");
+        foreach(string v in new[]{"A","0","R2.1","设计-甲"})
+            assert(SectionDesign.HasRevision(v),"valid section revision");
         var empty=Array.Empty<string>();
         void Reject(string[] global,string[] local,string[] drawing,string name){
             try{SectionDesign.Route(global,local,drawing,true);}

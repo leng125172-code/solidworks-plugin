@@ -87,6 +87,8 @@ namespace SWOffline.Layout {
         internal static string Supplement(Spec s){
             if(s.Purpose==HoleDesign.Use.Pin && !BoundPin(s))
                 throw new InvalidDataException("H20 销孔设计依据、直径或配合信息不匹配。");
+            if(s.Type==Kind.Countersink && s.Purpose==HoleDesign.Use.Plain && !HoleDesign.DesignBasis(s.Basis))
+                throw new InvalidDataException("H20 孔口锥面缺少沉头设计依据。");
             if((s.Type==Kind.Countersink)!=(s.EntryAngle>0))
                 throw new InvalidDataException("H20 锥形沉头缺少设计夹角或孔型不符。");
             if((s.TipHeight>0)!=(s.TipAngle>0))
@@ -113,15 +115,19 @@ namespace SWOffline.Layout {
                 return (Size.Face==Side.Rear?"反面":"正面")+" X="+Num(X)+" Y="+Num(Y)+"，"+
                     String.Join("，",Size.Steps.Take(Size.Steps.Length-1).Select(s=>
                         "Ø"+Num(s.A)+" 深 "+Num(s.End)+"（余 "+Num(Size.Stock-s.End)+"）"))+"，Ø"+Num(Size.Pilot)+" 贯穿";
+            if(Size.Compound && !BoundCompound(Size))
+                throw new InvalidDataException("H20 组合螺纹孔设计依据或孔口参数不匹配。");
             if(Size.Compound)
                 return (Size.Face==Side.Rear?"反面":"正面")+" X="+Num(X)+" Y="+Num(Y)+
                     "，"+CompoundThread(Size)+"，"+(Size.EntryKind==HoleDesign.Entry.Chamfer?"孔口倒角 ":"")+
                     CompoundEntry(Size).Replace("<HOLE-SPOT>","保护沉孔 ").Replace("<MOD-DIAM>","Ø").Replace("<HOLE-DEPTH>"," 深 ")+
                     "，下段有效牙深 "+Num(Size.ThreadDepth)+" mm";
-            if(Size.Type==Kind.Countersink)
+            if(Size.Type==Kind.Countersink){
+                Supplement(Size);
                 return (Size.Face==Side.Rear?"反面":"正面")+" X="+Num(X)+" Y="+Num(Y)+
                     "，贯穿 Ø"+Num(Size.Pilot)+"，沉头 Ø"+Num(Size.Outer)+" × "+Num(Size.EntryAngle)+
                     "°，锥段深 "+Num(Size.Depth)+" mm";
+            }
             var tap=Size.Purpose==HoleDesign.Use.Thread?(Size.LeftHand?"左旋螺纹有效深 ":"螺纹有效深 ")+Num(Size.ThreadDepth)+"，":"";
             var total=Size.Depth+Size.TipHeight;
             return (Size.Face==Side.Rear?"反面":"正面")+" X="+Num(X)+" Y="+Num(Y)+"，"+tap+

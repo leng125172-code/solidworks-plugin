@@ -34,7 +34,7 @@ internal static class RaisedCases {
             new(8,28),new(8,16),new(0,16));
         void Check(RaisedProfile p,string record,double area,Edge[] edges){
             p.Bind("A",record);
-            foreach(var bad in new[]{null,"",record.Replace("V1","V2"),record.Replace("R3",""),
+            foreach(var bad in new[]{null,"",record.Replace("V1","V2"),record.Replace("R3",""),record.Replace("R3","-"),
                 record.Replace("+Z","-Z"),record.Replace("R3","R\n3"),record.Replace("66,40","40,66"),
                 record.Replace(",16,",",17,"),record+",1",record.Substring(0,record.LastIndexOf(','))})
                 Reject(()=>p.Bind("A",bad),"invalid raised feature record");

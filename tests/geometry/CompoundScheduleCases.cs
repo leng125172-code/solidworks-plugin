@@ -25,6 +25,11 @@ internal static class CompoundScheduleCases {
             try{run();throw new Exception("accepted "+reason);}
             catch(InvalidDataException e){assert(e.Message.StartsWith("H20 "),"H20 for "+reason);}
         }
+        foreach(string row in new[]{chamfer,protective,straight})
+        foreach(string placeholder in new[]{"-","/","…"})
+            Reject(()=>Read(9,Set(row,14,placeholder)),"unidentified thread record");
+        Reject(()=>HoleSchedule.Read(k=>k=="SWP_Holes"?"9|Plate|-|1":straight,"Plate",1),
+            "missing design revision");
         foreach(bool rear in new[]{false,true})
         foreach(bool cone in new[]{false,true}){
             string row=Set(cone?chamfer:protective,5,rear?"back":"front");

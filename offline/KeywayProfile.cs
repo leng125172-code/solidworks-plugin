@@ -41,7 +41,7 @@ namespace SWOffline.Layout {
         internal void Bind(string config,string record){
             var fields=(record??"").Split('|');
             Need(fields.Length==6 && fields[0]=="V1" && fields[1]==config && !string.IsNullOrWhiteSpace(config) &&
-                fields[2].Length>0 && fields[2].Trim()==fields[2] && fields[3]=="KEY" && fields[4]=="+Z" &&
+                SectionDesign.HasRevision(fields[2]) && fields[3]=="KEY" && fields[4]=="+Z" &&
                 !record.Any(char.IsControl),"请核对 SWP_Keyway 配置、设计版本、用途和槽口方向。");
             var dims=new[]{Length,Diameter,Start,Total,Width,Depth};
             var sizes=fields[5].Split(',');

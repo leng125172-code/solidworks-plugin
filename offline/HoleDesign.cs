@@ -65,10 +65,13 @@ namespace SWOffline.Layout {
             return true;
         }
 
+        // Punctuation-only placeholders cannot identify a design or revision.
+        internal static bool DesignBasis(string basis)=>Present(basis) && basis.Any(Char.IsLetterOrDigit);
+
         // Fit syntax and a site-specific design reference are both required.
         // Neither diameter nor a Wizard template establishes a fit.
         internal static bool PinFit(string basis,string tolerance,double nominal,double diameter,double pitch,double threadDepth)=>
-            Present(basis) && basis.Any(Char.IsLetterOrDigit) && Present(tolerance) &&
+            DesignBasis(basis) && Present(tolerance) &&
             Regex.IsMatch(tolerance,@"\A[A-Z]{1,2}[0-9]{1,2}\z") && Point.Finite(diameter) &&
             diameter>0 && nominal==diameter && pitch==0 && threadDepth==0;
 
@@ -83,7 +86,7 @@ namespace SWOffline.Layout {
             if(r.EntryKind!=Entry.None){
                 bool chamfer=r.EntryKind==Entry.Chamfer && p.Type==HoleProfile.Shape.Countersink;
                 bool protective=r.EntryKind==Entry.Protective && p.Type==HoleProfile.Shape.Counterbore;
-                Require(r.Purpose==Use.Thread && r.Basis!="-" && p.Through && (chamfer || protective) &&
+                Require(r.Purpose==Use.Thread && DesignBasis(r.Basis) && p.Through && (chamfer || protective) &&
                     wall.A>r.Nominal,"螺纹孔口用途、设计依据、入口直径或贯穿孔型不符。",site);
                 // Walls start at the machining face, including for rear entries.
                 // A derived cone junction may need rounding to six decimal places.
@@ -92,6 +95,8 @@ namespace SWOffline.Layout {
                     "贯穿螺纹必须覆盖孔口以下的全部直壁。",site);
             }
             if(r.Purpose==Use.Plain){
+                Require(p.Type!=HoleProfile.Shape.Countersink || DesignBasis(r.Basis),
+                        "孔口锥面缺少沉头设计依据。",site);
                 Require(r.Tolerance=="" && r.Nominal==0 && r.Pitch==0 && r.ThreadDepth==0,
                         "普通孔含有未解析的特殊要求。",site);
                 return;
@@ -105,7 +110,7 @@ namespace SWOffline.Layout {
             }else{
                 // Syntax/geometry checks only. No standard or pitch is inferred
                 // from a pilot, and no thread depth can extend into a drill tip.
-                Require(r.Purpose==Use.Thread && Regex.IsMatch(r.Tolerance,@"\A[0-9][A-Z]\z") &&
+                Require(r.Purpose==Use.Thread && DesignBasis(r.Basis) && Regex.IsMatch(r.Tolerance,@"\A[0-9][A-Z]\z") &&
                         r.Nominal>diameter && r.Pitch>0 && r.Pitch<r.Nominal &&
                         r.ThreadDepth>0 && r.ThreadDepth<=p.Depth,
                         "内螺纹规格、等级或有效深度不匹配。",site);
@@ -113,7 +118,7 @@ namespace SWOffline.Layout {
         }
 
         internal static Site[][] Group(Site[] actual,Record[] design,string config,string revision){
-            Require(Present(config) && Present(revision) && actual!=null && actual.Length>0 &&
+            Require(Present(config) && DesignBasis(revision) && actual!=null && actual.Length>0 &&
                     design!=null,"缺少配置、修订或孔设计清单。");
             var byId=new Dictionary<string,Record>(StringComparer.Ordinal);
             foreach(var r in design){

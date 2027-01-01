@@ -69,7 +69,7 @@ namespace SWOffline.Layout {
             Mode=null;
             var f=record?.Split('|');
             Need(f!=null && f.Length==6 && f[0]=="V1" && f[1]==config && !string.IsNullOrWhiteSpace(config) &&
-                !string.IsNullOrWhiteSpace(f[2]) && f[2].Trim()==f[2] && f[4]=="+Z" && !record.Any(char.IsControl) &&
+                SectionDesign.HasRevision(f[2]) && f[4]=="+Z" && !record.Any(char.IsControl) &&
                 (Chamfer?new[]{"LEGS","ANGLE_Y","ANGLE_Z"}.Contains(f[3]):f[3]==Kind),
                 "请核对 SWP_EdgeFinish 的设计版本、配置、加工面和起量边。");
             bool z=f[3]=="ANGLE_Z",angular=z || f[3]=="ANGLE_Y";

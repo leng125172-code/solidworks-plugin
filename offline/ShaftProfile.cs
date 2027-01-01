@@ -86,7 +86,7 @@ namespace SWOffline.Layout {
             var fields=(record??"").Split('|');
             bool threaded=fields.Length==11 && fields[0]=="V2" && fields[3]=="RELIEF";
             Need((threaded || fields.Length==5 && fields[0]=="V1") && !String.IsNullOrWhiteSpace(config) &&
-                fields[1]==config && fields[2].Length>0 && fields[2].Trim()==fields[2] &&
+                fields[1]==config && SectionDesign.HasRevision(fields[2]) &&
                 !record.Any(char.IsControl),"请提供当前配置的 SWP_Shaft 设计依据及版本。");
             var stations=fields[4].Split(';');
             Need(stations.Length==Bands.Length,"设计轴段数与实体不符。");

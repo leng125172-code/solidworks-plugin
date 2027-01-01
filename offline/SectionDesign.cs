@@ -10,6 +10,9 @@ namespace SWOffline.Layout {
             Channel="SWPlate_ChannelDigest",Groove="SWPlate_UndercutDigest";
         static readonly string[] AxialFields={"SWP_EdgeFinish","SWP_Pocket","SWP_Raised",
             "SWP_Relief","SWP_Seal","SWP_Keyway"};
+        // A punctuation-only placeholder cannot identify a design revision.
+        internal static bool HasRevision(string value)=>!String.IsNullOrWhiteSpace(value) &&
+            value==value.Trim() && !value.Any(char.IsControl) && value.Any(char.IsLetterOrDigit);
         internal static bool IsAxial(string n)=>AxialFields.Contains(n,StringComparer.OrdinalIgnoreCase);
         static string Family(string n){
             if(IsAxial(n))return Axial;

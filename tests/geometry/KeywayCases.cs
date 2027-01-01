@@ -21,7 +21,7 @@ internal static class KeywayCases {
         assert(key.Start==11 && key.End==55 && key.Total==44 && key.Floor==12 &&
             key.Width==8 && key.Depth==4 && Math.Abs(key.SideHeight-3.49193338483)<1e-9 &&
             key.Area==1936,"key depth from crown, not chord");
-        foreach(var bad in new[]{null,"",record.Replace("V1","V2"),record.Replace("R3",""),
+        foreach(var bad in new[]{null,"",record.Replace("V1","V2"),record.Replace("R3",""),record.Replace("R3","-"),
             record.Replace("KEY","OIL"),record.Replace("+Z","-Z"),record.Replace("R3","R\n3"),
             record.Replace("11,44","15,36"),record.Replace("8,4","8,3.491933385"),record+",4"})
             Reject(()=>key.Bind("A",bad),"invalid keyway design record");

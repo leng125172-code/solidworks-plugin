@@ -25,6 +25,17 @@ namespace SWOffline.Layout {
         static void Require(bool ok){
             if(!ok)throw new InvalidDataException("W01 开窗轮廓不完整、圆角不等或非标准直槽，请人工复核。");
         }
+        // Stock perimeter plus one or more complete upper/lower openings.
+        // Full circles are verified separately by the hole reader.
+        internal static bool MatchingRims(Edge[] upper,Edge[] lower)=>
+            upper!=null && lower!=null && upper.Length>=8 && upper.Length==lower.Length &&
+            upper.All(e=>lower.Count(e.Same)==1) && lower.All(e=>upper.Count(e.Same)==1);
+
+        // A small tilt can leave the Z component almost exactly one.
+        // Inspect the transverse components of the cylinder axis too.
+        internal static bool AxialCylinder(double[] cylinder)=>cylinder!=null && cylinder.Length>=6 &&
+            Math.Abs(cylinder[3])<1e-8 && Math.Abs(cylinder[4])<1e-8 && Math.Abs(Math.Abs(cylinder[5])-1)<1e-8;
+
         // Return indices so each dimension keeps the original native edges.
         internal static int[][] Split(Edge[] edges){
             Require(edges.Length>=4 && edges.Length%4==0);

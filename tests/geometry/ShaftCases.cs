@@ -124,7 +124,7 @@ internal static class ShaftCases {
                 Check($"槽 {i+1} 底径",x,x,d,d);
                 if(i>0)Check($"节距 {i}",x-13,x,29,29);
             }
-            foreach(var bad in new[]{null,"",record.Replace("V1|","V2|"),record.Replace("|R2|","||"),
+            foreach(var bad in new[]{null,"",record.Replace("V1|","V2|"),record.Replace("|R2|","||"),record.Replace("R2","-"),
                 record.Replace("|R2|","| R2|"),record.Replace("|R2|","|R\n2|"),
                 record.Replace(sample.purpose,relief?"OIL":oil?"CLIP":"RELIEF"),
                 record.Replace(sample.purpose,"UNKNOWN"),record.Replace("66,","65,"),record+";67,32",

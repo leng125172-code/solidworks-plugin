@@ -33,7 +33,7 @@ namespace SWOffline.Layout {
         internal void Bind(string config,string record){
             var f=record?.Split('|');
             Need(f!=null && f.Length==6 && f[0]=="V1" && f[1]==config && !string.IsNullOrWhiteSpace(config) &&
-                !string.IsNullOrWhiteSpace(f[2]) && f[2].Trim()==f[2] && f[3]==Kind && f[4]=="+Z" &&
+                SectionDesign.HasRevision(f[2]) && f[3]==Kind && f[4]=="+Z" &&
                 !record.Any(char.IsControl),"请核对 SWP_Raised 的设计版本、配置、用途和方向。");
             var dims=new[]{Length,Width,Thickness,X,Y,Span,Rise};
             var values=f[5].Split(',');

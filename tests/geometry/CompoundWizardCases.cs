@@ -33,6 +33,18 @@ internal static class CompoundWizardCases {
             Expected(bores[1].Size,1)=="M6<HOLE-SPOT><MOD-DIAM>10<HOLE-DEPTH>5","TC-TAP-04 no blind depth or countersink");
         const string thread="<hw-threaddesc>";
         const string spot="<HOLE-SPOT><MOD-DIAM><hw-cbdia><HOLE-DEPTH><hw-cbdepth>";
+        for(int i=0;i<records.Length;i++){
+            var r=records[i];
+            var invalid=new HoleDesign.Record(r.Site,"Plate","R1",r.Purpose,"/",r.Tolerance,r.Nominal,
+                r.Pitch,r.ThreadDepth,r.LeftHand,r.EntryKind);
+            var bad=new BoreGeometry{X=bores[i].X,Y=bores[i].Y,Size=new Spec(bores[i].Size,invalid)};
+            assert(!BoundCompound(bad.Size),"TC-TAP-04 unbound entry");
+            try{bad.TipReview();assert(false,"unbound compound review");}
+            catch(InvalidDataException e){assert(e.Message.StartsWith("H20 "),"reject placeholder design");}
+            var review=bores[i].TipReview();
+            assert(review.Contains("M6") && review.Contains(i==0?"孔口倒角":"保护沉孔") &&
+                !review.Contains("沉头"),"TC-TAP-04 review must distinguish entry roles");
+        }
         var protective=bores[1].Size;
         var chamfer=bores[0].Size;
         assert(LabelMatches(protective,1,Expected(protective,1),thread,spot),"TC-TAP-04 paired Wizard definitions");

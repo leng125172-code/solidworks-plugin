@@ -19,6 +19,54 @@ internal static class SinkCases {
             try{action();assert(false,"expected "+code);}
             catch(InvalidDataException ex){assert(ex.Message.StartsWith(code),code+" actual "+ex.Message);}
         }
+        // TC-HOLE-04. The M4 seat's 4.5 mm clearance is a fixture input.
+        // A cone plus a cylinder alone establishes neither screw size nor use.
+        foreach(bool rear in new[]{false,true}){
+            Ring At(double x,double depth,double d)=>new Ring(x,30,rear?depth:15-depth,d);
+            var axes=AxialProfiles.Classify(15,0,new[]{
+                new Wall(At(70,15,10),At(70,.5,10)),new Wall(At(20,0,8.4),At(20,1.95,4.5)),
+                new Wall(At(70,.5,10),At(70,0,11)),new Wall(At(20,1.95,4.5),At(20,15,4.5))});
+            var a=ForCallout(axes[0],true);
+            var b=ForCallout(axes[1],true);
+            assert(axes.Length==2 && axes.All(h=>h.Profile.Type==HoleProfile.Shape.Countersink &&
+                h.Profile.Through && h.Profile.Rear==rear && Math.Abs(h.Profile.EntryAngle-90)<1e-7) &&
+                a.Size.Pilot==4.5 && a.Size.Outer==8.4 && a.Size.Depth==1.95 &&
+                b.Size.Pilot==10 && b.Size.Outer==11 && b.Size.Depth==.5,"TC-HOLE-04 measured cone and wall pairs");
+            foreach(var hole in new[]{a,b}){
+                Block(()=>Expected(hole.Size,1),"H20");
+                Block(()=>hole.TipReview(),"H20");
+            }
+            string side=rear?"back":"front";
+            string seat=$"A|20|30|15|{side}|through|4.5|15|plain|0|0|0||D-M4|0|8.4|90";
+            string small=$"B|70|30|15|{side}|through|10|15|plain|0|0|0||D2|0|11|90";
+            HoleDesign.Record Record(string text)=>HoleSchedule.Read(k=>k=="SWP_Holes"?"3|Plate|R|1":text,"Plate",1).Single();
+            void Bind(BoreGeometry hole,string text)=>LayeredHoleSchedule.Apply(new[]{hole},15,new[]{Record(text)},"Plate");
+            foreach(var basis in new[]{"-","/","—",""}){
+                Block(()=>Record(seat.Replace("D-M4",basis)),"H20");
+                Block(()=>Record(small.Replace("D2",basis)),"H20");
+                var stale=new HoleDesign.Record(Record(small).Site,"Plate","R",HoleDesign.Use.Plain,basis);
+                Block(()=>Expected(new Spec(b.Size,stale),1),"H20");
+            }
+            Block(()=>Bind(a,seat.Replace("8.4","8.3")),"H20");
+            Block(()=>Bind(a,seat.Replace("|90","|82")),"H20");
+            Block(()=>Bind(a,seat.Replace(side,rear?"front":"back")),"H20");
+            Block(()=>Bind(b,small.Replace("|11|90","|0|0")),"H20");
+            Block(()=>Bind(b,small.Replace("|11|90","|11|45")),"H20");
+            // v9 chamfer belongs to a verified through tap, never a plain hole.
+            Block(()=>HoleSchedule.Read(k=>k=="SWP_Holes"?"9|Plate|R|1":small+"|-|-|-|-|-|chamfer","Plate",1),"H20");
+            assert(a.Size.Basis==null && b.Size.Basis==null,"no partial purpose assignment");
+            Bind(a,seat);
+            var label="<MOD-DIAM>4.5贯穿"+(rear?"反面":"")+"<HOLE-SINK><MOD-DIAM>8.4X90°";
+            assert(Expected(a.Size,1)==label && LabelMatches(a.Size,1,label,upper,lower) &&
+                !LabelMatches(a.Size,1,"M4",upper,lower) &&
+                !LabelMatches(a.Size,1,label,upper,lower.Replace("<hw-csdia>","8.4")) &&
+                a.TipReview().Contains("沉头 Ø8.4 × 90°"),"explicit seat only, live mouth and angle");
+            // A designer may explicitly specify a shallow countersink too.
+            // Do not turn this declaration into a chamfer by a depth threshold.
+            Bind(b,small);
+            assert(Expected(b.Size,1)=="<MOD-DIAM>10贯穿"+(rear?"反面":"")+"<HOLE-SINK><MOD-DIAM>11X90°",
+                "honour explicit shallow sink, not proof of a plain C0.5 callout");
+        }
         const string row="H06|45|45|20|front|through|7|20|plain|0|0|0||D6|0|14|90";
         HoleDesign.Record Read(string s)=>HoleSchedule.Read(k=>k=="SWP_Holes"?"3|M|R|1":s,"M",1).Single();
         foreach(string suffix in new[]{"0|14","0|7|90","0|14|0","0|14|180","0|14|1","118|14|90","0|0|90"})

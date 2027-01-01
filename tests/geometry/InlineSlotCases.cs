@@ -15,7 +15,56 @@ internal static class InlineSlotCases {
             new(P(0,radius),P(0,-radius),P(0,0),Math.PI,P(-radius,0))};
     }
 
+    static void ThroughRims(Action<bool,string> assert){
+        var corners=new[]{new Point(0,0),new Point(100,0),new Point(100,80),new Point(0,80)};
+        var stock=corners.Select((p,i)=>new Edge(p,corners[(i+1)%4])).ToArray();
+        Edge[] Reverse(Edge[] edges)=>edges.Reverse().Select(e=>new Edge(e.B,e.A,e.Center,e.Sweep,e.Mid)).ToArray();
+        foreach(bool vertical in new[]{false,true}){
+            // B01 and B04: keep centre distance distinct from overall length.
+            double radius=vertical?4:5,pitch=vertical?22:24;
+            Edge[] Rim(double shift=0)=>Slot(vertical,20,30+shift,radius,pitch).Concat(stock).ToArray();
+            var entry=Rim();
+            var layer=new SlotProfile.Layer(0,16,entry.Take(4).ToArray(),100);
+            double removed=(pitch*2*radius+Math.PI*radius*radius)*16;
+            assert(layer.Length==(vertical?30:34) && layer.Pitch==pitch &&
+                new SlotProfile(16,removed,layer).Type==SlotProfile.Kind.Through,"single slot dimensions and volume");
+            assert(WindowContour.MatchingRims(entry,Reverse(entry)) &&
+                WindowContour.MatchingRims(entry,Reverse(Rim(1e-8))),"reordered opposite rim within tolerance");
+            var shifted=Rim(1);
+            var exit=new SlotProfile.Layer(0,16,shifted.Take(4).ToArray(),100);
+            assert(exit.Area==layer.Area && !WindowContour.MatchingRims(entry,shifted),
+                "same area, shifted exit is not a straight through slot");
+            assert(!WindowContour.MatchingRims(entry,stock) &&
+                !WindowContour.MatchingRims(entry,entry.Append(entry[0]).ToArray()),"missing or extra lower rim");
+            var arc=entry[1];
+            foreach(var bad in new[]{entry[3],new Edge(arc.A,arc.B),
+                new Edge(arc.A,arc.B,arc.Center,arc.Sweep,arc.Center-(arc.Mid-arc.Center)),
+                new Edge(arc.A,arc.B,arc.Center,Math.PI/2,arc.Mid)}){
+                var altered=entry.ToArray();
+                altered[1]=bad;
+                assert(!WindowContour.MatchingRims(entry,altered),"duplicate, chord, wrong half or wrong sweep");
+            }
+            var changed=entry.ToArray();
+            changed[4]=entry[5];
+            assert(!WindowContour.MatchingRims(entry,changed),"cannot trade a missing perimeter edge for a duplicate");
+            var pair=entry.Concat(Slot(vertical,20,55,radius,pitch)).ToArray();
+            assert(WindowContour.MatchingRims(pair,Reverse(pair)) &&
+                !WindowContour.MatchingRims(pair,entry.Concat(Slot(vertical,20,55,radius+1,pitch)).ToArray()),
+                "check all slots independently");
+        }
+        double[] Cylinder(double x,double y,double z)=>new[]{20d,30,0,x,y,z,5};
+        foreach(double sign in new[]{-1d,1d}){
+            assert(WindowContour.AxialCylinder(Cylinder(0,0,sign)),"axis reversal");
+            double z=sign*Math.Sqrt(1-1e-10);
+            assert(!WindowContour.AxialCylinder(Cylinder(1e-5,0,z)) &&
+                !WindowContour.AxialCylinder(Cylinder(0,1e-5,z)),"tilt hidden by near-unit Z");
+        }
+        assert(!WindowContour.AxialCylinder(null) && !WindowContour.AxialCylinder(new double[5]) &&
+            !WindowContour.AxialCylinder(Cylinder(double.NaN,0,1)),"unreadable axis");
+    }
+
     internal static void Run(Action<bool,string> assert){
+        ThroughRims(assert);
         void Separate(params Edge[][] cuts){
             // Interleave adjacent cuts and rotate the enumeration so the first edge
             // may refer to either rail or either semicircle of any cut.

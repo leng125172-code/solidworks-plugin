@@ -104,7 +104,7 @@ namespace SWOffline.Layout {
             var f=record?.Split('|');
             string faces=Mixed?string.Join(",",Sites.Select(s=>s.Back?"-Z":"+Z")):Back?"-Z":"+Z";
             Need(f!=null && f.Length==6+Sites.Length && f[0]=="V1" && f[1]==config && !string.IsNullOrWhiteSpace(config) &&
-                !string.IsNullOrWhiteSpace(f[2]) && f[2].Trim()==f[2] && f[4]==faces && !record.Any(char.IsControl),
+                SectionDesign.HasRevision(f[2]) && f[4]==faces && !record.Any(char.IsControl),
                 "请核对 SWP_Pocket 的配置、版本、加工面与腔数。");
             bool MatchValues(string text,double[] dims){
                 var tokens=text.Split(',');
