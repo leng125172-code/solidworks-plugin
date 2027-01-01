@@ -61,6 +61,16 @@ print(json.dumps(r))
         self.assertEqual(out.parent.name,'mixed-'+json.loads(out.read_bytes())['runId'])
         self.assertEqual((out.parent/'previous.log').read_bytes(),self.previous)
 
+    def test_invalid_receipt_checker_rejected_before_dispatch(self):
+        path=self.root/'sw.sh'
+        script=path.read_text()
+        path.write_text(script.replace('def installed_delivery(data):','def installed_delivery(data)'))
+        result=self.sample('{}')
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn(b'SyntaxError',result.stderr)
+        self.assertEqual(self.latest.read_bytes(),self.previous)
+        self.assertFalse(list((self.reports/'runs').glob('mixed-*')))
+
     def test_controller_does_not_execute_appended_revision(self):
         result=self.sample('edit')
         self.assertEqual(result.returncode,0,result.stderr)

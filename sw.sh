@@ -27,20 +27,10 @@ capture_trial() {
        [[ $SW_H13_PROFILE_SHA256 =~ ^[A-Fa-f0-9]{64}$ ]] || { echo 'Invalid H13 profile SHA256' >&2; exit 2; }
        policy+=" -H13ProfileHash ${SW_H13_PROFILE_SHA256^^}"
    fi
-   if [[ "$mode" == engh13change ]]; then
-       local source=${SW_H13_CHANGE_SOURCE:?Use an installed H13 delivery directory}
-       python3 -B tests/check_h13_change.py "$source" --pin
-       scp -q -o BatchMode=yes "$source/H13.change" "$host:$target/fixtures/H13.change"
-   fi
-   id=$(python3 -c 'import uuid; print(uuid.uuid4().hex)')
-   run="reports/runs/$mode-$id"
-   mkdir "$run"
-   echo "Trial evidence: $run" >&2
-   if [[ -f reports/$mode.log ]]; then
-       mv "reports/$mode.log" "$run/previous.log"
-   fi
-   sshcmd "powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\\Local\\SWOffline\\task.ps1 $mode$policy -RunId $id" | tee "$run/output.log"
-   python3 - "$run/output.log" "$mode" "$id" "$host" <<'PYTHON'
+   # Validate the exact in-memory receipt checker before touching prior
+   # reports, copying inputs or starting SOLIDWORKS on the guest.
+   local validator
+   validator=$(cat <<'PYTHON'
 import json,sys,re,os
 with open(sys.argv[1],encoding='utf-8-sig') as file:
     result=json.load(file)
@@ -62,7 +52,7 @@ def installed_delivery(data):
     conflict=sys.argv[2] in ('engbm02conflict','engbm02conflictdrawing')
     if slot:
         sys.path.insert(0,'tests')
-        if site in ('eqbevel', 'difbevel', 'outerround', 'innerround', 'angley', 'anglez', 'raisedstep', 'raisedrib','raisedboss')
+        if site in ('eqbevel', 'difbevel', 'outerround', 'innerround', 'angley', 'anglez', 'raisedstep', 'raisedrib', 'raisedboss'):
             from check_finish import verify_delivery
         elif site in ('r3front','r3rear'):
             from check_r3 import verify_delivery
@@ -273,6 +263,22 @@ if (result.get('runId')!=sys.argv[3] or result.get('mode')!=sys.argv[2]
         or result.get('eventCheck')!='clear' or result.get('remainingPids')!=[]):
     raise SystemExit("Rejected incomplete or mismatched trial")
 PYTHON
+)
+   python3 -c 'import sys; compile(sys.stdin.read(), "sw.sh receipt", "exec")' <<<"$validator"
+   if [[ "$mode" == engh13change ]]; then
+       local source=${SW_H13_CHANGE_SOURCE:?Use an installed H13 delivery directory}
+       python3 -B tests/check_h13_change.py "$source" --pin
+       scp -q -o BatchMode=yes "$source/H13.change" "$host:$target/fixtures/H13.change"
+   fi
+   id=$(python3 -c 'import uuid; print(uuid.uuid4().hex)')
+   run="reports/runs/$mode-$id"
+   mkdir "$run"
+   echo "Trial evidence: $run" >&2
+   if [[ -f reports/$mode.log ]]; then
+       mv "reports/$mode.log" "$run/previous.log"
+   fi
+   sshcmd "powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File AppData\\Local\\SWOffline\\task.ps1 $mode$policy -RunId $id" | tee "$run/output.log"
+   python3 - "$run/output.log" "$mode" "$id" "$host" <<<"$validator"
    cp "$run/output.log" "$run/latest.tmp"
    mv "$run/latest.tmp" "reports/$mode.log"
 }
