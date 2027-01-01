@@ -45,6 +45,7 @@ NON_RELEASE_RUNS={
     '640349ca1fcd45d4bc7364f40e1dddd0',
     'c5d60fab976c4dca8c81db927605faa3',
     '81e7b786e3d44d82b31810aee6e65113',
+    '4d671d95db724343a145f3657c2e78fb',
     'ab9ed5c276454b549196fa1a427c3571',
     'f3db0f128e49410a99365e1321a81fe9',
     '047ac9f3480d4c3a8c5ef1f2484e2856',
@@ -80,6 +81,10 @@ NON_RELEASE_HASHES={
     '8e0bf0ac70c821c11a72932965df85797f8b98943ee33370ddd18a63cd45999e',
     '829f7ffd54e39053c13d80c9f0661b22d12467b7c9b15cbaa2b997aa7996b973',
     '2a28f0bb98001a5be08d22fd97a31198387112c1d086de2a90d8e1d06872be79',
+    # R178: files survived, but the controller stopped before exit evidence.
+    'eeb8bfb9a9c1d794ae6a3bb18bfae2a7da60515765d7f19ec74c773b60c8637c',
+    'b0845bb0b59a4451682df1e12561ac6bef21467dd0edc933f0bde923fc4636ee',
+    'c1669ac17aaa3cc26c50157eae5b8087df7ec7e78159cf403670430dfedd0afa',
     # R176: rejected by host PDF inspection. Guest receipt, controller
     # receipt with probeCleanup, linked drawing and PDF are all non-release.
     '46d4078efbff64a570c7dfb7d55dbfad722359a4bb82f223f0d8b06b83f883a2',
