@@ -140,6 +140,14 @@ class NotchPdf(unittest.TestCase):
                 with self.subTest(spaces=spaces,stroke=stroke),self.assertRaisesRegex(ValueError,'crossed'):
                     check_notch_pdf(self.pdf(rows,stroke,5))
 
+    def test_upward_export_grid_does_not_move_the_ink(self):
+        def hit(end,ink=48):
+            return width_hit((0,142-end),(0,62),(0,142),(0,-1),64.095,8,1,(12,ink),.51,842)
+        self.assertFalse(hit(64))
+        self.assertTrue(hit(63.9))
+        self.assertTrue(hit(64.01))
+        self.assertTrue(hit(64,61))
+
     def test_measured_ink_margin_includes_half_pen(self):
         for direction in ((1,0),(0,-1)):
             a=tuple(-10*u for u in direction)

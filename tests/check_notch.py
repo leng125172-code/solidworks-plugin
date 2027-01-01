@@ -1,5 +1,6 @@
 """TC-SLOT-03 installed menu receipts and exported marks. No print acceptance."""
 from collections import Counter
+from math import floor
 import re
 
 from check_arcslot import crosses_label, ink_bounds
@@ -76,7 +77,7 @@ def check_words(words):
             'unexpected notch through note, radius or section')
 
 
-def width_hit(a,b,origin,direction,width,above,below,padding,pen):
+def width_hit(a,b,origin,direction,width,above,below,padding,pen,page_height=None):
     if not crosses_label(a,b,origin,direction,width,above,below,pen):
         return False
     if padding is None:
@@ -90,9 +91,17 @@ def width_hit(a,b,origin,direction,width,above,below,padding,pen):
     lo,hi=sorted((x-origin[0])*ux+(y-origin[1])*uy for x,y in (a,b))
     tolerance=.025*72/25.4
     left,right=padding
+    # R177. In the unrotated 29.5.1 output the upward run ends at
+    # PDF Y=586.995..., while its vector stops on the 586.9 pt grid.
+    # Compare that exact grid point in bottom-left coordinates. Do not
+    # enlarge the tolerance or round the measured clearance to the ink.
+    grid_end=False
+    if page_height is not None and (ux,uy)==(0,-1):
+        y=page_height-origin[1]
+        grid_end=abs(y+lo-floor((y+width)*10)/10)<.0002
     if lo < -tolerance and abs(hi)<=tolerance:
         gap=left-hi
-    elif hi > width+tolerance and abs(lo-width)<=tolerance:
+    elif hi > width+tolerance and (abs(lo-width)<=tolerance or grid_end):
         gap=lo-right
     else:
         return True
@@ -105,6 +114,7 @@ def check_notch_pdf(raw):
     with pymupdf.open(stream=raw,filetype='pdf') as doc:
         require(len(doc)==1,'notch page count')
         page=doc[0]
+        require(page.rotation==0 and page.cropbox==page.mediabox,'notch PDF coordinate system')
         words=[]
         widths=[]
         horizontal,vertical=Counter(),Counter()
@@ -140,7 +150,7 @@ def check_notch_pdf(raw):
             for op,*points in path['items']:
                 require(op=='l','unverified notch PDF stroke')
                 strokes+=1
-                require(not any(width_hit(*points,*label,path['width']) for label in labels),
+                require(not any(width_hit(*points,*label,path['width'],page.rect.height) for label in labels),
                         'notch width text crossed by PDF line')
         require(strokes>0,'notch PDF vectors missing')
 
