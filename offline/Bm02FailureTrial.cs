@@ -92,7 +92,17 @@ namespace SWOffline {
                     facts["bm02Retained"]="unconfirmed-close-"+i;
                     if(!Owned(i))return;
                     var title=docs[i].GetTitle();
-                    if((title!=Path.GetFileName(paths[i]) && title!=Path.GetFileNameWithoutExtension(paths[i])) ||
+                    var stem=Path.GetFileNameWithoutExtension(paths[i]);
+                    bool named=title==Path.GetFileName(paths[i]) || title==stem;
+                    // R163: both drawings reported "stem - current sheet".
+                    // Compare the complete live title; never split a hyphenated
+                    // name or infer ownership from a suffix or prefix.
+                    if(!named && docs[i] is IDrawingDoc sheetDoc && sheetDoc.GetSheetCount()==1 &&
+                        sheetDoc.GetCurrentSheet() is ISheet sheet){
+                        var name=sheet.GetName();
+                        named=!String.IsNullOrWhiteSpace(name) && title==stem+" - "+name;
+                    }
+                    if(!named ||
                         docs.Skip(i).Count(d=>String.Equals(d.GetTitle(),title,StringComparison.OrdinalIgnoreCase))!=1 ||
                         !CompoundWindows(pid,frame,IntPtr.Zero))return;
                     app.CloseDoc(title);
