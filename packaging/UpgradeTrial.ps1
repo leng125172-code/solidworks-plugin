@@ -598,7 +598,10 @@ function Assert-NotchFailureExit($Report) {
     $recovered=$StepRun -ceq 'ab9ed5c276454b549196fa1a427c3571' -and
         $PreviousHash -eq '4539c3d3b09ecd74ed1d92f3a08ae5cf2ca7ef000c7e5225383ae4ab1f9fbc7e' -and
         $PinnedNotchFailure -eq '8e0bf0ac70c821c11a72932965df85797f8b98943ee33370ddd18a63cd45999e'
-    if((!$datum -and !$review -and !$rejectedPdf -and !$recovered) -or
+    $blocked=$StepRun -ceq 'f3db0f128e49410a99365e1321a81fe9' -and
+        $PreviousHash -eq '4e7ed7f62c766788ee00491a2bcbf6772bfb2e191c66855127b8ad1c42edbf6f' -and
+        $PinnedNotchFailure -eq '38c62a43de8ffb4fe897f340a3fa01cfb36b12c8849d715827e2cc31bf25f78b'
+    if((!$datum -and !$review -and !$rejectedPdf -and !$recovered -and !$blocked) -or
        (Digest $file) -ne $PinnedNotchFailure -or
        (ConvertTo-Json -InputObject $Report -Compress -Depth 12) -cne
        (ConvertTo-Json -InputObject (Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json) -Compress -Depth 12)){
@@ -646,6 +649,9 @@ function Assert-NotchFailureExit($Report) {
        !$Report.exitRequested -or $Report.closeMethod -cne 'WM_CLOSE' -or
        $Report.observationSeconds -lt 10 -or $Report.moduleBeforeLoad -or
        $t.entryPoint -cne 'SLDPRT' -or $t.notchGeometry -cne 'verified' -or
+       ($blocked -and ($t.stage -cne 'notchDeliveryBlocked' -or $t.notchReviewButton -cne 'blocked' -or
+           $t.notchDiscard -cne 'clean' -or $t.notchWorkScale -cne '1:1' -or $t.notchBlockers -cne 'G56' -or
+           $t.notchCheck -cne 'G56' -or $t.notchDatumPrompt -cne 'verified')) -or
        ($datum -and ($t.stage -cne 'notchS01' -or $t.notchIssue -cne 'S01' -or $t.notchIssueReturned -cne 'verified')) -or
        ($review -and ($t.stage -cne 'notchDeliveryBlocked' -or $t.notchReviewButton -cne 'blocked' -or
            $t.notchDiscard -cne 'clean' -or $t.notchWorkReviewCount -cne '17/2' -or

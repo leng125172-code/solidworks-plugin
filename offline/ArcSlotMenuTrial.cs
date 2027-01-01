@@ -117,7 +117,35 @@ namespace SWOffline {
             var zones=Probe.MatchZones(drawing,profile);
             Check(store.UsingSeed && zones!=null,phase+"Template");
             var design=new ModelHoleSchedule.LayerDesign(part,"Plate",plate);
-            Check(LayeredMarks.Apply(app,doc,views,plate,false,zones,profile.clearanceMm,design.Stamp)==0,phase+"References");
+            try{
+                Check(LayeredMarks.Apply(app,doc,views,plate,false,zones,profile.clearanceMm,design.Stamp)==0,phase+"References");
+            }catch(InvalidDataException ex) when(notch && ex.Message.StartsWith("G56 ",StringComparison.Ordinal)){
+                // R171 had a G56 but no retained working copy. Keep only bounded
+                // numeric display data from the four synthetic width dimensions.
+                // Never change placement or turn a failed inspection into a pass.
+                var key=phase+"WidthTrace";
+                facts[key+"Reason"]=ex.Message.StartsWith("G56 开口槽贯穿文字",StringComparison.Ordinal)?
+                    "self-clearance":"reference";
+                try{
+                    string Trace(IDisplayDimension dim){
+                        var snapshot=DisplayReader.Read(dim);
+                        var mark=new Mark(dim,snapshot);
+                        string Box(Footprint f)=>String.Join(",",N(f.Low(true)),N(f.Low(false)),N(f.High(true)),N(f.High(false)));
+                        var pos=(double[])((IAnnotation)dim.GetAnnotation()).GetPosition();
+                        return N(pos[0]*1000)+","+N(pos[1]*1000)+"@"+dim.GetBrokenLeader2()+
+                            "/"+mark.Review.Count+"/"+EdgeNotch.WidthClear(mark.Text,mark.Lines,profile.clearanceMm)+
+                            "/T:"+String.Join(";",mark.Text.Take(4).Select(Box))+
+                            "/L:"+String.Join(";",mark.Lines.Take(12).Select(Box));
+                    }
+                    facts[key]=String.Join("|",main.Where(d=>Near(d.GetDimension2(0).SystemValue*1000,10))
+                        .Take(4).Select(Trace));
+                }catch(Exception traceError) when(traceError is System.Runtime.InteropServices.COMException ||
+                    traceError is InvalidCastException || traceError is NullReferenceException ||
+                    traceError is ArgumentException || traceError is IndexOutOfRangeException){
+                    facts[key]="unavailable";
+                }
+                throw;
+            }
             var refs=notch?null:ArcSlotMarks.RadiusReferences(views,slot);
             var report=SheetReview.Read(drawing,zones,profile.clearanceMm,layered:true,drillRefs:refs);
             if(notch && (report.Count!=17 || report.Findings.Count!=0)){
