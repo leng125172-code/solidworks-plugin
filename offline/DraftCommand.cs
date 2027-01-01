@@ -25,6 +25,7 @@ namespace SWOffline {
             internal LayeredPlate Layers;
             internal LayeredCutLayout[] LayerCuts;
             internal int LayerWarnings;
+            internal readonly Dictionary<string,string> WidthInfo=new Dictionary<string,string>(StringComparer.Ordinal);
             internal string[] Protected,Positions;
             internal Dictionary<string,string> ExpectedLabels;
             internal int OpeningCount,Count,AddedNotes,AddedThickness,AddedSlot,IsoMode;

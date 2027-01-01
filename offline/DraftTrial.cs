@@ -998,6 +998,14 @@ namespace SWOffline {
                     .Select(m=>m.Groups[1].Value).Distinct().ToArray();
                 if(codes.Length==0)return true;
                 facts[plateId+"Blockers"]=string.Join("/",codes);
+                if(plateId=="notch" && codes.Contains("G56")){
+                    foreach(var mode in new[]{"沿线","偏移"}){
+                        var match=System.Text.RegularExpressions.Regex.Match(msg,
+                            @"(?m)^槽宽初排（"+mode+@"）读回 ([0-9]{1,2})，方向不符 ([0-9]{1,2})，过近 ([0-9]{1,2})，同向最大净距 ([0-9]{1,3}\.[0-9]{3}) mm\r?$");
+                        if(match.Success)facts[mode=="沿线"?"notchInline":"notchOffset"]=
+                            string.Join("/",Enumerable.Range(1,4).Select(i=>match.Groups[i].Value));
+                    }
+                }
                 if(plateId=="arcslot" && codes.Contains("S25")){
                     foreach(var line in msg.Split('\n')){
                         var reason=ArcSlotIssueTrial.Reason(line.TrimEnd('\r'));

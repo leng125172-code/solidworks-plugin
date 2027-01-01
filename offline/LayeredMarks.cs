@@ -17,7 +17,7 @@ namespace SWOffline.Layout {
         // after each trial and restore the initial position on unresolved conflict.
         internal static bool Arrange(IModelDoc2 doc,IDisplayDimension d,Mark[] fixedMarks,ViewEnvelope[] others,
                             SheetZones zones,double gap,Point axis,double[] alternatives=null,ViewEnvelope owner=null,Func<Mark,bool> inside=null,
-                            Point[] endLabels=null){
+                            Point[] endLabels=null,Point[] offsetLabels=null){
             var ann=(IAnnotation)d.GetAnnotation();
             var initial=(double[])ann.GetPosition();
             bool Clear(){
@@ -32,21 +32,45 @@ namespace SWOffline.Layout {
             if(Clear())return true;
             var origin=new Point(initial[0]*1000,initial[1]*1000);
             var shifts=(alternatives??new[]{5.5,-5.5,11,-11,16.5,-16.5}).Select(offset=>origin+axis*offset);
-            foreach(var target in (endLabels??Array.Empty<Point>()).Concat(shifts)){
-                if(!ann.SetPosition2(target.X*.001,target.Y*.001,initial[2]))continue;
-                doc.ForceRebuild3(false);
-                if(Clear())return true;
+            bool TryPositions(System.Collections.Generic.IEnumerable<Point> positions,bool offset){
+                foreach(var target in positions){
+                    if(!ann.SetPosition2(target.X*.001,target.Y*.001,initial[2]))continue;
+                    doc.ForceRebuild3(false);
+                    if(offset)doc.GraphicsRedraw2();
+                    if((!offset || d.OffsetText) && Clear())return true;
+                }
+                return false;
             }
-            Need(ann.SetPosition2(initial[0],initial[1],initial[2]),"无法恢复新增尺寸位置。");
-            doc.ForceRebuild3(false);
-            var restored=(double[])ann.GetPosition();
-            Need(Math.Abs(restored[0]-initial[0])<1e-6 && Math.Abs(restored[1]-initial[1])<1e-6,
-                "新增尺寸位置恢复后不符。");
+            void Restore(){
+                Need(ann.SetPosition2(initial[0],initial[1],initial[2]),"无法恢复新增尺寸位置。");
+                doc.ForceRebuild3(false);
+                var restored=(double[])ann.GetPosition();
+                Need(Math.Abs(restored[0]-initial[0])<1e-6 && Math.Abs(restored[1]-initial[1])<1e-6,
+                    "新增尺寸位置恢复后不符。");
+            }
+            if(TryPositions((endLabels??Array.Empty<Point>()).Concat(shifts),false))return true;
+            Restore();
+            if(offsetLabels!=null && offsetLabels.Length>0 && !d.OffsetText){
+                bool placed=false;
+                try{
+                    d.OffsetText=true;
+                    doc.ForceRebuild3(false);
+                    placed=d.OffsetText && TryPositions(offsetLabels,true);
+                    if(placed)return true;
+                }finally{
+                    if(!placed){
+                        d.OffsetText=false;
+                        Restore();
+                        Need(!d.OffsetText,"无法恢复新增槽宽尺寸的文字模式。");
+                    }
+                }
+            }
             return false;
         }
 
         internal static int Apply(ISldWorks app,IModelDoc2 doc,PlateViews views,LayeredPlate plate,bool create,SheetZones zones,double gap,string stamp,
-                                  Action<IDisplayDimension> pendingWidth=null){
+                                  Action<IDisplayDimension> pendingWidth=null,
+                                  System.Collections.Generic.Dictionary<string,string> widthInfo=null){
             int unresolved=0;
             var design=new ModelHoleSchedule.LayerDesign((IModelDoc2)views.Main.ReferencedDocument,
                 views.Main.ReferencedConfiguration,plate);
@@ -77,7 +101,14 @@ namespace SWOffline.Layout {
             void Measure(IView v,char axis,double value,double x,double y,Point slide,bool open,LayeredWidths widthMark,double notchLane,params IEdge[][] groups){
                 bool through=widthMark?.ThroughLabel==true;
                 bool notchWidth=through && plate.Sites[widthMark.Site].Layers[0].Open;
-                bool ClearWidth(Mark mark)=>mark.Review.Count==0 && EdgeNotch.WidthClear(mark.Text,mark.Lines,gap);
+                var inline=notchWidth && create?new EdgeNotch.Placement():null;
+                var offset=inline==null?null:new EdgeNotch.Placement();
+                bool ClearWidth(Mark mark,EdgeNotch.Placement record=null){
+                    bool aligned=mark.Text.All(t=>t.Aligned(axis=='X'));
+                    bool clear=mark.Review.Count==0 && EdgeNotch.WidthClear(mark.Text,mark.Lines,gap);
+                    record?.Record(mark.Text,mark.Lines,aligned,clear);
+                    return aligned && clear;
+                }
                 var edges=groups.Select(g=>g.First()).ToArray();
                 bool Targets(IDisplayDimension d){
                     var a=(IAnnotation)d.GetAnnotation();
@@ -110,8 +141,12 @@ namespace SWOffline.Layout {
                         // Review, delivery and reopen all require a clean reread.
                         if(create)unresolved++;
                         else if(pendingWidth!=null)pendingWidth(existing[0]);
-                        else Need(false,"开口槽贯穿文字与自身尺寸线或界线过近，请移开文字后复核。"+
-                            v.Name+" / "+existing[0].GetNameForSelection());
+                        else{
+                            string name=existing[0].GetNameForSelection();
+                            string detail=widthInfo!=null && widthInfo.TryGetValue(name,out var info)?"\r\n"+info:"";
+                            Need(false,"开口槽贯穿文字请沿尺寸方向放置，避开自身尺寸线和界线后复核。"+
+                                v.Name+" / "+name+detail);
+                        }
                     }
                     return;
                 }
@@ -140,7 +175,7 @@ namespace SWOffline.Layout {
                     }
                     Need(Correct(d),"新增尺寸与加工边或数值不一致。");
                     doc.ClearSelection2(true);
-                    Point[] labels=null;
+                    Point[] labels=null,offsetLabels=null;
                     if(open || widthMark!=null && plate.Sites[widthMark.Site].Layers[0].Open){
                         var scale=v.ScaleDecimal;
                         // x,y is the requested centre on the original dimension line.
@@ -152,13 +187,18 @@ namespace SWOffline.Layout {
                             var exit=plate.Sites[widthMark.Site].Layers[0].Exit;
                             var anchor=new Point(x,y);
                             var mark=new Mark(d,DisplayReader.Read(d));
-                            labels=EdgeNotch.LabelCandidates(axis,anchor,value*scale,
-                                exit*(-1),false,7,notchWidth?
-                                    new EdgeNotch.MarkExtent(axis,anchor,mark.Text,mark.Lines,gap):default);
+                            var extent=notchWidth?new EdgeNotch.MarkExtent(axis,anchor,mark.Text,mark.Lines,gap):default;
+                            labels=EdgeNotch.LabelCandidates(axis,anchor,value*scale,exit*(-1),false,7,extent);
+                            if(notchWidth)offsetLabels=EdgeNotch.OffsetLabels(axis,anchor,exit*(-1),extent);
                         }
                     }
+                    bool Inspect(Mark mark)=>ClearWidth(mark,d.OffsetText?offset:inline);
                     if(!Arrange(doc,d,fixedMarks,others,zones,gap,slide,
-                        inside:notchWidth?(Func<Mark,bool>)ClearWidth:null,endLabels:labels))unresolved++;
+                        inside:notchWidth?(Func<Mark,bool>)Inspect:null,endLabels:labels,offsetLabels:offsetLabels)){
+                        unresolved++;
+                        if(notchWidth && widthInfo!=null)
+                            widthInfo[d.GetNameForSelection()]=$"槽宽初排（沿线）{inline}\r\n槽宽初排（偏移）{offset}";
+                    }
                     Need(Targets(d) && Correct(d),"排版后槽边关联或数值已改变。");
                 }finally{doc.ClearSelection2(true);}
             }

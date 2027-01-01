@@ -79,7 +79,10 @@ internal static class EdgeNotchCases {
             var anchor=new Point(x,y);
             var along=axis=='X'?new Point(1,0):new Point(0,1);
             var normal=axis=='X'?new Point(0,sign):new Point(sign,0);
-            var label=new Footprint(new Point((left+right)/2,(top+bottom)/2),right-left,top-bottom,0);
+            var label=new Footprint(new Point((left+right)/2,(top+bottom)/2),
+                axis=='X'?right-left:top-bottom,axis=='X'?top-bottom:right-left,axis=='X'?0:Math.PI/2);
+            assert(label.Aligned(axis=='X') && !label.Aligned(axis!='X') &&
+                !new Footprint(anchor,12,4,.2).Aligned(axis=='X'),"width reading direction");
             var lines=new[]{-1,1}.SelectMany(s=>{
                 var rail=anchor+along*(s*5);
                 return new[]{Footprint.Segment(rail-normal*2,rail+normal*12),
@@ -90,6 +93,14 @@ internal static class EdgeNotchCases {
                 "R172 centered and fixed overhang collide");
             var extent=new EdgeNotch.MarkExtent(axis,anchor,new[]{label},lines,.75);
             var candidates=EdgeNotch.LabelCandidates(axis,anchor,10,normal*(-1),false,7,extent);
+            var offsets=EdgeNotch.OffsetLabels(axis,anchor,normal*(-1),extent);
+            assert(offsets.Distinct().Count()==6 && offsets.All(p=>(p-anchor).Dot(normal)<=-9 && Clear(p-anchor)) &&
+                offsets.Count(p=>Math.Abs((p-anchor).Dot(along))>=19)==4,
+                "offset remains on closed side and clears original witnesses");
+            var report=new EdgeNotch.Placement();
+            report.Record(new[]{label},lines,true,false);
+            report.Record(new[]{label},lines,false,false);
+            assert(report.ToString()=="读回 2，方向不符 1，过近 1，同向最大净距 0.000 mm","bounded failed width summary");
             assert(candidates.Length==8 && candidates.Take(2).All(p=>Clear(p-anchor)) &&
                 (candidates[0]-anchor).Dot(along)>0 && (candidates[1]-anchor).Dot(along)<0,
                 "R172 measured overhang clears both original tails");

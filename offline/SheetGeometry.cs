@@ -33,6 +33,7 @@ namespace SWOffline.Layout {
             halfWidth=source.halfWidth;halfHeight=source.halfHeight;
         }
         internal Footprint Translate(Point shift)=>new Footprint(this,shift);
+        internal bool Aligned(bool horizontal)=>Math.Abs(horizontal?u.Y:u.X)<1e-6;
         internal double Low(bool x)=>(x?center.X:center.Y)-Radius(x?new Point(1,0):new Point(0,1));
         internal double High(bool x)=>(x?center.X:center.Y)+Radius(x?new Point(1,0):new Point(0,1));
         public static Footprint Segment(Point a,Point b){

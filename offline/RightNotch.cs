@@ -68,6 +68,33 @@ namespace SWOffline.Layout {
             }
         }
 
+        // OffsetText keeps the dimension between the two rails. Give its
+        // native leader room on both sides of the centre and beyond both tails.
+        internal static Point[] OffsetLabels(char axis,Point anchor,Point away,MarkExtent extent){
+            if(!(extent.Reach>0))return Array.Empty<Point>();
+            var along=axis=='X'?new Point(1,0):new Point(0,1);
+            return (from lane in new[]{9d,15d}
+                    from shift in new[]{0d,extent.Reach,-extent.Reach}
+                    select anchor+away*lane+along*shift).ToArray();
+        }
+
+        // Only aggregate geometric measurements for the review dialog.
+        // Never keep native objects, file names or annotation contents.
+        internal sealed class Placement {
+            int read,near,wrong;
+            double best;
+            internal void Record(System.Collections.Generic.IList<Footprint> text,
+                                 System.Collections.Generic.IList<Footprint> lines,bool aligned,bool clear){
+                if(text.Count==0 || lines.Count==0)return;
+                read++;
+                if(!aligned){wrong++;return;}
+                if(!clear)near++;
+                best=Math.Max(best,text.Min(t=>lines.Min(l=>t.Gap(l))));
+            }
+            public override string ToString()=>FormattableString.Invariant(
+                $"读回 {read}，方向不符 {wrong}，过近 {near}，同向最大净距 {best:0.000} mm");
+        }
+
         internal static bool Corner(Edge line,int axis,double at){
             if(line.Sweep!=0 || (axis!=0 && axis!=1) || !Point.Finite(at))return false;
             var corner=axis==0?new Point(at,0):new Point(0,at);

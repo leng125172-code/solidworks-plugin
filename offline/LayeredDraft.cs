@@ -91,7 +91,8 @@ namespace SWOffline {
                     "G57 投影视图越界或重叠。");
             d.Positions=layout.Positions();
             d.IsoMode=layout.Iso.GetDisplayMode2();
-            d.LayerWarnings=LayeredMarks.Apply(application,doc,layout,d.Layers,true,zones,d.Profile.clearanceMm,d.HoleStamp);
+            d.LayerWarnings=LayeredMarks.Apply(application,doc,layout,d.Layers,true,zones,d.Profile.clearanceMm,d.HoleStamp,
+                widthInfo:d.WidthInfo);
             d.LayerWarnings+=CheckLayerCuts(layout,d.Layers,d.LayerCuts,d,true);
             doc.ForceRebuild3(false);
             int crowded=0;
@@ -148,7 +149,7 @@ namespace SWOffline {
             var current=LayeredReader.Read(application,(IBody2)bodies[0],ModelHoleSchedule.HasSchedule(model,d.PartConfiguration));
             Require(d.Layers.Matches(current),"G57 槽层、余厚或外形已变化，请重新预览。");
             CheckLayerCuts(layout,current,d.LayerCuts,d);
-            LayeredMarks.Apply(application,d.Document,layout,current,false,d.Profile.Zones(),d.Profile.clearanceMm,d.HoleStamp,pendingWidth);
+            LayeredMarks.Apply(application,d.Document,layout,current,false,d.Profile.Zones(),d.Profile.clearanceMm,d.HoleStamp,pendingWidth,d.WidthInfo);
             return LayerReferences(layout,current);
         }
 
