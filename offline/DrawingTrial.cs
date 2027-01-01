@@ -267,7 +267,7 @@ namespace SWOffline {
                     }
                     finally{
                         // Never call back into a CAD session with an unrecognized modal.
-                        bool retained=(bm02Conflict || bm02Kind==Bm02Kind.Compound) && facts.ContainsKey("bm02Retained");
+                        bool retained=notch && facts.ContainsKey("notchRetained") || (bm02Conflict || bm02Kind==Bm02Kind.Compound) && facts.ContainsKey("bm02Retained");
                         bool closed=bm02Kind==Bm02Kind.Compound && facts.ContainsKey("bm02FailureClosed");
                         bool intact=!retained && (closed || part.GetPathName()==partPath && !part.GetSaveFlag()) &&
                             LayeredHash(partPath)==facts["partHash"];
@@ -553,7 +553,8 @@ namespace SWOffline {
                 // Keep both the drawing and its referenced part untouched on an unknown modal.
                 bool compoundHandled=bm02Kind==Bm02Kind.Compound &&
                     (facts.ContainsKey("bm02Retained") || facts.ContainsKey("bm02FailureClosed"));
-                if(!compoundHandled && doc!=null && !(bm02Conflict && facts.ContainsKey("bm02Retained"))){
+                bool notchRetained=notch && facts.ContainsKey("notchRetained");
+                if(!notchRetained && !compoundHandled && doc!=null && !(bm02Conflict && facts.ContainsKey("bm02Retained"))){
                     if(!seededDrawing && !h13Drawing)app.CloseDoc(doc.GetTitle());
                     else if(app.GetDocumentCount()==2 && ReferenceEquals(app.IActiveDoc2,doc) &&
                         doc.GetPathName()==drawingPath && !doc.GetSaveFlag() &&
@@ -561,7 +562,9 @@ namespace SWOffline {
                         app.CloseDoc(doc.GetTitle());
                     else facts[plateId+"Retained"]="unconfirmed-drawing-state";
                 }
-                if(compoundHandled || bm02Conflict && facts.ContainsKey("bm02Retained")){
+                if(notchRetained){
+                    if(facts["stage"]=="passed")facts["stage"]="notchRetained";
+                }else if(compoundHandled || bm02Conflict && facts.ContainsKey("bm02Retained")){
                     if(facts["stage"]=="passed")facts["stage"]=compoundHandled?"bm02CommandError":"bm02ConflictRetained";
                 }else if(part!=null && (singleBore || arcSlot || notch || bm02 || h13Menu)){
                     // The only model we own is the untouched copy in this run's fixture.

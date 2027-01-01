@@ -25,7 +25,7 @@ def verify_delivery(data,mode):
     drawing=mode.endswith('drawing')
     require(trial.get('stage')=='passed' and trial.get('draftPair')=='saved' and
             trial.get('entryPoint')==('SLDDRW' if drawing else 'SLDPRT'),'notch menu and output')
-    fields=dict(DatumPrompt='verified',SavePrompt='verified',Reopened='3',Source='unchanged',
+    fields=dict(Geometry='verified',DatumPrompt='verified',SavePrompt='verified',Reopened='3',Source='unchanged',
                 ReviewButton='available',Formats='default',Delivery='SLDDRW+PDF')
     for phase in ('Work','Saved'):
         fields.update({phase+k:v for k,v in dict(Views='3',X='0,48,67',Y='0,125,130',

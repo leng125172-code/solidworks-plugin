@@ -72,6 +72,10 @@ namespace SWOffline {
             Check(!part.GetSaveFlag() && part.GetPathName()==path && ReferenceEquals(app.IActiveDoc2,part),"notchSavedSource");
             facts["fixtureId"]=fixture;
             facts["partHash"]=LayeredHash(path);
+            Check(ReadNotchFixture((IBody2)Bodies().Single()).Sites.Length==4 &&
+                !part.GetSaveFlag() && ReferenceEquals(app.IActiveDoc2,part) &&
+                LayeredHash(path)==facts["partHash"],"notchPreflight");
+            facts["notchGeometry"]="verified";
         }
 
         // Independent external COM readback. Match both actual plate rims to

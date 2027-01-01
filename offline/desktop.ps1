@@ -282,6 +282,7 @@ try {
     }
     $r.trialEnded=[DateTimeOffset]::Now.ToString('o');Save-State 'drain'
     if($Mode -in 'engbm02compoundpart','engbm02compounddrawing','engbm02pdferrordrawing' -and $r.trial['bm02Retained']){$owned=$false;throw 'Unconfirmed compound fixture or window'}
+    if($installedNotch -and $r.trial['notchRetained']){$owned=$false;throw 'Unconfirmed notch fixture or dialog'}
     $sw.DrainClient()
     $r.beforeUnload=$sw.GetDocumentCount()
     if($productExit){
@@ -381,7 +382,7 @@ try {
             }
         }elseif($installedNotch){
             $required=@{stage='passed';entryPoint='SLDPRT';draftPair='saved';commandIds=$r.commandIds
-                notchDatumPrompt='verified';notchSavePrompt='verified';notchReopened='3';notchSource='unchanged'
+                notchGeometry='verified';notchDatumPrompt='verified';notchSavePrompt='verified';notchReopened='3';notchSource='unchanged'
                 notchReviewButton='available';notchFormats='default';notchDelivery='SLDDRW+PDF'}
             $digests=@('partHash','notchPdfSha256','notchDrawingSha256')
             foreach($prefix in 'notchWork','notchSaved'){

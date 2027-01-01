@@ -88,21 +88,22 @@ namespace SWOffline {
                 for(int i=0;i<dialogPolls;i++){
                     Thread.Sleep(100);
                     dialog=FindReview(pid,expectedTitle);
-                    if(arcStart && !existingPlate && product!=null && dialog==IntPtr.Zero &&
-                        !facts.ContainsKey("arcslotDatumPrompt") && i>=5){
+                    if((arcStart || notch && layeredStart) && !existingPlate && product!=null && dialog==IntPtr.Zero &&
+                        !facts.ContainsKey(plateId+"DatumPrompt") && i>=5){
                         var warning=FindReview(pid,title);
-                        if(warning!=IntPtr.Zero && ArcSlotIssue(pid,frame,warning,root,folder,source)){
-                            facts["arcslotIssue"]="G53";
-                            if(FindReview(pid,title)==warning && ArcSlotIssue(pid,frame,warning,root,folder,source)){
+                        if(warning!=IntPtr.Zero && SlotDatumIssue(pid,frame,warning,root,folder,source,notch)){
+                            facts[plateId+"Issue"]=notch?"S01":"G53";
+                            if(FindReview(pid,title)==warning && SlotDatumIssue(pid,frame,warning,root,folder,source,notch)){
                                 ClickKnown("返回",warning);
                                 if(CompoundWindows(pid,frame,IntPtr.Zero) && app.GetProcessID()==pid &&
                                     app.RevisionNumber()=="29.5.1" && app.GetDocumentCount()==1 &&
                                     ReferenceEquals(app.IActiveDoc2,original) && original.GetPathName()==source &&
                                     !original.GetSaveFlag() && LayeredHash(source)==facts["partHash"]){
-                                    facts["arcslotIssueReturned"]="verified";
+                                    facts[plateId+"IssueReturned"]="verified";
+                                    if(notch)facts.Remove("notchRetained");
                                 }
                             }
-                            Check(false,"arcslotG53");
+                            Check(false,notch?"notchS01":"arcslotG53");
                         }
                     }
                     if(confirmed!=IntPtr.Zero)Check(confirmed==dialog,plateId+"ReviewChanged");
@@ -199,7 +200,7 @@ namespace SWOffline {
                 for(int i=0;i<(LayeredMode(control) || installedPlate?1200:400);i++){
                     if(product!=null){
                         if(FindReview(pid,title)!=IntPtr.Zero)break;
-                        if(failedCompoundSave!=null && !CompoundWindows(pid,frame,IntPtr.Zero)){
+                        if((notch || failedCompoundSave!=null) && !CompoundWindows(pid,frame,IntPtr.Zero)){
                             Thread.Sleep(100);
                             continue;
                         }
@@ -221,6 +222,10 @@ namespace SWOffline {
                 if(h!=IntPtr.Zero){
                     if(installedPlate){
                         CapturePlateIssue(h,plateId);
+                        if(notch){
+                            facts["notchRetained"]="unconfirmed-command";
+                            Check(false,"notchCommandError");
+                        }
                         if(failedCompoundSave!=null){
                             if(pdfLock!=null && facts.TryGetValue("bm02SaveIssue",out var issue) &&
                                 issue.StartsWith("PDF-export/",StringComparison.Ordinal) && pdfLock.ReleaseAfterError())
@@ -301,7 +306,14 @@ namespace SWOffline {
                     return kept;
                 }
                 Check(product!=null && app.GetDocumentCount()==sourceCount && ReferenceEquals(app.IActiveDoc2,original),plateId+"InstalledSource");
+                // A missing confirmation may mean a modal still owns the frame.
+                // Suppress COM cleanup until the prompt has been safely dismissed.
+                if(notch)facts["notchRetained"]="unconfirmed-datum";
                 Run(arcSlot || notch?"预览尺寸":"标尺寸和孔注");WaitDone();
+                if(notch){
+                    Check(CompoundWindows(pid,frame,IntPtr.Zero),"notchAfterDatum");
+                    facts.Remove("notchRetained");
+                }
                 var work13=app.IActiveDoc2;
                 var temporary=Directory.GetFiles(folder,"SWDraft-*.SLDDRW").Single();
                 var output13=Path.Combine(folder,"demo-复核");

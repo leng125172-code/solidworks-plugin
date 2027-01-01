@@ -7,7 +7,7 @@ from check_notch import check_notch_pdf, check_words, verify_delivery
 class NotchMenu(unittest.TestCase):
     def receipt(self,drawing):
         trial=dict(stage='passed',entryPoint='SLDDRW' if drawing else 'SLDPRT',draftPair='saved',
-                   commandIds='51,52,53',fixtureId='c'*32,notchReopened='3',notchSource='unchanged',
+                   commandIds='51,52,53',fixtureId='c'*32,notchReopened='3',notchSource='unchanged',notchGeometry='verified',
                    notchReviewButton='available',notchDelivery='SLDDRW+PDF',notchFormats='default',
                    notchSheetMm='420x297',notchDatumPrompt='verified',notchSavePrompt='verified',
                    partHash='1'*64,notchDrawingSha256='2'*64,notchPdfSha256='3'*64)
