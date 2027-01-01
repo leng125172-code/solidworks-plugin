@@ -183,6 +183,33 @@ class FinishMenu(unittest.TestCase):
                 with self.subTest(width=w,error=bad),self.assertRaises(ValueError):
                     check(**bad)
 
+    def test_boss_text_split_by_stroked_sign(self):
+        import pymupdf
+        from check_arcslot import ink_extents, text_layer
+        first=b'BT\n/helv 14 Tf\n1 0 0 1 50 60 Tm\n(33) Tj\nET'
+        second=b'BT\n1 0 0 1 110 60 Tm\n(24) Tj\nET'
+        gap=b'\n0 0 0 RG\n0.51 w \nq 1 0 0 1 100 60 cm\n0 0 m\n-2.1 -8 l\nS\nQ\n'
+        raw=first+gap+second
+        with self.assertRaises(ValueError):
+            text_layer(raw)
+        for bad in (gap.replace(b'Q',b''),gap.replace(b'1 0',b'2 0'),
+                    gap.replace(b'S',b'W n'),gap+second,gap+b'1 0 0 1 42 0 cm\n'):
+            with self.assertRaises(ValueError):
+                text_layer(first+bad+second,split_diameter=True)
+        with pymupdf.open() as doc:
+            page=doc.new_page(width=200,height=120)
+            page.insert_text((50,60),'33',fontsize=14)
+            stream,=page.get_contents()
+            doc.update_stream(stream,raw)
+            rows=[(s,l['dir']) for b in page.get_text('dict')['blocks']
+                  for l in b['lines'] for s in l['spans']]
+            self.assertEqual([s['text'] for s,_ in rows],['33','24'])
+            for span,axis in rows:
+                quad=pymupdf.recover_quad(axis,span)
+                bounds=ink_extents(page,quad,span['origin'],axis,split_diameter=True)
+                self.assertGreater(bounds[1]-bounds[0],10)
+            self.assertEqual(page.read_contents(),raw)
+
     def test_printed_ink_above_and_below_baseline(self):
         import pymupdf
         from check_arcslot import ink_extents, crosses_label

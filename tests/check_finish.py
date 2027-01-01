@@ -199,7 +199,8 @@ def check_finish_pdf(raw,ratio,mode,sheet):
         for i in body:
             span,axis=spans[i]
             quad=pymupdf.recover_quad(axis,span)
-            left,right,below,above=ink_extents(page,quad,span['origin'],axis)
+            left,right,below,above=ink_extents(page,quad,span['origin'],axis,
+                                              split_diameter=site_of(mode)=='raisedboss')
             origin=tuple(x+left*u for x,u in zip(span['origin'],axis))
             require(not any(crosses_label(a,b,origin,axis,right-left,above,below,pen)
                             for a,b,pen in strokes),'finish line crossing '+span['text'])

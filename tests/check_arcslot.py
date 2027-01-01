@@ -96,7 +96,31 @@ def ink_bounds(page,quad,origin,direction):
     return ink_extents(page,quad,origin,direction)[:3]
 
 
-def ink_extents(page,quad,origin,direction):
+def text_layer(content,*,split_diameter=False):
+    """Extract native text, preserving text-state inheritance between runs."""
+    text,sep,tail=content.partition(b'ET')
+    count=content.count(b'BT')
+    require(sep and content.startswith(b'BT') and count==content.count(b'ET') and
+            (count==1 or (split_diameter and count==2)), 'native PDF text stream')
+    if count==1:
+        require(b'BT' not in tail,'native PDF text order')
+        return text+sep
+    # SW 29.5.1 interrupts the text with a stroked Ø. Accept only the
+    # isolated translation and line path, never clipping or a leaked transform.
+    gap,begin,rest=tail.partition(b'BT')
+    second,end,_=rest.partition(b'ET')
+    require(begin and end and b'BT' not in text[2:],'diameter PDF text order')
+    number=rb'-?\d+(?:\.\d+)?'
+    pair=number+rb' '+number
+    ops=[line.strip() for line in gap.strip().splitlines()]
+    require(len(ops)>=7 and ops[0]==b'0 0 0 RG' and re.fullmatch(number+rb' w',ops[1]) and
+            re.fullmatch(rb'q 1 0 0 1 '+pair+rb' cm',ops[2]) and
+            all(re.fullmatch(pair+rb' [ml]',op) for op in ops[3:-2]) and
+            ops[-2:]==[b'S',b'Q'],'diameter PDF graphics state')
+    return text+sep+b'\n'+begin+second+end
+
+
+def ink_extents(page,quad,origin,direction,*,split_diameter=False):
     """Return first and last ink along the run and distances below and above its baseline.
 
     The font's global descent also encloses the dimension underline. Only
@@ -104,15 +128,12 @@ def ink_extents(page,quad,origin,direction):
     for vector clipping. Reject other stream layouts rather than guess.
     """
     import pymupdf
-    content=page.read_contents()
-    text,sep,_=content.partition(b'ET')
-    require(sep and content.startswith(b'BT') and content.count(b'BT')==content.count(b'ET')==1,
-            'arc slot PDF text stream')
+    layer=text_layer(page.read_contents(),split_diameter=split_diameter)
     with pymupdf.open() as copy:
         copy.insert_pdf(page.parent,from_page=page.number,to_page=page.number)
         sample=copy[0]
         sample.clean_contents()
-        copy.update_stream(sample.get_contents()[0],text+sep)
+        copy.update_stream(sample.get_contents()[0],layer)
         zoom=12
         clip=quad.rect+(-1,-1,1,1)
         require(0<clip.width<160 and 0<clip.height<160,'arc slot width text extent')
