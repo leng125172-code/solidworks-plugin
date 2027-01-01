@@ -13,8 +13,14 @@ namespace SWOffline.Layout {
         static bool Axial(double[] v,int i)=>v!=null && v.Length>=i+3 &&
             Near(Math.Abs(v[i]),1) && Near(v[i+1],0) && Near(v[i+2],0);
         static double Norm(Point d)=>Math.Sqrt(d.Dot(d));
-        internal static EdgeFinishProfile Read(IBody2 body){
-            if(body==null || !(body.GetFaces() is object[] faces) || (faces.Length!=7 && faces.Length!=9))return null;
+        internal static EdgeFinishProfile Read(IBody2 body,Action<string> diagnostic=null){
+            // Only the self-built fixture probe records these bounded numeric witnesses.
+            EdgeFinishProfile Reject(string reason,params double[] values){
+                if(diagnostic!=null)diagnostic(reason+string.Concat(values.Select(
+                    v=>":"+v.ToString("G15",System.Globalization.CultureInfo.InvariantCulture))));
+                return null;
+            }
+            if(body==null || !(body.GetFaces() is object[] faces) || (faces.Length!=7 && faces.Length!=9))return Reject("body");
             var lo=LayeredReader.Bounds(body,-1);
             var hi=LayeredReader.Bounds(body,1);
             double X(double[] v)=>(v[0]-lo[0])*1000;
@@ -26,81 +32,87 @@ namespace SWOffline.Layout {
             var walls=new List<Edge>();
             foreach(IFace2 face in faces){
                 if(face.GetLoopCount()!=1 || !(face.GetEdges() is object[] raw) ||
-                    (raw.Length!=4 && raw.Length!=faces.Length-2))return null;
+                    (raw.Length!=4 && raw.Length!=faces.Length-2))return Reject("loops");
                 var surface=(ISurface)face.GetSurface();
                 var sections=new[]{new List<Edge>(),new List<Edge>()};
                 var rails=new List<Point>();
                 foreach(IEdge e in raw){
-                    if(!(e.GetStartVertex() is IVertex a) || !(e.GetEndVertex() is IVertex b))return null;
+                    if(!(e.GetStartVertex() is IVertex a) || !(e.GetEndVertex() is IVertex b))return Reject("vertex");
                     var v=(double[])a.GetPoint();var w=(double[])b.GetPoint();
                     int i=End(X(v)),j=End(X(w));
-                    if(i<0 || j<0)return null;
+                    if(i<0 || j<0)return Reject("axialEnd");
                     var curve=(ICurve)e.GetCurve();
                     var u=YZ(v);var t=YZ(w);
                     if(i!=j){
-                        if(!curve.IsLine() || !Same(u,t))return null;
+                        if(!curve.IsLine() || !Same(u,t))return Reject("rail");
                         rails.Add(u);
                     }else if(curve.IsLine())sections[i].Add(new Edge(u,t));
                     else if(curve.IsCircle()){
                         var c=curve.CircleParams as double[];
-                        if(!Axial(c,3) || c.Length<7 || End(X(c))!=i || !(c[6]>0))return null;
+                        if(!Axial(c,3) || c.Length<7 || End(X(c))!=i || !(c[6]>0))return Reject("circleAxis");
                         var range=e.GetCurveParams3();
                         var mid=curve.Evaluate2((range.UMinValue+range.UMaxValue)/2,0) as double[];
-                        if(mid==null || End(X(mid))!=i)return null;
+                        if(mid==null || End(X(mid))!=i)return Reject("midpointPlane");
                         var center=YZ(c);
                         double radius=c[6]*1000;
                         if(!Near(Norm(u-t),Math.Sqrt(2)*radius) ||
-                            new[]{u,t,YZ(mid)}.Any(p=>!Near(Norm(p-center),radius)))return null;
+                            new[]{u,t,YZ(mid)}.Any(p=>!Near(Norm(p-center),radius)))return Reject("circleRadius",radius,Norm(u-t),Norm(YZ(mid)-center));
                         sections[i].Add(new Edge(u,t,center,Math.PI/2,YZ(mid)));
-                    }else return null;
+                    }else return Reject("curve");
                 }
                 double area=face.GetArea()*1e6;
                 if(raw.Length!=4){
-                    if(!surface.IsPlane() || !Axial(face.Normal as double[],0))return null;
+                    if(!surface.IsPlane() || !Axial(face.Normal as double[],0))return Reject("capNormal");
                     int side=((double[])face.Normal)[0]<0?0:1;
-                    if(caps[side]!=null || sections[side].Count!=raw.Length)return null;
+                    if(caps[side]!=null || sections[side].Count!=raw.Length)return Reject("capEdges");
                     caps[side]=sections[side].ToArray();
                     areas[side]=area;
                     continue;
                 }
-                if(rails.Count!=2 || sections.Any(s=>s.Count!=1))return null;
+                if(rails.Count!=2 || sections.Any(s=>s.Count!=1))return Reject("wallTopology");
                 var edge=sections[0][0];
                 if(!edge.Same(sections[1][0]) || rails.Count(p=>Same(p,edge.A))!=1 ||
-                    rails.Count(p=>Same(p,edge.B))!=1)return null;
+                    rails.Count(p=>Same(p,edge.B))!=1)return Reject("wallPair",edge.Mid.X,edge.Mid.Y,
+                        sections[1][0].Mid.X,sections[1][0].Mid.Y);
                 double path;
                 if(edge.Sweep==0){
                     var delta=edge.B-edge.A;
                     path=Norm(delta);
                     if(!surface.IsPlane() || !(face.Normal is double[] n) || !Near(n[0],0) ||
                         !Near(Math.Abs(n[1])*path,Math.Abs(delta.Y)) ||
-                        !Near(Math.Abs(n[2])*path,Math.Abs(delta.X)) || !Near(n[1]*delta.X+n[2]*delta.Y,0))return null;
+                        !Near(Math.Abs(n[2])*path,Math.Abs(delta.X)) || !Near(n[1]*delta.X+n[2]*delta.Y,0))return Reject("wallNormal");
                 }else{
-                    if(!surface.IsCylinder())return null;
+                    if(!surface.IsCylinder())return Reject("cylinder");
                     var c=surface.CylinderParams as double[];
                     if(!Axial(c,3) || c.Length<7 || !Same(YZ(c),edge.Center) ||
-                        !Near(c[6]*1000,Norm(edge.A-edge.Center)))return null;
+                        !Near(c[6]*1000,Norm(edge.A-edge.Center)))return Reject("cylinderAxis");
                     path=c[6]*1000*edge.Sweep;
                 }
-                if(!(path>1e-6) || !(Math.Abs(area-length*path)<=Math.Max(.00001,length*path*1e-7)))return null;
+                if(!(path>1e-6) || !(Math.Abs(area-length*path)<=Math.Max(.00001,length*path*1e-7)))return Reject("wallArea",area,length*path,edge.Sweep);
                 walls.Add(edge);
             }
-            if(caps.Any(c=>c==null) || walls.Count!=faces.Length-2)return null;
+            if(caps.Any(c=>c==null) || walls.Count!=faces.Length-2)return Reject("caps");
             var slopes=walls.Where(e=>!Near(e.A.X,e.B.X) && !Near(e.A.Y,e.B.Y)).ToArray();
-            if(slopes.Length!=1)return null;
+            if(slopes.Length!=1)return Reject("slopes");
             var feature=slopes[0];
             bool inside=faces.Length==9;
-            if(inside && feature.Sweep==0)return null;
+            if(inside && feature.Sweep==0)return Reject("innerLine");
             string kind=inside?"INNER":feature.Sweep==0?"CHAMFER":"OUTER";
             double run=Math.Abs(feature.B.X-feature.A.X),rise=Math.Abs(feature.B.Y-feature.A.Y);
             double shoulder=inside?Math.Max(feature.A.X,feature.B.X):0;
             double thickness=inside?Math.Min(feature.A.Y,feature.B.Y):height;
-            if(!(body.GetMassProperties(1) is double[] mass) || mass.Length<4)return null;
+            if(!(body.GetMassProperties(1) is double[] mass) || mass.Length<4)return Reject("volume");
+            int cap=-1;
             try{
                 var profile=new EdgeFinishProfile(kind,length,width,thickness,run,rise,shoulder,height-thickness,mass[3]*1e9);
-                for(int i=0;i<2;i++)profile.Match(areas[i],caps[i]);
-                if(profile.Edges.Length!=walls.Count || profile.Edges.Any(e=>walls.Count(e.Same)!=1))return null;
+                for(cap=0;cap<2;cap++)profile.Match(areas[cap],caps[cap]);
+                if(profile.Edges.Length!=walls.Count || profile.Edges.Any(e=>walls.Count(e.Same)!=1))return Reject("wallMatch");
                 return profile;
-            }catch(InvalidDataException){return null;}
+            }catch(InvalidDataException){
+                if(cap<0)return Reject("volumeProfile",length,width,thickness,run,rise,shoulder,height,mass[3]*1e9);
+                var arc=caps[cap].FirstOrDefault(e=>e.Sweep!=0);
+                return Reject("capMatch",cap,areas[cap],arc.Center.X,arc.Center.Y,arc.Mid.X,arc.Mid.Y);
+            }
         }
     }
 }

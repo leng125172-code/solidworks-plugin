@@ -138,7 +138,7 @@ namespace SWOffline {
             Check(status==(int)swCustomInfoGetResult_e.swCustomInfoGetResult_ResolvedValue && resolved &&
                 !linked && raw==record && text==record,"finishProperty");
             // Cross-check all cap edges, arc midpoints, side rails and design reference.
-            var profile=EdgeFinishReader.Read(body);
+            var profile=EdgeFinishReader.Read(body,reason=>facts["finishProfileIssue"]=reason);
             Check(profile!=null && profile.Kind==(inner?"INNER":outer?"OUTER":"CHAMFER") &&
                 Near(profile.Thickness,16) && Near(profile.Run,inner?5:equal?3:6) &&
                 Near(profile.Rise,inner?5:outer?6:3) && Near(profile.Shoulder,inner?20:0) &&
