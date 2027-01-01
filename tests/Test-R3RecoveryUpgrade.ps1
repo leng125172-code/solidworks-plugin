@@ -31,6 +31,7 @@ $original=$json | ConvertFrom-Json
 # Independent archive expectations. A valid hash from the other recovery
 # must not be accepted by the gate for this run.
 $archives=@{
+    '44202b7568664f698804f2e80649f95a'='1007ea4ef9fb6cd56f0faf60768f946898fd23785277cfa8798a9f623af1804b'
     '3304e66d611b42ec844a69dfe320a6aa'='22a6940dd520234c6c3d06cf2d926f1c466ff25fec5761db4fc80b26599b615e'
     'dc4fa209f04f42f4b3864dbbbf8a9ad2'='fc07db260c7c2ea047d7effdb812d665a8e24c6d169571ebd80789530b0a1b4c'
     'e91c00e117504266bd32a128c4084238'='67d4d9c1e83263dc18accbf6d16cfac38c1e7f74061bea1788727d29a577c132'
@@ -44,7 +45,7 @@ Assert-R3Recovery $original
 $pins=Get-R3RecoveryPins $StepRun
 $trialKeys='fixtureId','partHash'
 if($pins.Round -eq 184){$trialKeys+='r3frontWorkWebDisplay','r3frontWorkIssues','r3frontWorkReviewCount'}
-elseif($pins.Round -eq 191){$trialKeys+='eqbevelBlockers','eqbevelDatumPrompt','eqbevelSource'}
+elseif($pins.Round -in 191,193){$trialKeys+='eqbevelBlockers','eqbevelDatumPrompt','eqbevelSource'}
 elseif($pins.Round -eq 192){$trialKeys+='eqbevelBlockers','eqbevelCutReadback','eqbevelIssueReturned'}
 else{$trialKeys+='r3frontBlockers'}
 if($pins.Round -in 182,184,192){
@@ -68,7 +69,7 @@ if($pins.Round -in 182,184,192){
     $rejected=$false
     try{Assert-R3BlockedExit $original $controller $pins}catch{$rejected=$true}
     if(!$rejected){throw 'Accepted missing probe cleanup'}
-}elseif($pins.Round -eq 191){
+}elseif($pins.Round -in 191,193){
     $trialKeys+='eqbevelRetained'
 }else{
     $trialKeys+='r3frontRetained'

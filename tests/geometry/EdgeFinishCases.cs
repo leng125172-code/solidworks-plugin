@@ -6,6 +6,13 @@ using Edge=SWOffline.Layout.WindowContour.Edge;
 
 internal static class EdgeFinishCases {
     internal static void Run(Action<bool,string> assert){
+        double[] Tip(double x,double y,double dx,double dy)=>new[]{x,y,0,dx,dy,0};
+        var ax=Tip(0,0,1,0);var ay=Tip(0,0,0,1);
+        assert(EdgeFinishProfile.ArrowAxis(ax,Tip(.009,0,-1,0))=='Z',"equal bevel horizontal");
+        assert(EdgeFinishProfile.ArrowAxis(Tip(0,.009,0,-1),ay)=='Y',"equal bevel vertical");
+        foreach(var bad in new[]{null,new double[3],ax,Tip(.009,.009,1,0),Tip(0,.009,1,0),
+            Tip(.009,0,0,1),Tip(.009,0,0,0),Tip(double.NaN,0,1,0)})
+            assert(EdgeFinishProfile.ArrowAxis(ax,bad)=='?',"ambiguous bevel direction");
         bool Text(bool radial,params string[] text)=>NominalText.EdgeFinish(text,.003,radial);
         assert(Text(false,"3") && Text(false,"3,00") && Text(true,"R3") && Text(true,"R","3.00"),"edge literal");
         assert(!Text(false,"3贯穿") && !Text(false,"3","贯穿") && !Text(false,"(3)") &&

@@ -11,6 +11,16 @@ namespace SWOffline.Layout {
             if(!ok)throw new InvalidDataException("J61 "+why);
         }
         static bool Near(double x,double y)=>Math.Abs(x-y)<1e-6;
+        internal static char Projection(IDisplayDimension dimension){
+            int type=dimension.Type2;
+            if(type==(int)swDimensionType_e.swHorLinearDimension)return 'Z';
+            if(type==(int)swDimensionType_e.swVertLinearDimension)return 'Y';
+            if(type!=(int)swDimensionType_e.swLinearDimension)return '?';
+            var data=dimension.GetDisplayData() as IDisplayData;
+            if(data==null || data.GetArrowHeadCount()!=2)return '?';
+            return EdgeFinishProfile.ArrowAxis(data.GetArrowHeadAtIndex2(0) as double[],
+                data.GetArrowHeadAtIndex2(1) as double[]);
+        }
         internal static void Apply(IModelDoc2 doc,PlateViews views,IView cut,EdgeFinishProfile p,double[] min,bool create){
             var m=(double[])cut.ModelToViewTransform.ArrayData;
             Need(p.Mode!=null && Near(Math.Abs(m[4]),1) && Near(Math.Abs(m[6]),1),"缺少设计或剖面方向异常。");
@@ -78,8 +88,11 @@ namespace SWOffline.Layout {
                     horizontal?swDimensionType_e.swHorLinearDimension:swDimensionType_e.swVertLinearDimension);
                 bool Matches(IDisplayDimension d){
                     var attached=((IAnnotation)d.GetAnnotation()).GetAttachedEntities3() as object[];
-                    return d.Type2==type && attached!=null && attached.Length==refs.Length &&
-                        refs.All(a=>attached.Any(r=>Same(a,r)));
+                    if(attached==null || attached.Length!=refs.Length || !refs.All(a=>attached.Any(r=>Same(a,r))))return false;
+                    if(angle || radial)return d.Type2==type;
+                    char actual=Projection(d);
+                    Need(actual!='?', "无法确认倒角投影的箭头方向。");
+                    return actual==kind;
                 }
                 var old=PlateCoordinates.All(cut).Where(Matches).ToArray();
                 if(old.Length==0 && create){
@@ -89,12 +102,25 @@ namespace SWOffline.Layout {
                         var mark=(IDisplayDimension)(radial?doc.AddRadialDimension2(x*.001,y*.001,0):
                             angle?doc.AddDimension2(x*.001,y*.001,0):horizontal?doc.AddHorizontalDimension2(x*.001,y*.001,0):
                             doc.AddVerticalDimension2(x*.001,y*.001,0));
-                        Need(mark!=null && Matches(mark),"修边尺寸的方向或引用不符。");
+                        Need(mark!=null,"无法创建剖面修边尺寸。");
                         if(angle){
                             const int keep=(int)swDimensionPrecisionSettings_e.swDoNotChangePrecisionSetting;
                             mark.SetPrecision3(4,keep,keep,keep);
                         }
                         doc.ForceRebuild3(false);
+                        doc.GraphicsRedraw2();
+                        // Section vertices may be recreated during the rebuild.
+                        // Reacquire both witnesses from the verified section.
+                        edges=Read();
+                        corner=edges[index];
+                        if(!angle && !radial)refs=new object[]{corner.GetStartVertex(),corner.GetEndVertex()};
+                        else if(radial)refs=new object[]{corner};
+                        else refs=new object[]{corner,edges[p.ReferenceIndex]};
+                        if(!Matches(mark)){
+                            var attached=((IAnnotation)mark.GetAnnotation()).GetAttachedEntities3() as object[];
+                            int n=attached?.Length??0,v=attached?.OfType<IVertex>().Count()??0;
+                            throw new InvalidDataException($"J61 修边尺寸的方向或引用不符。方向 {kind}，类型 {mark.Type2}，引用 {n}，顶点 {v}。");
+                        }
                     }finally{doc.ClearSelection2(true);}
                     return;
                 }

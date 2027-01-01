@@ -7,6 +7,21 @@ using Edge=SWOffline.Layout.WindowContour.Edge;
 namespace SWOffline.Layout {
     internal sealed class EdgeFinishProfile {
         internal readonly double Length,Width,Thickness,Run,Rise,Shoulder,Lift;
+        // For swLinearDimension the enum alone does not specify which
+        // projection of a chamfer the dimension measures. Equal legs even
+        // have identical system values and identical attached vertices.
+        internal static char ArrowAxis(double[] a,double[] b){
+            const double tol=1e-7;
+            bool Valid(double[] p)=>p!=null && p.Length>=6 && p.Take(6).All(Point.Finite);
+            if(!Valid(a) || !Valid(b))return '?';
+            bool Along(int i){
+                int j=1-i;
+                return Math.Abs(a[i]-b[i])>tol && Math.Abs(a[j]-b[j])<tol &&
+                    Math.Abs(a[2]-b[2])<tol && new[]{a,b}.All(p=>
+                        Math.Abs(p[3+i])>tol && Math.Abs(p[3+j])<tol && Math.Abs(p[5])<tol);
+            }
+            return Along(0)?'Z':Along(1)?'Y':'?';
+        }
         internal readonly string Kind;
         internal readonly Edge[] Edges;
         internal readonly double Area;

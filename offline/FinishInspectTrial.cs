@@ -139,7 +139,8 @@ namespace SWOffline {
                 string key;
                 if(refs.All(r=>r is IVertex)){
                     Check(!round && refs.Select(Vertex).OrderBy(i=>i).SequenceEqual(new[]{3,4}),phase+"BevelVertices");
-                    key=d.Type2==(int)swDimensionType_e.swHorLinearDimension?"Z":"Y";
+                    key=EdgeFinishMarks.Projection(d).ToString();
+                    Check(key=="Y" || key=="Z",phase+"BevelDirection");
                 }else{
                     Check(refs.All(r=>r is IEdge),phase+"EdgeType");
                     key=String.Join(",",refs.Cast<IEdge>().Select(Segment).OrderBy(i=>i));
@@ -154,7 +155,8 @@ namespace SWOffline {
                 int type=(int)(angle?swDimensionType_e.swAngularDimension:radius?swDimensionType_e.swRadialDimension:
                     axis=='H'?swDimensionType_e.swHorLinearDimension:swDimensionType_e.swVertLinearDimension);
                 double actual=d.GetDimension2(0).SystemValue*(angle?180/Math.PI:1000);
-                Check((d.Type2==type || !angle && !radius && key!="Z" && key!="Y" &&
+                Check((d.Type2==type || !angle && !radius &&
+                    (key!="Z" && key!="Y" || EdgeFinishMarks.Projection(d).ToString()==key) &&
                     d.Type2==(int)swDimensionType_e.swLinearDimension) && Near(actual,expected),phase+"Value");
                 var display=DisplayReader.Read(d);
                 var parts=display.Text.Select(t=>t.Text).ToArray();

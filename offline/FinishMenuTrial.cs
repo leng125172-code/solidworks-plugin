@@ -27,6 +27,15 @@ namespace SWOffline {
             const string pattern=reason+"纸面 mm，X = "+num+"，须覆盖 "+num+" 至 "+num+@"。\r?\n首末段端点 "+
                 pair+" / "+pair+" / "+pair+" / "+pair+@"。数据长度 ([0-9]{1,5})。\z";
             if(!Bm02IssuePrompt(dialog,text=>{
+                if(id=="eqbevel"){
+                    var reference=Regex.Match(text,@"\AJ61 修边尺寸的方向或引用不符。方向 ([YZ])，类型 ([0-9]{1,3})，引用 ([0-9]{1,2})，顶点 ([0-9]{1,2})。\z");
+                    if(reference.Success){
+                        measured="J61/"+string.Join("/",reference.Groups.Cast<Group>().Skip(1).Select(g=>g.Value));
+                        return true;
+                    }
+                    if(text=="J61 无法确认倒角投影的箭头方向。"){measured="J61/axis";return true;}
+                    if(text=="J61 无法创建剖面修边尺寸。"){measured="J61/create";return true;}
+                }
                 var match=Regex.Match(text,pattern);
                 if(!match.Success)return false;
                 measured=string.Join("/",match.Groups.Cast<Group>().Skip(1).Select(g=>g.Value));
