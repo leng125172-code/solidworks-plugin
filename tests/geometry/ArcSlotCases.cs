@@ -38,22 +38,41 @@ internal static class ArcSlotCases {
         var unrelated=new[]{.060,.075,0};
         foreach(int count in new[]{0,1}){
             int calls=0;
-            var single=SlotCenterLocation.Find(false,count,i=>{calls++;return i==0?target:null;},origin,1e-5);
+            var single=SlotCenterLocation.Find(false,count,i=>{calls++;return i==0?target:null;},new double[2],1,origin,1e-5);
             assert(single==SlotCenterLocation.Match.Single && calls==1,"single center mark uses native index zero");
         }
-        assert(SlotCenterLocation.Find(true,2,i=>i==1?target:unrelated,origin,1e-5)==SlotCenterLocation.Match.Grouped,
+        assert(SlotCenterLocation.Find(true,2,i=>i==1?target:unrelated,new double[2],1,origin,1e-5)==SlotCenterLocation.Match.Grouped,
             "a non-first coincident group member blocks new center marks");
-        assert(SlotCenterLocation.Find(false,2,i=>target,origin,1e-5)==SlotCenterLocation.Match.Grouped,
+        assert(SlotCenterLocation.Find(false,2,i=>target,new double[2],1,origin,1e-5)==SlotCenterLocation.Match.Grouped,
             "multiple marks never treated as an independent single mark");
-        assert(SlotCenterLocation.Find(true,2,i=>unrelated,origin,1e-5)==SlotCenterLocation.Match.Other,
+        assert(SlotCenterLocation.Find(true,2,i=>unrelated,new double[2],1,origin,1e-5)==SlotCenterLocation.Match.Other,
             "an unrelated complete center mark group is preserved");
         foreach(var invalid in new[]{null,new[]{.075,.060},new[]{double.NaN,.060,0},new[]{.075,.060,double.PositiveInfinity}})
-            assert(SlotCenterLocation.Find(false,1,i=>invalid,origin,1e-5)==SlotCenterLocation.Match.Unreadable,
+            assert(SlotCenterLocation.Find(false,1,i=>invalid,new double[2],1,origin,1e-5)==SlotCenterLocation.Match.Unreadable,
                 "unknown mark location cannot authorize inserting a duplicate");
-        assert(SlotCenterLocation.Find(true,0,i=>target,origin,1e-5)==SlotCenterLocation.Match.Unreadable,
+        assert(SlotCenterLocation.Find(true,0,i=>target,new double[2],1,origin,1e-5)==SlotCenterLocation.Match.Unreadable,
             "empty group rejected");
-        assert(SlotCenterLocation.Find(false,1,i=>new[]{.07500002,.06,0},origin,1e-5)==SlotCenterLocation.Match.Other,
+        assert(SlotCenterLocation.Find(false,1,i=>new[]{.07500002,.06,0},new double[2],1,origin,1e-5)==SlotCenterLocation.Match.Other,
             "arc center retains original sheet tolerance");
+        // Measured from a 29.5.1 single centre mark, moved and scaled.
+        var local=new[]{-.005,0,.0075};
+        foreach(var (vx,vy,scale,cx,cy) in new[]{(.135,.174,1d,130d,174d),
+            (.135,.174,.5,132.5,174d),(.177,.202,.5,174.5,202d)}){
+            var targetMm=new Point(cx,cy);
+            var view=new[]{vx,vy};
+            assert(SlotCenterLocation.Find(true,1,i=>local,view,scale,targetMm,1e-5)==SlotCenterLocation.Match.Single,
+                "native singleton position follows view translation and scale");
+            assert(SlotCenterLocation.Find(true,2,i=>local,view,scale,targetMm,1e-5)==SlotCenterLocation.Match.Grouped,
+                "multiple members still blocked");
+            assert(SlotCenterLocation.Find(true,1,i=>local,view,0,targetMm,1e-5)==SlotCenterLocation.Match.Unreadable,
+                "invalid scale blocks insertion");
+            double[] Ray(double x,double y)=>new[]{-1d,0,0,0,cx/1000,cy/1000,0,(cx+x*scale)/1000,(cy+y*scale)/1000,0};
+            var cross=new[]{Ray(0,2.5),Ray(-2.5,0),Ray(0,-2.5),Ray(2.5,0)};
+            assert(SlotCenterLocation.Cross(cross,targetMm,1e-5),"observed cross at projected pivot");
+            assert(!SlotCenterLocation.Cross(cross,new Point(cx+.00002,cy),1e-5),"offset cross blocked");
+            assert(!SlotCenterLocation.Cross(cross.Skip(1).Append(cross[1]).ToArray(),targetMm,1e-5),"duplicated ray blocked");
+            assert(!SlotCenterLocation.Cross(cross.Skip(1).Append(Ray(1,2.5)).ToArray(),targetMm,1e-5),"skew ray blocked");
+        }
         // Measured after STEP re-import and subtraction from the original stock.
         var rows=File.ReadLines(Path.Combine(AppContext.BaseDirectory,"arc-slot-fragments.csv"))
             .Skip(1).Select(line=>line.Split(',').Select(s=>double.Parse(s,CultureInfo.InvariantCulture)).ToArray()).ToArray();

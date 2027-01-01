@@ -47,14 +47,14 @@ namespace SWOffline.Layout {
             bool On(object item,IEdge[] group)=>item is IEdge && group.Any(e=>Same(e,item));
             ICenterMark Center(bool afterInsert=false){
                 bool sawMark=false;
-                bool localPivot=false;
+                var viewCenter=view.Position as double[];
                 bool wrongTrackPosition=false;
                 ICenterMark match=null;
                 for(var it=(ICenterMark)view.GetFirstCenterMark();it!=null;it=(ICenterMark)it.GetNext()){
                     sawMark=true;
                     var grouped=it.IsGrouped;
                     var count=it.GroupCount;
-                    var at=SlotCenterLocation.Find(grouped,count,i=>it.GetPosition(i) as double[],pivot,1e-5);
+                    var at=SlotCenterLocation.Find(grouped,count,i=>it.GetPosition(i) as double[],viewCenter,m[12],pivot,1e-5);
                     Need(at!=SlotCenterLocation.Match.Unreadable,"圆心标记位置不可读。");
                     var ann=(IAnnotation)it.GetAnnotation();
                     if(at==SlotCenterLocation.Match.Other){
@@ -63,23 +63,17 @@ namespace SWOffline.Layout {
                         var attached=ann?.GetAttachedEntities3() as object[];
                         if(attached!=null && attached.Any(e=>On(e,arcs.Inner) || On(e,arcs.Outer))){
                             wrongTrackPosition=true;
-                            // Diagnostic only. Never accept a second coordinate
-                            // system as proof of an associative sheet position.
-                            var relative=pivot-new Point(m[9]*1000,m[10]*1000);
-                            if(!grouped && count<=1 && SlotCenterLocation.Find(false,count,
-                                i=>it.GetPosition(i) as double[],relative,1e-5)==SlotCenterLocation.Match.Single)
-                                localPivot=true;
                         }
                         continue;
                     }
                     Need(at==SlotCenterLocation.Match.Single && ann!=null,"圆心标记成组或缺少注解。");
                     var refs=ann.GetAttachedEntities3() as object[];
-                    Need(match==null && !it.IsGrouped && !it.HasDetachCenterMark() && !ann.IsDangling() &&
+                    Need(match==null && !it.HasDetachCenterMark() && !ann.IsDangling() &&
                         refs!=null && refs.Length>0 && refs.All(e=>On(e,arcs.Inner) || On(e,arcs.Outer)),
                         "圆心标记重复、脱离轨道或关联错误。");
+                    Need(SlotCenterDisplay.Matches(ann,pivot,1e-5),"圆心十字线与轨道中心不符。");
                     match=it;
                 }
-                Need(!localPivot,"轨道标记仅匹配视图局部坐标。");
                 Need(!wrongTrackPosition,"轨道标记位置与图纸圆心不符。");
                 if(afterInsert){
                     Need(sawMark,"重建后主视图没有圆心标记。");

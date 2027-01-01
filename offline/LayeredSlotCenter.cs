@@ -33,19 +33,22 @@ namespace SWOffline.Layout {
             ICenterMark Read(){
                 var rims=Rims();
                 var arcs=rims.Arc(span.First).Concat(rims.Arc(span.Second)).ToArray();
+                var viewCenter=view.Position as double[];
+                var target=new Point(x*1000,y*1000);
                 ICenterMark match=null;
                 for(var item=(ICenterMark)view.GetFirstCenterMark();item!=null;item=(ICenterMark)item.GetNext()){
                     var at=SlotCenterLocation.Find(item.IsGrouped,item.GroupCount,
-                        i=>item.GetPosition(i) as double[],new Point(x*1000,y*1000),1e-4);
+                        i=>item.GetPosition(i) as double[],viewCenter,m[12],target,1e-4);
                     Need(at!=SlotCenterLocation.Match.Unreadable,"中心标记位置不可读。");
                     if(at==SlotCenterLocation.Match.Other)continue;
                     var ann=(IAnnotation)item.GetAnnotation();
                     Need(at==SlotCenterLocation.Match.Single && ann!=null,"中心标记成组或缺少注解。");
-                    Need(match==null && !item.IsGrouped && !item.HasDetachCenterMark() && !ann.IsDangling(),
+                    Need(match==null && !item.HasDetachCenterMark() && !ann.IsDangling(),
                         "中心标记重复、成组或悬空。");
                     var refs=ann.GetAttachedEntities3() as object[];
                     Need(refs!=null && refs.Length>0 && refs.All(e=>e is IEdge edge &&
                         arcs.Any(a=>app.IsSame(edge,a)==1)),"中心标记与端圆引用不一致。");
+                    Need(SlotCenterDisplay.Matches(ann,target,1e-4),"十字线与槽中心不符。");
                     match=item;
                 }
                 return match;
