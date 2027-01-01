@@ -68,3 +68,59 @@ def check_words(words):
         matches=sum(1 for token in remaining if re.fullmatch(value+r'(?:\.0+)?',token))
         require(matches>=count,'printed arc slot dimension '+value)
     require(not re.search(r'([A-Z])\s*[-–—−]\s*\1',' '.join(t for t,_ in tokens)),'arc slot section caption')
+
+
+def crosses_label(a,b,origin,direction,width,above,below,pen):
+    """Clip a sheet segment to the rotated glyph strip, in PDF points."""
+    ux,uy=direction
+    def local(point):
+        x,y=point[0]-origin[0],point[1]-origin[1]
+        return x*ux+y*uy,y*ux-x*uy
+    lo,hi=0.,1.
+    for start,stop,left,right in zip(local(a),local(b),(0,-above),(width,below)):
+        left-=pen/2
+        right+=pen/2
+        if abs(start-stop)<1e-9:
+            if not left<=start<=right:
+                return False
+            continue
+        t=(left-start)/(stop-start)
+        s=(right-start)/(stop-start)
+        lo,hi=max(lo,min(t,s)),min(hi,max(t,s))
+        if lo>hi:
+            return False
+    return True
+
+
+def check_arc_pdf(raw):
+    # Poppler bbox sorts each oblique glyph separately on the 29.5.1 sheet.
+    # Preserve native spans. Never join unrelated digits to a nearby suffix.
+    import pymupdf
+    with pymupdf.open(stream=raw,filetype='pdf') as doc:
+        require(len(doc)==1,'arc slot page count')
+        page=doc[0]
+        words=[]
+        labels=[]
+        for block in page.get_text('dict',flags=pymupdf.TEXTFLAGS_TEXT)['blocks']:
+            for line in block.get('lines',[]):
+                for span in line['spans']:
+                    text=span['text']
+                    words.append((text,span['bbox']))
+                    if re.fullmatch(r'8(?:[.,]0+)?贯穿',re.sub(r'\s','',text)):
+                        quad=pymupdf.recover_quad(line['dir'],span)
+                        labels.append((span['origin'],line['dir'],abs(quad.ur-quad.ul),
+                                       span['ascender']*span['size'],-span['descender']*span['size']))
+        check_words(words)
+        require(len(labels)==1,'arc slot width on a single baseline')
+        # This fixture exports its visible edges as stroked polylines. Test
+        # against the actual vectors, not a raster or the whole slanted bbox.
+        strokes=0
+        for path in page.get_drawings():
+            if path['type'] not in ('s','fs'):
+                continue
+            for op,*points in path['items']:
+                require(op=='l','unverified arc slot PDF stroke')
+                strokes+=1
+                require(not crosses_label(*points,*labels[0],path['width']),
+                        'arc slot width text crossed by PDF line')
+        require(strokes>0,'arc slot PDF vectors missing')

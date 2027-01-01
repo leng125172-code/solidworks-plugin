@@ -177,8 +177,8 @@ def audit(stage,out,fetch=False):
     pdf=(dest/(STEM+'.pdf')).read_bytes()
     require(sha256(pdf).hexdigest()==trial[site+'PdfSha256'],site+' PDF changed')
     if site=='arcslot':
-        from check_arcslot import check_words
-        check_words(pdf_words(pdf))
+        from check_arcslot import check_arc_pdf
+        check_arc_pdf(pdf)
     elif site=='h07':
         check_pdf(pdf)
     else:

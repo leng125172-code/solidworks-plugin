@@ -106,3 +106,12 @@ class ArcSlotMenu(unittest.TestCase):
                     marks[:-1]+[('贯穿',(50,65,70,69))]+dimensions,[('R36',(10,15,18,19))]+words[1:]):
             with self.assertRaises(ValueError):
                 check_words(bad)
+
+    def test_rotated_width(self):
+        from check_arcslot import crosses_label
+        label=((0,0),(.8,-.6),10,2,1,.5)
+        self.assertTrue(crosses_label((0,-8),(8,2),*label))
+        self.assertTrue(crosses_label((4,-3),(4,-3),*label))
+        self.assertFalse(crosses_label((0,-6),(1,-5),*label))
+        self.assertFalse(crosses_label((12,-9),(16,-12),*label))
+        self.assertTrue(crosses_label((4,1.2),(4,2.5),(0,0),(1,0),10,2,1,.5))

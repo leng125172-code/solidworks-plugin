@@ -34,6 +34,15 @@ internal static class ArcSlotCases {
     }
     internal static void Run(Action<bool,string> assert){
         var origin=new Point(75,60);
+        Footprint Label(double distance)=>new Footprint(origin+Direction(25)*distance,12,5,25*Rad);
+        assert(Label(21).ClearAnnulus(origin,36,44,1),"rotated label inside inner rail");
+        assert(!Label(29).ClearAnnulus(origin,36,44,1),"inner corner violates clearance");
+        assert(!Label(40).ClearAnnulus(origin,36,44,1),"width across both rails");
+        assert(!Label(50).ClearAnnulus(origin,36,44,1),"outer rail clearance");
+        assert(Label(52).ClearAnnulus(origin,36,44,1),"outside outer rail");
+        assert(!Label(21).ClearAnnulus(origin,36,44,double.NaN),"invalid label gap");
+        assert(!Label(21).ClearAnnulus(origin,44,36,1),"invalid rail order");
+        assert(!new Footprint(origin,6,8,0).ClearAnnulus(origin,6,8,1),"margin contact");
         var target=new[]{.075,.060,0};
         var unrelated=new[]{.060,.075,0};
         foreach(int count in new[]{0,1}){

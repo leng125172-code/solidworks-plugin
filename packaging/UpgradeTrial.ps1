@@ -584,8 +584,19 @@ function Assert-ArcExit($Report) {
        (ConvertTo-Json -InputObject (Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json) -Compress -Depth 12)){
         throw 'Arc slot exit receipt changed'
     }
-    $strings=@{runId=$StepRun;mode='engarcslotpart';status='failed';phase='done';failedAt='engarcslotpart'
+    # This is an exit/ownership gate. Host PDF and visual failures remain failures.
+    $saved=$Report.status -ceq 'passed'
+    $strings=@{runId=$StepRun;mode='engarcslotpart';phase='done'
         inputPolicy='dedicated-win10';revision='29.5.1';eventCheck='clear';closeMethod='WM_CLOSE'}
+    if($saved){
+        if($Report.arcslotFilesVerified -isnot [bool] -or !$Report.arcslotFilesVerified -or
+           @($Report.PSObject.Properties.Name | Where-Object {$_ -in 'failedAt','line','hresult','closeError','timeout'}).Count){
+            throw 'Arc saved session error'
+        }
+    }else{
+        $strings.status='failed'
+        $strings.failedAt='engarcslotpart'
+    }
     foreach($k in $strings.Keys){
         if($Report.$k -isnot [string] -or $Report.$k -cne $strings[$k]){throw "Unexpected arc slot $k"}
     }
@@ -601,24 +612,54 @@ function Assert-ArcExit($Report) {
        $Report.process -lt 1 -or $Report.session -lt 1 -or $Report.monitorSamples.Count -lt 3 -or
        $Report.monitorCorePercent -lt 0 -or $Report.monitorCorePercent -ge 50 -or
        $Report.observationSeconds -lt 10 -or $null -ne $Report.monitorDuringClose -or
-       $Report.hresult -ne -2146233087 -or $Report.line -lt 1 -or
+       (!$saved -and ($Report.hresult -ne -2146233087 -or $Report.line -lt 1)) -or
        $Report.commandIds -cnotmatch '^[1-9][0-9]*(,[1-9][0-9]*){2}\z' -or
        $Report.probeHash -notmatch '^[a-f0-9]{64}\z' -or $Report.probeHash -eq $Report.engineerHash){
         throw 'Unsafe arc slot session'
     }
     $facts=@{stage='arcslotCommandError';entryPoint='SLDPRT';arcslotSource='unchanged';arcslotBlockers='S25'
         commandIds=$Report.commandIds;arcslotDatumPrompt='verified';error='InvalidOperationException';hr='-2146233079'}
+    if($saved){
+        $facts=@{stage='passed';entryPoint='SLDPRT';arcslotSource='unchanged';draftPair='saved'
+            commandIds=$Report.commandIds;arcslotDatumPrompt='verified';arcslotReviewButton='available'
+            arcslotFormats='default';arcslotSavePrompt='verified';arcslotDelivery='SLDDRW+PDF';arcslotReopened='3'}
+        foreach($prefix in 'arcslotWork','arcslotSaved'){
+            $facts[$prefix+'Views']='3'
+            $facts[$prefix+'X']='0,75'
+            $facts[$prefix+'Y']='0,40,60'
+            $facts[$prefix+'Marks']='R40/8/110/330/Through'
+            $facts[$prefix+'References']='verified'
+        }
+    }
     foreach($k in $facts.Keys){
         if($t.$k -isnot [string] -or $t.$k -cne $facts[$k]){throw "Unexpected arc slot $k"}
     }
-    if(@($t.PSObject.Properties.Name).Count -ne ($facts.Count+3) -or
-       $t.arcslotRejection -cnotmatch '^(center-(missing|empty|other|local|offset|position|group|link|cross)|x-ordinate|y-ordinate|width-rebuild|width-suffix)\z' -or
+    if($saved){
+        if(@($t.PSObject.Properties.Name).Count -ne ($facts.Count+5) -or
+           $t.arcslotSheetMm -cnotin '210x297','420x297' -or
+           $t.arcslotPdfSha256 -cnotmatch '^[a-f0-9]{64}\z' -or
+           $t.arcslotDrawingSha256 -cnotmatch '^[a-f0-9]{64}\z'){
+            throw 'Unclassified arc delivery'
+        }
+    }elseif(@($t.PSObject.Properties.Name).Count -ne ($facts.Count+3) -or
+       $t.arcslotRejection -cnotmatch '^(center-(missing|empty|other|local|offset|position|group|link|cross)|x-ordinate|y-ordinate|width-rebuild|width-suffix)\z'){throw 'Unclassified arc rejection'}
+    if(
        $t.fixtureId -cnotmatch '^[a-f0-9]{32}\z' -or $t.partHash -cnotmatch '^[a-f0-9]{64}\z'){
         throw 'Unclassified arc slot failure'
     }
     $fixture=Join-Path "$base\fixtures" $t.fixtureId
     Assert-Plain $fixture
-    if(@(Get-ChildItem -LiteralPath $fixture -Force).Count -ne 1 -or
+    $count=1
+    if($saved){
+        $count=2
+        $name='demo-'+[char]0x590D+[char]0x6838
+        $out=Join-Path $fixture $name
+        Assert-Plain $out
+        if(@(Get-ChildItem -LiteralPath $out -Force).Count -ne 2 -or
+           (Digest "$out\$name.pdf") -ne $t.arcslotPdfSha256 -or
+           (Digest "$out\$name.SLDDRW") -ne $t.arcslotDrawingSha256){throw 'Changed arc pair'}
+    }
+    if(@(Get-ChildItem -LiteralPath $fixture -Force).Count -ne $count -or
        (Digest "$fixture\demo.SLDPRT") -ne $t.partHash -or
        (Digest "$install\SWPlateAssistant.dll") -ne $Report.engineerHash -or
        (Digest "$install\templates.json") -ne $Report.templateHash){

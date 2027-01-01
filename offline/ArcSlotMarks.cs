@@ -131,6 +131,10 @@ namespace SWOffline.Layout {
                     refs.Any(e=>ReferenceEquals(e,center) || ReferenceEquals(e,annotation) ||
                         (e is ICenterMark mark && ReferenceEquals(mark.GetAnnotation(),annotation)));
             }
+            // The complete annulus also contains both semicircular ends.
+            double inner=(slot.Radius-slot.Width/2)*m[12],outer=(slot.Radius+slot.Width/2)*m[12];
+            bool ClearWidth(Mark mark)=>mark.Review.Count==0 && mark.Text.Count>0 &&
+                mark.Text.All(box=>box.ClearAnnulus(pivot,inner,outer,gap));
             bool Valid(Role role,IDisplayDimension d,string rebuilding=null){
                 bool Invalid(string why){
                     if(rebuilding!=null)Need(false,rebuilding+"重建后"+why+"。");
@@ -151,6 +155,7 @@ namespace SWOffline.Layout {
                     if(!(Math.Abs(dim.SystemValue*1000-slot.Width)<1e-5))return Invalid("实测值不符");
                     if(!d.ShowDimensionValue || !NominalText.Through(parts,dim.SystemValue,false))
                         return Invalid("数值或贯穿文字不符");
+                    if(rebuilding==null && !ClearWidth(new Mark(d,shot)))return false;
                     if(refs.All(e=>e is IVertex))return true; // preserve verified existing linear spans
                     var witnesses=dim.ReferencePoints as object[];
                     return (dim.GetArcEndCondition(1)==(int)swArcEndCondition_e.swArcEndConditionMin &&
@@ -225,14 +230,16 @@ namespace SWOffline.Layout {
                 arcs=Rims().ArcSlot(app,slot);
                 center=Center();
                 Need(center!=null && Valid(role,added,name),name+"重建后未能确认实际引用、数值和显示。");
-                if(!LayeredMarks.Arrange(doc,added,fixedMarks,ViewEnvelope.Others(views,view),zones,gap,slide))warnings++;
+                if(!LayeredMarks.Arrange(doc,added,fixedMarks,ViewEnvelope.Others(views,view),zones,gap,slide,
+                    inside:mark=>role!=Role.Width || ClearWidth(mark)))warnings++;
+                if(role==Role.Width)Need(ClearWidth(new Mark(added,DisplayReader.Read(added))),"槽宽文字与槽轮廓间距不足。");
                 Need(Valid(role,added),name+"排版后关联丢失。");
             }
             var u=Dir((slot.Start-slot.Center)*(1/slot.Radius));
             var ray=Dir(arcs.Plan.Bisector);
             var offset=new Point(u.Y,-u.X);
             Measure(Role.Radius,"分布半径",(pivot+Paper(slot.Start))*.5+offset*(slot.Width*m[12]/2+7),offset);
-            Measure(Role.Width,"槽宽",pivot+ray*(slot.Radius*m[12]),ray*(-1));
+            Measure(Role.Width,"槽宽",pivot+ray*Math.Max(inner*.5,inner-15),ray*(-1));
             Measure(Role.Angle,"圆心角",pivot+ray*((slot.Radius+slot.Width/2)*m[12]+7),ray);
             return warnings;
         }

@@ -39,6 +39,16 @@ namespace SWOffline.Layout {
             Point d=b-a;
             return new Footprint((a+b)*.5,Math.Sqrt(d.Dot(d)),0,Math.Atan2(d.Y,d.X));
         }
+        // Exact radial extremes of a rotated label, including its corners.
+        internal bool ClearAnnulus(Point origin,double inner,double outer,double gap){
+            if(!Point.Finite(inner) || !Point.Finite(outer) || !Point.Finite(gap) ||
+                inner<=0 || outer<=inner || gap<0 || halfWidth<=0 || halfHeight<=0)return false;
+            var d=center-origin;
+            var x=Math.Abs(d.Dot(u))+halfWidth;
+            var y=Math.Abs(d.Dot(v))+halfHeight;
+            return (inner>gap && x*x+y*y<(inner-gap)*(inner-gap)) ||
+                   PointGapSquared(origin)>(outer+gap)*(outer+gap);
+        }
         internal bool SegmentInside(Point origin,double radius){
             var d=center-origin;
             var along=Math.Abs(d.Dot(u))+halfWidth;

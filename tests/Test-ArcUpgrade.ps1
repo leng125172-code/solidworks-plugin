@@ -39,11 +39,19 @@ function Reject([string]$Key,$Value,[switch]$Trial){
 Reject closed $false
 Reject beforeClose 1
 Reject exitCode 1
-Reject status 'passed'
+if($original.status -ceq 'passed'){
+    Reject status 'failed'
+    Reject arcslotFilesVerified $false
+    Reject arcslotSavedReferences 'wrong' -Trial
+    Reject arcslotPdfSha256 ('0'*64) -Trial
+    Reject arcslotDrawingSha256 ('0'*64) -Trial
+}else{
+    Reject status 'passed'
+    Reject arcslotRejection 'unclassified' -Trial
+}
 Reject mode 'engarcslotdrawing'
 Reject arcslotSource 'changed' -Trial
 Reject partHash ('0'*64) -Trial
-Reject arcslotRejection 'unclassified' -Trial
 $PinnedArcReceipt='0'*64
 try{Assert-ArcExit $original}catch{
     'PASS arc slot read-only upgrade preflight and mutation checks'
