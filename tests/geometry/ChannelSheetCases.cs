@@ -69,6 +69,19 @@ internal static class ChannelSheetCases {
         }
         var front=Line(0,.115,.210,0,.257,.210,0);
         var side=Line(0,.202,.255,0,.202,.245,0, 0,.202,.175,0,.202,.165,0);
+        // R192, 3:1. The main sketch origin is at (119.1,201.9) mm.
+        var local=Line(0,0,-.021666666666667,0,0,.021666666666667,0);
+        var inv=new[]{1d,0,0,0,1,0,0,0,1,.1191,.2019,0,3};
+        var sheet=ChannelSheet.ProjectCutLine(local,inv);
+        Check("P01 raw sketch wrongly treated as sheet",local,false,true,119.1,141.9,261.9);
+        Check("P01 parent sketch to sheet",sheet,true,true,119.1,141.9,261.9);
+        Check("P01 offset in local coordinates",ChannelSheet.ProjectCutLine(Change(local,4,.000001),inv),
+            false,true,119.1,141.9,261.9);
+        Check("P01 projected twice",ChannelSheet.ProjectCutLine(sheet,inv),false,true,119.1,141.9,261.9);
+        assert(local[4]==0 && sheet[2]==1 && Math.Abs(sheet[5]-.1369)<1e-9,"untouched native record");
+        var split=Line(0,-.06,0,0,-.05,0,0,0,.05,0,0,.06,0,0);
+        Check("split shifted horizontal",ChannelSheet.ProjectCutLine(split,inv),true,false,201.9,-50,290);
+        Check("split shifted horizontal short",ChannelSheet.ProjectCutLine(split,inv),false,false,201.9,-62,290);
         Check("P05 horizontal",front,true);
         Check("P05 submicron rounding",Change(front,5,.2100009),true);
         Check("P06 reverse split vertical",side,true,true,202,170,250);

@@ -59,7 +59,7 @@ namespace SWOffline {
             Check(ReferenceEquals(section.GetBaseView(),views.Main) && native.GetLabel()=="A" &&
                 Near(front.Right-front.Left,66*scale) && Near(front.Top-front.Bottom,40*scale),phase+"Cut");
             AxialSectionCheck.Verify(true,native.GetLabel(),(double[])section.ModelToViewTransform.ArrayData,
-                scale,section.ScaleDecimal,views.Main.GetSectionLineInfo2() as double[],x,front.Bottom,front.Top);
+                scale,section.ScaleDecimal,Probe.CutLineOnSheet(views.Main),x,front.Bottom,front.Top);
             var inverse=((ISketch)views.Main.GetSketch()).ModelToSketchTransform.IInverse();
             LayeredCutCheck.Line(LayeredCutCheck.SheetLine(native.GetLineInfo() as double[],(double[])inverse.ArrayData),
                 new Pt(x,front.Bottom),new Pt(x,front.Top));

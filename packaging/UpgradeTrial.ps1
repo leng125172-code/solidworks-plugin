@@ -795,6 +795,16 @@ function Assert-NotchDrawingExit($Report) {
 # R180, R181 and R191 needed manual recovery. R182 must have a clean native
 # exit. These pins permit replacing a failed installation, never acceptance.
 function Get-R3RecoveryPins([string]$Run) {
+    if($Run -ceq '3304e66d611b42ec844a69dfe320a6aa'){
+        return @{
+            Round=192
+            Blocker='J14'
+            Fixture='383267eb26f441ca8e82a2da59495641'
+            Archive='22a6940dd520234c6c3d06cf2d926f1c466ff25fec5761db4fc80b26599b615e'
+            Receipt='19d139c447842bcc5540506f1be911dc632203f6c529b456c4a4498f56d37255'
+            Output='afaaeb3f39f5c60ca5e83d588fb182f676a71ad416785147f2b9581b31421bb8'
+        }
+    }
     if($Run -ceq 'dc4fa209f04f42f4b3864dbbbf8a9ad2'){
         return @{
             Round=191
@@ -860,24 +870,33 @@ function Get-R3RecoveryPins([string]$Run) {
 }
 function Assert-R3BlockedExit($Report,$Controller,$Pins) {
     $t=$Report.trial
-    if($Pins.Round -eq 184){
+    $mode='engr3frontpart'
+    if($Pins.Round -eq 192){
+        $mode='engeqbevelpart'
+        if($t.stage -cne 'eqbevelCutError' -or $t.entryPoint -cne 'SLDPRT' -or $t.fixtureId -cne $Pins.Fixture -or
+           $t.eqbevelGeometry -cne 'verified' -or $t.eqbevelDesign -cne 'LEGS' -or $t.eqbevelDatumPrompt -cne 'verified' -or
+           $t.eqbevelBlockers -cne $Pins.Blocker -or $t.eqbevelIssueReturned -cne 'verified' -or
+           $t.eqbevelSource -cne 'unchanged' -or $t.PSObject.Properties['eqbevelRetained'] -or
+           $t.eqbevelCutReadback -cne '119.1000/141.9000/261.9000/0.0000/-21.6667/0.0000/21.6667/0.0000/-21.6667/0.0000/21.6667/35'){throw 'Missing P01 cut failure evidence'}
+    }elseif($Pins.Round -eq 184){
         if($t.PSObject.Properties['r3frontBlockers'] -or $t.r3frontWorkWebDisplay -cne 'native' -or
            !$t.r3frontWorkIssues -or $t.r3frontWorkIssues -ceq 'unavailable' -or
            $t.r3frontWorkReviewCount -cnotmatch '^12/4/[1-9][0-9]*\z'){throw 'Missing R3 review evidence'}
     }elseif($Pins.Round -ne 182 -or $t.r3frontBlockers -cne $Pins.Blocker){throw 'Unknown blocked R3 delivery'}
     if($Controller.runId -cne $StepRun -or $Controller.probeCleanup -isnot [bool] -or !$Controller.probeCleanup -or
-       $Report.runId -cne $StepRun -or $Report.status -cne 'failed' -or $Report.failedAt -cne 'engr3frontpart' -or
-       $Report.eventCheck -cne 'clear' -or $Report.revision -cne '29.5.1' -or $Report.mode -cne 'engr3frontpart' -or
+       $Report.runId -cne $StepRun -or $Report.status -cne 'failed' -or $Report.failedAt -cne $mode -or
+       $Report.eventCheck -cne 'clear' -or $Report.revision -cne '29.5.1' -or $Report.mode -cne $mode -or
        $Report.phase -cne 'done' -or $Report.inputPolicy -cne 'dedicated-win10' -or
        $Report.closeMethod -cne 'WM_CLOSE' -or !$Report.unloadedAt -or !$Report.detachedAt -or !$Report.closeRequestedAt -or
        $Report.observationSeconds -lt 10 -or $Report.monitorCorePercent -lt 0 -or $Report.monitorCorePercent -ge 50 -or
        $Report.remainingPids -isnot [array] -or $Report.remainingPids.Count -or
-       $Report.monitorPids -isnot [array] -or $Report.monitorPids.Count -or
+       $Report.monitorPids -isnot [array] -or $Report.monitorPids.Count){throw 'Unconfirmed blocked delivery or exit'}
+    if($Pins.Round -ne 192 -and (
        $t.stage -cne 'r3frontDeliveryBlocked' -or $t.entryPoint -cne 'SLDPRT' -or $t.fixtureId -cne $Pins.Fixture -or
        $t.r3frontGeometry -cne 'verified' -or $t.r3frontSide -cne 'Front' -or $t.r3frontDatumPrompt -cne 'verified' -or
        $t.r3frontCheck -cne 'r3frontWorkReview' -or $t.r3frontReviewButton -cne 'blocked' -or
        $t.r3frontDiscard -cne 'clean' -or
-       $t.r3frontSource -cne 'unchanged' -or $t.PSObject.Properties['r3frontRetained']){
+       $t.r3frontSource -cne 'unchanged' -or $t.PSObject.Properties['r3frontRetained'])){
         throw 'Unconfirmed R3 blocked delivery or exit'
     }
     foreach($k in 'monitorsBefore','loadCode','beforeUnload','unloadCode','beforeClose','exitCode','remaining'){
@@ -923,7 +942,7 @@ function Assert-R3Recovery($Report) {
        @(Get-ScheduledTask -ErrorAction Stop | Where-Object TaskName -like "swpa-r$($pins.Round)-*").Count){
         throw 'Unexpected R3 files or tasks'
     }
-    if($pins.Round -in 182,184){
+    if($pins.Round -in 182,184,192){
         $controller=Get-Content -Raw -LiteralPath "$evidenceRoot\output.log" -Encoding UTF8|ConvertFrom-Json
         Assert-R3BlockedExit $Report $controller $pins
         return

@@ -32,6 +32,23 @@ namespace SWOffline.Layout {
         // IView.GetSectionLineInfo2: one line, layer, segment count, 7 doubles
         // per segment, two arrow records and two text points plus height.
         // Some standards leave a gap in the middle of a straight cut.
+        // SW 2021 returns segment endpoints in the parent sketch, even
+        // when the section view is placed elsewhere on a scaled sheet.
+        // Keep the header, line types, arrows and text untouched.
+        internal static double[] ProjectCutLine(double[] info,double[] inverse){
+            if(info==null || info.Length<35 || !info.All(Point.Finite) || info[0]!=1 ||
+                info[2]*7!=info.Length-28 || (info.Length-28)%7!=0)
+                throw new InvalidDataException("C45 无法唯一读取母视图的剖切线。");
+            var result=(double[])info.Clone();
+            for(int i=4;i<info.Length-25;i+=7){
+                var local=new double[6];
+                Array.Copy(info,i,local,0,6);
+                var points=LayeredCutCheck.SheetLine(local,inverse);
+                Array.Copy(points,0,result,i,6);
+            }
+            return result;
+        }
+
         internal static void CheckCutLine(double[] info,bool vertical,double at,double low,double high){
             const double tolerance=.001;
             if(info==null || info.Length<35 || !info.All(Point.Finite) || info[0]!=1 ||

@@ -115,6 +115,12 @@ namespace SWOffline {
             draft.Ready=true;
         }
 
+        internal static double[] CutLineOnSheet(IView parent){
+            var sketch=(ISketch)parent.GetSketch();
+            return ChannelSheet.ProjectCutLine(parent.GetSectionLineInfo2() as double[],
+                sketch.ModelToSketchTransform.IInverse().ArrayData as double[]);
+        }
+
         internal static ChannelSection.Face[] CheckChannelCut(IView section){
             var parent=section.GetBaseView() as IView;
             if(parent==null || !(section.GetSection() is IDrSection))
@@ -133,7 +139,7 @@ namespace SWOffline {
             if(Math.Abs(Math.Abs(cut[3*profile.SectionNormal+2])-1)>1e-7 ||
                 Math.Abs(section.ScaleDecimal-parent.ScaleDecimal)>1e-7)
                 throw new InvalidDataException("C45 剖视方向或比例已变化。");
-            ChannelSheet.CheckCutLine(parent.GetSectionLineInfo2() as double[],vertical,at,
+            ChannelSheet.CheckCutLine(CutLineOnSheet(parent),vertical,at,
                 vertical?box.Bottom:box.Left,vertical?box.Top:box.Right);
             return ChannelHatches.Verify(section,profile);
         }

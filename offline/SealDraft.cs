@@ -185,7 +185,7 @@ namespace SWOffline {
                 "J14 剖面标识已变化。");
             var box=new ViewEnvelope(views.Main);
             AxialSectionCheck.Verify(vertical,label,cut.ModelToViewTransform.ArrayData as double[],
-                views.Main.ScaleDecimal,cut.ScaleDecimal,views.Main.GetSectionLineInfo2() as double[],
+                views.Main.ScaleDecimal,cut.ScaleDecimal,CutLineOnSheet(views.Main),
                 at,vertical?box.Bottom:box.Left,vertical?box.Top:box.Right);
             var boxes=views.All.Select(v=>new ViewEnvelope(v).Box).ToArray();
             for(int i=0;i<boxes.Length;i++)
