@@ -11,6 +11,8 @@ namespace SWOffline {
                 case "圆心标记重复、脱离轨道或关联错误。":return "center-link";
                 case "内轨道选择失败。":return "center-select";
                 case "轨道圆心标记创建失败。":return "center-create";
+                case "圆心标记位置不可读。":return "center-position";
+                case "圆心标记成组或缺少注解。":return "center-group";
                 case "缺少关联轨道圆心标记。":return "center-missing";
                 case " X 圆心或起始端坐标关联不符。":return "x-ordinate";
                 case " Y 圆心或起始端坐标关联不符。":return "y-ordinate";

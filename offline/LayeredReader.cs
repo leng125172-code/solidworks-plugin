@@ -34,8 +34,9 @@ namespace SWOffline.Layout {
         // Inspect each entrance separately. A single ordinary rounded through
         // window keeps its ordinary workflow unless a hole needs axial sections.
         // The temporary stock difference below proves depth and wall geometry.
-        static bool WindowCandidate(IFace2[] faces,IFace2[] round,double[] min,double top,bool scheduled,out bool roundOpening,ArcSlotRoute arcSlots){
-            double bottom=min[2];
+        static bool WindowCandidate(IFace2[] faces,IFace2[] round,double[] min,double[] max,bool scheduled,out bool roundOpening,ArcSlotRoute arcSlots){
+            double bottom=min[2],top=max[2];
+            bool notch=false;
             var openings=new WindowEntrances();
             foreach(var face in faces.Where(Horizontal)){
                 if(!(face.GetLoops() is object[] loops))continue;
@@ -48,7 +49,27 @@ namespace SWOffline.Layout {
                         openings.ObserveRing(((double[])curves[0].CircleParams)[2],bottom,top,!loop.IsOuter());
                         continue;
                     }
-                    if(loop.IsOuter())continue;
+                    if(loop.IsOuter()){
+                        // A through U cut appears on the outer loops only.
+                        // Blind floors are not stock entrance planes.
+                        if(!notch && curves.Any(c=>c.IsCircle()) &&
+                            edges.All(e=>e.GetStartVertex()!=null && e.GetEndVertex()!=null)){
+                            double plane=Pos(edges[0].GetStartVertex())[2];
+                            if(Math.Abs(plane-bottom)<1e-9 || Math.Abs(plane-top)<1e-9){
+                                Point Local(double[] p)=>new Point((p[0]-min[0])*1000,(p[1]-min[1])*1000);
+                                Point A(IEdge e)=>Local(Pos(e.GetStartVertex()));
+                                Point B(IEdge e)=>Local(Pos(e.GetEndVertex()));
+                                var railsAtEdge=edges.Where((e,i)=>curves[i].IsLine()).Select(e=>new Edge(A(e),B(e))).ToArray();
+                                notch=edges.Where((e,i)=>curves[i].IsCircle()).Any(e=>{
+                                    var data=(double[])((ICurve)e.GetCurve()).CircleParams;
+                                    return data!=null && data.Length>=7 && WindowContour.AxialCylinder(data) &&
+                                        RightNotch.Candidate((max[0]-min[0])*1000,(max[1]-min[1])*1000,
+                                            railsAtEdge,A(e),B(e),Local(data),data[6]*1000);
+                                });
+                            }
+                        }
+                        continue;
+                    }
                     if(curves.Any(c=>!c.IsCircle() && !c.IsLine()))continue;
                     if(edges.Any(e=>e.GetStartVertex()==null))continue;
                     double z=Pos(edges[0].GetStartVertex())[2];
@@ -70,7 +91,7 @@ namespace SWOffline.Layout {
                 }
             }
             roundOpening=openings.HasRoundOpening;
-            return arcSlots.HasMouth || openings.Route(faces.Any(f=>((ISurface)f.GetSurface()).IsCone()),round.Select(f=>{
+            return notch || arcSlots.HasMouth || openings.Route(faces.Any(f=>((ISurface)f.GetSurface()).IsCone()),round.Select(f=>{
                 var c=(double[])((ISurface)f.GetSurface()).CylinderParams;
                 return (c[0]*1000,c[1]*1000,c[6]*1000);
             }),scheduled);
@@ -86,7 +107,7 @@ namespace SWOffline.Layout {
             min=Bounds(body,-1);max=Bounds(body,1);
             double bottom=min[2],top=max[2];
             arcSlots=new ArcSlotRoute();
-            bool window=WindowCandidate(faces,round,min,max[2],scheduled,out roundOpening,arcSlots);
+            bool window=WindowCandidate(faces,round,min,max,scheduled,out roundOpening,arcSlots);
             if(!window && !round.SelectMany(Edges).Any(e=>((ICurve)e.GetCurve()).IsCircle() &&
                 e.GetStartVertex()!=null && Pos(e.GetStartVertex())[2]>bottom+1e-9 &&
                 Pos(e.GetStartVertex())[2]<top-1e-9))return false;

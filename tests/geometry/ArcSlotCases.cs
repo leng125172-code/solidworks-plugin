@@ -34,6 +34,26 @@ internal static class ArcSlotCases {
     }
     internal static void Run(Action<bool,string> assert){
         var origin=new Point(75,60);
+        var target=new[]{.075,.060,0};
+        var unrelated=new[]{.060,.075,0};
+        foreach(int count in new[]{0,1}){
+            int calls=0;
+            var single=SlotCenterLocation.Find(false,count,i=>{calls++;return i==0?target:null;},origin,1e-5);
+            assert(single==SlotCenterLocation.Match.Single && calls==1,"single center mark uses native index zero");
+        }
+        assert(SlotCenterLocation.Find(true,2,i=>i==1?target:unrelated,origin,1e-5)==SlotCenterLocation.Match.Grouped,
+            "a non-first coincident group member blocks new center marks");
+        assert(SlotCenterLocation.Find(false,2,i=>target,origin,1e-5)==SlotCenterLocation.Match.Grouped,
+            "multiple marks never treated as an independent single mark");
+        assert(SlotCenterLocation.Find(true,2,i=>unrelated,origin,1e-5)==SlotCenterLocation.Match.Other,
+            "an unrelated complete center mark group is preserved");
+        foreach(var invalid in new[]{null,new[]{.075,.060},new[]{double.NaN,.060,0},new[]{.075,.060,double.PositiveInfinity}})
+            assert(SlotCenterLocation.Find(false,1,i=>invalid,origin,1e-5)==SlotCenterLocation.Match.Unreadable,
+                "unknown mark location cannot authorize inserting a duplicate");
+        assert(SlotCenterLocation.Find(true,0,i=>target,origin,1e-5)==SlotCenterLocation.Match.Unreadable,
+            "empty group rejected");
+        assert(SlotCenterLocation.Find(false,1,i=>new[]{.07500002,.06,0},origin,1e-5)==SlotCenterLocation.Match.Other,
+            "arc center retains original sheet tolerance");
         // Measured after STEP re-import and subtraction from the original stock.
         var rows=File.ReadLines(Path.Combine(AppContext.BaseDirectory,"arc-slot-fragments.csv"))
             .Skip(1).Select(line=>line.Split(',').Select(s=>double.Parse(s,CultureInfo.InvariantCulture)).ToArray()).ToArray();

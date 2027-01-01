@@ -27,6 +27,19 @@ internal static class LayeredPlateCases {
             }).Reverse().ToArray();
             return new Layer(low??section.Key.Low,high??section.Key.High,edges,width);
         }
+        // The real outer rim has no edge across the mouth. Route it only
+        // when both measured rails run all the way to the right stock edge.
+        var notchBoundary=Slice(3).Boundary;
+        var end=notchBoundary.Single(e=>e.Sweep!=0);
+        var rails=notchBoundary.Where(e=>e.Sweep==0 && e.A.X!=e.B.X).ToArray();
+        bool Enter(Edge[] segments,Point a,Point b)=>RightNotch.Candidate(width,height,segments,a,b,end.Center,5);
+        assert(Enter(rails,end.A,end.B) && Enter(rails.Select(e=>new Edge(e.B,e.A)).ToArray(),end.B,end.A),
+            "B03 routes from an exterior semicircle in either direction");
+        assert(!Enter(rails.Take(1).ToArray(),end.A,end.B) && !Enter(rails.Concat(rails).ToArray(),end.A,end.B),
+            "B03 rejects missing or duplicate wings");
+        assert(!Enter(rails,end.Center+new Point(-5,0),end.B) &&
+            !Enter(rails.Select(e=>new Edge(e.A,e.B-new Point(1,0))).ToArray(),end.A,end.B),
+            "a rounded corner and an internal slot do not trigger the exterior route");
         double Amount(Layer layer)=>layer.Area*(layer.High-layer.Low);
         Cut Single(Layer layer)=>new Cut(Amount(layer),new[]{layer});
         Cut[] Fixture(bool reverse){

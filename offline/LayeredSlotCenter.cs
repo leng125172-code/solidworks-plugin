@@ -35,9 +35,12 @@ namespace SWOffline.Layout {
                 var arcs=rims.Arc(span.First).Concat(rims.Arc(span.Second)).ToArray();
                 ICenterMark match=null;
                 for(var item=(ICenterMark)view.GetFirstCenterMark();item!=null;item=(ICenterMark)item.GetNext()){
+                    var at=SlotCenterLocation.Find(item.IsGrouped,item.GroupCount,
+                        i=>item.GetPosition(i) as double[],new Point(x*1000,y*1000),1e-4);
+                    Need(at!=SlotCenterLocation.Match.Unreadable,"中心标记位置不可读。");
+                    if(at==SlotCenterLocation.Match.Other)continue;
                     var ann=(IAnnotation)item.GetAnnotation();
-                    var p=ann?.GetPosition() as double[];
-                    if(p==null || p.Length<2 || !(Math.Abs(p[0]-x)<1e-7 && Math.Abs(p[1]-y)<1e-7))continue;
+                    Need(at==SlotCenterLocation.Match.Single && ann!=null,"中心标记成组或缺少注解。");
                     Need(match==null && !item.IsGrouped && !item.HasDetachCenterMark() && !ann.IsDangling(),
                         "中心标记重复、成组或悬空。");
                     var refs=ann.GetAttachedEntities3() as object[];

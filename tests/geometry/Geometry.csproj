@@ -52,6 +52,8 @@
     <Compile Include="../../offline/LayeredLocations.cs" />
     <Compile Include="../../offline/SlotFragments.cs" />
     <Compile Include="../../offline/ArcSlotProfile.cs" />
+    <Compile Include="../../offline/RightNotch.cs" />
+    <Compile Include="../../offline/SlotCenterLocation.cs" />
     <Compile Include="../../offline/ArcSlotProjection.cs" />
     <Compile Include="../../offline/ArcSlotRoute.cs" />
     <None Include="../../examples/arc-slot-fragments.csv" Link="arc-slot-fragments.csv" CopyToOutputDirectory="PreserveNewest" />

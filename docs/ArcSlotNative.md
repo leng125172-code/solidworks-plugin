@@ -56,3 +56,18 @@ SOLIDWORKS 2021 SP5.1，安装包与控制器源码均为 `c2dfd2fdd62e75cf161bb
 |插件 DLL|6e90116850361f8796ba147b7f4ccaa152bc744eff97543395d0252a7d592401|
 |自建零件|13f633a9b052b5f91535549066b16567a301f1b88e67e87b5697a67c6602fe29|
 |原始失败回执|1302acbc15b2d3d14dd9255bd9335a343664096b2d901c225e71f1e309e1b428|
+
+## 第 150 轮 · 已定位到圆心标记重建
+
+与第 149 轮相同的安装包和 DLL，控制器 `7c64cef2679f1170dc160cb33a80d9b570a18b13`，零件入口运行 `01558f5a398b493391c79f8d325c2066`。复核提示通过。S25 子项为 `center-missing`。插入调用返回非空，重建后没有找到能通过位置核对的轨道圆心标记。未交付，源件未变。控制器正常退出，零文档、退出码 0、无残留，应用事件正常。
+
+|证据|SHA-256|
+|---|---|
+|自建零件|786fb66286295f3ad881120f0c2282a32284888bb01926bc9624347e07852f56|
+|原始失败回执|55613f779f95c2f5e5c3c0815d3e49e47a9a8c3f278ae0f505ca7770a713d6cf|
+
+### 圆心读取改动
+
+[通用注解的坐标说明](https://help.solidworks.com/2022/english/api/sldworksapi/SOLIDWORKS.Interop.sldworks~SOLIDWORKS.Interop.sldworks.IAnnotation~GetPosition.html)未列出圆心标记。[圆心标记专用接口](https://help.solidworks.com/2024/English/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.ICenterMark~GetPosition.html)按索引读取。文档用于核对 API 语义，插件兼容性仍只以 2021 SP5.1 实测为准。
+
+圆弧槽和斜槽统一使用圆心标记坐标。仅位置一致还不能证明关联，仍需检查是否分组、悬空、重复，实际关联边是否属于同一个槽。若标记坐标不可读就中止，避免重复插入。离线检查不作为原生验收。

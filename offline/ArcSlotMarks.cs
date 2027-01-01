@@ -48,9 +48,12 @@ namespace SWOffline.Layout {
             ICenterMark Center(){
                 ICenterMark match=null;
                 for(var it=(ICenterMark)view.GetFirstCenterMark();it!=null;it=(ICenterMark)it.GetNext()){
+                    var at=SlotCenterLocation.Find(it.IsGrouped,it.GroupCount,
+                        i=>it.GetPosition(i) as double[],pivot,1e-5);
+                    Need(at!=SlotCenterLocation.Match.Unreadable,"圆心标记位置不可读。");
+                    if(at==SlotCenterLocation.Match.Other)continue;
                     var ann=(IAnnotation)it.GetAnnotation();
-                    var p=ann?.GetPosition() as double[];
-                    if(p==null || p.Length<2 || !(Math.Abs(p[0]*1000-pivot.X)<1e-5 && Math.Abs(p[1]*1000-pivot.Y)<1e-5))continue;
+                    Need(at==SlotCenterLocation.Match.Single && ann!=null,"圆心标记成组或缺少注解。");
                     var refs=ann.GetAttachedEntities3() as object[];
                     Need(match==null && !it.IsGrouped && !it.HasDetachCenterMark() && !ann.IsDangling() &&
                         refs!=null && refs.Length>0 && refs.All(e=>On(e,arcs.Inner) || On(e,arcs.Outer)),
