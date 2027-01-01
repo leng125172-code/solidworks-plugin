@@ -9,6 +9,25 @@ using Edge=SWOffline.Layout.WindowContour.Edge;
 
 namespace SWOffline {
     public sealed partial class DrawingTrial {
+        // R197: inspect only the two pinned files while the UI thread owns the dialog.
+        // Defer all COM calls until Return has dismissed the recognized product prompt.
+        bool ExistingBevelIssue(int pid,IntPtr frame,IntPtr dialog,string root,string folder,string source){
+            var fixtures=Path.Combine(root,"fixtures");
+            return facts.TryGetValue("entryPoint",out var entry) && entry=="SLDDRW" &&
+                facts.TryGetValue("difbevelDatumPrompt",out var datum) && datum=="verified" &&
+                facts.TryGetValue("difbevelRetained",out var guard) && guard=="unconfirmed-datum" &&
+                facts.TryGetValue("difbevelGeometry",out var geo) && geo=="verified" &&
+                !facts.ContainsKey("difbevelSavePrompt") &&
+                facts.TryGetValue("fixtureId",out var key) && Regex.IsMatch(key,@"\A[a-f0-9]{32}\z") &&
+                folder==Path.Combine(fixtures,key) &&
+                !new[]{root,fixtures}.Any(dir=>(File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0) &&
+                Bm02SourceOnly(folder,source,true) &&
+                facts.TryGetValue("partHash",out var part) && LayeredHash(Path.Combine(folder,"demo.SLDPRT"))==part &&
+                facts.TryGetValue("difbevelInputSha256",out var drawing) && LayeredHash(source)==drawing &&
+                CompoundWindows(pid,frame,dialog,true) &&
+                Bm02IssuePrompt(dialog,text=>SaveIssueTrial.Classify(text)=="generic-command-error");
+        }
+
         bool FinishCutFailure(int pid,IntPtr frame,IntPtr dialog,string root,string folder,string source,
                               string id,out string detail){
             detail=null;

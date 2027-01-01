@@ -107,6 +107,26 @@ namespace SWOffline {
                             Check(false,notch?"notchS01":"arcslotG53");
                         }
                     }
+                    if(control=="engdifbeveldrawing" && product!=null && caption=="继续调整" &&
+                       dialog!=IntPtr.Zero && i>=5 && FindButton(dialog,"返回")!=IntPtr.Zero &&
+                       ExistingBevelIssue(pid,frame,dialog,root,folder,source)){
+                        facts[plateId+"Issue"]="generic-command-error";
+                        if(FindReview(pid,title)==dialog && ExistingBevelIssue(pid,frame,dialog,root,folder,source)){
+                            ClickKnown("返回",dialog);
+                            if(CompoundWindows(pid,frame,IntPtr.Zero) && app.GetProcessID()==pid &&
+                               app.RevisionNumber()=="29.5.1" && (int)CadSession.ReadCommandInfo(app,"CanConfigure")==1 &&
+                               app.GetDocumentCount()==2 && ReferenceEquals(app.IActiveDoc2,original) &&
+                               original.GetPathName()==source && !original.GetSaveFlag() &&
+                               view.ReferencedDocument is IModelDoc2 model && !model.GetSaveFlag() &&
+                               model.GetPathName()==Path.Combine(folder,"demo.SLDPRT") &&
+                               Bm02SourceOnly(folder,source,true) && LayeredHash(source)==facts[plateId+"InputSha256"] &&
+                               LayeredHash(model.GetPathName())==facts["partHash"]){
+                                facts[plateId+"IssueReturned"]="verified";
+                                facts.Remove(plateId+"Retained");
+                            }
+                        }
+                        Check(false,plateId+"PreviewFailed");
+                    }
                     // A failed native cut can replace the expected preview with a
                     // single Return button. Only dismiss the exact diagnostic on
                     // this probe's untouched part. Never acknowledge an unknown modal.
