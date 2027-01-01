@@ -30,10 +30,10 @@ $json=Get-Content -LiteralPath "$base\result.json" -Raw -Encoding UTF8
 $original=$json | ConvertFrom-Json
 
 $review=$StepRun -ceq '640349ca1fcd45d4bc7364f40e1dddd0'
-$rejectedPdf=$StepRun -ceq 'c5d60fab976c4dca8c81db927605faa3'
+$rejectedPdf=$StepRun -cin 'c5d60fab976c4dca8c81db927605faa3','81e7b786e3d44d82b31810aee6e65113'
 $recovered=$StepRun -ceq 'ab9ed5c276454b549196fa1a427c3571'
 $blocked=$StepRun -cin 'ea4c44ff4ada400c88389a6074dfbc98','cb2d6d268df04fe8bcca6c1e8213ee60','edd34d5b600c47f588c2c1344235061d','f3db0f128e49410a99365e1321a81fe9','047ac9f3480d4c3a8c5ef1f2484e2856'
-$PreviousHash=if($StepRun -ceq 'ea4c44ff4ada400c88389a6074dfbc98'){'8ea81c67e6c3a14561b0bfd50a3bd30e5a4be4e031a9569d9a5c06e3199f5bd7'}elseif($StepRun -ceq 'cb2d6d268df04fe8bcca6c1e8213ee60'){'90233ad628c4b559a703356fe5754e0b55e682ce1a227f9529f45eea8e22f0a0'}elseif($StepRun -ceq 'edd34d5b600c47f588c2c1344235061d'){'1d66648cb28b3c77d91234ae272543e93ce5b034ffb6ea5409436a5e9fa7b671'}elseif($blocked){'4e7ed7f62c766788ee00491a2bcbf6772bfb2e191c66855127b8ad1c42edbf6f'}elseif($recovered){'4539c3d3b09ecd74ed1d92f3a08ae5cf2ca7ef000c7e5225383ae4ab1f9fbc7e'}elseif($rejectedPdf){'b6cf15ead190c1c5ff6c94ee058f2b0e1f12944221e7407d751fca3f90f53073'}elseif($review){'13d23ba85a79b30f28bd3f1a973f2bcf0d22578a0b43c639d08ee7a3e83f35d9'}else{'28655e3fe763eb133765c94fafd20bd465ea992f3d2d052f0ec6cb7410246b1c'}
+$PreviousHash=if($StepRun -ceq 'ea4c44ff4ada400c88389a6074dfbc98'){'8ea81c67e6c3a14561b0bfd50a3bd30e5a4be4e031a9569d9a5c06e3199f5bd7'}elseif($StepRun -ceq 'cb2d6d268df04fe8bcca6c1e8213ee60'){'90233ad628c4b559a703356fe5754e0b55e682ce1a227f9529f45eea8e22f0a0'}elseif($StepRun -ceq 'edd34d5b600c47f588c2c1344235061d'){'1d66648cb28b3c77d91234ae272543e93ce5b034ffb6ea5409436a5e9fa7b671'}elseif($blocked){'4e7ed7f62c766788ee00491a2bcbf6772bfb2e191c66855127b8ad1c42edbf6f'}elseif($recovered){'4539c3d3b09ecd74ed1d92f3a08ae5cf2ca7ef000c7e5225383ae4ab1f9fbc7e'}elseif($StepRun -ceq '81e7b786e3d44d82b31810aee6e65113'){'6d9ff7a729569ed24464500884b071a87449244d619e61675c58e8a77c37354b'}elseif($rejectedPdf){'b6cf15ead190c1c5ff6c94ee058f2b0e1f12944221e7407d751fca3f90f53073'}elseif($review){'13d23ba85a79b30f28bd3f1a973f2bcf0d22578a0b43c639d08ee7a3e83f35d9'}else{'28655e3fe763eb133765c94fafd20bd465ea992f3d2d052f0ec6cb7410246b1c'}
 Assert-NotchFailureExit $original
 function Reject([string]$Key,$Value,[switch]$Trial){
     $copy=$json | ConvertFrom-Json
@@ -53,6 +53,8 @@ Reject exitCode 1
 if($rejectedPdf){
     Reject status 'failed'
     Reject notchFilesVerified $false
+    Reject notchDelivery 'SLDDRW' -Trial
+    Reject notchReopened '0' -Trial
     Reject notchSavedReferences 'unknown' -Trial
     Reject notchDrawingSha256 ('0'*64) -Trial
     Reject notchPdfSha256 ('0'*64) -Trial

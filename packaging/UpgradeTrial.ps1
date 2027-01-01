@@ -594,6 +594,9 @@ function Assert-NotchFailureExit($Report) {
     $rejectedPdf=$StepRun -ceq 'c5d60fab976c4dca8c81db927605faa3' -and
         $PreviousHash -eq 'b6cf15ead190c1c5ff6c94ee058f2b0e1f12944221e7407d751fca3f90f53073' -and
         $PinnedNotchFailure -eq '8f0072c3e19905b8233ddc72f3652bfe792732ea865c8d671e28dd16272cc034'
+    $rejectedPdf=$rejectedPdf -or ($StepRun -ceq '81e7b786e3d44d82b31810aee6e65113' -and
+        $PreviousHash -eq '6d9ff7a729569ed24464500884b071a87449244d619e61675c58e8a77c37354b' -and
+        $PinnedNotchFailure -eq '46d4078efbff64a570c7dfb7d55dbfad722359a4bb82f223f0d8b06b83f883a2')
     $expectedStatus=if($rejectedPdf){'passed'}else{'failed'}
     $recovered=$StepRun -ceq 'ab9ed5c276454b549196fa1a427c3571' -and
         $PreviousHash -eq '4539c3d3b09ecd74ed1d92f3a08ae5cf2ca7ef000c7e5225383ae4ab1f9fbc7e' -and

@@ -44,6 +44,7 @@ NON_RELEASE_RUNS={
     'dcd4c764088a4f6da3464cf0e7e24527',
     '640349ca1fcd45d4bc7364f40e1dddd0',
     'c5d60fab976c4dca8c81db927605faa3',
+    '81e7b786e3d44d82b31810aee6e65113',
     'ab9ed5c276454b549196fa1a427c3571',
     'f3db0f128e49410a99365e1321a81fe9',
     '047ac9f3480d4c3a8c5ef1f2484e2856',
@@ -79,6 +80,12 @@ NON_RELEASE_HASHES={
     '8e0bf0ac70c821c11a72932965df85797f8b98943ee33370ddd18a63cd45999e',
     '829f7ffd54e39053c13d80c9f0661b22d12467b7c9b15cbaa2b997aa7996b973',
     '2a28f0bb98001a5be08d22fd97a31198387112c1d086de2a90d8e1d06872be79',
+    # R176: rejected by host PDF inspection. Guest receipt, controller
+    # receipt with probeCleanup, linked drawing and PDF are all non-release.
+    '46d4078efbff64a570c7dfb7d55dbfad722359a4bb82f223f0d8b06b83f883a2',
+    '318ee21814dcdc196b752ba5f21a20013495a919cd3d9e4f0c21e345d9052a47',
+    'ad4c9cca2a335e2d525f5ef3f34cca6d505e9e8f351f86f74883e0b89e6fc825',
+    '512a18bdfd2af27cdf4338cdee832116600268d18f85ef980ae135b375659fc6',
     # R169: native session clean, original notch PDF rejected.
     '8f0072c3e19905b8233ddc72f3652bfe792732ea865c8d671e28dd16272cc034',
     '233b9a4475ab468b196efc493c4accd61c5e8d5c5a195cc2560773e21354d1c7',
@@ -146,7 +153,8 @@ def check_origin(record,where):
     # Only inspect provenance. Expected results and comparison notes may
     # legitimately cite the reference sheet or discuss a rejected preview.
     for field in ('证据版本','测试证据','运行编号','证据文件','模式','mode','scope','runId',
-                  '证据SHA256','PDF_SHA256','log','h13PreviewSha256','h13PilotSha256'):
+                  '证据SHA256','PDF_SHA256','SLDDRW_SHA256','notchDrawingSha256','notchPdfSha256',
+                  'guestSha256','log','h13PreviewSha256','h13PilotSha256'):
         value=record.get(field)
         if not isinstance(value,str):
             continue
