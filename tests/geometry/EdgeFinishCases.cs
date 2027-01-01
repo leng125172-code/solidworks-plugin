@@ -32,6 +32,16 @@ internal static class EdgeFinishCases {
         convex[3]=new Edge(new(6,16),new(0,10),new(6,10),Math.PI/2,new(1.7573593128807161,14.242640687119286));
         var concave=Outline(new(0,0),new(40,0),new(40,28),new(20,28),new(20,21),new(15,16),new(0,16));
         concave[4]=new Edge(new(20,21),new(15,16),new(15,21),Math.PI/2,new(18.535533905932738,17.464466094067262));
+        foreach(var e in new[]{convex[3],concave[4],eq[3],ne[3]}){
+            var pick=EdgeFinishProfile.Pick(e);
+            var reverse=EdgeFinishProfile.Pick(new Edge(e.B,e.A,e.Center,e.Sweep,e.Mid));
+            double D(Point pt)=>(pt-e.Center).Dot(pt-e.Center);
+            assert((pick-reverse).Dot(pick-reverse)<1e-12,"section pick survives reversed endpoints");
+            if(e.Sweep==0)assert(Math.Abs((pick-e.A).Dot(pick-e.A)-(pick-e.B).Dot(pick-e.B))<1e-12,
+                "chamfer picked inside the span");
+            else assert(Math.Abs(D(pick)-D(e.A))<1e-9 && D(pick)>D((e.A+e.B)*.5),
+                "section fillet pick is on the arc rather than chord");
+        }
         void Check(EdgeFinishProfile p,string record,double area,Edge[] edges){
             p.Bind("A",record);
             foreach(var bad in new[]{null,"",record.Replace("V1","V2"),record.Replace("R3",""),record.Replace("R3","-"),

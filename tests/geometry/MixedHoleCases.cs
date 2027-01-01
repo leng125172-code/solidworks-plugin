@@ -345,6 +345,15 @@ internal static class MixedHoleCases {
                         double stock=bottom?0:20,apex=stock+(bottom?1:-1)*2.957074;
                         Footprint LabelAt(Point p)=>new Footprint(p,7,5.1,horizontal?Math.PI/2:0);
                         var web=axis.WebLabels(rail,stock,bottom);
+                        var mouth=bottom?0:16;
+                        var floor=bottom?10:6;
+                        var extension=axis.EdgeWebLabels(rail,mouth,floor,16);
+                        assert(extension.Length==3 && extension.SequenceEqual(axis.EdgeWebLabels(rail,floor,mouth,16)) &&
+                            extension.All(p=>axis.ClearsDepthLevels(LabelAt(p),mouth,floor,.75)) &&
+                            Math.Abs((extension[0]-axis.Paper(rail,mouth)).Dot(axis.Paper(rail,mouth)-axis.Paper(rail,floor))-
+                                100*scale)<1e-6,"R3 reference moved outward by ten paper mm on the true stock side");
+                        assert(axis.EdgeWebLabels(rail,4,12,16).Length==0 &&
+                            axis.EdgeWebLabels(rail,0,16,16).Length==0,"no single stock end for opposed or through walls");
                         assert(!axis.ClearsDepthLevels(LabelAt(axis.Paper(rail,(apex+stock)/2)),stock,apex,.75) &&
                             !axis.ClearsDepthLevels(LabelAt(axis.Paper(rail,apex)),stock,apex,.75) &&
                             web.All(p=>axis.ClearsDepthLevels(LabelAt(p),stock,apex,.75)),

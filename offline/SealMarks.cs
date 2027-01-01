@@ -10,7 +10,8 @@ namespace SWOffline.Layout {
         static void Need(bool ok,string reason){
             if(!ok)throw new InvalidDataException("J15 "+reason);
         }
-        internal static void Measure(IModelDoc2 doc,PlateViews views,bool create,IView view,IEdge[] target,double value,double x,double y,bool diameter,bool horizontal=false){
+        internal static void Measure(IModelDoc2 doc,PlateViews views,bool create,IView view,IEdge[] target,double value,double x,double y,bool diameter,bool horizontal=false,
+            Func<object[],bool> selectSection=null){
             bool Same(IDisplayDimension d){
                 var refs=((IAnnotation)d.GetAnnotation()).GetAttachedEntities3() as object[];
                 return refs!=null && refs.Length==target.Length &&
@@ -27,7 +28,8 @@ namespace SWOffline.Layout {
             if(old.Length==0 && create){
                 doc.ClearSelection2(true);
                 try{
-                    for(int j=0;j<target.Length;j++)Need(view.SelectEntity(target[j],j>0),error);
+                    if(selectSection!=null)Need(selectSection(target),error);
+                    else for(int j=0;j<target.Length;j++)Need(view.SelectEntity(target[j],j>0),error);
                     var added=(IDisplayDimension)(diameter?doc.AddDiameterDimension2(x*.001,y*.001,0):
                         horizontal?doc.AddHorizontalDimension2(x*.001,y*.001,0):doc.AddVerticalDimension2(x*.001,y*.001,0));
                     Need(added!=null && Same(added),error);

@@ -16,6 +16,8 @@ namespace SWOffline.Layout {
         internal double Height=>Thickness+Lift;
         internal string Name=>Inner?"内圆角":!Chamfer?"外圆角":Mode=="LEGS"?"双距离倒角":"距离角度倒角";
         internal double Degrees=>Math.Atan2(Mode=="ANGLE_Z"?Run:Rise,Mode=="ANGLE_Z"?Rise:Run)*180/Math.PI;
+        // The midpoint of a chord lies off the actual fillet.
+        internal static Point Pick(Edge edge)=>edge.Sweep==0?(edge.A+edge.B)*.5:edge.Mid;
         internal int ReferenceIndex{
             get{
                 Need(Mode=="ANGLE_Y" || Mode=="ANGLE_Z","未指定角度参考边。");

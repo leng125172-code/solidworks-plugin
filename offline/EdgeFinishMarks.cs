@@ -38,9 +38,21 @@ namespace SWOffline.Layout {
                 var edges=((object[])face.GetEdges()).Cast<IEdge>().ToArray();
                 return p.Match(face.GetArea()*1e6,edges.Select(Trim).ToArray()).Select(i=>edges[i]).ToArray();
             }
+            bool Same(object a,object other){
+                if(a is IEdge e && other is IEdge r)return Trim(e).Same(Trim(r));
+                if(!(a is IVertex) || !(other is IVertex))return false;
+                var d=At(a)-At(other);
+                return d.Dot(d)<1e-12;
+            }
+            Point Pick(object entity){
+                var point=entity is IEdge edge?EdgeFinishProfile.Pick(Trim(edge)):At(entity);
+                return new Point(X(point.Y),Y(point.X));
+            }
+            bool Select(object[] refs)=>SectionWitnessSelection.Select(doc,cut,refs,
+                i=>Pick(refs[i]),(i,other)=>Same(refs[i],other));
             void Dimension(int i,int j,double value,double x,double y,bool horizontal){
                 var edges=Read();
-                SealMarks.Measure(doc,views,create,cut,new[]{edges[i],edges[j]},value,x,y,false,horizontal);
+                SealMarks.Measure(doc,views,create,cut,new[]{edges[i],edges[j]},value,x,y,false,horizontal,Select);
             }
             var front=new ViewEnvelope(views.Main);
             var rim=new LayeredRims(views.Main,min,p.Height);
@@ -64,12 +76,6 @@ namespace SWOffline.Layout {
                     new object[]{corner.GetStartVertex(),corner.GetEndVertex()};
                 int type=(int)(radial?swDimensionType_e.swRadialDimension:angle?swDimensionType_e.swAngularDimension:
                     horizontal?swDimensionType_e.swHorLinearDimension:swDimensionType_e.swVertLinearDimension);
-                bool Same(object a,object other){
-                    if(a is IEdge e && other is IEdge r)return Trim(e).Same(Trim(r));
-                    if(!(a is IVertex) || !(other is IVertex))return false;
-                    var d=At(a)-At(other);
-                    return d.Dot(d)<1e-12;
-                }
                 bool Matches(IDisplayDimension d){
                     var attached=((IAnnotation)d.GetAnnotation()).GetAttachedEntities3() as object[];
                     return d.Type2==type && attached!=null && attached.Length==refs.Length &&
@@ -79,7 +85,7 @@ namespace SWOffline.Layout {
                 if(old.Length==0 && create){
                     doc.ClearSelection2(true);
                     try{
-                        for(int i=0;i<refs.Length;i++)Need(cut.SelectEntity(refs[i],i>0),"无法选择剖面修边引用。");
+                        Need(Select(refs),"无法选择剖面修边引用。");
                         var mark=(IDisplayDimension)(radial?doc.AddRadialDimension2(x*.001,y*.001,0):
                             angle?doc.AddDimension2(x*.001,y*.001,0):horizontal?doc.AddHorizontalDimension2(x*.001,y*.001,0):
                             doc.AddVerticalDimension2(x*.001,y*.001,0));

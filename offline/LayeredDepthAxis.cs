@@ -43,6 +43,13 @@ namespace SWOffline.Layout {
         // from the external arrowheads. Offsets are paper millimetres.
         internal Point[] WebLabels(double rail,double stock,bool bottom)=>
             new[]{10d,14,6}.Select(mm=>Paper(rail,stock+(bottom?-mm:mm)/scale)).ToArray();
+        // A web between opposed pockets has no exterior witness. Do not
+        // extend it to a fictitious face or through the opposite pocket.
+        internal Point[] EdgeWebLabels(double rail,double a,double b,double thickness){
+            bool bottom=Math.Abs(Math.Min(a,b))<1e-6;
+            bool top=Math.Abs(Math.Max(a,b)-thickness)<1e-6;
+            return bottom==top?Array.Empty<Point>():WebLabels(rail,bottom?0:thickness,bottom);
+        }
         internal Point Paper(double offset,double level)=>start+Along*offset+vertical*(level*scale);
         // Hatch endpoints are local model millimetres, unlike placement lanes.
         internal Point EdgeMidpoint(Point[] ends){

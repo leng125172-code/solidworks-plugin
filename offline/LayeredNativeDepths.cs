@@ -58,35 +58,10 @@ namespace SWOffline.Layout {
                     .Select(d=>new Mark(d,DisplayReader.Read(d))).ToArray();
                 doc.ClearSelection2(true);
                 try{
-                    if(!v.SelectEntity(first.Entity,false) || !v.SelectEntity(second.Entity,true)){
-                        // Generated section edges are sometimes available only through
-                        // a sheet pick. Never combine a partial selection with a retry.
-                        doc.ClearSelection2(true);
-                        Need(((IDrawingDoc)doc).ActivateView(v.Name),where+" 无法激活剖视图。");
-                        doc.ClearSelection2(true);
-                        var mgr=(ISelectionMgr)doc.SelectionManager;
-                        var pair=new[]{a,b};
-                        for(int i=0;i<pair.Length;i++){
-                            var mid=axis.EdgeMidpoint(pair[i]);
-                            Need(doc.Extension.SelectByID2("","EDGE",mid.X*.001,mid.Y*.001,0,i!=0,0,null,0),
-                                where+" 无法在图纸上选择第 "+(i+1)+" 条剖面边。");
-                            int count=mgr.GetSelectedObjectCount2(-1);
-                            if(count==i+2){
-                                // A paper pick may also select its owning drawing view.
-                                for(int j=1;j<=count;j++){
-                                    if(mgr.GetSelectedObject6(j,-1) is IView parent && parent.Name==v.Name){
-                                        mgr.DeSelect2(j,-1);
-                                        break;
-                                    }
-                                }
-                            }
-                            Need(mgr.GetSelectedObjectCount2(-1)==i+1,where+" 选中剖面边的数量不符。");
-                            for(int j=0;j<=i;j++)
-                                Need(mgr.GetSelectedObjectsDrawingView2(j+1,-1) is IView selected && selected.Name==v.Name &&
-                                    mgr.GetSelectedObject6(j+1,-1) is IEdge edge && Match(edge,pair[j]),
-                                    where+" 第 "+(j+1)+" 条剖面边的视图或端点不符。");
-                        }
-                    }
+                    var pair=new[]{a,b};
+                    Need(SectionWitnessSelection.Select(doc,v,new object[]{first.Entity,second.Entity},
+                        i=>axis.EdgeMidpoint(pair[i]),(i,other)=>other is IEdge edge && Match(edge,pair[i])),
+                        where+" 无法确认同一剖视图中两条指定的剖面边。");
                     var mark=(IDisplayDimension)(horizontal?
                         doc.AddHorizontalDimension2(point.X*.001,point.Y*.001,0):
                         doc.AddVerticalDimension2(point.X*.001,point.Y*.001,0));
@@ -96,7 +71,9 @@ namespace SWOffline.Layout {
                     doc.ForceRebuild3(false);
                     Need(Targets(mark) && Correct(mark),where+" 生成后的尺寸或参考标识不符。");
                     var offsets=candidates.Skip(1).Select(t=>t-candidates[0]).ToArray();
-                    if(!LayeredMarks.Arrange(doc,mark,fixedMarks,others,zones,gap,axis.Along,offsets,owner))warnings++;
+                    var ends=item.Role=="web"?axis.EdgeWebLabels(candidates[0],a[0].Y,b[0].Y,plate.Thickness):null;
+                    if(!LayeredMarks.Arrange(doc,mark,fixedMarks,others,zones,gap,axis.Along,offsets,owner,
+                        endLabels:ends))warnings++;
                     Need(Targets(mark) && Correct(mark),where+" 移位后尺寸或关联不符。");
                 }finally{doc.ClearSelection2(true);}
                 rims=LayeredHatches.Verify(v,cut,plate.Thickness,origin);
