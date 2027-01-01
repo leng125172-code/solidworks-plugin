@@ -12,13 +12,15 @@ param(
     [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedPdfFailure,
     [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedNotchFailure,
     [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedNotchDrawing,
-    [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedR3Recovery
+    [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedR3Recovery,
+    [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedChannelReceipt
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 if(($PinnedCompoundReceipt -or $PinnedCompoundFacts) -and !$PinnedBM02Hash){
     throw 'Compound exit requires a BM02 source hash'
 }
+if($PinnedChannelReceipt -and ($PinnedR3Recovery -or $PinnedNotchDrawing -or $PinnedNotchFailure -or $PinnedPdfFailure -or $PinnedArcReceipt -or $PinnedBM02Hash -or $PinnedH13Hash -or $PinnedH07Hash -or $PinnedCompoundReceipt -or $PinnedCompoundFacts)){throw 'Mixed channel handoff'}
 if($PinnedR3Recovery -and ($PinnedNotchDrawing -or $PinnedNotchFailure -or $PinnedPdfFailure -or $PinnedArcReceipt -or $PinnedBM02Hash -or $PinnedH13Hash -or $PinnedH07Hash)){throw 'Mixed R3 recovery handoff'}
 if($PinnedNotchDrawing -and ($PinnedNotchFailure -or $PinnedPdfFailure -or $PinnedArcReceipt -or $PinnedBM02Hash -or $PinnedH13Hash -or $PinnedH07Hash)){throw 'Mixed notch drawing handoff'}
 if($PinnedNotchFailure -and ($PinnedPdfFailure -or $PinnedArcReceipt -or $PinnedBM02Hash -or $PinnedH13Hash -or $PinnedH07Hash)){throw 'Mixed notch failure handoff'}
@@ -1099,6 +1101,134 @@ function Assert-R3Recovery($Report) {
         throw 'Unsafe R3 recovery'
     }
 }
+# Verify the native handoff only. A failed host PDF check remains a failure.
+function Assert-ChannelFacts($Report) {
+    if($Report.mode -isnot [string] -or $Report.mode -cnotmatch '^eng(deepchannel|crosschannel)(part|drawing)\z'){
+        throw 'Unexpected channel mode'
+    }
+    $id=$Matches[1]; $drawing=$Matches[2] -ceq 'drawing'; $cross=$id -ceq 'crosschannel'
+    $flag=$id+'FilesVerified'
+    $strings=@{runId=$StepRun;status='passed';phase='done';revision='29.5.1'
+        inputPolicy='dedicated-win10';closeMethod='WM_CLOSE';eventCheck='clear'}
+    foreach($k in $strings.Keys){
+        if($Report.$k -isnot [string] -or $Report.$k -cne $strings[$k]){throw "Unexpected channel $k"}
+    }
+    $yes='loaded','unloaded','closed','installModule','frameReady','exitRequested','exitOk',$flag
+    foreach($k in ($yes+@('preloaded','moduleBeforeLoad','errorReport'))){
+        if($Report.$k -isnot [bool] -or $Report.$k -ne ($k -cin $yes)){throw "Unexpected channel $k"}
+    }
+    foreach($k in 'monitorsBefore','loadCode','beforeUnload','unloadCode','beforeClose','exitCode','remaining'){
+        if(($Report.$k -isnot [int] -and $Report.$k -isnot [long]) -or $Report.$k -ne 0){throw "Unsafe channel $k"}
+    }
+    foreach($k in 'probeHash','engineerHash','templateHash'){
+        if($Report.$k -isnot [string] -or $Report.$k -cnotmatch '^(?!0{64})[0-9A-F]{64}\z'){throw "Invalid channel $k"}
+    }
+    if($StepRun -cnotmatch '^(?!0{32})[a-f0-9]{32}\z' -or !$Report.detachedAt -or $Report.probeHash -eq $Report.engineerHash -or
+       $Report.process -lt 1 -or $Report.session -lt 1 -or $Report.monitorSamples.Count -lt 3 -or
+       $Report.monitorCorePercent -lt 0 -or $Report.monitorCorePercent -ge 50 -or
+       $Report.observationSeconds -lt 10 -or $null -ne $Report.monitorDuringClose -or
+       $Report.monitorPids -isnot [array] -or $Report.monitorPids.Count -or
+       $Report.remainingPids -isnot [array] -or $Report.remainingPids.Count -or
+       $Report.commandIds -isnot [string] -or $Report.commandIds -cnotmatch '^[1-9][0-9]*(,[1-9][0-9]*){2}\z' -or
+       @($Report.PSObject.Properties.Name | Where-Object {$_ -cne $flag -and
+           $_ -match '(FilesVerified$|^(failedAt|line|hresult|inputChanged|beforeRegister|registerRequestedAt|registeredAt|closeError|timeout|draftDiscard|deliveryBlocked|deepchannel|crosschannel))'}).Count){
+        throw 'Unsafe channel session'
+    }
+    $t=$Report.trial
+    $scale=$t.($id+'WorkScale')
+    $paper=$t.($id+'SheetMm')
+    if($t.fixtureId -isnot [string] -or $t.fixtureId -cnotmatch '^(?!0{32})[a-f0-9]{32}\z' -or $t.fixtureId -ceq $StepRun -or
+       $scale -isnot [string] -or $scale -cnotmatch '^[1-9][0-9]*:[1-9][0-9]*\z' -or $paper -cnotin '210x297','420x297'){
+        throw 'Unexpected channel specimen'
+    }
+    $views=if($cross){'5'}else{'4'}
+    $facts=@{stage='passed';entryPoint='SLDPRT';draftPair='saved';commandIds=$Report.commandIds;fixtureId=$t.fixtureId}
+    $facts.channelModel=if($cross){'P06'}else{'P05'}
+    $shared=@{Geometry='verified';Design='plain-through';SheetMm=$paper;DatumPrompt='verified';SavePrompt='verified'
+        ReviewButton='available';Reopened=$views;Source='unchanged';Formats='default';Delivery='SLDDRW+PDF'}
+    $hashKeys=@('partHash',($id+'PdfSha256'),($id+'DrawingSha256'))
+    if($drawing){
+        $facts.entryPoint='SLDDRW'
+        $shared.Input='unchanged';$shared.Initial='1/0/0';$shared.KeptWidth='66';$shared.Repeat='unchanged'
+        $shared.OpenLock=$t.($id+'OpenLock')
+        if($shared.OpenLock -cnotin 'present','absent'){throw 'Channel reopen check absent'}
+        $hashKeys+=($id+'InputSha256')
+    }
+    foreach($suffix in $shared.Keys){$facts[$id+$suffix]=$shared[$suffix]}
+    foreach($phase in 'Work','Saved'){
+        $prefix=$id+$phase
+        $facts[$prefix+'Views']=$views
+        $facts[$prefix+'Scale']=$scale
+        $facts[$prefix+'Marks']='66/40/16/'+[char]216+'4/8/20'
+        if($cross){$facts[$prefix+'Marks']+='/'+[char]216+'6/33/8'}
+        $facts[$prefix+'Section']=if($cross){'A/4'}else{'A/2'}
+        $facts[$prefix+'SectionPlane']=if($cross){'XY'}else{'XZ'}
+        $facts[$prefix+'AreasMm2']=if($cross){'540,540,540,540'}else{'396,396'}
+        $facts[$prefix+'Cut']='axis'
+        $facts[$prefix+'Entry']=if($cross){'X+/Y+'}else{'X+'}
+        $facts[$prefix+'References']='verified'
+    }
+    $seen=@{}
+    foreach($k in $hashKeys){
+        $v=$t.$k
+        if($v -isnot [string] -or $v -cnotmatch '^(?!0{64})[0-9a-f]{64}\z' -or $seen.ContainsKey($v)){throw 'Invalid channel file digest'}
+        $seen[$v]=$true
+        $facts[$k]=$v
+    }
+    if(@($t.PSObject.Properties.Name).Count -ne $facts.Count){throw 'Unexpected channel evidence'}
+    foreach($k in $facts.Keys){
+        if($k -cnotin $t.PSObject.Properties.Name -or $t.$k -isnot [string] -or $t.$k -cne $facts[$k]){throw "Unexpected channel fact $k"}
+    }
+}
+function Assert-ChannelExit($Report) {
+    Assert-Quiet
+    foreach($dir in @($base,"$base\fixtures",$install,$evidenceRoot)){Assert-Plain $dir}
+    $file="$base\result.json"
+    $controller="$evidenceRoot\output.log"
+    Assert-Plain $controller
+    $out=Get-Content -Raw -LiteralPath $controller -Encoding UTF8 | ConvertFrom-Json
+    if($out.probeCleanup -isnot [bool] -or !$out.probeCleanup){throw 'Channel probe cleanup missing'}
+    $out.PSObject.Properties.Remove('probeCleanup')
+    $json=ConvertTo-Json -InputObject $Report -Compress -Depth 12
+    if((Digest $file) -ne $PinnedChannelReceipt -or
+       (ConvertTo-Json -InputObject (Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json) -Compress -Depth 12) -cne $json -or
+       (ConvertTo-Json -InputObject $out -Compress -Depth 12) -cne $json){throw 'Changed channel receipt'}
+    Assert-ChannelFacts $Report
+    $t=$Report.trial
+    $id=if($Report.mode.StartsWith('engcross')){'crosschannel'}else{'deepchannel'}
+    $drawing=$Report.mode.EndsWith('drawing')
+    $fixture="$base\fixtures\$($t.fixtureId)"
+    $leaf='demo-'+[char]0x590D+[char]0x6838
+    $folder="$fixture\$leaf"
+    Assert-Plain $fixture
+    Assert-Plain $folder
+    $files=@{"$fixture\demo.SLDPRT"=$t.partHash}
+    if($drawing){$files["$fixture\demo.SLDDRW"]=$t.($id+'InputSha256')}
+    if(@(Get-ChildItem -LiteralPath $fixture -Force).Count -ne ($files.Count+1) -or
+       @(Get-ChildItem -LiteralPath $folder -Force).Count -ne 2){throw 'Unexpected channel outputs'}
+    $files["$folder\$leaf.pdf"]=$t.($id+'PdfSha256')
+    $files["$folder\$leaf.SLDDRW"]=$t.($id+'DrawingSha256')
+    $files["$install\SWPlateAssistant.dll"]=$Report.engineerHash
+    $files["$install\templates.json"]=$Report.templateHash
+    foreach($path in $files.Keys){
+        if((Digest $path) -ne $files[$path] -or (Get-Item -LiteralPath $path).Length -le 0){throw 'Changed channel file'}
+    }
+    # Inspect the pinned archive without extracting or running its contents.
+    $zip="$evidenceRoot\previous.zip"
+    if((Digest $zip) -ne $PreviousHash){throw 'Channel previous archive mismatch'}
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive=[IO.Compression.ZipFile]::OpenRead($zip)
+    try{
+        foreach($name in 'SWPlateAssistant.dll','templates.json'){
+            $entries=@($archive.Entries | Where-Object FullName -eq $name)
+            if($entries.Count -ne 1 -or $entries[0].FullName -cne $name){throw 'Unexpected channel archive entries'}
+            $stream=$entries[0].Open()
+            try{
+                if((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $files["$install\$name"]){throw 'Channel archive payload mismatch'}
+            }finally{$stream.Dispose()}
+        }
+    }finally{$archive.Dispose()}
+}
 function Assert-ArcExit($Report) {
     $t=$Report.trial
     Assert-Quiet
@@ -1192,7 +1322,7 @@ function Assert-ArcExit($Report) {
     }
 }
 Assert-Quiet
-if($PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure -or $PinnedNotchDrawing -or $PinnedR3Recovery){
+if($PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure -or $PinnedNotchDrawing -or $PinnedR3Recovery -or $PinnedChannelReceipt){
     Assert-Plain $base
     Assert-Plain "$base\result.json"
 }
@@ -1206,7 +1336,7 @@ if($PinnedR3Recovery){
 $recovered170=$StepRun -ceq 'ab9ed5c276454b549196fa1a427c3571' -and $PinnedNotchFailure
 if($r.runId -ne $StepRun -or $r.phase -ne 'done' -or (!$retained139 -and !$recovered170 -and !$recoveredR3 -and $r.exitCode -ne 0) -or
    $r.eventCheck -ne 'clear'){throw 'Previous desktop session not complete'}
-if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure -or $PinnedNotchDrawing -or $PinnedR3Recovery){
+if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure -or $PinnedNotchDrawing -or $PinnedR3Recovery -or $PinnedChannelReceipt){
     # Only the clean exit of the last session matters for upgrade safety.
     # A retired menu run is never evidence of a successful H13 delivery.
     # task.ps1 attaches probeCleanup to stdout after result.json is finalized.
@@ -1217,7 +1347,9 @@ if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -
         if(Test-Path -LiteralPath $key){throw 'Unexpected probe registration'}
     }
 }
-if($PinnedR3Recovery){
+if($PinnedChannelReceipt){
+    Assert-ChannelExit $r
+}elseif($PinnedR3Recovery){
     Assert-R3Recovery $r
 }elseif($PinnedNotchDrawing){
     Assert-NotchDrawingExit $r
@@ -1294,7 +1426,7 @@ foreach($version in 'current','previous'){
 if($PinnedH07Hash -and (Digest "$PSScriptRoot\previous\SWPlateAssistant.dll") -ne $r.engineerHash){
     throw 'Previous package does not match the H07 installed build'
 }
-if(($PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure -or $PinnedNotchDrawing -or $PinnedR3Recovery) -and ((Digest "$PSScriptRoot\previous\SWPlateAssistant.dll") -ne $r.engineerHash -or
+if(($PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure -or $PinnedNotchDrawing -or $PinnedR3Recovery -or $PinnedChannelReceipt) -and ((Digest "$PSScriptRoot\previous\SWPlateAssistant.dll") -ne $r.engineerHash -or
                         (Digest "$PSScriptRoot\previous\templates.json") -ne $r.templateHash)){
     throw 'Previous package does not match the installed build'
 }
@@ -1304,6 +1436,7 @@ if($PinnedPdfFailure){Assert-PdfFailureExit $r}
 if($PinnedNotchFailure){Assert-NotchFailureExit $r}
 if($PinnedNotchDrawing){Assert-NotchDrawingExit $r}
 if($PinnedR3Recovery){Assert-R3Recovery $r}
+if($PinnedChannelReceipt){Assert-ChannelExit $r}
 if($retained139){
     Assert-Retained139 $r
     if(Get-ScheduledTask -ErrorAction Stop | Where-Object TaskName -like 'swpa-r139-*'){

@@ -99,11 +99,12 @@ namespace SWOffline.Layout {
                 Dimension(fresh,doc,view,new[]{rim},pass.Diameter,outline.Right+7,outline.Top+24,true,create,record==null?"":"贯穿 "+record.Split('|')[5+pass.Axis].Substring(0,2)+"端");
                 int u=pass.Axis==0?2:0,v=pass.Axis==0?1:2;
                 var m=mouths[0].Center;
+                var mid=ChannelSheet.LocationText(p,mouths[0],(double[])view.ModelToViewTransform.ArrayData,view.ScaleDecimal);
                 Dimension(fresh,doc,view,new[]{Boundary(visible,v,u,p.Min[u],p,entry),rim},m[u]-p.Min[u],
-                    (outline.Left+outline.Right)/2,outline.Bottom-11,true,create);
+                    mid.X,outline.Bottom-11,true,create);
                 // Equal values in independent directions need distinct references.
                 Dimension(fresh,doc,view,new[]{Boundary(visible,u,v,p.Min[v],p,entry),rim},m[v]-p.Min[v],
-                    outline.Left-10,(outline.Bottom+outline.Top)/2,false,create);
+                    outline.Left-10,mid.Y,false,create);
             }
             return fresh;
         }
@@ -114,7 +115,7 @@ namespace SWOffline.Layout {
             internal bool Diameter,Horizontal;
 
             // Sheet millimetres. Swing a diameter leader clear of the thickness
-            // dimension first. Linear text can slide along its own rail only.
+            // dimension first. Move a linear dimension perpendicular to its span to keep text centred.
             internal IEnumerable<Point> Options(double[] origin,ViewEnvelope owner){
                 if(Diameter){
                     yield return new Point(owner.Right+15,owner.Top+8);
@@ -124,7 +125,7 @@ namespace SWOffline.Layout {
                     yield return new Point(owner.Right+21,(owner.Top+owner.Bottom)/2+10);
                 }else{
                     var start=new Point(origin[0]*1000,origin[1]*1000);
-                    var axis=Horizontal?new Point(1,0):new Point(0,1);
+                    var axis=Horizontal?new Point(0,1):new Point(1,0);
                     foreach(double d in new[]{-6d,6,-10,10})yield return start+axis*d;
                 }
             }

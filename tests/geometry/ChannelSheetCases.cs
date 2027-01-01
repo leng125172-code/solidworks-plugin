@@ -128,6 +128,17 @@ internal static class ChannelSheetCases {
         assert(ChannelSheet.CutCoordinate(deep,main,2)==210,"deep section datum");
         assert(ChannelSheet.CutCoordinate(cross,side,2)==202,"side reversed depth");
         assert(ChannelSheet.CutCoordinate(Read("reversed"),side,2)==241.5,"translated reverse section");
+        var sideText=ChannelSheet.LocationText(cross,cross.Channels[0].High,side,2);
+        assert(sideText.X==210 && sideText.Y==190,"centre 8H / 20V on reversed side dimensions");
+        var topProjection=new double[]{1,0,0,0,0,1,0,-1,0,.120,.210,0,2};
+        var topText=ChannelSheet.LocationText(cross,cross.Channels[1].High,topProjection,2);
+        assert(topText.X==153 && topText.Y==202,"centre 33H / 8V on top dimensions");
+        var offsetText=ChannelSheet.LocationText(cross,new Mouth(0,new XYZ(66,4,6),4),side,2);
+        assert(offsetText.X==212 && offsetText.Y==194,"noncentral side mouth");
+        try{
+            ChannelSheet.LocationText(cross,cross.Channels[0].High,topProjection,2);
+            assert(false,"reject unrelated end view");
+        }catch(InvalidDataException e){assert(e.Message.StartsWith("C42 "),"invalid channel end view");}
         void WrongCut(double[] transform,double k){
             try{ChannelSheet.CutCoordinate(cross,transform,k);}
             catch(InvalidDataException e){assert(e.Message.StartsWith("C42 "), "reject unsafe cut");return;}

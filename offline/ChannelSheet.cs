@@ -20,13 +20,26 @@ namespace SWOffline.Layout {
         // in metres but the channel centre and view envelope use millimetres.
         internal static double CutCoordinate(ChannelProfile p,double[] m,double scale){
             bool vertical=p.Channels.Length==2;
-            int idx=vertical?0:1,normal=p.SectionNormal;
+            return ProjectAxis(p.Min[p.SectionNormal]+p.SectionOffset,p.SectionNormal,vertical?0:1,m,scale);
+        }
+
+        // Dimension text belongs halfway from the projected datum to the rim
+        // centre, including mirrored side and top views. Never use the stock centre.
+        internal static Point LocationText(ChannelProfile p,ChannelProfile.Mouth mouth,double[] m,double scale){
+            if(mouth.Axis!=0 && mouth.Axis!=1)
+                throw new InvalidDataException("C42 通道孔口方向无法投影。");
+            int u=mouth.Axis==0?2:0,v=mouth.Axis==0?1:2;
+            double Mid(int i)=>(p.Min[i]+mouth.Center[i])/2;
+            return new Point(ProjectAxis(Mid(u),u,0,m,scale),ProjectAxis(Mid(v),v,1,m,scale));
+        }
+
+        static double ProjectAxis(double coordinate,int normal,int idx,double[] m,double scale){
             if(m==null || m.Length<13 || !m.Take(13).All(Point.Finite) ||
                !Point.Finite(scale) || scale<=0 || Math.Abs(m[12]-scale)>1e-7 ||
                Math.Abs(Math.Abs(m[3*normal+idx])-1)>1e-7 ||
                Enumerable.Range(0,3).Any(i=>i!=normal && Math.Abs(m[3*i+idx])>1e-7))
-                throw new InvalidDataException("C42 剖切母视图方向或比例与通道不符。");
-            return m[9+idx]*1000+(p.Min[normal]+p.SectionOffset)*m[3*normal+idx]*m[12];
+                throw new InvalidDataException("C42 视图方向或比例与通道不符。");
+            return m[9+idx]*1000+coordinate*m[3*normal+idx]*m[12];
         }
 
         // IView.GetSectionLineInfo2: one line, layer, segment count, 7 doubles
