@@ -28,9 +28,10 @@ namespace SWOffline.Layout {
                 var first=rims[item.First];var second=rims[item.Second];
                 var a=first.Ends;var b=second.Ends;
                 bool Match(IEdge edge,Point[] target){
-                    if(!((ICurve)edge.GetCurve()).IsLine())return false;
+                    if(!(edge.GetCurve() is ICurve curve) || !curve.IsLine() ||
+                        !(edge.GetStartVertex() is IVertex start) || !(edge.GetEndVertex() is IVertex end))return false;
                     Point Vertex(object vertex)=>LayeredCutCheck.Local(cut,(double[])((IVertex)vertex).GetPoint(),origin);
-                    return LayeredDepthMarks.SameEdge(Vertex(edge.GetStartVertex()),Vertex(edge.GetEndVertex()),target);
+                    return LayeredDepthMarks.SameEdge(Vertex(start),Vertex(end),target);
                 }
                 bool Targets(IDisplayDimension d){
                     var annotation=(IAnnotation)d.GetAnnotation();
@@ -57,8 +58,35 @@ namespace SWOffline.Layout {
                     .Select(d=>new Mark(d,DisplayReader.Read(d))).ToArray();
                 doc.ClearSelection2(true);
                 try{
-                    Need(v.SelectEntity(first.Entity,false) && v.SelectEntity(second.Entity,true),
-                        where+" 无法选择两条剖面边。");
+                    if(!v.SelectEntity(first.Entity,false) || !v.SelectEntity(second.Entity,true)){
+                        // Generated section edges are sometimes available only through
+                        // a sheet pick. Never combine a partial selection with a retry.
+                        doc.ClearSelection2(true);
+                        Need(((IDrawingDoc)doc).ActivateView(v.Name),where+" 无法激活剖视图。");
+                        doc.ClearSelection2(true);
+                        var mgr=(ISelectionMgr)doc.SelectionManager;
+                        var pair=new[]{a,b};
+                        for(int i=0;i<pair.Length;i++){
+                            var mid=axis.EdgeMidpoint(pair[i]);
+                            Need(doc.Extension.SelectByID2("","EDGE",mid.X*.001,mid.Y*.001,0,i!=0,0,null,0),
+                                where+" 无法在图纸上选择第 "+(i+1)+" 条剖面边。");
+                            int count=mgr.GetSelectedObjectCount2(-1);
+                            if(count==i+2){
+                                // A paper pick may also select its owning drawing view.
+                                for(int j=1;j<=count;j++){
+                                    if(mgr.GetSelectedObject6(j,-1) is IView parent && parent.Name==v.Name){
+                                        mgr.DeSelect2(j,-1);
+                                        break;
+                                    }
+                                }
+                            }
+                            Need(mgr.GetSelectedObjectCount2(-1)==i+1,where+" 选中剖面边的数量不符。");
+                            for(int j=0;j<=i;j++)
+                                Need(mgr.GetSelectedObjectsDrawingView2(j+1,-1) is IView selected && selected.Name==v.Name &&
+                                    mgr.GetSelectedObject6(j+1,-1) is IEdge edge && Match(edge,pair[j]),
+                                    where+" 第 "+(j+1)+" 条剖面边的视图或端点不符。");
+                        }
+                    }
                     var mark=(IDisplayDimension)(horizontal?
                         doc.AddHorizontalDimension2(point.X*.001,point.Y*.001,0):
                         doc.AddVerticalDimension2(point.X*.001,point.Y*.001,0));

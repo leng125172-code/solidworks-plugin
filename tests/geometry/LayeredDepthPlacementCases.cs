@@ -60,6 +60,10 @@ internal static class LayeredDepthPlacementCases {
                         new[]{0,sign*u.X,-u.Y,0,sign*u.Y,u.X,sign,0,0,.2,.1,0,.5};
                     var axis=new LayeredDepthAxis(cut,m,origin,.5,horizontal);
                     var point=axis.Paper(19,11);
+                    var edge=new[]{new Point(41,11),new Point(35,11)};
+                    var pick=axis.EdgeMidpoint(edge);
+                    assert(Near(pick.X,point.X) && Near(pick.Y,point.Y),
+                        "section edge midpoint scales model station once, either projection and sign");
                     double t=((12+cut.Start.X)*u.X+(-31+cut.Start.Y)*u.Y)*.5+19;
                     assert(axis.HorizontalDimension!=horizontal &&
                         Near(point.X,200+sign*(horizontal?t:9)) && Near(point.Y,100+sign*(horizontal?-9:t)),

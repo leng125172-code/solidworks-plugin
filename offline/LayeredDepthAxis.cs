@@ -44,5 +44,10 @@ namespace SWOffline.Layout {
         internal Point[] WebLabels(double rail,double stock,bool bottom)=>
             new[]{10d,14,6}.Select(mm=>Paper(rail,stock+(bottom?-mm:mm)/scale)).ToArray();
         internal Point Paper(double offset,double level)=>start+Along*offset+vertical*(level*scale);
+        // Hatch endpoints are local model millimetres, unlike placement lanes.
+        internal Point EdgeMidpoint(Point[] ends){
+            var mid=(ends[0]+ends[1])*.5;
+            return Paper(mid.X*scale,mid.Y);
+        }
     }
 }
