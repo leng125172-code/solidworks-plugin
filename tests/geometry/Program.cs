@@ -503,6 +503,14 @@ DraftPairCases.Run(Assert);
 AssemblyBatchCases.Run(Assert);
 PlateConsentCases.Run(Assert);
 CalloutSearchCases.Run(Assert);
+Assert(SWOffline.SaveIssueTrial.Classify("副本保存失败或存在警告。")=="save-failed-or-warning" &&
+    SWOffline.SaveIssueTrial.Classify("交付副本已变化，请重新复核。")=="changed-before-publish",
+    "save failure differs from final verification");
+const string exportFailure="PDF 导出未通过（错误 1，警告 2）。本次未交付，请检查导出设置。";
+Assert(SWOffline.SaveIssueTrial.Classify(exportFailure)=="PDF-export/1/2","whitelist export format and error numbers");
+foreach(var unknown in new[]{null,"","private "+exportFailure,exportFailure+"\n",exportFailure.Replace("错误 1","错误 9999999999"),
+    "H53 组合螺纹孔","example.SLDPRT"})
+    Assert(SWOffline.SaveIssueTrial.Classify(unknown)==null,"unknown dialog text stays out of receipt");
 MixedSectionCases.Run(Assert);
 SquareWindowCases.Run(Assert);
 LayeredSheetCases.Run(Assert);

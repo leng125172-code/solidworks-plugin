@@ -1674,6 +1674,53 @@
       "entryPoint": "SLDPRT",
       "bm02RejectedSite": "T01",
       "bm02Rejection": "Rim-2/Outline-37/neighbor-0/below-2/aim-1/tip-4/3/3/39/-163,63,-3407,1929/-163,63/-479/refresh-1/-6255,85/-170,2431"
+    },
+    {
+      "round": 138,
+      "mode": "engbm02compoundpart",
+      "result": "failed-compound-save-retained",
+      "productCommit": "7127e5ea148ad0cc509c0b5b491b26b2e7f81378",
+      "controllerCommit": "7127e5ea148ad0cc509c0b5b491b26b2e7f81378",
+      "runId": "19cbde0f8e8244e59f710abe3d1c9c3e",
+      "fixtureId": "488c3f46527e474b9cdff5e43ba06d3e",
+      "sha256": {
+        "receipt": "08f753c670aae30f3a55b8388b32884fa269286c7695546c0ee9cfcdd37d79c8",
+        "package": "4299d7944b43db141189995fd9dd8952b5f00e9c9e8a1e5a5b329f850f545907",
+        "plugin": "aaa6d77713e317a09dfe50226ba3a7c2c3a4f6aff4266f668e7835e3834e46b4",
+        "probe": "38431e6d63fb6c880b188808f54f8a1a1ea3649433eec997661541f929000c08",
+        "template": "d9a98e78c5c3eb0a2b9e158db307437973f5270391da3b5808b99a1332234572",
+        "demo.SLDPRT": "03d00d2c973eae1d06e04da8e7126f48d54bc247b9e324e1323b2f239bcc38cc",
+        "retainedWork": "3d4b7a5818f40e06de0cd6226d6964072c939c43d00ca41d848b56f2fd4604ed",
+        "guest": "8c8ebf2022ccad71f8914bbe21cd75639f090e0f47a829e2deaeea14ee61f18d",
+        "separateClose": "0d3950a18cff7f44f039327a052de224e6a57f7d6eddd8b66393259041d01cd7",
+        "postCheck": "504c29e61ecefbc23c0dcfb700a525124a57afbc92ac2a526219834e9c7f89a7"
+      },
+      "entryPoint": "SLDPRT",
+      "stage": "bm02CommandError",
+      "bm02Bound": "tap-compound-2",
+      "bm02WorkViews": "3",
+      "bm02WorkSections": "0",
+      "bm02WorkX": "0,35,90",
+      "bm02WorkY": "0,30,150",
+      "bm02WorkMarks": "M6:C1X45,M6:CB10Z5",
+      "bm02WorkReferences": "verified",
+      "bm02SavePrompt": "verified",
+      "bm02Source": "unchanged",
+      "bm02Retained": "unconfirmed-document-state",
+      "failedAt": "drain",
+      "beforeUnload": 2,
+      "beforeClose": 2,
+      "closed": false,
+      "exitCode": null,
+      "separateClose": {
+        "documentsClosed": 2,
+        "remainingDocuments": 0,
+        "unloadCode": 0,
+        "request": true,
+        "exitCode": null,
+        "remainingProcesses": 0,
+        "faults": 0
+      }
     }
   ]
 }

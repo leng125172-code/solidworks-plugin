@@ -920,6 +920,14 @@ namespace SWOffline {
                 if(!IsWindowVisible(child) || SendMessageTimeout(child,13,new IntPtr(buffer.Capacity),
                     buffer,2,500,out var length)==IntPtr.Zero)return true;
                 var msg=buffer.ToString();
+                if(plateId=="bm02" && facts.TryGetValue("bm02SavePrompt",out var savePrompt) &&
+                   savePrompt=="verified" && facts.TryGetValue("bm02Bound",out var design) && design=="tap-compound-2"){
+                    var issue=SaveIssueTrial.Classify(msg);
+                    if(issue!=null){
+                        if(facts.TryGetValue("bm02SaveIssue",out var first) && first!=issue)issue="ambiguous";
+                        facts["bm02SaveIssue"]=issue;
+                    }
+                }
                 int start=msg.IndexOf("无法交付",StringComparison.Ordinal);
                 var codes=System.Text.RegularExpressions.Regex.Matches(start<0?msg:msg.Substring(start),
                     @"(?m)^([A-Z][0-9]{2,3}) ").Cast<System.Text.RegularExpressions.Match>()
