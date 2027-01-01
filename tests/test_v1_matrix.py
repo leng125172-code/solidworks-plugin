@@ -34,6 +34,20 @@ class MatrixTests(unittest.TestCase):
             with self.subTest(mode=mode),self.assertRaisesRegex(ValueError,'finish mode'):
                 check([dict(r,测试证据=mode.upper()) if r['ID']==other else r for r in load()])
 
+    def test_chamfer_receipts_cannot_be_promoted_or_moved(self):
+        row=next(r for r in load() if r['ID']=='P01')
+        self.assertIn('R191',row['证据版本'])
+        for pair in row['测试证据'].split():
+            mode,run=pair.split('@')
+            with self.assertRaisesRegex(ValueError,'isolated finish'):
+                check_origin({'mode':mode},('P02','SLDPRT'))
+            with self.assertRaisesRegex(ValueError,'diagnostic or reference|isolated slot'):
+                check_origin({'运行编号':run.upper()},('P01','SLDPRT'))
+            with self.assertRaisesRegex(ValueError,'slot short run reused'):
+                check([dict(r,测试证据=run) if r['ID']=='P02' else r for r in load()])
+        with self.assertRaisesRegex(ValueError,'changed slot short run'):
+            check([dict(r,改模重开='部分') if r['ID']=='P01' else r for r in load()])
+
     def test_independent_slots_and_pocket_sides(self):
         from contextlib import redirect_stdout
         from io import StringIO

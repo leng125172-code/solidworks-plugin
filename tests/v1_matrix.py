@@ -36,6 +36,9 @@ PACKAGES={
 # immutable IDs and output hashes also catch bare IDs and renamed artifacts
 # on a clean checkout without access to the local reports directory.
 NON_RELEASE_RUNS={
+    'dc4fa209f04f42f4b3864dbbbf8a9ad2',  # R191 P01
+    '3304e66d611b42ec844a69dfe320a6aa',  # R192 P01
+    '44202b7568664f698804f2e80649f95a',  # R193 P01
     'c9620243ff774ce1bbfdbbe050072fc8',  # R188 settings only
     'ff9de8f6fd4c4a829605923d29159fc9',  # R187 application event after export
     'e91c00e117504266bd32a128c4084238',
@@ -73,6 +76,15 @@ NON_RELEASE_RUNS={
     '54451effd1704615bd5920298e0748b9','e12ea0a377b94d24aa842cdbd5d52736',
 }
 NON_RELEASE_HASHES={
+    '5026fdc3537b4cefc63c6865c16dd585bf5d9b6167127b5be6e5ec881f318a84',  # R191
+    '88628f34421cdfd6f8eadf98151cfda3d156130876a536cd01ba54e85ce5bdf7',  # R191
+    '19d139c447842bcc5540506f1be911dc632203f6c529b456c4a4498f56d37255',  # R192
+    'afaaeb3f39f5c60ca5e83d588fb182f676a71ad416785147f2b9581b31421bb8',  # R192
+    '66ef8d267ceee8f062b40b4a1aa12495fc9d55e4ccd918d2e7668c879d632d14',  # R193
+    '545a57ab7bd46e9ade8250a5dea3128118c932d0749c2e239e9f5c2b9d73faa6',  # R193
+    '7a6857c819ce45de0520ee6907ca742a0925fcd2335dabc14af7a83f4c8c23d3',  # R194
+    '70f8834520fba703705d8504974a2329cbb41be8173525ea4907c7da8879254c',  # R194
+    '99dcf32268555e793f569b8c11f6335998a1033401f1081d655933f2fb5f01d5',  # R194
     # R188 settings only
     '5041ec53167ae4c87361b965ccf903f53798666ebf96b7f2f10e37e0250a3f6c',
     '7dfb32e2bed5dd6a333217a27742f512b8b27c1ab476334325da81dd983d1b27',
@@ -177,6 +189,7 @@ FINISH_MODES={'eng'+site+suffix:code
               for suffix in ('part','drawing')}
 FINISH_MODE=re.compile(r'(?<![a-z0-9])('+'|'.join(FINISH_MODES)+r')(?![a-z0-9])',re.I)
 SLOT_HISTORY={
+    '安装版/R191+R192+R193+R194+R195':('P01','19f3d14452312741002a7375c7b8ebba01d5d3c19480edc23ea6b1b5b6bc991f'),
     '安装版/R185+R186':('N22','bb614b9d2a99ae3947bcee85a7237a27b0b2f67dd30d4f4b473d866f3d0c26e3'),
     '安装版/R187+R189+R190':('N23','3c150900610f958e956712af751324180b7d3f78749b20c0fca834bafcc7f075'),
     '安装版/R159+R160':('N20','b8b575a24a00558558cb7b347decfc7393d8c59b2f42bee2f1c7db361623f469'),
@@ -186,6 +199,25 @@ SLOT_HISTORY={
 # Run, guest receipt, host log, native drawing and PDF. These originals
 # cannot be relabelled as a different sample or a frozen release run.
 SLOT_SHORT_IDS={
+    'dc4fa209f04f42f4b3864dbbbf8a9ad2',  # R191 P01
+    '5026fdc3537b4cefc63c6865c16dd585bf5d9b6167127b5be6e5ec881f318a84',  # R191 P01
+    '88628f34421cdfd6f8eadf98151cfda3d156130876a536cd01ba54e85ce5bdf7',  # R191 P01
+    '3304e66d611b42ec844a69dfe320a6aa',  # R192 P01
+    '19d139c447842bcc5540506f1be911dc632203f6c529b456c4a4498f56d37255',  # R192 P01
+    'afaaeb3f39f5c60ca5e83d588fb182f676a71ad416785147f2b9581b31421bb8',  # R192 P01
+    '44202b7568664f698804f2e80649f95a',  # R193 P01
+    '66ef8d267ceee8f062b40b4a1aa12495fc9d55e4ccd918d2e7668c879d632d14',  # R193 P01
+    '545a57ab7bd46e9ade8250a5dea3128118c932d0749c2e239e9f5c2b9d73faa6',  # R193 P01
+    '74bbe908a37346b2b1f3a85ace69020e',  # R194 P01
+    'a96b798ca80aa97416905479193ae0f2bb0d1b71d978a7a21b3fb34e717dba6f',  # R194 P01
+    '8bb6fc20f218e5641623d1335850a2140f61eb0b40f1560b65ccd29d9cf26108',  # R194 P01
+    '0716b512fe7b74e9b8494ceeb967340e9adce0113f43b780a813c78f24f79a77',  # R194 P01
+    'f78f729c942beaf075cca9d7879f6503e3b6c5d574e92d585791e2b641405869',  # R194 P01
+    'e1bc29592d7648a2aaa98302107bbffe',  # R195 P01
+    '1328eeb9186bd36a8857f7a6b8302dca0a336f72070da7fc45a4049d320794e3',  # R195 P01
+    '0466061ea66470adb5700dbbb38b3abd5c5242b66acb841d9ebfecc10c4ab2cb',  # R195 P01
+    '20c42e2b5426dd3d4499d65985f2e1bbec5540b71e3b53cbe0a3abd1c0a2fc25',  # R195 P01
+    'd6b0dea7729fb717937c5c0fd86f348bded06956e7b8e92cac9b3a95894cb295',  # R195 P01
     # R185 engr3frontpart
     'b942ffc366194425833ca94ae22e27b2',
     '6649a0d6fccec89a5ad24577c9936240f6757e5a9b1baa7639db6018bb8c6d01',
@@ -277,6 +309,8 @@ def check_origin(record,where):
         ids=IDENTIFIER.findall(value.lower())
         require(not NON_RELEASE_SOURCE.search(value) and NON_RELEASE_RUNS.isdisjoint(ids)
                 and NON_RELEASE_HASHES.isdisjoint(ids),(where,field,'diagnostic or reference evidence'))
+        require(all(FINISH_MODES[m]==code for m in FINISH_MODE.findall(value.lower())),
+                (where,field,'isolated finish evidence'))
         require(SLOT_SHORT_IDS.isdisjoint(ids) and
                 all(SLOT_MODES[m]==code for m in SLOT_MODE.findall(value.lower())),
                 (where,field,'isolated slot evidence'))
@@ -400,7 +434,8 @@ def render(rows):
     out=['# V1 全量验收矩阵','',
          f'[目标、证据和里程碑](V1Scope.md) · [完整 {len(FIELDS)} 列 CSV](V1Matrix.csv)','',
          f'共 {len(rows)} 项。'+'，'.join(f'{k} {counts[k]}' for k in STATES)+'。行数包括独立样件与专项检查，不代表功能完成率。','',
-         'D 为历史安装包，C 为先行包。参考和探针仅供定位。基线 commit 指首次台账或参考源，不能代替构建 commit。待核表示没有可靠绑定。两入口分别记录运行和原生关联。完整字段和哈希见 CSV。通过项的运行编号见对应验收记录。']
+         'D 为历史安装包，C 为先行包。参考和探针仅供定位。基线 commit 指首次台账或参考源，不能代替构建 commit。待核表示没有可靠绑定。两入口分别记录运行和原生关联。完整字段和哈希见 CSV。通过项的运行编号见对应验收记录。','',
+         'P02 的“水平 6，竖向 3”按参考页的 Y、Z 坐标读。安装版 A-A 剖视将 Y 投到竖向、Z 投到横向，须竖标 6、横标 3。两者都要核对斜边端点及方向。']
     for m in sorted({r['里程碑'] for r in rows}):
         out+=['','## '+m,'','|编号|类型|逐项预期|补标 / 新建|局部记录|版本或样件|状态|来源|','|---|---|---|---|---|---|---|---|']
         for r in rows:

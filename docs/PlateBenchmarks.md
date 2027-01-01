@@ -382,3 +382,100 @@ R184 在 4 个视图、12 项尺寸中定位到 1 项冲突。余厚 (10) 的文
 | R188 | engmenu | `c9620243ff774ce1bbfdbbe050072fc8` | `5041ec53167ae4c87361b965ccf903f53798666ebf96b7f2f10e37e0250a3f6c` | `7dfb32e2bed5dd6a333217a27742f512b8b27c1ab476334325da81dd983d1b27` | `—` | `—` |
 | R189 | engr3rearpart | `83aeadb2ad554ebdb9d12893b7355f48` | `0763c7468ead395794d016bcd6776abee8a8b6f927584e4ed2b5ca2b8a66aadd` | `6e05b9a642eba1ab5cf51bd944595b1d7ce510dd4b443fcb1587ded0f3e5236c` | `05d38cb884b82c507886d2aa189fc11867f0f0475b45db258950259c23f73927` | `ac3f25d7c57e648698b5ff28b37539382faf0c731931698046819d474db3dac2` |
 | R190 | engr3reardrawing | `fac4e315b1e44c558e5db3e2ec3d5f45` | `0704df8400efc7e253c5b56dc98b9e49cbb451e6869b1d81e47c42695195a32c` | `e68f83c8fad3840f554cbdad60c4bdcde030e07e2ef867796388626fe20bf282` | `3fad34394bc91704b58a109d070895d20f9b66a1b76c4a05de3a3cc3fab9aed5` | `7dc1556bcfa97f1193c3dbfcbeceb8fcb66f28e324ad534b75c96c86520d6601` |
+
+## P01 等距倒角 · 原生安装版记录
+
+专用 Win10 上使用 SOLIDWORKS 2021 SP5.1 和自建 66 × 40 × 16 mm 样件，沿 X 全长倒角，Y、Z 各 3 mm。只认可两向各自绑定原生端点的尺寸。报告值与图纸可读性、纸质签收、同一模型改动后随动分别验收。
+
+第 191 轮无法自动退出。确认唯一打开的样件无修改后，返回已知的 J14 提示，正常关闭该样件，文档归零，卸载返回 0，随后正常请求关闭。补查未见残留或新的故障事件，但未取得进程退出码，该轮失败保留。第 192 轮独立验证已知提示的安全返回，零文档、卸载 0、退出 0、零残留、无新故障，仍因剖切校验失败而未交付。
+
+第 192 轮在 3:1 下记录纸面目标 X = 119.1、覆盖范围 141.9 至 261.9 mm，母视图草图读回 X = 0、Y = −21.6667 至 21.6667 mm。将草图局部坐标直接与纸面毫米比较导致 J14。修复 `2111e7b` 用母视图草图逆变换逐段投影，再检查方向、全跨度及 0.001 mm 容差。若剖视或数据显示不完整，仍拦截。P05、P06 共用该转换，需单独原生回归。
+
+### R191 · engeqbevelpart
+
+运行 `dc4fa209f04f42f4b3864dbbbf8a9ad2`，构建 `b990aa28b12bd0cbfaddb0fc20452c1ef2a8054b`，控制脚本 `d5730cca26166c3a47550cb6a9f6ff2d3c5eee26`。
+
+| 文件 | SHA-256 |
+|---|---|
+| 安装 ZIP | `fc07db260c7c2ea047d7effdb812d665a8e24c6d169571ebd80789530b0a1b4c` |
+| 安装 DLL | `85f08c1cc8ec0bbfe085b8f80588d3b1c1157c008030c3ee2f4e4d4b719f57bb` |
+| 探针 | `f4adf63a781c4f6fc50f60d8b932f74027eaed2f5adff0e73c4213413303ea52` |
+| 零件 | `1d63e1697e349eb08fa8e42f8ad216b9f47ed3b592a53bbf5a0a4698d9c42a08` |
+| 来宾记录 | `5026fdc3537b4cefc63c6865c16dd585bf5d9b6167127b5be6e5ec881f318a84` |
+| 控制器日志 | `88628f34421cdfd6f8eadf98151cfda3d156130876a536cd01ba54e85ce5bdf7` |
+| return.json | `bd4cba00ad29995352e3d959b234aef6f3146c0c3e8f8d6451609a831b4811d6` |
+| checkdocs.json | `9a67bf895bcbba98ea4d3d31d1501282723b427e6c47344454147db6fed4675e` |
+| close.json | `53c4fe80d8e63608d987be2745a6d3c1c4151b18a8b79938199f747d75190580` |
+| post.json | `00b1f0a5e7d12d0c7cdd91fdc9254933187284ef389afce9c39554b322b5954e` |
+
+### R192 · engeqbevelpart
+
+运行 `3304e66d611b42ec844a69dfe320a6aa`，构建 `df19b31661be73742ecdb58039bb0407d49aaac0`，控制脚本 `df19b31661be73742ecdb58039bb0407d49aaac0`。
+
+| 文件 | SHA-256 |
+|---|---|
+| 安装 ZIP | `22a6940dd520234c6c3d06cf2d926f1c466ff25fec5761db4fc80b26599b615e` |
+| 安装 DLL | `972e1ae88648cd71fc6d8354a9f64abb6685cbbf3d8d99f6d8a81a58c33da028` |
+| 探针 | `d6a1f236188209e390c7b7e7dd9d4ba14d5a63518fb5ec467028b8710c1e6978` |
+| 零件 | `ffab7da7a38e92feefbc8ddf2a3d761a9927746a6d7585dcbd1a18d54e92af5d` |
+| 来宾记录 | `19d139c447842bcc5540506f1be911dc632203f6c529b456c4a4498f56d37255` |
+| 控制器日志 | `afaaeb3f39f5c60ca5e83d588fb182f676a71ad416785147f2b9581b31421bb8` |
+
+### R193 · engeqbevelpart
+
+运行 `44202b7568664f698804f2e80649f95a`，构建 `be682b4395a5cfefee97fbfc782ded104c4d3eeb`，控制脚本 `be682b4395a5cfefee97fbfc782ded104c4d3eeb`。
+
+| 文件 | SHA-256 |
+|---|---|
+| 安装 ZIP | `1007ea4ef9fb6cd56f0faf60768f946898fd23785277cfa8798a9f623af1804b` |
+| 安装 DLL | `ed43db4fc00bcae88167853a582b95712099f8dbf16683132936a9f4d4088f71` |
+| 探针 | `4be15d000c5ab4e6a3604293a1f11bfe23d9dc315f7eb016fe658348d7731db8` |
+| 零件 | `685ad329556a8c421368487e1f94d87e21b6007d7230fb31ee1eb1643330f5ff` |
+| 来宾记录 | `66ef8d267ceee8f062b40b4a1aa12495fc9d55e4ccd918d2e7668c879d632d14` |
+| 控制器日志 | `545a57ab7bd46e9ade8250a5dea3128118c932d0749c2e239e9f5c2b9d73faa6` |
+| return.json | `a377c6ad88b54f0d530511dcaea2783f54ac3b4fb450a7ce25295c11af6473f9` |
+| checkdocs.json | `142d2126a5808dc736af4020cfd4a522a420b8632b9ccbd1cf5e0f68f6e2f66a` |
+| close.json | `1ab166cf0c798c088b51bc6bed54066594c970afd816c3aa3ab922aa8e6baa6e` |
+| post.json | `6dd5ac2692f56cceba3a5100af1d6fa869fd04e63f3e38767d018ba855578cb8` |
+
+### R194 · engeqbevelpart
+
+运行 `74bbe908a37346b2b1f3a85ace69020e`，构建 `7e113d06f8bf28462a38fc297014d80ad260b16d`，控制脚本 `7e113d06f8bf28462a38fc297014d80ad260b16d`。
+
+| 文件 | SHA-256 |
+|---|---|
+| 安装 ZIP | `3a168174fdcfb36118d362d663dea785ffd426e61c59d10d2e768573cb3188fd` |
+| 安装 DLL | `908f645947189766e31ea0373a79ff440a7ee8b093c3d973bbf1e86b89f1ae18` |
+| 探针 | `42e6cc092449fbb3e2325806b98ae1cbf2e3003a52ce675fd6dfc78ccf2c5af6` |
+| 零件 | `7707725a3085066d19e33668ad666b5f651cfc067177abe293de74d18ad87df0` |
+| 来宾记录 | `a96b798ca80aa97416905479193ae0f2bb0d1b71d978a7a21b3fb34e717dba6f` |
+| 控制器日志 | `8bb6fc20f218e5641623d1335850a2140f61eb0b40f1560b65ccd29d9cf26108` |
+| 首次检查（失败） | `7a6857c819ce45de0520ee6907ca742a0925fcd2335dabc14af7a83f4c8c23d3` |
+| 原件复查（866c28c） | `70f8834520fba703705d8504974a2329cbb41be8173525ea4907c7da8879254c` |
+| 间隙测量 | `99dcf32268555e793f569b8c11f6335998a1033401f1081d655933f2fb5f01d5` |
+| Drawing | `0716b512fe7b74e9b8494ceeb967340e9adce0113f43b780a813c78f24f79a77` |
+| Pdf | `f78f729c942beaf075cca9d7879f6503e3b6c5d574e92d585791e2b641405869` |
+
+### R195 · engeqbeveldrawing
+
+运行 `e1bc29592d7648a2aaa98302107bbffe`，构建 `7e113d06f8bf28462a38fc297014d80ad260b16d`，控制脚本 `866c28c4d857dac6463375354b67d27d63891f08`。
+
+| 文件 | SHA-256 |
+|---|---|
+| 安装 ZIP | `3a168174fdcfb36118d362d663dea785ffd426e61c59d10d2e768573cb3188fd` |
+| 安装 DLL | `908f645947189766e31ea0373a79ff440a7ee8b093c3d973bbf1e86b89f1ae18` |
+| 探针 | `42e6cc092449fbb3e2325806b98ae1cbf2e3003a52ce675fd6dfc78ccf2c5af6` |
+| 零件 | `1699136cf65de02da166ce3047245246c2a684e2c531ca9ba2cab7da4041471f` |
+| 来宾记录 | `1328eeb9186bd36a8857f7a6b8302dca0a336f72070da7fc45a4049d320794e3` |
+| 控制器日志 | `0466061ea66470adb5700dbbb38b3abd5c5242b66acb841d9ebfecc10c4ab2cb` |
+| Input | `2db30655edc5920eba8d2271513127b5bd7f98e931b3b61be0e930dfcb0c077b` |
+| Drawing | `20c42e2b5426dd3d4499d65985f2e1bbec5540b71e3b53cbe0a3abd1c0a2fc25` |
+| Pdf | `d6b0dea7729fb717937c5c0fd86f348bded06956e7b8e92cac9b3a95894cb295` |
+
+### 结果与边界
+
+* R193 已越过 J14，在预览前被 J61 拦截，未交付。核实只有未修改的自建零件后返回已知提示，关闭、卸载并补查，零进程残留、零新故障，未取得退出码。该轮记录无法进一步区分方向和引用哪一项出错。
+* 构建 `7e113d0` 对通用线性尺寸补查两个不同箭头端点的投影方向，并在重建后重读尺寸引用。两条 3 mm 必须分别量取 Y、Z 投影，不能只按数值或总数验收。
+* R194 零件新建在原生端完成另存及重开。首次宿主检查返回 1，原始日志保留 `finish line crossing 66`。检查器将字体上升区的留白计入了字形。使用 `866c28c` 对上表同一 SHA-256 的原始 PDF 复查，按实际字形、抗锯齿像素边界及线宽测得 66 上方余隙约 0.449 mm。复查未检出穿字，仍需实印判断间距是否足够。未重新生成或编辑图纸。
+* R195 已有图补标保留原有 66 mm，重复执行无变化。原件和输入图的 SHA-256 分别复核一致。R194、R195 均在已安装插件中另存 SLDDRW 和 PDF，重开后为 A3、3:1、四视图、五项原生尺寸 66/40/16/3/3，引用校验通过。两份独立 PDF 以相同的 0.83 倍渲染，整页像素一致。均为零文档卸载、退出码 0、无残留、未检出新故障。
+* 仅计 P01 部分通过。当前默认标题栏仍有占位文字。未证明 A4 可读性、修改原模型后的更新、实印、工程师独立签核、研发云或完整稳定性。R187 的退出故障仍单列，不能用这两次正常退出抵消。

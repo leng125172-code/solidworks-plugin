@@ -114,6 +114,10 @@ class FinishMenu(unittest.TestCase):
             def check(items=rows,segments=lines,scale='1:1',metadata=title,sheet=str(w)+'x297'):
                 check_print(items+metadata,segments,scale,mode,sheet,w*PT,297*PT)
             check()
+            # Both values are still present, but each leg uses the wrong axis.
+            swapped=[({'6':'3','3':'6'}.get(t,t),box,direction) for t,box,direction in rows]
+            with self.assertRaises(ValueError):
+                check(items=swapped)
             check(segments=[(b,a) for a,b in lines])
             check(items=rows+[('1 : 1',(395,135,410,148),H)])
             # A frame index or a title-block number cannot stand in for the 6 mm Y leg.

@@ -18,6 +18,8 @@
 
 ## 验证
 
+P02 的“水平 6，竖向 3”按参考页的 Y、Z 坐标读。安装版 A-A 剖视将 Y 投到竖向、Z 投到横向，须竖标 6、横标 3。两者都要核对斜边端点及方向。
+
 1. 启动前运行 `python3 tests/v1_atlas.py --cases holes frompart draftonly`。直接用 `tests/run_plate.sh` 也会先核对 PDF、清单、参考源哈希及 129 个图号的字段，并列出对应测试。文件漂移或行内容不符会在调用 CAD 前停止。没有映射的控制试验仅作专项记录。
 2. 使用 FreeCAD Python 运行 `examples/grooves.py` 后运行 `tests/check_reference_solids.py`。对第 8 页的 12 个 STEP 逐一读回核对，不依赖生成时的 JSON。运行 `dotnet run --project tests/geometry -c Release` 验证孔槽截面。两者均只提供几何证据。
 3. 逐项对同一模型、配置、方向与尺寸做原生实测。七孔板 N05 不替代 H13，单独交叉孔 P06 不能由普通孔板证明。对未开发项保留原状态。复核原生尺寸和关联后再查 PDF 与实印。按矩阵的 45 个字段留证，图册只展示其中的检查要点。
@@ -63,7 +65,7 @@
 
 ### P05 / P06 剖切线复核 C45
 
-标注前、标注重建后、工程师再次打开复核窗口时，从母视图当前实体重新计算孔轴在纸面的坐标。读取 [IView.GetSectionLineInfo2](https://help.solidworks.com/2025/English/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IView~GetSectionLineInfo2.html) 的剖切线段，按纸面毫米检查所有端点。单条直剖切线可反向、可在中间断开，两端合计须跨越板件。计算允许的数值误差为 0.001 mm，与加工公差无关。读回歧义、偏轴、退化或跨度不足时停止认可该预览，保留放弃副本入口。专项日志必须记录 `channelCut=axis`。
+标注前、标注重建后、工程师再次打开复核窗口时，从母视图当前实体重新计算孔轴在纸面的坐标。读取 [IView.GetSectionLineInfo2](https://help.solidworks.com/2025/English/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IView~GetSectionLineInfo2.html) 的剖切线段，先按各自母视图草图的逆变换投影至图纸，再按纸面毫米检查所有端点。不可将草图原点直接当作纸面原点。单条直剖切线可反向、可在中间断开，两端合计须跨越板件。计算允许的数值误差为 0.001 mm，与加工公差无关。读回歧义、偏轴、退化或跨度不足时停止认可该预览，保留放弃副本入口。专项日志必须记录 `channelCut=axis`。
 
 隔离构建使用 2021 SP5.1 接口库。探针 SHA-256 为 `12EFF2E0E6A603EA5F1B9EE57B410E7D2C4B58BDC9E240782EAA8E8FCFBA6FC2`，工程师版 DLL 为 `F0E91E267DC5AACA349D53E13E0B71C468F3517F41D52FADED4D02D4DE48945F`。24 项新增数组测试已通过。待在实际模板验证返回值坐标系、单位、线型与分段，手工平移剖切线并复核错误提示，放弃后确认原图无变化。剖切线校验不能代替剖面材料区域、尺寸关联和打印检查。
 
