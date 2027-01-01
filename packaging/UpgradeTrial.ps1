@@ -13,13 +13,15 @@ param(
     [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedNotchFailure,
     [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedNotchDrawing,
     [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedR3Recovery,
-    [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedChannelReceipt
+    [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedChannelReceipt,
+    [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedFinishFixture
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 if(($PinnedCompoundReceipt -or $PinnedCompoundFacts) -and !$PinnedBM02Hash){
     throw 'Compound exit requires a BM02 source hash'
 }
+if($PinnedFinishFixture -and @($PSBoundParameters.Keys | Where-Object {$_ -like 'Pinned*' -and $_ -ne 'PinnedFinishFixture'}).Count){throw 'Mixed finish fixture handoff'}
 if($PinnedChannelReceipt -and ($PinnedR3Recovery -or $PinnedNotchDrawing -or $PinnedNotchFailure -or $PinnedPdfFailure -or $PinnedArcReceipt -or $PinnedBM02Hash -or $PinnedH13Hash -or $PinnedH07Hash -or $PinnedCompoundReceipt -or $PinnedCompoundFacts)){throw 'Mixed channel handoff'}
 if($PinnedR3Recovery -and ($PinnedNotchDrawing -or $PinnedNotchFailure -or $PinnedPdfFailure -or $PinnedArcReceipt -or $PinnedBM02Hash -or $PinnedH13Hash -or $PinnedH07Hash)){throw 'Mixed R3 recovery handoff'}
 if($PinnedNotchDrawing -and ($PinnedNotchFailure -or $PinnedPdfFailure -or $PinnedArcReceipt -or $PinnedBM02Hash -or $PinnedH13Hash -or $PinnedH07Hash)){throw 'Mixed notch drawing handoff'}
@@ -1229,6 +1231,128 @@ function Assert-ChannelExit($Report) {
         }
     }finally{$archive.Dispose()}
 }
+# R214/R215: the native probe stopped before any menu command. These
+# receipts authorize a clean test upgrade only, never a feature pass.
+function Assert-FinishFacts($Report) {
+    if($Report.mode -isnot [string] -or $Report.mode -cnotin 'engouterroundpart','enginnerroundpart'){
+        throw 'Unexpected finish mode'
+    }
+    $strings=@{runId=$StepRun;status='failed';phase='done';revision='29.5.1';failedAt=$Report.mode
+        inputPolicy='dedicated-win10';closeMethod='WM_CLOSE';eventCheck='clear';commandIds='41771,41770,41772'}
+    foreach($k in $strings.Keys){
+        if($Report.$k -isnot [string] -or $Report.$k -cne $strings[$k]){throw "Unexpected finish $k"}
+    }
+    $yes='loaded','unloaded','closed','installModule','frameReady','exitRequested','exitOk'
+    $flags=$yes+@('preloaded','moduleBeforeLoad','errorReport')
+    foreach($k in $flags){
+        if($Report.$k -isnot [bool] -or $Report.$k -ne ($k -cin $yes)){throw "Unexpected finish $k"}
+    }
+    $zero='monitorsBefore','loadCode','beforeUnload','unloadCode','beforeClose','exitCode','remaining'
+    foreach($k in ($zero+@('process','session','observationSeconds','hresult','line'))){
+        if(($Report.$k -isnot [int] -and $Report.$k -isnot [long]) -or ($k -cin $zero -and $Report.$k -ne 0)){
+            throw "Unsafe finish $k"
+        }
+    }
+    foreach($k in 'probeHash','engineerHash','templateHash'){
+        if($Report.$k -isnot [string] -or $Report.$k -cnotmatch '^(?!0{64})[0-9A-F]{64}\z'){throw "Invalid finish $k"}
+    }
+    $times='startedAt','trialEnded','unloadedAt','detachedAt','closeRequestedAt','observedAt','finishedAt'
+    $last=[DateTimeOffset]::MinValue
+    foreach($k in $times){
+        if(!$Report.$k -or [DateTimeOffset]$Report.$k -lt $last){throw "Unsafe finish clock $k"}
+        $last=[DateTimeOffset]$Report.$k
+    }
+    $other='mode','probeHash','templateHash','engineerHash','trial','process','session','observationSeconds','line','hresult',
+        'monitorSamples','monitorCorePercent','monitorDuringClose','monitorPids','remainingPids'
+    $expected=$other+$times+$zero+$flags+@($strings.Keys)
+    if(@($Report.PSObject.Properties.Name).Count -ne $expected.Count -or
+       @($Report.PSObject.Properties.Name | Where-Object {$_ -cnotin $expected}).Count -or
+       $StepRun -cnotmatch '^(?!0{32})[a-f0-9]{32}\z' -or $Report.probeHash -eq $Report.engineerHash -or
+       $Report.process -lt 1 -or $Report.session -lt 1 -or $Report.hresult -ne -2146233087 -or $Report.line -ne 347 -or
+       $Report.monitorSamples -isnot [array] -or $Report.monitorSamples.Count -lt 3 -or
+       ($Report.monitorCorePercent -isnot [decimal] -and $Report.monitorCorePercent -isnot [double] -and $Report.monitorCorePercent -isnot [int] -and $Report.monitorCorePercent -isnot [long]) -or
+       !($Report.monitorCorePercent -ge 0 -and $Report.monitorCorePercent -lt 50) -or
+       $Report.observationSeconds -lt 10 -or $null -ne $Report.monitorDuringClose -or
+       $Report.monitorPids -isnot [array] -or $Report.monitorPids.Count -or
+       $Report.remainingPids -isnot [array] -or $Report.remainingPids.Count){
+        throw 'Unsafe finish session'
+    }
+    foreach($sample in $Report.monitorSamples){
+        if($sample.pid -lt 1 -or $sample.pid -eq $Report.process -or $null -eq $sample.cpu -or $sample.cpu -lt 0 -or
+           !$sample.at -or !$sample.started -or [DateTimeOffset]$sample.at -lt [DateTimeOffset]$sample.started){
+            throw 'Invalid finish monitor sample'
+        }
+    }
+    $t=$Report.trial
+    if($t.fixtureId -isnot [string] -or $t.fixtureId -cnotmatch '^(?!0{32})[a-f0-9]{32}\z' -or $t.fixtureId -ceq $StepRun -or
+       $t.partHash -isnot [string] -or $t.partHash -cnotmatch '^(?!0{64})[a-f0-9]{64}\z'){throw 'Invalid finish fixture'}
+    $facts=@{stage='finishProfile';entryPoint='SLDPRT';commandIds=$Report.commandIds;fixtureId=$t.fixtureId
+        partHash=$t.partHash;error='InvalidOperationException';hr='-2146233079'}
+    if('finishProfileIssue' -cin $t.PSObject.Properties.Name){
+        # EdgeFinishReader.Reject stores only a reason and invariant G15 witnesses.
+        $issue=$t.finishProfileIssue
+        if($issue -isnot [string] -or $issue.Length -gt 216){throw 'Invalid finish diagnostic'}
+        $fields=$issue.Split(':')
+        $sizes=@{wallPair=4;circleRadius=3;wallArea=3;volumeProfile=8;capMatch=6}
+        $plain='body','loops','vertex','axialEnd','rail','circleAxis','midpointPlane','curve','capNormal','capEdges',
+            'wallTopology','wallNormal','cylinder','cylinderAxis','caps','slopes','innerLine','volume','wallMatch'
+        if($fields[0] -cin $plain){
+            if($fields.Count -ne 1){throw 'Unexpected finish diagnostic suffix'}
+        }elseif($fields[0] -cin $sizes.Keys -and $fields.Count -eq (1+$sizes[$fields[0]])){
+            foreach($value in $fields[1..($fields.Count-1)]){
+                if($value -cnotmatch '^-?[0-9]{1,15}(?:\.[0-9]{1,18})?(?:E[+-][0-9]{2,3})?\z'){throw 'Malformed finish witness'}
+            }
+        }else{throw 'Unknown finish diagnostic'}
+        $facts.finishProfileIssue=$issue
+    }
+    if(@($t.PSObject.Properties.Name).Count -ne $facts.Count){throw 'Unexpected finish evidence'}
+    foreach($k in $facts.Keys){
+        if($k -cnotin $t.PSObject.Properties.Name -or $t.$k -isnot [string] -or $t.$k -cne $facts[$k]){throw "Unexpected finish fact $k"}
+    }
+}
+function Assert-FinishExit($Report) {
+    Assert-Quiet
+    foreach($dir in @($base,"$base\fixtures",$install,$evidenceRoot)){Assert-Plain $dir}
+    $file="$base\result.json"
+    $controller="$evidenceRoot\output.log"
+    Assert-Plain $controller
+    $out=Get-Content -Raw -LiteralPath $controller -Encoding UTF8 | ConvertFrom-Json
+    if($out.probeCleanup -isnot [bool] -or !$out.probeCleanup){throw 'Finish probe cleanup missing'}
+    $out.PSObject.Properties.Remove('probeCleanup')
+    $json=ConvertTo-Json -InputObject $Report -Compress -Depth 12
+    if((Digest $file) -ne $PinnedFinishFixture -or
+       (ConvertTo-Json -InputObject (Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json) -Compress -Depth 12) -cne $json -or
+       (ConvertTo-Json -InputObject $out -Compress -Depth 12) -cne $json){throw 'Changed finish receipt'}
+    Assert-FinishFacts $Report
+    $t=$Report.trial
+    $fixture="$base\fixtures\$($t.fixtureId)"
+    Assert-Plain $fixture
+    $contents=@(Get-ChildItem -LiteralPath $fixture -Force)
+    if($contents.Count -ne 1 -or $contents[0].Name -cne 'demo.SLDPRT' -or $contents[0].PSIsContainer){
+        throw 'Unexpected finish fixture contents'
+    }
+    $files=@{"$fixture\demo.SLDPRT"=$t.partHash}
+    $files["$install\SWPlateAssistant.dll"]=$Report.engineerHash
+    $files["$install\templates.json"]=$Report.templateHash
+    foreach($path in $files.Keys){
+        if((Digest $path) -ne $files[$path] -or (Get-Item -LiteralPath $path).Length -le 0){throw 'Changed finish file'}
+    }
+    # Inspect the pinned archive without extracting or running its contents.
+    $zip="$evidenceRoot\previous.zip"
+    if((Digest $zip) -ne $PreviousHash){throw 'Finish previous archive mismatch'}
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive=[IO.Compression.ZipFile]::OpenRead($zip)
+    try{
+        foreach($name in 'SWPlateAssistant.dll','templates.json'){
+            $entries=@($archive.Entries | Where-Object FullName -eq $name)
+            if($entries.Count -ne 1 -or $entries[0].FullName -cne $name){throw 'Unexpected finish archive entries'}
+            $stream=$entries[0].Open()
+            try{
+                if((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $files["$install\$name"]){throw 'Finish archive payload mismatch'}
+            }finally{$stream.Dispose()}
+        }
+    }finally{$archive.Dispose()}
+}
 function Assert-ArcExit($Report) {
     $t=$Report.trial
     Assert-Quiet
@@ -1322,7 +1446,7 @@ function Assert-ArcExit($Report) {
     }
 }
 Assert-Quiet
-if($PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure -or $PinnedNotchDrawing -or $PinnedR3Recovery -or $PinnedChannelReceipt){
+if($PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure -or $PinnedNotchDrawing -or $PinnedR3Recovery -or $PinnedChannelReceipt -or $PinnedFinishFixture){
     Assert-Plain $base
     Assert-Plain "$base\result.json"
 }
@@ -1336,7 +1460,7 @@ if($PinnedR3Recovery){
 $recovered170=$StepRun -ceq 'ab9ed5c276454b549196fa1a427c3571' -and $PinnedNotchFailure
 if($r.runId -ne $StepRun -or $r.phase -ne 'done' -or (!$retained139 -and !$recovered170 -and !$recoveredR3 -and $r.exitCode -ne 0) -or
    $r.eventCheck -ne 'clear'){throw 'Previous desktop session not complete'}
-if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure -or $PinnedNotchDrawing -or $PinnedR3Recovery -or $PinnedChannelReceipt){
+if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure -or $PinnedNotchDrawing -or $PinnedR3Recovery -or $PinnedChannelReceipt -or $PinnedFinishFixture){
     # Only the clean exit of the last session matters for upgrade safety.
     # A retired menu run is never evidence of a successful H13 delivery.
     # task.ps1 attaches probeCleanup to stdout after result.json is finalized.
@@ -1347,7 +1471,9 @@ if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -
         if(Test-Path -LiteralPath $key){throw 'Unexpected probe registration'}
     }
 }
-if($PinnedChannelReceipt){
+if($PinnedFinishFixture){
+    Assert-FinishExit $r
+}elseif($PinnedChannelReceipt){
     Assert-ChannelExit $r
 }elseif($PinnedR3Recovery){
     Assert-R3Recovery $r
@@ -1426,7 +1552,7 @@ foreach($version in 'current','previous'){
 if($PinnedH07Hash -and (Digest "$PSScriptRoot\previous\SWPlateAssistant.dll") -ne $r.engineerHash){
     throw 'Previous package does not match the H07 installed build'
 }
-if(($PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure -or $PinnedNotchDrawing -or $PinnedR3Recovery -or $PinnedChannelReceipt) -and ((Digest "$PSScriptRoot\previous\SWPlateAssistant.dll") -ne $r.engineerHash -or
+if(($PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure -or $PinnedNotchDrawing -or $PinnedR3Recovery -or $PinnedChannelReceipt -or $PinnedFinishFixture) -and ((Digest "$PSScriptRoot\previous\SWPlateAssistant.dll") -ne $r.engineerHash -or
                         (Digest "$PSScriptRoot\previous\templates.json") -ne $r.templateHash)){
     throw 'Previous package does not match the installed build'
 }
@@ -1437,6 +1563,7 @@ if($PinnedNotchFailure){Assert-NotchFailureExit $r}
 if($PinnedNotchDrawing){Assert-NotchDrawingExit $r}
 if($PinnedR3Recovery){Assert-R3Recovery $r}
 if($PinnedChannelReceipt){Assert-ChannelExit $r}
+if($PinnedFinishFixture){Assert-FinishExit $r}
 if($retained139){
     Assert-Retained139 $r
     if(Get-ScheduledTask -ErrorAction Stop | Where-Object TaskName -like 'swpa-r139-*'){
