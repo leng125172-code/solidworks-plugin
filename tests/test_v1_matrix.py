@@ -59,6 +59,22 @@ class MatrixTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'changed slot short run'):
             check([dict(r,SLDPRT='部分',状态='部分通过') if r['ID']=='P08' else r for r in load()])
 
+    def test_channel_failures_distinguish_fixture_from_working_copy(self):
+        rows=load()
+        for code,version,geometry,entry in [('P05','安装版/R204','部分','失败'),
+                                            ('P06','安装版/R205','失败','待验')]:
+            row=next(r for r in rows if r['ID']==code)
+            self.assertEqual((row['证据版本'],row['几何'],row['SLDPRT']),(version,geometry,entry))
+            self.assertEqual((row['状态'],row['SLDDRW'],row['PDF']),('失败','待验','待验'))
+            run=row['测试证据'].split('@')[1]
+            with self.assertRaisesRegex(ValueError,'diagnostic or reference'):
+                check_origin({'运行编号':run.upper()},(code,'SLDPRT'))
+            with self.assertRaisesRegex(ValueError,'changed slot short run'):
+                check([dict(r,PDF='部分') if r['ID']==code else r for r in rows])
+
+        with self.assertRaisesRegex(ValueError,'diagnostic or reference'):
+            check_origin({'证据SHA256':'68ab65b4ac8d2980adacd0c262c170116ae2a1a593b1041560a10085c20f60cc'},('P06','几何'))
+
     def test_drawing_error_survives_successful_retry(self):
         row=next(r for r in load() if r['ID']=='P02')
         self.assertIn('R197',row['证据版本'])
