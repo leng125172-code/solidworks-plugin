@@ -125,8 +125,14 @@ namespace SWOffline.Layout {
                             type==swDimensionType_e.swLinearDimension && view.Type!=(int)swDrawingViewTypes_e.swDrawingSectionView &&
                             drillRefs.TryGetValue(ArcSlotProjection.RadiusKey(label),out double pitch) && Math.Abs(pitch-dim.SystemValue)<1e-12 &&
                             ArcSlotProjection.RadiusText(fragments,dim.SystemValue);
+                        // SOLIDWORKS may draw the native brackets separately.
+                        // Require the exact, already audited edge pair and value.
+                        bool sectionEdge=layered && reference && !ordinate && !overridden && dim!=null &&
+                            view.Type==(int)swDrawingViewTypes_e.swDrawingSectionView && drillRefs!=null &&
+                            drillRefs.TryGetValue(NominalText.SectionEdgeKey(label),out double web) &&
+                            Math.Abs(web-dim.SystemValue)<1e-12 && NominalText.ExactSectionNumber(fragments,web);
                         if(dim==null || overridden ||
-                            (!drill && !arcRadius && !NominalText.Matches(fragments,dim.SystemValue,reference) &&
+                            (!drill && !arcRadius && !sectionEdge && !NominalText.Matches(fragments,dim.SystemValue,reference) &&
                              !(reference && !ordinate && NominalText.Through(fragments,dim.SystemValue,true))))
                             report.Add("P03 线性或坐标尺寸显示与关联值不符或无法核对，请检查精度、单位和覆盖值　"+label,ann);
                     }

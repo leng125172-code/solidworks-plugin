@@ -128,7 +128,16 @@ namespace SWOffline {
                 !radial.ShowParenthesis && radial.GetBrokenLeader2()==(int)swDisplayDimensionLeaderText_e.swBrokenLeaderHorizontalText &&
                 display.Issues.Count==0 && display.Text.All(f=>Math.Abs(f.RawAngle)<1e-6) && label=="4-R3",phase+"Radius");
 
-            var report=SheetReview.Read(drawing,zones,profile.clearanceMm,layered:true,drillDigits:profile.decimals);
+            var web=depths[1];
+            var webText=DisplayReader.Read(web).Text.Select(t=>t.Text).ToArray();
+            bool explicitBrackets=NominalText.Matches(webText,.010,true);
+            Check(explicitBrackets || (webText.Length==1 &&
+                System.Text.RegularExpressions.Regex.IsMatch(webText[0].Trim(),@"\A10([.,]0+)?\z")),phase+"WebText");
+            facts[phase+"WebDisplay"]=explicitBrackets?"text":"native";
+            var refs=new System.Collections.Generic.Dictionary<string,double>{
+                [NominalText.SectionEdgeKey(SheetReview.Label(section,web.GetNameForSelection()))]=.010
+            };
+            var report=SheetReview.Read(drawing,zones,profile.clearanceMm,layered:true,drillRefs:refs,drillDigits:profile.decimals);
             Check(report.Count==12 && report.ViewCount==views.All.Count && report.Findings.Count==0,phase+"Review");
             var record=LayerRecord.Create(plate,"Plate",design.Stamp,report.Count,views.Iso.GetDisplayMode2());
             if(delivered)Probe.AuditSlotRecord(doc,record);

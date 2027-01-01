@@ -7,6 +7,13 @@ using Face=SWOffline.Layout.LayeredHatchCheck.Face;
 internal static class DrillSectionCases {
     internal static void Run(Action<bool,string> assert){
         const double web=.001446342369;
+        foreach(var text in new[]{"10","10.00","10,0"})
+            assert(NominalText.ExactSectionNumber(new[]{text},.010) &&
+                !NominalText.Matches(new[]{text},.010,true),"bare number requires audited section edges");
+        foreach(var parts in new[]{new[]{"10","贯穿"},new[]{"1","0"},new[]{"10."},new[]{"10 mm"},new[]{"10e0"},
+                new[]{"(10"},new[]{"+10"},new[]{"10.001"},new[]{"9.99"},new[]{"10.00贯穿"},new string[]{null},null})
+            assert(!NominalText.ExactSectionNumber(parts,.010),"invalid bare web text");
+        assert(!NominalText.ExactSectionNumber(new[]{"10.00"},.010001),"no drill rounding for edge pair");
         assert(NominalText.DrillReference(new[]{"(","1.45",")"},web,2),"bracketed rounded stock");
         assert(!NominalText.Matches(new[]{"(1.45)"},web,true),"ordinary reference remains exact");
         foreach(string wrong in new[]{"1.45","(1.44)","(1.4)","(1.45)贯穿","(1.4501)"})

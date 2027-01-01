@@ -445,6 +445,9 @@ try {
                 $required[$prefix+'Marks']='36/22/4-R3'
                 $required[$prefix+'Depth']='6/(10)'
                 $required[$prefix+'Section']='A/1/988'
+                $web=$r.trial[$prefix+'WebDisplay']
+                if($web -isnot [string] -or $web -cnotin 'text','native'){throw 'Unverified R3 reference text'}
+                $required[$prefix+'WebDisplay']=$web
                 $required[$prefix+'References']='verified'
             }
             if($Mode.EndsWith('drawing')){

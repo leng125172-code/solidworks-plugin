@@ -22,7 +22,7 @@ class R3Menu(unittest.TestCase):
             fields.update(Input='unchanged',Initial='1/0/0',KeptWidth='90',Repeat='unchanged',OpenLock='absent')
         for phase in ('Work','Saved'):
             fields.update({phase+k:v for k,v in dict(X='0,17',Y='0,26',Views=views,Scale='1:1',
-                          Marks='36/22/4-R3',Depth='6/(10)',Section='A/1/988',References='verified').items()})
+                          Marks='36/22/4-R3',Depth='6/(10)',Section='A/1/988',References='verified',WebDisplay='native').items()})
         trial=dict(stage='passed',entryPoint='SLDDRW' if drawing else 'SLDPRT',draftPair='saved',
                    commandIds='51,52,53',fixtureId='c'*32)
         trial.update({site+k:v for k,v in fields.items()})
@@ -62,6 +62,7 @@ class R3Menu(unittest.TestCase):
                     check({**row,key:value})
             for key,value in dict(Side='Front' if site=='r3rear' else 'Rear',SavedScale='1:2',
                                   SavedDepth='10/(6)',WorkSection='A/1/989',SavedX='0,35',
+                                  SavedWebDisplay='assumed',WorkWebDisplay='',
                                   WorkY='0,37',WorkMarks='36/22/4-R3贯穿',SavedViews='3',
                                   SavedReferences='unknown',Input='changed',KeptWidth='0,17',
                                   Retained='unknown',PdfSha256=row['trial']['partHash']).items():

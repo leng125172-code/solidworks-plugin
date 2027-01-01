@@ -4,6 +4,15 @@ using System.Linq;
 
 namespace SWOffline.Layout {
     internal static class NominalText {
+        // Distinct from vertex-to-stock drill references: no rounding is
+        // permitted for a web measured between two verified section edges.
+        internal static string SectionEdgeKey(string label)=>"SectionEdgePair|"+label;
+        internal static bool ExactSectionNumber(string[] parts,double metres){
+            if(parts==null || parts.Length!=1 || string.IsNullOrWhiteSpace(parts[0]) || metres<=0)return false;
+            string s=parts[0].Trim().Replace(',','.');
+            if(s[0]=='.' || s[s.Length-1]=='.' || s.Any(c=>c!='.' && (c<'0' || c>'9')))return false;
+            return Matches(s,metres);
+        }
         // Shaft and groove stock dimensions cannot carry a through-hole suffix.
         internal static bool PlainStock(string[] parts,double metres,bool diameter){
             if(parts==null || parts.Length<1 || parts.Length>2 || parts.Any(string.IsNullOrWhiteSpace) ||

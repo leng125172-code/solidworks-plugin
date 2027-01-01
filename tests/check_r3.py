@@ -39,6 +39,9 @@ def verify_delivery(data,mode):
     scale=trial.get(site+'WorkScale')
     require(isinstance(scale,str) and re.fullmatch('[1-9][0-9]*:[1-9][0-9]*',scale),'R3 sheet scale')
     for phase in ('Work','Saved'):
+        web=trial.get(site+phase+'WebDisplay')
+        require(web in ('text','native'),'R3 reference text')
+        fields[phase+'WebDisplay']=web
         fields.update({phase+k:v for k,v in dict(Views=views,Scale=scale,X='0,17',Y='0,26',
                        Marks='36/22/4-R3',Depth='6/(10)',Section='A/1/988',References='verified').items()})
     hashes={'partHash',site+'PdfSha256',site+'DrawingSha256'}

@@ -108,23 +108,26 @@ namespace SWOffline {
         // Only the verified vertex-to-stock references may use rounded values.
         static System.Collections.Generic.Dictionary<string,double> LayerReferences(PlateViews views,LayeredPlate plate){
             if(plate.ArcSlots.Length==1)return ArcSlotMarks.RadiusReferences(views,plate.ArcSlots[0]);
-            if(!plate.Bores.Any(b=>b.Size.NeedsSection))return null;
+            bool axial=plate.Bores.Any(b=>b.Size.NeedsSection);
             var values=new System.Collections.Generic.Dictionary<string,double>(StringComparer.Ordinal);
             foreach(var v in views.All.Where(v=>v.Type==(int)swDrawingViewTypes_e.swDrawingSectionView))
             foreach(var dim in PlateCoordinates.All(v)){
+                string label=SheetReview.Label(v,dim.GetNameForSelection());
                 if(dim.ShowParenthesis){
                     var refs=((IAnnotation)dim.GetAnnotation()).GetAttachedEntities3() as object[];
-                    if(refs==null || !refs.Any(r=>r is IVertex))continue;
+                    if(refs!=null && refs.Length==2 && refs.All(r=>r is IEdge))
+                        label=NominalText.SectionEdgeKey(label);
+                    else if(!axial || refs==null || !refs.Any(r=>r is IVertex))continue;
                 }else{
+                    if(!axial)continue;
                     var text=DisplayReader.Read(dim).Text.Select(t=>t.Text).ToArray();
                     var value=dim.GetDimension2(0).SystemValue;
                     if(!StepWitness.DiameterText(text,value,false) && !StepWitness.DiameterText(text,value,true))continue;
                 }
-                string label=SheetReview.Label(v,dim.GetNameForSelection());
                 Require(!values.ContainsKey(label),"G67 轴剖尺寸标识重复。");
                 values.Add(label,dim.GetDimension2(0).SystemValue);
             }
-            return values;
+            return values.Count==0?null:values;
         }
 
         System.Collections.Generic.Dictionary<string,double> CheckLayers(Draft d,Action<IDisplayDimension> pendingWidth=null){
