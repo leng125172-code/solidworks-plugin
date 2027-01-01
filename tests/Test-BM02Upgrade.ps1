@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[a-f0-9]{32}\z')][string]$StepRun,
     [Parameter(Mandatory=$true)][ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedBM02Hash,
     [ValidateNotNullOrEmpty()][string]$PinnedCompoundReceipt,
-    [ValidateNotNullOrEmpty()][string]$PinnedCompoundFacts
+    [ValidateNotNullOrEmpty()][string]$PinnedCompoundFacts,
+    [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PreviousHash
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
@@ -19,9 +20,10 @@ $install="$env:ProgramW6432\SWPlateAssistant"
 $tokens=$null
 $parseErrors=$null
 $path=(Resolve-Path -LiteralPath $UpgradeScript).ProviderPath
+$evidenceRoot=Split-Path -Parent $path
 $ast=[System.Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$parseErrors)
 if($parseErrors.Count){throw 'Upgrade script parse failure'}
-foreach($name in 'Assert-Plain','Digest','Get-BM02CompoundFailurePins','Resolve-BM02CompoundFailurePin','Assert-BM02Session','Assert-BM02Failure','Assert-BM02Delivery'){
+foreach($name in 'Assert-Plain','Digest','Assert-Retained139','Get-BM02CompoundFailurePins','Resolve-BM02CompoundFailurePin','Assert-BM02Session','Assert-BM02Failure','Assert-BM02Delivery'){
     $definitions=@($ast.EndBlock.Statements | Where-Object {
         $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -ceq $name
     })
@@ -33,6 +35,7 @@ Assert-Plain "$base\result.json"
 $json=Get-Content -LiteralPath "$base\result.json" -Raw -Encoding UTF8
 $original=$json | ConvertFrom-Json
 function Verify($Report) {
+    if($StepRun -eq 'a0fc0c0b3f9c43bd9b2249f5cb194a61'){Assert-Retained139 $Report;return}
     if($Report.status -ceq 'passed'){Assert-BM02Delivery $Report}else{Assert-BM02Failure $Report}
 }
 Verify $original
@@ -51,6 +54,50 @@ function Reject([string]$Key,$Value,[switch]$Trial) {
 }
 Reject mode 'engbm02conflictdrawing'
 Reject inputPolicy 'shared'
+if($StepRun -eq 'a0fc0c0b3f9c43bd9b2249f5cb194a61'){
+    Reject status 'passed'
+    Reject failedAt 'unknown'
+    Reject closed $true
+    Reject exitCode 0
+    Reject remaining 0
+    Reject beforeUnload 0
+    Reject beforeClose 0
+    Reject bm02SaveIssue 'unknown' -Trial
+    Reject bm02Retained 'closed' -Trial
+    Reject bm02Delivery 'SLDDRW+PDF' -Trial
+    Reject bm02Source 'changed' -Trial
+    Reject bm02Input 'changed' -Trial
+    Reject-CompoundPin ('0'*64) 'override' $StepRun
+    Reject-CompoundPin '' '' ('0'*32)
+    & {
+        $PinnedBM02Hash='0'*64
+        try{Verify $original}catch{return}
+        throw 'Round 139 accepted changed source pin'
+    }
+    & {
+        $PreviousHash='0'*64
+        try{Verify $original}catch{return}
+        throw 'Round 139 accepted changed package pin'
+    }
+    # Inject one digest mismatch at a time, without writing to the fixture.
+    $realDigest=${function:Digest}
+    foreach($leaf in 'result.json','output.log','observed2.json','post.json','demo.SLDPRT','demo.SLDDRW',
+            'SWDraft-88fb43946a394c07b754ff3008669fff.SLDDRW','SWPlateAssistant.dll','templates.json'){
+        & {
+            function Digest([string]$Path){
+                if((Split-Path -Leaf $Path) -ceq $leaf){return '0'*64}
+                & $realDigest $Path
+            }
+            try{Verify $original}catch{
+                if($_.Exception.Message -cne "Round 139 evidence changed: $leaf"){throw}
+                return
+            }
+            throw "Round 139 accepted changed $leaf"
+        }
+    }
+    'PASS read-only upgrade preflight and mutation checks for retained failure 139'
+    return
+}
 Reject remaining 1
 Reject beforeClose 1
 Reject exitCode 1

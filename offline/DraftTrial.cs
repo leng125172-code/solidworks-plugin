@@ -172,11 +172,16 @@ namespace SWOffline {
                 Check(FindReview(pid,title)==IntPtr.Zero && PostMessage(frame,0x111,new IntPtr(command),IntPtr.Zero),"draftPost");
                 Click(caption);
             }
+            Action<IntPtr> failedCompoundSave=null;
             void WaitDone(){
                 string state="";
                 for(int i=0;i<(LayeredMode(control) || installedPlate?1200:400);i++){
                     if(product!=null){
                         if(FindReview(pid,title)!=IntPtr.Zero)break;
+                        if(failedCompoundSave!=null && !CompoundWindows(pid,frame,IntPtr.Zero)){
+                            Thread.Sleep(100);
+                            continue;
+                        }
                         try{
                             if((int)CadSession.ReadCommandInfo(app,"CanConfigure")==1)return;
                         }catch(COMException ex) when(ex.HResult==unchecked((int)0x80010001) || ex.HResult==unchecked((int)0x8001010A)){}
@@ -195,7 +200,8 @@ namespace SWOffline {
                 if(h!=IntPtr.Zero){
                     if(installedPlate){
                         CapturePlateIssue(h,plateId);
-                        if(FindButton(h,"返回")!=IntPtr.Zero)ClickKnown("返回",h);
+                        if(failedCompoundSave!=null)failedCompoundSave(h);
+                        else if(FindButton(h,"返回")!=IntPtr.Zero)ClickKnown("返回",h);
                         Check(false,plateId+"CommandError");
                     }
                     EnumChildWindows(h,(child,s)=>{
@@ -306,7 +312,19 @@ namespace SWOffline {
                     facts[plateId+"Discard"]="clean";
                     Check(false,available?plateId+"WorkingCopyInvalid":plateId+"DeliveryBlocked");
                 }
+                if(bm02Kind==Bm02Kind.Compound){
+                    // A timeout, unknown prompt or interrupted cleanup must never fall
+                    // through to the normal source-only close path.
+                    facts["bm02Retained"]="unconfirmed-save";
+                    failedCompoundSave=dialog=>CloseFailedCompound(pid,frame,dialog,ClickKnown,root,folder,
+                        temporary,work13,existingPlate?original:null,model13,
+                        ()=>positions13.SequenceEqual(new DrawingTrial(app).InspectBm02(work13,model13,false,bm02Kind)));
+                }
                 ClickKnown(PlatePrompts.Save,review13);WaitDone();
+                if(failedCompoundSave!=null){
+                    failedCompoundSave=null;
+                    facts.Remove("bm02Retained");
+                }
                 Check(app.GetDocumentCount()==sourceCount && ReferenceEquals(app.IActiveDoc2,original) &&
                     !Directory.EnumerateFileSystemEntries(folder,"SWDraft-*").Any() &&
                     !original.GetSaveFlag() && ReadDrawing().SequenceEqual(before),plateId+"OriginalActive");

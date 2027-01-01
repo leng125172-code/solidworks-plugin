@@ -42,8 +42,7 @@ namespace SWOffline {
         // TC-ERR-02. Validate the actual installed product's visible reason.
         // Never accept a generic H20, a different site or an unrelated message.
         // Retain only the verified code and coordinates, never arbitrary UI text.
-        static bool Bm02ConflictPrompt(IntPtr dialog){
-            const string expected="H20 孔位、厚度或孔型已变化，请重新核对设计。（孔中心 X=35，Y=30 mm）";
+        static bool Bm02IssuePrompt(IntPtr dialog,Func<string,bool> expected){
             int reasons=0,headings=0,buttons=0;
             bool unknown=false;
             EnumChildWindows(dialog,(child,state)=>{
@@ -60,7 +59,7 @@ namespace SWOffline {
                 if(cls=="Button" || cls.StartsWith("WindowsForms10.BUTTON.",StringComparison.OrdinalIgnoreCase)){
                     buttons++;
                     if(!IsWindowEnabled(child) || label!="返回")unknown=true;
-                }else if(label==expected)reasons++;
+                }else if(expected(label))reasons++;
                 else if(label=="请检查当前图纸")headings++;
                 else if(label.Length!=0)unknown=true;
                 return !unknown;
@@ -87,7 +86,8 @@ namespace SWOffline {
             // Allow the WinForms controls to paint before checking the full prompt.
             Thread.Sleep(500);
             Check(FindReview(pid,title)==warning && IsWindowEnabled(warning) &&
-                FindButton(warning,"返回")!=IntPtr.Zero && Bm02ConflictPrompt(warning),
+                FindButton(warning,"返回")!=IntPtr.Zero && Bm02IssuePrompt(warning,
+                    label=>label=="H20 孔位、厚度或孔型已变化，请重新核对设计。（孔中心 X=35，Y=30 mm）"),
                 "bm02ConflictWrongPrompt");
             facts["bm02ConflictCode"]="H20";
             facts["bm02ConflictSite"]="35/30";

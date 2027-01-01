@@ -278,8 +278,8 @@ try {
         if($Mode -eq 'engtitlesave' -and $r.profileHash -ne $r.editorHash){$r.trial['stage']='editorMismatch'}
         if($Mode -in 'engtitleload','titleload','profileload' -and $r.profileHash -ne $SavedHash){$r.trial['stage']='profileChanged'}
     }
-    $r.trialEnded=[DateTimeOffset]::Now.ToString('o')
-    Save-State 'drain'
+    $r.trialEnded=[DateTimeOffset]::Now.ToString('o');Save-State 'drain'
+    if($Mode -in 'engbm02compoundpart','engbm02compounddrawing' -and $r.trial['bm02Retained']){$owned=$false;throw 'Unconfirmed compound fixture or window'}
     $sw.DrainClient()
     $r.beforeUnload=$sw.GetDocumentCount()
     if($productExit){

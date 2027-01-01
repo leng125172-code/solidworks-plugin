@@ -503,6 +503,7 @@ DraftPairCases.Run(Assert);
 AssemblyBatchCases.Run(Assert);
 PlateConsentCases.Run(Assert);
 CalloutSearchCases.Run(Assert);
+SWOffline.DrawingTrial.FailedSaveCases(Assert);
 Assert(SWOffline.SaveIssueTrial.Classify("副本保存失败或存在警告。")=="save-failed-or-warning" &&
     SWOffline.SaveIssueTrial.Classify("交付副本已变化，请重新复核。")=="changed-before-publish",
     "save failure differs from final verification");

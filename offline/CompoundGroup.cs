@@ -111,7 +111,7 @@ namespace SWOffline.Layout {
                     dy==0?"合注下行未复位":"上下行未同步移动");
             }
         }
-        static void BindEntry(IModelDoc2 doc,IView view,Pair pair,string[] rows){
+        static void BindEntry(IModelDoc2 doc,IView view,Pair pair,string[] rows,Point? landing){
             var drawing=(IDrawingDoc)doc;
             Require(drawing.ActivateView(view.Name),"下行未绑定主视图");
             doc.ClearSelection2(true);
@@ -130,8 +130,8 @@ namespace SWOffline.Layout {
             var extent=pair.Cut.GetExtent() as double[];
             Require(extent?.Length==6 && extent[3]>extent[0],"下行范围无效");
             double target=(extent[3]-extent[0])*1000;
-            // Size the native underline using measured paper width. Nonbreaking
-            // spaces are outside the quoted reference, never inside its value.
+            // SW 2021 SP5.1 can truncate PDF export on NBSP. Keep ordinary
+            // spaces outside the live reference and remeasure the native shelf.
             Point left=default,right=default;
             for(int pass=0;pass<5;pass++){
                 var actual=DisplayReader.ReadNote(pair.Note);
@@ -139,9 +139,21 @@ namespace SWOffline.Layout {
                 double width=right.X-left.X;
                 if(width>=target+.3)break;
                 Require(pass<4,"水平线短于下行");
-                var pad=new string('\u00a0',4+pass*3);
+                var pad=new string(' ',8+pass*3);
                 pair.Note.PropertyLinkedText=pad+rows[0]+pad;
                 doc.ForceRebuild3(false);
+            }
+            if(landing.HasValue){
+                // The original circle pick faces the requested bend. SW instead
+                // locates the text by its top left. Correct the measured offset
+                // before centering the second row or creating the native group.
+                var top=(IAnnotation)pair.Note.GetAnnotation();
+                var anchor=(double[])top.GetPosition();
+                var delta=(landing.Value-right)*.001;
+                Require(top.SetPosition2(anchor[0]+delta.X,anchor[1]+delta.Y,anchor[2]),"合注无法定位");
+                doc.ForceRebuild3(false);
+                Require(CalloutSearch.TryShelf(DisplayReader.ReadNote(pair.Note).Lines,out left,out right) &&
+                    (right-landing.Value).Dot(right-landing.Value)<.01,"水平线与引线未相接");
             }
             extent=pair.Cut.GetExtent() as double[];
             Require(extent?.Length==6 && extent[3]>extent[0],"下行范围无效");

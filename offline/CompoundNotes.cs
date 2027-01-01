@@ -236,7 +236,7 @@ namespace SWOffline.Layout {
             Ann(pair.Pilot).Visible=Hidden;
             Ann(pair.Mouth).Visible=Hidden;
             doc.ForceRebuild3(false);
-            BindEntry(doc,view,pair,rows);
+            BindEntry(doc,view,pair,rows,lift ? new Point(x*1000,y*1000) : (Point?)null);
             Check(pair,bore);
             return pair;
         }

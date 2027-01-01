@@ -15,7 +15,11 @@ namespace SolidWorks.Interop.sldworks {
         public IModelDoc2 ConfigurationManager=>this;
         public IModelDoc2 ActiveConfiguration=>this;
         public string Name=>"A";
-        public string GetPathName()=>"";
+        public string PathName="";
+        public bool Dirty;
+        public string GetPathName()=>PathName;
+        public bool GetSaveFlag()=>Dirty;
+        public string GetTitle()=>Path.GetFileName(PathName);
         public void ForceRebuild3(bool top){}
         public IModelDoc2 get_CustomPropertyManager(string name)=>this;
         public int Get6(string key,bool cache,out string raw,out string value,out bool resolved,out bool linked){

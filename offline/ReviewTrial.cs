@@ -18,6 +18,7 @@ namespace SWOffline {
         [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr window);
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window,int msg,IntPtr w,IntPtr l);
         delegate bool ChildProc(IntPtr h,IntPtr state);
+        [DllImport("user32.dll")] static extern bool EnumWindows(ChildProc callback,IntPtr state);
         [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h,ChildProc callback,IntPtr state);
         [DllImport("user32.dll",CharSet=CharSet.Unicode)]
         static extern IntPtr SendMessageTimeout(IntPtr h,int msg,IntPtr w,System.Text.StringBuilder text,int flags,int timeout,out IntPtr value);

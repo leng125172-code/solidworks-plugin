@@ -266,13 +266,14 @@ namespace SWOffline {
                     }
                     finally{
                         // Never call back into a CAD session with an unrecognized modal.
-                        bool retained=bm02Conflict && facts.ContainsKey("bm02Retained");
-                        bool intact=!retained && part.GetPathName()==partPath && !part.GetSaveFlag() &&
+                        bool retained=(bm02Conflict || bm02Kind==Bm02Kind.Compound) && facts.ContainsKey("bm02Retained");
+                        bool closed=bm02Kind==Bm02Kind.Compound && facts.ContainsKey("bm02FailureClosed");
+                        bool intact=!retained && (closed || part.GetPathName()==partPath && !part.GetSaveFlag()) &&
                             LayeredHash(partPath)==facts["partHash"];
                         facts[plateId+"Source"]=retained?"unverified":intact?"unchanged":"changed";
                         if(!retained && !intact)Check(false,plateId+"OriginalHash");
                         if(seededDrawing && facts.TryGetValue(plateId+"InputSha256",out string initial)){
-                            bool kept=!retained && doc!=null && doc.GetPathName()==drawingPath && !doc.GetSaveFlag() &&
+                            bool kept=!retained && (closed || doc!=null && doc.GetPathName()==drawingPath && !doc.GetSaveFlag()) &&
                                 LayeredHash(drawingPath)==initial;
                             facts[plateId+"Input"]=retained?"unverified":kept?"unchanged":"changed";
                             if(!retained && !kept)Check(false,plateId+"InputHash");
@@ -549,7 +550,9 @@ namespace SWOffline {
             } catch(Exception ex){if((mode=="engassembly" || mode=="h13" || singleBore || arcSlot || bm02 || h13Menu || mode=="bores" || stepMenu || mode=="views" || dual || mode=="slots" || mode=="slotmix" || window) && ex is InvalidDataException)facts["detail"]=ex.Message.Split(' ')[0];facts["error"]=ex.GetType().Name;facts["hr"]=ex.HResult.ToString();}
             finally {
                 // Keep both the drawing and its referenced part untouched on an unknown modal.
-                if(doc!=null && !(bm02Conflict && facts.ContainsKey("bm02Retained"))){
+                bool compoundHandled=bm02Kind==Bm02Kind.Compound &&
+                    (facts.ContainsKey("bm02Retained") || facts.ContainsKey("bm02FailureClosed"));
+                if(!compoundHandled && doc!=null && !(bm02Conflict && facts.ContainsKey("bm02Retained"))){
                     if(!seededDrawing && !h13Drawing)app.CloseDoc(doc.GetTitle());
                     else if(app.GetDocumentCount()==2 && ReferenceEquals(app.IActiveDoc2,doc) &&
                         doc.GetPathName()==drawingPath && !doc.GetSaveFlag() &&
@@ -557,9 +560,8 @@ namespace SWOffline {
                         app.CloseDoc(doc.GetTitle());
                     else facts[plateId+"Retained"]="unconfirmed-drawing-state";
                 }
-                if(bm02Conflict && facts.ContainsKey("bm02Retained")){
-                    // The desktop owner must identify the unexpected window first.
-                    if(facts["stage"]=="passed")facts["stage"]="bm02ConflictRetained";
+                if(compoundHandled || bm02Conflict && facts.ContainsKey("bm02Retained")){
+                    if(facts["stage"]=="passed")facts["stage"]=compoundHandled?"bm02CommandError":"bm02ConflictRetained";
                 }else if(part!=null && (singleBore || arcSlot || bm02 || h13Menu)){
                     // The only model we own is the untouched copy in this run's fixture.
                     if(app.GetDocumentCount()==1 && ReferenceEquals(app.IActiveDoc2,part) &&

@@ -17,6 +17,7 @@ if(($PinnedCompoundReceipt -or $PinnedCompoundFacts) -and !$PinnedBM02Hash){
 if(($PinnedH07Hash -and $PinnedH13Hash) -or ($PinnedBM02Hash -and ($PinnedH07Hash -or $PinnedH13Hash))){
     throw 'Only one previous fixture can be pinned'
 }
+$evidenceRoot=$PSScriptRoot
 $base="$env:LOCALAPPDATA\SWOffline"
 $install="$env:ProgramW6432\SWPlateAssistant"
 $settings="$env:LOCALAPPDATA\SWPlateAssistant\profiles.json"
@@ -258,6 +259,44 @@ function Resolve-BM02CompoundFailurePin {
         $pin.bm02Rejection=$fields[5]
     }
     return $pin
+}
+# Round 139 failed both delivery and automatic shutdown. Only this exact
+# snapshot plus the independently recorded close and post-check permit an
+# upgrade. Neither exit code was observed. Never synthesize a clean session.
+function Assert-Retained139($Report) {
+    $run='a0fc0c0b3f9c43bd9b2249f5cb194a61'
+    $part='9618b5347c034e8d691e316bbe4e3e889ba440bb078f89e0dafa7a28763a2c39'
+    if($StepRun -cne $run -or $PinnedBM02Hash -ne $part -or $PinnedCompoundReceipt -or $PinnedCompoundFacts -or
+       $PreviousHash -ne '4299d7944b43db141189995fd9dd8952b5f00e9c9e8a1e5a5b329f850f545907'){
+        throw 'Expected the pinned round 139 failure and package'
+    }
+    $fixture="$base\fixtures\c51ae6460f96445db136e6607bb54e28"
+    foreach($dir in @($base,"$base\fixtures",$fixture,$install,$evidenceRoot)){Assert-Plain $dir}
+    if(@(Get-ChildItem -LiteralPath $fixture -Force).Count -ne 3){throw 'Unexpected round 139 fixture content'}
+    # Copy output.log, observed2.json and post.json byte-for-byte from the
+    # host archive beside UpgradeTrial.ps1. Recheck all three CAD files in place.
+    $files=@{
+        "$base\result.json"='9506f2ed6dbfd544a38cf29ee92d00f2f58b63952d15c20418e4408e88244d61'
+        "$evidenceRoot\output.log"='12a382e5fe7dd4573e15e1efc1311b8060e6363759da68027bc1331f7b6ee4f5'
+        "$evidenceRoot\observed2.json"='a797909e2a0a726ccbaa342a066cc96c5f1b9b5491e0896cd391793270d5bc58'
+        "$evidenceRoot\post.json"='dd9258e3ada98aabc836c17a30700e1e5261efb420f7fba24f8b0ecfad6e489b'
+        "$fixture\demo.SLDPRT"=$part
+        "$fixture\demo.SLDDRW"='4c7612fa7859d24cba99d71370052830fc22ce745aac0fe9f756667c65c7d1ec'
+        "$fixture\SWDraft-88fb43946a394c07b754ff3008669fff.SLDDRW"='821aad827f9240a8b97a3ffc24c3450c02f003427a283d902a102bb5c47fba8e'
+        "$install\SWPlateAssistant.dll"='aaa6d77713e317a09dfe50226ba3a7c2c3a4f6aff4266f668e7835e3834e46b4'
+        "$install\templates.json"='d9a98e78c5c3eb0a2b9e158db307437973f5270391da3b5808b99a1332234572'
+    }
+    foreach($path in $files.Keys){
+        $file=Get-Item -LiteralPath $path -Force
+        if($file.PSIsContainer -or $file.Name -cne (Split-Path -Leaf $path) -or (Digest $path) -ne $files[$path]){
+            throw "Round 139 evidence changed: $($file.Name)"
+        }
+    }
+    $snapshot=Get-Content -LiteralPath "$base\result.json" -Raw | ConvertFrom-Json
+    if((ConvertTo-Json -InputObject $Report -Depth 6 -Compress) -cne
+       (ConvertTo-Json -InputObject $snapshot -Depth 6 -Compress)){
+        throw 'Round 139 session changed'
+    }
 }
 function Assert-BM02Session($Report,[bool]$Delivered) {
     $expected=@{runId=$StepRun;phase='done';eventCheck='clear';mode='engbm02part'
@@ -535,7 +574,8 @@ if($PinnedH07Hash -or $PinnedBM02Hash){
     Assert-Plain "$base\result.json"
 }
 $r=Get-Content "$base\result.json" -Raw | ConvertFrom-Json
-if($r.runId -ne $StepRun -or $r.phase -ne 'done' -or $r.exitCode -ne 0 -or
+$retained139=$StepRun -eq 'a0fc0c0b3f9c43bd9b2249f5cb194a61'
+if($r.runId -ne $StepRun -or $r.phase -ne 'done' -or (!$retained139 -and $r.exitCode -ne 0) -or
    $r.eventCheck -ne 'clear'){throw 'Previous desktop session not complete'}
 if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash){
     # Only the clean exit of the last session matters for upgrade safety.
@@ -548,7 +588,9 @@ if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash){
         if(Test-Path -LiteralPath $key){throw 'Unexpected probe registration'}
     }
 }
-if($PinnedBM02Hash){
+if($retained139){
+    Assert-Retained139 $r
+}elseif($PinnedBM02Hash){
     if($r.status -ceq 'passed'){Assert-BM02Delivery $r}else{Assert-BM02Failure $r}
 }elseif($PinnedH07Hash){
     Assert-H07Delivery $r
@@ -618,6 +660,12 @@ if($PinnedBM02Hash -and ((Digest "$PSScriptRoot\previous\SWPlateAssistant.dll") 
     throw 'Previous package does not match the BM02 installed build'
 }
 Invoke-Package previous Verify
+if($retained139){
+    Assert-Retained139 $r
+    if(Get-ScheduledTask -ErrorAction Stop | Where-Object TaskName -like 'swpa-r139-*'){
+        throw 'Unexpected round 139 recovery task'
+    }
+}
 if((Read-Startup) -ne $saved){throw 'Startup changed before uninstall'}
 try {
     Invoke-Package previous Uninstall
