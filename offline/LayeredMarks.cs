@@ -17,11 +17,17 @@ namespace SWOffline.Layout {
         // after each trial and restore the initial position on unresolved conflict.
         internal static bool Arrange(IModelDoc2 doc,IDisplayDimension d,Mark[] fixedMarks,ViewEnvelope[] others,
                             SheetZones zones,double gap,Point axis,double[] alternatives=null,ViewEnvelope owner=null,Func<Mark,bool> inside=null,
-                            Point[] endLabels=null,Point[] offsetLabels=null){
+                            Point[] endLabels=null,Point[] offsetLabels=null,
+                            EdgeNotch.Placement inlineInfo=null,EdgeNotch.Placement offsetInfo=null){
             var ann=(IAnnotation)d.GetAnnotation();
             var initial=(double[])ann.GetPosition();
-            bool Clear(){
+            bool Clear(Point? target=null){
                 var mark=new Mark(d,DisplayReader.Read(d));
+                if(target.HasValue && inlineInfo!=null && mark.Review.Count==0){
+                    var actual=(double[])ann.GetPosition();
+                    (d.OffsetText?offsetInfo:inlineInfo)?.Observe(target.Value,
+                        new Point(actual[0]*1000,actual[1]*1000),mark.Text,mark.Lines);
+                }
                 return mark.Review.Count==0 && (inside==null || inside(mark)) && (owner==null || !owner.TextHit(mark,gap)) && zones.Conflict(mark.Text.Concat(mark.Lines),gap)==null &&
                     !others.Any(b=>b.TextHit(mark,gap) || b.LineHit(mark,gap)) &&
                     fixedMarks.All(m=>m.Review.Count==0 && !mark.TextHits(m,gap) &&
@@ -36,8 +42,8 @@ namespace SWOffline.Layout {
                 foreach(var target in positions){
                     if(!ann.SetPosition2(target.X*.001,target.Y*.001,initial[2]))continue;
                     doc.ForceRebuild3(false);
-                    if(offset)doc.GraphicsRedraw2();
-                    if((!offset || d.OffsetText) && Clear())return true;
+                    if(offset || inlineInfo!=null)doc.GraphicsRedraw2();
+                    if((!offset || d.OffsetText) && Clear(target))return true;
                 }
                 return false;
             }
@@ -194,7 +200,8 @@ namespace SWOffline.Layout {
                     }
                     bool Inspect(Mark mark)=>ClearWidth(mark,d.OffsetText?offset:inline);
                     if(!Arrange(doc,d,fixedMarks,others,zones,gap,slide,
-                        inside:notchWidth?(Func<Mark,bool>)Inspect:null,endLabels:labels,offsetLabels:offsetLabels)){
+                        inside:notchWidth?(Func<Mark,bool>)Inspect:null,endLabels:labels,offsetLabels:offsetLabels,
+                        inlineInfo:inline,offsetInfo:offset)){
                         unresolved++;
                         if(notchWidth && widthInfo!=null)
                             widthInfo[d.GetNameForSelection()]=$"槽宽初排（沿线）{inline}\r\n槽宽初排（偏移）{offset}";

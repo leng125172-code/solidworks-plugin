@@ -83,6 +83,17 @@ namespace SWOffline.Layout {
         internal sealed class Placement {
             int read,near,wrong;
             double best;
+            string example;
+            internal void Observe(Point target,Point actual,System.Collections.Generic.IList<Footprint> text,
+                                  System.Collections.Generic.IList<Footprint> lines){
+                if(example!=null || text.Count==0 || lines.Count==0)return;
+                var pair=(from t in text from l in lines orderby t.Gap(l) select new {t,l}).First();
+                string XY(Point p)=>FormattableString.Invariant($"({p.X:0.000},{p.Y:0.000})");
+                example="\r\n首个移位（纸面 mm）目标 "+XY(target)+"，实读 "+XY(actual)+
+                    "\r\n文字框 "+XY(new Point(pair.t.Low(true),pair.t.Low(false)))+" 至 "+
+                    XY(new Point(pair.t.High(true),pair.t.High(false)))+
+                    "\r\n最近线段 "+XY(pair.l.Start)+" 至 "+XY(pair.l.End);
+            }
             internal void Record(System.Collections.Generic.IList<Footprint> text,
                                  System.Collections.Generic.IList<Footprint> lines,bool aligned,bool clear){
                 if(text.Count==0 || lines.Count==0)return;
@@ -92,7 +103,7 @@ namespace SWOffline.Layout {
                 best=Math.Max(best,text.Min(t=>lines.Min(l=>t.Gap(l))));
             }
             public override string ToString()=>FormattableString.Invariant(
-                $"读回 {read}，方向不符 {wrong}，过近 {near}，同向最大净距 {best:0.000} mm");
+                $"读回 {read}，方向不符 {wrong}，过近 {near}，同向最大净距 {best:0.000} mm")+example;
         }
 
         internal static bool Corner(Edge line,int axis,double at){

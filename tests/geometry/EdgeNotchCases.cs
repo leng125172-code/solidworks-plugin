@@ -66,6 +66,14 @@ internal static class EdgeNotchCases {
             var broken=new[]{Line(-6,1,-2,1),Line(14,1,22,1)};
             assert(Clear(broken) && !EdgeNotch.WidthClear(new[]{label},broken,2),
                 "broken line keeps user clearance");
+            var trial=new EdgeNotch.Placement();
+            var touching=Line(12.26,1,18,1);
+            trial.Observe(new Point(30,40),new Point(31,40),new[]{label},broken.Append(touching).ToArray());
+            var first=trial.ToString();
+            trial.Observe(new Point(1,2),new Point(1,2),new[]{label},broken);
+            assert(first==trial.ToString() && first.Contains("目标 (30.000,40.000)，实读 (31.000,40.000)") &&
+                first.EndsWith(vertical?"最近线段 (-1.000,12.260) 至 (-1.000,18.000)":
+                    "最近线段 (12.260,1.000) 至 (18.000,1.000)"),"first post-move line endpoints before restore");
         }
         // R172, paper mm. All four original width labels overlap their
         // witnesses. The old 10 mm overhang still overlaps an arrow tail.

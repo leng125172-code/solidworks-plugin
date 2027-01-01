@@ -1004,6 +1004,13 @@ namespace SWOffline {
                             @"(?m)^槽宽初排（"+mode+@"）读回 ([0-9]{1,2})，方向不符 ([0-9]{1,2})，过近 ([0-9]{1,2})，同向最大净距 ([0-9]{1,3}\.[0-9]{3}) mm\r?$");
                         if(match.Success)facts[mode=="沿线"?"notchInline":"notchOffset"]=
                             string.Join("/",Enumerable.Range(1,4).Select(i=>match.Groups[i].Value));
+                        if(!match.Success)continue;
+                        const string point=@"\((-?[0-9]{1,4}\.[0-9]{3},-?[0-9]{1,4}\.[0-9]{3})\)";
+                        var sample=System.Text.RegularExpressions.Regex.Match(msg.Substring(match.Index+match.Length),
+                            @"\A\n首个移位（纸面 mm）目标 "+point+"，实读 "+point+
+                            @"\r?\n文字框 "+point+" 至 "+point+@"\r?\n最近线段 "+point+" 至 "+point+@"(?=\r?\n|\z)");
+                        if(sample.Success)facts[mode=="沿线"?"notchInlineSample":"notchOffsetSample"]=
+                            string.Join("/",Enumerable.Range(1,6).Select(i=>sample.Groups[i].Value));
                     }
                 }
                 if(plateId=="arcslot" && codes.Contains("S25")){
