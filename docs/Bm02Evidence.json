@@ -1858,6 +1858,49 @@
       "separateCloseRequested": true,
       "separateExitCode": null,
       "remainingAfterSeparateClose": 0
+    },
+    {
+      "round": 143,
+      "mode": "engbm02compoundpart",
+      "result": "passed-tap-compound",
+      "productCommit": "dd98bcf60a64b7743fbf7646f0c1164fd6213daf",
+      "controllerCommit": "606430b2dfbae75f5bf39240aec2118a7e898b0b",
+      "runId": "80358e35191f46b7afc6383f98a6a4c1",
+      "fixtureId": "8d335e17599b43c1ad2f57ebbd871442",
+      "sha256": {
+        "receipt": "1bbaabfa1c9e9dc0d39f93c4aaacc02fc9fef255cdc018e8032e97e86e76fda7",
+        "package": "aaf2c3dfc87e87fce4bd705a450087d29ecdf03cc11ec42955edc78be22a6bc7",
+        "plugin": "e6842f0cae0fdb2d4898164ae2ce0fa79aded0c9e20f09000d380127d6a93f76",
+        "template": "d9a98e78c5c3eb0a2b9e158db307437973f5270391da3b5808b99a1332234572",
+        "probe": "2040a5efcedf23ff451450a2d5a5810c00cf2d927e28e250a9e673debd6d2739",
+        "pageGray300dpi": "e8896b1bd3789eca8ebebcd4b027ced219be0185ee01911127aa354b3ef38134",
+        "features": "7c9fa27fe96fe2c2093f4dd247c8df7645cbd8dce13ee64ad4e166ad12e043f8",
+        "demo-复核/demo-复核.SLDDRW": "903519d5982bfc2f31f8885098ef26ae1feab0c553550ab7d091ca978452e57e",
+        "demo-复核/demo-复核.pdf": "53288623f7f3b6ad1b8d107234d287b9ccc95a653a5185f192652a0894e54d74",
+        "demo.SLDPRT": "bd3262b1f210c84fcb7c7ae738501c9d6cf93a8815af494f8c21ab1e87811f89"
+      }
+    },
+    {
+      "round": 144,
+      "mode": "engbm02compounddrawing",
+      "result": "passed-tap-compound",
+      "productCommit": "dd98bcf60a64b7743fbf7646f0c1164fd6213daf",
+      "controllerCommit": "606430b2dfbae75f5bf39240aec2118a7e898b0b",
+      "runId": "6d77d8ed384a47549da414ad7b2c3132",
+      "fixtureId": "b9c3f1a71370463a9275215649358f56",
+      "sha256": {
+        "receipt": "068bd7448bb4664a4a33cd6ead78f5c204096b03af2170d0be23eea6b626c7e6",
+        "package": "aaf2c3dfc87e87fce4bd705a450087d29ecdf03cc11ec42955edc78be22a6bc7",
+        "plugin": "e6842f0cae0fdb2d4898164ae2ce0fa79aded0c9e20f09000d380127d6a93f76",
+        "template": "d9a98e78c5c3eb0a2b9e158db307437973f5270391da3b5808b99a1332234572",
+        "probe": "2040a5efcedf23ff451450a2d5a5810c00cf2d927e28e250a9e673debd6d2739",
+        "pageGray300dpi": "e8896b1bd3789eca8ebebcd4b027ced219be0185ee01911127aa354b3ef38134",
+        "features": "3a0bec5870d93d25ac7beeafe9d5252bc6e84c3f9dae8ae5b016d98b6627c50f",
+        "demo-复核/demo-复核.SLDDRW": "ecb8f1ee69415c239671fe15c5c56ee683a76eab416484e7e441b041871e76b2",
+        "demo-复核/demo-复核.pdf": "17b043100d0029a530a3d74a842ebdfb89400938bc7bc47c8c794a31777296fe",
+        "demo.SLDDRW": "9833b153c698b985c4022955bd22beb79cd370bbdd91710511e54109b98268a3",
+        "demo.SLDPRT": "9fdd4d116e2803f5b334ba2178be4fe968d6b389b09a419de96d5190d0c2866f"
+      }
     }
   ]
 }
