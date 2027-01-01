@@ -578,13 +578,18 @@ function Assert-BM02Delivery($Report) {
 }
 # A failed installed arc-slot run permits upgrade only after a separately
 # audited, byte-pinned clean exit. It is never a successful drawing receipt.
-# R166: authenticated rejection, never a successful delivery.
+# R166/R168: authenticated rejection, never a successful delivery.
 function Assert-NotchFailureExit($Report) {
     Assert-Quiet
     foreach($dir in @($base,"$base\fixtures",$install)){Assert-Plain $dir}
     $file="$base\result.json"
-    if($PreviousHash -ne '28655e3fe763eb133765c94fafd20bd465ea992f3d2d052f0ec6cb7410246b1c' -or
-       $StepRun -cne 'dcd4c764088a4f6da3464cf0e7e24527' -or $PinnedNotchFailure -ne '56704038c444aa6ec32c37371c2633e7da3083adeaf212e3b65329b277de8dbc' -or
+    $datum=$StepRun -ceq 'dcd4c764088a4f6da3464cf0e7e24527' -and
+        $PreviousHash -eq '28655e3fe763eb133765c94fafd20bd465ea992f3d2d052f0ec6cb7410246b1c' -and
+        $PinnedNotchFailure -eq '56704038c444aa6ec32c37371c2633e7da3083adeaf212e3b65329b277de8dbc'
+    $review=$StepRun -ceq '640349ca1fcd45d4bc7364f40e1dddd0' -and
+        $PreviousHash -eq '13d23ba85a79b30f28bd3f1a973f2bcf0d22578a0b43c639d08ee7a3e83f35d9' -and
+        $PinnedNotchFailure -eq '49c005d3cb9b52b5777665d74f80621e9da88dbb0295f89d800b6f36fccf33bc'
+    if((!$datum -and !$review) -or
        (Digest $file) -ne $PinnedNotchFailure -or
        (ConvertTo-Json -InputObject $Report -Compress -Depth 12) -cne
        (ConvertTo-Json -InputObject (Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json) -Compress -Depth 12)){
@@ -598,8 +603,11 @@ function Assert-NotchFailureExit($Report) {
        $Report.remainingPids.Count -or $Report.monitorPids.Count -or
        !$Report.exitRequested -or $Report.closeMethod -cne 'WM_CLOSE' -or
        $Report.observationSeconds -lt 10 -or $Report.moduleBeforeLoad -or
-       $t.stage -cne 'notchS01' -or $t.entryPoint -cne 'SLDPRT' -or $t.notchIssue -cne 'S01' -or
-       $t.notchIssueReturned -cne 'verified' -or $t.notchGeometry -cne 'verified' -or
+       $t.entryPoint -cne 'SLDPRT' -or $t.notchGeometry -cne 'verified' -or
+       ($datum -and ($t.stage -cne 'notchS01' -or $t.notchIssue -cne 'S01' -or $t.notchIssueReturned -cne 'verified')) -or
+       ($review -and ($t.stage -cne 'notchDeliveryBlocked' -or $t.notchReviewButton -cne 'blocked' -or
+           $t.notchDiscard -cne 'clean' -or $t.notchWorkReviewCount -cne '17/2' -or
+           $t.notchCheck -cne 'notchWorkReview' -or $t.notchDatumPrompt -cne 'verified')) -or
        $t.notchSource -cne 'unchanged' -or $t.PSObject.Properties['notchRetained'] -or
        $t.fixtureId -cnotmatch '^[0-9a-f]{32}\z'){
         throw 'Unconfirmed notch failure state'
@@ -755,7 +763,7 @@ if($PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailur
     Assert-Plain $base
     Assert-Plain "$base\result.json"
 }
-$r=Get-Content "$base\result.json" -Raw | ConvertFrom-Json
+$r=Get-Content "$base\result.json" -Raw -Encoding UTF8 | ConvertFrom-Json
 $retained139=$StepRun -eq 'a0fc0c0b3f9c43bd9b2249f5cb194a61'
 if($r.runId -ne $StepRun -or $r.phase -ne 'done' -or (!$retained139 -and $r.exitCode -ne 0) -or
    $r.eventCheck -ne 'clear'){throw 'Previous desktop session not complete'}

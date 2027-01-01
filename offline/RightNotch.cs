@@ -13,6 +13,20 @@ namespace SWOffline.Layout {
         internal static Point Mouth(Point c,Point exit,double width,double height)=>
             exit.X!=0?new Point(exit.X>0?width:0,c.Y):new Point(c.X,exit.Y>0?height:0);
 
+        // Absolute paper mm. A coordinate extension crossing the width
+        // text can run parallel to every normal shift tried by Arrange.
+        // Offer both ends, then a parallel lane farther from the cap.
+        internal static Point[] LabelCandidates(char axis,Point anchor,double span,Point away,bool depth,double lane){
+            if((axis!='X' && axis!='Y') || !Point.Finite(span) || span<=0 ||
+                !Point.Finite(lane) || lane<=0 || Math.Abs(away.Dot(away)-1)>Tol ||
+                Math.Abs(axis=='X'?away.X:away.Y)>Tol)throw new ArgumentException("Invalid notch projection");
+            var end=(axis=='X'?new Point(1,0):new Point(0,1))*(span/2+10);
+            var farther=anchor+away*6;
+            if(!depth)return new[]{anchor+end,anchor-end,farther+end,farther-end};
+            var opposite=anchor-away*(2*lane);
+            return new[]{opposite,opposite-away*6,farther,anchor+end,anchor-end,opposite+end,opposite-end};
+        }
+
         internal static bool Corner(Edge line,int axis,double at){
             if(line.Sweep!=0 || (axis!=0 && axis!=1) || !Point.Finite(at))return false;
             var corner=axis==0?new Point(at,0):new Point(0,at);

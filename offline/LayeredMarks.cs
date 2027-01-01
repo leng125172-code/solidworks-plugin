@@ -71,9 +71,9 @@ namespace SWOffline.Layout {
             }
             var sidePairs=new System.Collections.Generic.List<Func<IDisplayDimension,bool>>();
             void Place(IView v,char axis,double value,double x,double y,Point slide,params IEdge[] edges){
-                Measure(v,axis,value,x,y,slide,false,null,edges.Select(e=>new[]{e}).ToArray());
+                Measure(v,axis,value,x,y,slide,false,null,0,edges.Select(e=>new[]{e}).ToArray());
             }
-            void Measure(IView v,char axis,double value,double x,double y,Point slide,bool open,LayeredWidths widthMark,params IEdge[][] groups){
+            void Measure(IView v,char axis,double value,double x,double y,Point slide,bool open,LayeredWidths widthMark,double notchLane,params IEdge[][] groups){
                 bool through=widthMark?.ThroughLabel==true;
                 var edges=groups.Select(g=>g.First()).ToArray();
                 bool Targets(IDisplayDimension d){
@@ -123,7 +123,21 @@ namespace SWOffline.Layout {
                     }
                     Need(Correct(d),"新增尺寸与加工边或数值不一致。");
                     doc.ClearSelection2(true);
-                    if(!Arrange(doc,d,fixedMarks,others,zones,gap,slide))unresolved++;
+                    Point[] labels=null;
+                    if(open || widthMark!=null && plate.Sites[widthMark.Site].Layers[0].Open){
+                        var scale=v.ScaleDecimal;
+                        // x,y is the requested centre on the original dimension line.
+                        // Only this newly added native dimension may move.
+                        if(open){
+                            labels=EdgeNotch.LabelCandidates(axis,new Point(x,y),value*scale,
+                                slide*Math.Sign(notchLane),true,Math.Abs(notchLane));
+                        }else{
+                            var exit=plate.Sites[widthMark.Site].Layers[0].Exit;
+                            labels=EdgeNotch.LabelCandidates(axis,new Point(x,y),value*scale,
+                                exit*(-1),false,7);
+                        }
+                    }
+                    if(!Arrange(doc,d,fixedMarks,others,zones,gap,slide,endLabels:labels))unresolved++;
                     Need(Targets(d) && Correct(d),"排版后槽边关联或数值已改变。");
                 }finally{doc.ClearSelection2(true);}
             }
@@ -243,7 +257,7 @@ namespace SWOffline.Layout {
                 if(rim.Open)run*=-(rim.Exit.X+rim.Exit.Y);
                 else if(width.Axis=='X'?center.Y>=plate.Height/2:center.X>=plate.Width/2)run=-run;
                 Measure(v,width.Axis,width.Value,x+m[0]*along.X/length*run,y+along.Y/length*run,
-                    new Point(m[0]*along.X/length,along.Y/length),false,width,
+                    new Point(m[0]*along.X/length,along.Y/length),false,width,0,
                     new[]{Find(width.A,width.Back)},new[]{Find(width.B,width.Back)});
             }
             foreach(var span in LayeredLengths.Read(plate)){
@@ -270,7 +284,7 @@ namespace SWOffline.Layout {
                     Place(v,'D',angle.Degrees,ax,ay,new Point(angle.Slide.X*m[0],angle.Slide.Y*m[4]),
                         Find(angle.Rail,span.Back),Find(angle.Reference,span.Back));
                 }
-                else Measure(v,span.Axis,span.Value,x,y,normal,span.Open,null,a,b);
+                else Measure(v,span.Axis,span.Value,x,y,normal,span.Open,null,offset,a,b);
             }
             foreach(var group in LayeredRadius.Read(plate))
                 if(!LayeredNativeRadius.Apply(app,doc,views,group,group.Back?backRims:mainRims,origin,create,zones,gap))unresolved++;

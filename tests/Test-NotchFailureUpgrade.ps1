@@ -29,7 +29,8 @@ Assert-Plain "$base\result.json"
 $json=Get-Content -LiteralPath "$base\result.json" -Raw -Encoding UTF8
 $original=$json | ConvertFrom-Json
 
-$PreviousHash='28655e3fe763eb133765c94fafd20bd465ea992f3d2d052f0ec6cb7410246b1c'
+$review=$StepRun -ceq '640349ca1fcd45d4bc7364f40e1dddd0'
+$PreviousHash=if($review){'13d23ba85a79b30f28bd3f1a973f2bcf0d22578a0b43c639d08ee7a3e83f35d9'}else{'28655e3fe763eb133765c94fafd20bd465ea992f3d2d052f0ec6cb7410246b1c'}
 Assert-NotchFailureExit $original
 function Reject([string]$Key,$Value,[switch]$Trial){
     $copy=$json | ConvertFrom-Json
@@ -41,11 +42,17 @@ Reject closed $false
 Reject beforeClose 1
 Reject exitCode 1
 Reject status 'passed'
-Reject notchIssueReturned 'unknown' -Trial
+if($review){
+    Reject notchDiscard 'unknown' -Trial
+    Reject notchReviewButton 'available' -Trial
+    Reject notchWorkReviewCount '17/0' -Trial
+}else{
+    Reject notchIssueReturned 'unknown' -Trial
+    Reject notchIssue 'G53' -Trial
+}
 Reject notchGeometry 'unknown' -Trial
 Reject mode 'engnotchdrawing'
 Reject notchSource 'changed' -Trial
-Reject notchIssue 'G53' -Trial
 Reject partHash ('0'*64) -Trial
 $verified=$PreviousHash
 $PreviousHash='0'*64

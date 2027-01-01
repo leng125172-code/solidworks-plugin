@@ -33,6 +33,25 @@ internal static class EdgeNotchCases {
             }
             assert(false,"accepted "+name);
         }
+        // R168: vertical width at the 125 ordinate, and the two adjacent
+        // notch lengths. Keep both text ends and the opposite lane reachable.
+        foreach(double scale in new[]{.5,1d,2d}){
+            var at=new Point(156.8,225.23);
+            var width=EdgeNotch.LabelCandidates('Y',at,10*scale,new Point(-1,0),false,7);
+            assert(width.Length==4 && width.All(v=>Math.Abs(v.Y-at.Y)>5*scale) &&
+                width.Any(v=>v.Y>at.Y) && width.Any(v=>v.Y<at.Y) &&
+                width.All(v=>v.X<=at.X),"width can move clear of a parallel ordinate");
+            foreach(int sign in new[]{-1,1}){
+                double lane=5*scale+7;
+                var anchor=new Point(82.8,235.783571);
+                var depth=EdgeNotch.LabelCandidates('Y',anchor,33*scale,new Point(sign,0),true,lane);
+                assert(Math.Abs(depth[0].X-anchor.X+2*sign*lane)<1e-6 && depth[0].Y==anchor.Y,
+                    "open depth projects to opposite rail with paper clearance");
+                var horizontal=EdgeNotch.LabelCandidates('X',anchor,33*scale,new Point(0,sign),true,lane);
+                assert(Math.Abs(horizontal[0].Y-anchor.Y+2*sign*lane)<1e-6 && horizontal[0].X==anchor.X,
+                    "horizontal notch depth opposite lane");
+            }
+        }
         var cuts=samples.Select(s=>Cutout(Shape(s.Item2,s.Item3,s.Item4))).ToArray();
         foreach(var (name,c,mouth,tip,corner) in samples){
             var edges=Shape(c,mouth,tip);
