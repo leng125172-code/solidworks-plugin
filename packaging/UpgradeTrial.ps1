@@ -603,6 +603,9 @@ function Assert-NotchFailureExit($Report) {
     $blocked=$PreviousHash -eq '4e7ed7f62c766788ee00491a2bcbf6772bfb2e191c66855127b8ad1c42edbf6f' -and
         ($traced -or ($StepRun -ceq 'f3db0f128e49410a99365e1321a81fe9' -and
         $PinnedNotchFailure -eq '38c62a43de8ffb4fe897f340a3fa01cfb36b12c8849d715827e2cc31bf25f78b'))
+    $blocked=$blocked -or ($StepRun -ceq 'edd34d5b600c47f588c2c1344235061d' -and
+        $PreviousHash -eq '1d66648cb28b3c77d91234ae272543e93ce5b034ffb6ea5409436a5e9fa7b671' -and
+        $PinnedNotchFailure -eq '73660e44fbdca6e575a5ddb6dacc8f512b5fcf591e0c173bc2e4417a141f78b3')
     if((!$datum -and !$review -and !$rejectedPdf -and !$recovered -and !$blocked) -or
        (Digest $file) -ne $PinnedNotchFailure -or
        (ConvertTo-Json -InputObject $Report -Compress -Depth 12) -cne

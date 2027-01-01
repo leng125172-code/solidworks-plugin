@@ -32,8 +32,8 @@ $original=$json | ConvertFrom-Json
 $review=$StepRun -ceq '640349ca1fcd45d4bc7364f40e1dddd0'
 $rejectedPdf=$StepRun -ceq 'c5d60fab976c4dca8c81db927605faa3'
 $recovered=$StepRun -ceq 'ab9ed5c276454b549196fa1a427c3571'
-$blocked=$StepRun -cin 'f3db0f128e49410a99365e1321a81fe9','047ac9f3480d4c3a8c5ef1f2484e2856'
-$PreviousHash=if($blocked){'4e7ed7f62c766788ee00491a2bcbf6772bfb2e191c66855127b8ad1c42edbf6f'}elseif($recovered){'4539c3d3b09ecd74ed1d92f3a08ae5cf2ca7ef000c7e5225383ae4ab1f9fbc7e'}elseif($rejectedPdf){'b6cf15ead190c1c5ff6c94ee058f2b0e1f12944221e7407d751fca3f90f53073'}elseif($review){'13d23ba85a79b30f28bd3f1a973f2bcf0d22578a0b43c639d08ee7a3e83f35d9'}else{'28655e3fe763eb133765c94fafd20bd465ea992f3d2d052f0ec6cb7410246b1c'}
+$blocked=$StepRun -cin 'edd34d5b600c47f588c2c1344235061d','f3db0f128e49410a99365e1321a81fe9','047ac9f3480d4c3a8c5ef1f2484e2856'
+$PreviousHash=if($StepRun -ceq 'edd34d5b600c47f588c2c1344235061d'){'1d66648cb28b3c77d91234ae272543e93ce5b034ffb6ea5409436a5e9fa7b671'}elseif($blocked){'4e7ed7f62c766788ee00491a2bcbf6772bfb2e191c66855127b8ad1c42edbf6f'}elseif($recovered){'4539c3d3b09ecd74ed1d92f3a08ae5cf2ca7ef000c7e5225383ae4ab1f9fbc7e'}elseif($rejectedPdf){'b6cf15ead190c1c5ff6c94ee058f2b0e1f12944221e7407d751fca3f90f53073'}elseif($review){'13d23ba85a79b30f28bd3f1a973f2bcf0d22578a0b43c639d08ee7a3e83f35d9'}else{'28655e3fe763eb133765c94fafd20bd465ea992f3d2d052f0ec6cb7410246b1c'}
 Assert-NotchFailureExit $original
 function Reject([string]$Key,$Value,[switch]$Trial){
     $copy=$json | ConvertFrom-Json
