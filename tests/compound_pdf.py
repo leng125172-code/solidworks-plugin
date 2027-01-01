@@ -29,6 +29,31 @@ def _projection(lines,centre,radius,thread,site):
     require(not links,site+' disconnected projection')
 
 
+def _counterbore(strokes, centres, site):
+    # H13 uses 4 mm lettering. The compound note also prints at 3.5 mm.
+    # Select one fixed size from the U base; never fit individual strokes.
+    bases=[abs(a[0]-b[0]) for a,b in strokes if abs(a[1]-b[1])<.05 and abs(a[0]-b[0])>5]
+    require(len(bases)==1 and centres,site+' missing or repeated counterbore base or digits')
+    sizes=[s for s in (3.5/4,1) if abs(bases[0]-6.32*s)<.08]
+    require(len(sizes)==1,site+' counterbore size')
+    s=sizes[0]
+    symbols=glyphs([((x/s,y/s),(u/s,v/s)) for (x,y),(u,v) in strokes],site)
+    require([k for _,k in symbols]==['U','D','Z'],site+' counterbore symbols')
+    # Confirm the complete glyph extents and their alignment with both
+    # numbers. Protect both the nominal and printed extents from overlap.
+    for (cx,k),(width,height) in zip(symbols,((6.32,3.16),(2.76,3.95),(3.16,3.16))):
+        points=[p for line in strokes for p in line if abs(p[0]-cx*s)<width*s/2+.1]
+        require(points,site+' missing symbol')
+        xx,yy=zip(*points)
+        require(abs(max(xx)-min(xx)-width*s)<.08 and abs(max(yy)-min(yy)-height*s)<.08 and
+                all(abs((max(yy)+min(yy))/2-c)<.2 for c in centres),site+' symbol size or position')
+        if k=='D':
+            cy=(max(yy)+min(yy))/2
+            require(all(abs(dist(p,(cx*s,cy))-1.38*s)<.09 for a,b in strokes
+                        if dist(a,b)<=.65*s for p in (a,b)),site+' distorted diameter circle')
+        yield min(min(xx),(cx-width/2)*s),max(max(xx),(cx+width/2)*s),k
+
+
 def check_site(lines,words,leader,centre,scale,x,rim):
     from check_installed_bm02 import _touches
     site=f'TC-TAP-04 X{x}'
@@ -51,6 +76,7 @@ def check_site(lines,words,leader,centre,scale,x,rim):
     (left,y),(right,_)=shelves[0]
     rows=[[],[]]
     used=set()
+    centres=[]
     for index,(text,(a,top,b,bottom)) in enumerate(words):
         dy=(top+bottom)/2-y
         if b<=left-.3 or a>=right+.3 or not -5<=dy<5:
@@ -58,6 +84,8 @@ def check_site(lines,words,leader,centre,scale,x,rim):
         require(left-.3<=a<b<=right+.3 and abs(abs(dy)-2.5)<1 and
                 all(c not in text for c in 'UDVZ'),site+' displaced text or textual symbol')
         rows[int(dy>0)].append((a,b,text))
+        if dy>0:
+            centres.append((top+bottom)/2)
         used.add(index)
     strokes=[]
     for a,b in lines:
@@ -67,9 +95,8 @@ def check_site(lines,words,leader,centre,scale,x,rim):
             strokes.append((a,b))
         else:
             require(not _touches(a,b,left,right,y-5,y+5),site+' interference or extra symbol')
-    for cx,symbol in glyphs(strokes,site):
-        half={'U':3.16,'V':3.16,'D':1.38,'Z':1.58}[symbol]
-        rows[1].append((cx-half,cx+half,symbol))
+    if x==90:
+        rows[1].extend(_counterbore(strokes,centres,site))
     for row,expected in zip(rows,('M6','1X45°' if x==35 else 'UD10Z5')):
         row.sort()
         text=''.join(t for _,_,t in row).replace('×','X').replace('x','X')

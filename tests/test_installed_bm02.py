@@ -163,6 +163,30 @@ class BM02PDF(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'missing or repeated leader'):
                 bm.check_callouts(lines[:tip]+[leader]+lines[tip+1:],words,mode)
 
+    def test_compound_native_counterbore_uses_one_complete_symbol_size(self):
+        lines,words=compound_sheet()
+        y=106.5
+        start=lines.index(shoulder(37,y)[0])
+        plain=lines[:start]+lines[-3:]
+        def scaled(group,x,s=3.5/4,offset=0):
+            return [tuple((x+(u-x)*s,y+(v-y)*s+offset) for u,v in line) for line in group]
+        u,d,z=shoulder(37,y),dia(46,y),depth(53,y)
+        small=scaled(u,37)+scaled(d,46)+scaled(z,53)
+        for mode in bm.COMPOUND:
+            bm.check_callouts(plain+small,words,mode)
+            bm.check_callouts(plain+[(b,a) for a,b in reversed(small)],words,mode)
+            for i,line in enumerate(small):
+                for bad in (small[:i]+small[i+1:],small+[line]):
+                    with self.subTest(mode=mode,index=i,count=len(bad)),self.assertRaises(ValueError):
+                        bm.check_callouts(plain+bad,words,mode)
+            for bad in (u+small[3:],small[:-4]+z,scaled(u+d+z,37,.92),
+                        scaled(u,37,offset=.5)+small[3:],small[:3]+scaled(d,46,offset=-.35)+small[-4:],
+                        small[:-4]+scaled(z,53,offset=.5),small+[((48,105),(48.1,105.1))],
+                        small[:3]+scaled(depth(46,y),46)+scaled(dia(53,y),53),
+                        scaled([((37,y-1.58),(40.16,y+1.58)),((40.16,y+1.58),(43.32,y-1.58))],37)+small[3:]):
+                with self.assertRaises(ValueError):
+                    bm.check_callouts(plain+bad,words,mode)
+
     def test_compound_requires_chamfer_and_vector_counterbore_on_own_shelves(self):
         lines,words=compound_sheet()
         for mode in bm.COMPOUND:
