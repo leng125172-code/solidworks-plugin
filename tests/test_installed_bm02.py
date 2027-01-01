@@ -96,6 +96,23 @@ class BM02PDF(unittest.TestCase):
                 self.assertEqual(str(failure.exception).splitlines(),
                     [f'Unverified drawing trial: TC-TAP-04 X{x} missing or repeated shelf' for x in missing])
 
+    def test_r139_replacing_padding_must_preserve_both_rows_and_radial_leaders(self):
+        # On the R139 copy the narrowed underline ended 4.689 mm before
+        # the end of 45°. Widening it moved the bend but not the rim pick.
+        lines,words=compound_sheet()
+        for mode in bm.COMPOUND:
+            bm.check_callouts(lines,words,mode)
+            overrun=[(t,(60.2,y,64.689,b)) if t=='1×45°' else (t,(x,y,r,b))
+                     for t,(x,y,r,b) in words]
+            with self.assertRaisesRegex(ValueError,'X35 displaced'):
+                bm.check_callouts(lines,overrun,mode)
+            for x,y in ((35,116),(90,104)):
+                # Keep the same attached tip on the correct circle, but
+                # move the joined shelf far enough to miss the hole axis.
+                bent=[(a,(93,y)) if b==(60,y) else (a,b) for a,b in lines]
+                with self.assertRaisesRegex(ValueError,'leader at X='+str(x)):
+                    bm.check_callouts(bent,words,mode)
+
     def test_r130_underlined_note_below_both_rows_is_not_a_separator(self):
         # Reproduce the measured row heights relative to a connected shelf.
         lines,words=compound_sheet()
@@ -382,9 +399,12 @@ class BM02Receipt(unittest.TestCase):
         if mode in bm.COMPOUND:
             self.row['mode']=mode
             self.trial.update(bm02Bound='tap-compound-2',bm02TapDesign='M6x1-6H:14/M6x1-6H:10',
-                              bm02Rim='35,30,7/90,30,10')
+                              bm02Rim='35,30,7/90,30,10',bm02SheetMm='420x297')
+            if mode in bm.DRAWINGS:
+                self.trial['bm02OpenLock']='present'
             for prefix in ('bm02Work','bm02Saved'):
                 self.trial.update({prefix+k:v for k,v in dict(Face='front/front',Segments='2/2',
+                    XRefs='E/E+E/E+E',YRefs='E/E+E/E+E',
                     Printed0='M6:C1X45',Printed1='M6:CB10Z5',Marks='M6:C1X45,M6:CB10Z5').items()})
         if mode in bm.THIN:
             self.row['mode']=mode
@@ -453,6 +473,28 @@ class BM02Receipt(unittest.TestCase):
                                 prefix+'Printed1':marks.split(',')[1]})
                 with self.assertRaises(ValueError):
                     check(bad)
+
+    def test_compound_delivery_rejects_failure_evidence_and_wrong_upgrade_facts(self):
+        for mode in bm.COMPOUND:
+            self.configure(mode)
+            def check(trial,**session):
+                verify_product(dict(self.row,trial=trial,**session),mode,self.row['engineerHash'])
+            if mode in bm.DRAWINGS:
+                check(dict(self.trial,bm02OpenLock='absent'))
+                with self.assertRaises(ValueError):
+                    check({k:v for k,v in self.trial.items() if k!='bm02OpenLock'},bm02OpenLock='present')
+            for key in ('bm02SaveIssue','bm02Retained','bm02FailureClosed','bm02FailureWorkSha256',
+                        'bm02CleanupError','bm02RejectedSite','bm02Rejection','bm02ExtraField'):
+                with self.subTest(mode=mode,trial=key),self.assertRaises(ValueError):
+                    check({**self.trial,key:None})
+                with self.subTest(mode=mode,session=key),self.assertRaises(ValueError):
+                    check(self.trial,**{key:None})
+            invalid=dict(bm02SheetMm='210x297',bm02OpenLock='invalid' if mode in bm.DRAWINGS else 'present')
+            for prefix in ('bm02Work','bm02Saved'):
+                invalid.update({prefix+axis:'E/E+S/E+E' for axis in ('XRefs','YRefs')})
+            for key,bad in invalid.items():
+                with self.subTest(mode=mode,key=key),self.assertRaises(ValueError):
+                    check({**self.trial,key:bad})
 
     def test_thin_must_read_overshooting_wizard_and_physical_through_tap(self):
         for mode in bm.THIN:
@@ -621,7 +663,7 @@ class BM02Receipt(unittest.TestCase):
     def check_archive(self,mode):
         with TemporaryDirectory() as tmp,patch.object(bm,'ROOT',Path(tmp)),\
                 patch.dict(os.environ,SW_TEST_HOST='win10'),patch.object(bm.subprocess,'run') as scp,\
-                patch.object(bm.subprocess,'check_output',return_value=(h07.A3 if mode in bm.DEPTH else h07.A4).encode()),\
+                patch.object(bm.subprocess,'check_output',return_value=(h07.A3 if mode in bm.DEPTH+bm.COMPOUND else h07.A4).encode()),\
                 patch.object(bm,'check_pdf',side_effect=ValueError('bad PDF')) as printed:
             stage=Path(tmp)/'stage'
             out=stage/'acceptance'/mode

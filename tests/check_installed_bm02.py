@@ -107,6 +107,19 @@ def verify_delivery(data,mode=MODE):
                 'bm02ThinThreadMm' not in trial,'BM-02 unexpected thin plate evidence')
     if mode in COMPOUND:
         bound='tap-compound-2'
+        # Match the installed upgrade preflight. A retained work file or a
+        # successful cleanup after a failed export cannot prove delivery.
+        expected={'stage','commandIds','fixtureId','entryPoint','draftPair',*BY_MODE[mode].values()}
+        expected.update('bm02'+k for k in ('Bound','Source','Reopened','ReviewButton','DatumPrompt',
+                        'SavePrompt','Formats','Delivery','Rim','SheetMm','TapDesign'))
+        if drawing:
+            expected.update(('bm02Initial','bm02KeptX','bm02Input','bm02Repeat','bm02OpenLock'))
+        expected.update(prefix+k for prefix in ('bm02Work','bm02Saved') for k in (
+            'X','Y','Widths','Thickness','XOverrides','YOverrides','XRefs','YRefs','Views','Sections',
+            'Face','Marks','References','Printed0','Printed1','Remaining','Segments','Threads'))
+        require(set(trial)==expected and {k for k in data if k.lower().startswith('bm02')}=={'bm02FilesVerified'},
+                'TC-TAP-04 unexpected or incomplete delivery evidence')
+        require(trial.get('bm02SheetMm')=='420x297','TC-TAP-04 stock sheet')
         require(trial.get('bm02TapDesign')=='M6x1-6H:14/M6x1-6H:10','TC-TAP-04 effective thread lengths')
     elif depth:
         bound='tap-depth-2'
@@ -159,6 +172,8 @@ def verify_delivery(data,mode=MODE):
                     and raw==trial.get('bm02WorkPrinted'+str(index)),key)
         for axis in ('XRefs','YRefs'):
             refs=trial.get(prefix+axis)
+            if mode in COMPOUND:
+                require(refs=='E/E+E/E+E','TC-TAP-04 '+prefix+axis)
             require(isinstance(refs,str) and len(refs.split('/'))==3 and
                     all(re.fullmatch(r'[ES](?:\+[ES])*',ref) and 'E' in ref for ref in refs.split('/')),
                     prefix+axis)
