@@ -70,12 +70,13 @@ namespace SWOffline {
             bool h13Menu=mode=="engh13part" || h13Drawing;
             int singleIndex=SingleBoreIndex(mode);
             bool singleBore=singleIndex!=0,arcSlot=ArcSlotMode(mode),notch=NotchMode(mode),r3=R3Mode(mode),finish=FinishMode(mode);
+            bool channel=InstalledChannelId(mode)!=null;
             var bm02Kind=Bm02Mode(mode);
             bool bm02=bm02Kind!=Bm02Kind.None;
             bool bm02Conflict=bm02Kind==Bm02Kind.Conflict;
-            bool seededDrawing=(singleBore || arcSlot || notch || r3 || finish || bm02) && mode.EndsWith("drawing",StringComparison.Ordinal);
-            string plateId=finish?FinishId(mode):r3?R3Id(mode):notch?"notch":arcSlot?"arcslot":bm02?"bm02":singleBore?mode.Substring(3,3):"h13";
-            bool installed=mode=="engassembly" || singleBore || arcSlot || notch || r3 || finish || bm02 || h13Menu || mode=="engh13change" || repeat || mode=="engcoordgap" || mode=="engtitlesave" || mode=="engtitleload" || mode=="engbundle" || mode=="engsave" || mode=="engload" || mode=="engtemplate" || mode=="engmenu" || mode=="engholes" || mode=="engxspace" || mode=="engspace" || mode=="engmissingdim" || mode=="engblock" || mode=="engreview" || mode=="engstepped" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
+            bool seededDrawing=(singleBore || arcSlot || notch || r3 || finish || channel || bm02) && mode.EndsWith("drawing",StringComparison.Ordinal);
+            string plateId=channel?InstalledChannelId(mode):finish?FinishId(mode):r3?R3Id(mode):notch?"notch":arcSlot?"arcslot":bm02?"bm02":singleBore?mode.Substring(3,3):"h13";
+            bool installed=mode=="engassembly" || singleBore || arcSlot || notch || r3 || finish || channel || bm02 || h13Menu || mode=="engh13change" || repeat || mode=="engcoordgap" || mode=="engtitlesave" || mode=="engtitleload" || mode=="engbundle" || mode=="engsave" || mode=="engload" || mode=="engtemplate" || mode=="engmenu" || mode=="engholes" || mode=="engxspace" || mode=="engspace" || mode=="engmissingdim" || mode=="engblock" || mode=="engreview" || mode=="engstepped" || mode=="engpanel" || mode=="engpartpanel" || mode=="engclose" || mode=="engslots";
             if(installed){
                 product=((string)CadSession.ReadCommandInfo(app,"CommandIds")).Split(',').Select(int.Parse).ToArray();
                 Check(product.Length==3 && product.Distinct().Count()==3 && product.All(n=>n>0 && n<=65535),"installedIds");
@@ -251,10 +252,11 @@ namespace SWOffline {
                 }
                 part=(IModelDoc2)app.NewDocument(Path.Combine(templates,"gb_part.prtdot"),0,0,0);
                 Check(part!=null,"part");
-                if(singleBore || arcSlot || notch || r3 || finish || bm02){
+                if(singleBore || arcSlot || notch || r3 || finish || channel || bm02){
                     Check(product!=null,plateId+"Installed");
                     facts["entryPoint"]=seededDrawing?"SLDDRW":"SLDPRT";
-                    if(RaisedMode(mode))MakeRaised(part,partPath,mode);
+                    if(channel)MakeInstalledChannel(part,partPath,plateId);
+                    else if(RaisedMode(mode))MakeRaised(part,partPath,mode);
                     else if(finish)MakeFinish(part,partPath,mode);
                     else if(r3)MakeR3(part,partPath,R3Rear(mode));
                     else if(notch)MakeNotch(part,partPath);
@@ -270,7 +272,7 @@ namespace SWOffline {
                     }
                     finally{
                         // Never call back into a CAD session with an unrecognized modal.
-                        bool retained=(notch || r3 || finish) && facts.ContainsKey(plateId+"Retained") || (bm02Conflict || bm02Kind==Bm02Kind.Compound) && facts.ContainsKey("bm02Retained");
+                        bool retained=(notch || r3 || finish || channel) && facts.ContainsKey(plateId+"Retained") || (bm02Conflict || bm02Kind==Bm02Kind.Compound) && facts.ContainsKey("bm02Retained");
                         bool closed=bm02Kind==Bm02Kind.Compound && facts.ContainsKey("bm02FailureClosed");
                         bool intact=!retained && (closed || part.GetPathName()==partPath && !part.GetSaveFlag()) &&
                             LayeredHash(partPath)==facts["partHash"];
@@ -551,12 +553,12 @@ namespace SWOffline {
                 app.CloseDoc(doc.GetTitle());doc=null;
                 Advanced(ref doc,part,partPath,drawing,folder,names[1],x,y,format);
                 facts["stage"]="passed";
-            } catch(Exception ex){if((mode=="engassembly" || mode=="h13" || singleBore || arcSlot || notch || r3 || finish || bm02 || h13Menu || mode=="bores" || stepMenu || mode=="views" || dual || mode=="slots" || mode=="slotmix" || window) && ex is InvalidDataException)facts["detail"]=ex.Message.Split(' ')[0];facts["error"]=ex.GetType().Name;facts["hr"]=ex.HResult.ToString();}
+            } catch(Exception ex){if((mode=="engassembly" || mode=="h13" || singleBore || arcSlot || notch || r3 || finish || channel || bm02 || h13Menu || mode=="bores" || stepMenu || mode=="views" || dual || mode=="slots" || mode=="slotmix" || window) && ex is InvalidDataException)facts["detail"]=ex.Message.Split(' ')[0];facts["error"]=ex.GetType().Name;facts["hr"]=ex.HResult.ToString();}
             finally {
                 // Keep both the drawing and its referenced part untouched on an unknown modal.
                 bool compoundHandled=bm02Kind==Bm02Kind.Compound &&
                     (facts.ContainsKey("bm02Retained") || facts.ContainsKey("bm02FailureClosed"));
-                bool notchRetained=(notch || r3 || finish) && facts.ContainsKey(plateId+"Retained");
+                bool notchRetained=(notch || r3 || finish || channel) && facts.ContainsKey(plateId+"Retained");
                 if(!notchRetained && !compoundHandled && doc!=null && !(bm02Conflict && facts.ContainsKey("bm02Retained"))){
                     if(!seededDrawing && !h13Drawing)app.CloseDoc(doc.GetTitle());
                     else if(app.GetDocumentCount()==2 && ReferenceEquals(app.IActiveDoc2,doc) &&
@@ -569,7 +571,7 @@ namespace SWOffline {
                     if(facts["stage"]=="passed")facts["stage"]=plateId+"Retained";
                 }else if(compoundHandled || bm02Conflict && facts.ContainsKey("bm02Retained")){
                     if(facts["stage"]=="passed")facts["stage"]=compoundHandled?"bm02CommandError":"bm02ConflictRetained";
-                }else if(part!=null && (singleBore || arcSlot || notch || r3 || finish || bm02 || h13Menu)){
+                }else if(part!=null && (singleBore || arcSlot || notch || r3 || finish || channel || bm02 || h13Menu)){
                     // The only model we own is the untouched copy in this run's fixture.
                     if(app.GetDocumentCount()==1 && ReferenceEquals(app.IActiveDoc2,part) &&
                         part.GetPathName()==partPath && !part.GetSaveFlag() &&

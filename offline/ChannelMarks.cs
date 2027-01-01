@@ -56,41 +56,50 @@ namespace SWOffline.Layout {
                 Require(Matches(added),"新尺寸数值或实体关联不符。");
             }finally{doc.ClearSelection2(true);}
         }
-        static IEdge Boundary(IEdge[] edges,int along,int fixedAxis,double fixedValue,ChannelProfile p){
+        static IEdge Boundary(IEdge[] edges,int along,int fixedAxis,double fixedValue,ChannelProfile p,double? face=null){
+            int normal=3-along-fixedAxis;
             var result=edges.FirstOrDefault(e=>{
                 if(!((ICurve)e.GetCurve()).IsLine())return false;
                 var a=Vertex(e,false);var b=Vertex(e,true);
-                return Near(a[fixedAxis]*1000,fixedValue) && Near(b[fixedAxis]*1000,fixedValue) &&
+                return (!face.HasValue || Near(a[normal]*1000,face.Value) && Near(b[normal]*1000,face.Value)) &&
+                    Near(a[fixedAxis]*1000,fixedValue) && Near(b[fixedAxis]*1000,fixedValue) &&
                     Near(Math.Abs(a[along]-b[along])*1000,p.Max[along]-p.Min[along]);
             });
             Require(result!=null,"无法关联基准边。");return result;
         }
         internal static void Add(IModelDoc2 doc,IView main,IView side,IView top,ChannelProfile p,bool create,string record){
+            ChannelProfile.Mouth[] entries=null;
+            if(record!=null)ChannelDesign.Verify(p,main.ReferencedConfiguration,record,out entries);
             var box=new ViewEnvelope(main);
             var edges=Edges(main);
-            Dimension(doc,main,new[]{Boundary(edges,0,1,p.Max.Y,p)},p.Max.X-p.Min.X,(box.Left+box.Right)/2,box.Top+17,true,create);
-            Dimension(doc,main,new[]{Boundary(edges,1,0,p.Min.X,p)},p.Max.Y-p.Min.Y,box.Left-13,(box.Bottom+box.Top)/2,false,create);
+            double? front=entries==null?(double?)null:p.Max.Z;
+            Dimension(doc,main,new[]{Boundary(edges,0,1,p.Max.Y,p,front)},p.Max.X-p.Min.X,(box.Left+box.Right)/2,box.Top+17,true,create);
+            Dimension(doc,main,new[]{Boundary(edges,1,0,p.Min.X,p,front)},p.Max.Y-p.Min.Y,box.Left-13,(box.Bottom+box.Top)/2,false,create);
             var end=new ViewEnvelope(side);
-            Dimension(doc,side,new[]{Boundary(Edges(side),2,1,p.Max.Y,p)},p.Max.Z-p.Min.Z,(end.Left+end.Right)/2,end.Top+13,true,create);
+            Dimension(doc,side,new[]{Boundary(Edges(side),2,1,p.Max.Y,p,entries?[0].Center.X)},p.Max.Z-p.Min.Z,(end.Left+end.Right)/2,end.Top+13,true,create);
             foreach(var pass in p.Channels){
                 var view=pass.Axis==0?side:top;
                 var outline=new ViewEnvelope(view);
                 var visible=Edges(view);
-                var rim=visible.FirstOrDefault(e=>{
+                var mouths=entries==null?new[]{pass.Low,pass.High}:new[]{entries[pass.Axis]};
+                double? entry=entries?[pass.Axis].Center[pass.Axis];
+                var rims=visible.Where(e=>{
                     var c=(ICurve)e.GetCurve();
-                    if(!c.IsCircle() || e.GetStartVertex()!=null)return false;
+                    if(!c.IsCircle() || e.GetStartVertex()!=null || e.GetEndVertex()!=null)return false;
                     var data=(double[])c.CircleParams;
                     return Near(Math.Abs(data[pass.Axis+3]),1) && Near(data[6]*2000,pass.Diameter) &&
-                        new[]{pass.Low,pass.High}.Any(mouth=>Enumerable.Range(0,3).All(i=>Near(data[i]*1000,mouth.Center[i])));
-                });
-                Require(rim!=null,"通道端面没有匹配的完整圆边。");
+                        mouths.Any(mouth=>Enumerable.Range(0,3).All(i=>Near(data[i]*1000,mouth.Center[i])));
+                }).ToArray();
+                Require(rims.Length>0 && (entries==null || rims.Length==1),
+                    "XYZ"[pass.Axis]+" 向通道无法唯一匹配入口圆边，请核对端面视图和设计记录。");
+                var rim=rims[0];
                 Dimension(doc,view,new[]{rim},pass.Diameter,outline.Right+7,outline.Top+24,true,create,record==null?"":"贯穿 "+record.Split('|')[5+pass.Axis].Substring(0,2)+"端");
                 int u=pass.Axis==0?2:0,v=pass.Axis==0?1:2;
-                var m=pass.Low.Center;
-                Dimension(doc,view,new[]{Boundary(visible,v,u,p.Min[u],p),rim},m[u]-p.Min[u],
+                var m=mouths[0].Center;
+                Dimension(doc,view,new[]{Boundary(visible,v,u,p.Min[u],p,entry),rim},m[u]-p.Min[u],
                     (outline.Left+outline.Right)/2,outline.Bottom-11,true,create);
                 // Equal values in independent directions need distinct references.
-                Dimension(doc,view,new[]{Boundary(visible,u,v,p.Min[v],p),rim},m[v]-p.Min[v],
+                Dimension(doc,view,new[]{Boundary(visible,u,v,p.Min[v],p,entry),rim},m[v]-p.Min[v],
                     outline.Left-10,(outline.Bottom+outline.Top)/2,false,create);
             }
         }

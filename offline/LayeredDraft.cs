@@ -213,9 +213,11 @@ namespace SWOffline {
                 Require(IsCurrent(d) && approved.SequenceEqual(ReviewSections(d,out _)),
                     "G72 复核后尺寸、位置或副本已变化，请重新确认。");
             }
-            Verify();
-            if(d.Axial!=null)VerifyDesignDigest(d.Document,AxialKey,d.Axial.Record,true,"J13");
-            else LayerSeal(d,true);
+            DraftPair.Step("另存前复核剖面",Verify);
+            DraftPair.Step("核对并写入设计摘要",()=>{
+                if(d.Axial!=null)VerifyDesignDigest(d.Document,AxialKey,d.Axial.Record,true,"J13");
+                else LayerSeal(d,true);
+            });
             SaveFiles(d,()=>{
                 Verify();
                 if(d.Axial!=null)VerifyDesignDigest(d.Document,AxialKey,d.Axial.Record,false,"J13");

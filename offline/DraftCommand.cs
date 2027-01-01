@@ -612,31 +612,36 @@ namespace SWOffline {
         void SaveFiles(Draft d,Action verify){
             Require(IsCurrent(d),"请先切换到本次预览副本。");
             ValidateSelected(d);
-            DraftPair.Publish(d.Output,d.Formats,name=>{
-                d.Document.ClearSelection2(true);
-                ModelHoleSchedule.SealCopy(d.Document,d.HoleStamp,true);
-                int err=0,warn=0;
-                Require(d.Document.Save3(1,ref err,ref warn) && err==0 && warn==0,"副本保存失败或存在警告。");
-                Require(IsCurrent(d) && !d.Document.GetSaveFlag(),"保存后副本状态已变化。");
-                if((d.Formats&DrawingFormats.SolidWorks)!=0)CopyOpenFile(d.Work,name+".SLDDRW");
+            DraftPair.Step("暂存和发布文件",()=>DraftPair.Publish(d.Output,d.Formats,name=>{
+                DraftPair.Step("保存临时工程图",()=>{
+                    d.Document.ClearSelection2(true);
+                    ModelHoleSchedule.SealCopy(d.Document,d.HoleStamp,true);
+                    int err=0,warn=0;
+                    Require(d.Document.Save3(1,ref err,ref warn) && err==0 && warn==0,"副本保存失败或存在警告。");
+                    Require(IsCurrent(d) && !d.Document.GetSaveFlag(),"保存后副本状态已变化。");
+                });
+                if((d.Formats&DrawingFormats.SolidWorks)!=0)
+                    DraftPair.Step("复制工程图",()=>CopyOpenFile(d.Work,name+".SLDDRW"));
                 void Export(DrawingFormats flag,string ext){
                     if((d.Formats&flag)==0)return;
                     Require(IsCurrent(d) && !d.Document.GetSaveFlag(),"副本状态已变化，未另存。");
                     d.Document.ClearSelection2(true);
                     int error=0,warning=0;
-                    bool exported=d.Document.Extension.SaveAs(name+"."+ext,0,1,null,ref error,ref warning);
-                    Require(exported && error==0 && warning==0,
-                        $"{ext.ToUpperInvariant()} 导出未通过（错误 {error}，警告 {warning}）。本次未交付，请检查导出设置。");
+                    DraftPair.Step("导出"+ext.ToUpperInvariant(),()=>{
+                        bool exported=d.Document.Extension.SaveAs(name+"."+ext,0,1,null,ref error,ref warning);
+                        Require(exported && error==0 && warning==0,
+                            $"{ext.ToUpperInvariant()} 导出未通过（错误 {error}，警告 {warning}）。本次未交付，请检查导出设置。");
+                    });
                 }
                 Export(DrawingFormats.Pdf,"pdf");
                 Export(DrawingFormats.Dwg,"dwg");
                 Export(DrawingFormats.Dxf,"dxf");
             },()=>{
                 ValidateSelected(d);
-                verify();
+                DraftPair.Step("复核导出结果",verify);
                 ModelHoleSchedule.SealCopy(d.Document,d.HoleStamp,false);
                 Require(IsCurrent(d) && !d.Document.GetSaveFlag(),"交付副本已变化，请重新复核。");
-            });
+            }));
             CloseDraft(d);
             ContinueSelected(d.Batch);
         }

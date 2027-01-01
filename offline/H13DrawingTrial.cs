@@ -17,8 +17,8 @@ namespace SWOffline {
         // Create ONLY the starting SLDDRW. The installed command owns every
         // subsequent edit and export. No changes to the source after SaveAs.
         void PreparePlateInput(ref IModelDoc2 input,IModelDoc2 part,string path,string template,string format,string id,bool conflict=false,double bm02Stock=15){
-            bool finish=FinishMode("eng"+id+"part"),r3=id=="r3front" || id=="r3rear",notch=id=="notch",arcSlot=id=="arcslot",bm02=id=="bm02",seedWidth=id!="h13";
-            double width=finish?66:r3?90:notch?150:arcSlot?160:bm02?250:120,height=finish?40:r3?70:notch?160:arcSlot?120:bm02?150:90;
+            bool channel=InstalledChannelSite(id),finish=FinishMode("eng"+id+"part"),r3=id=="r3front" || id=="r3rear",notch=id=="notch",arcSlot=id=="arcslot",bm02=id=="bm02",seedWidth=id!="h13";
+            double width=channel || finish?66:r3?90:notch?150:arcSlot?160:bm02?250:120,height=channel || finish?40:r3?70:notch?160:arcSlot?120:bm02?150:90;
             var seed=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFiles),
                 "SWPlateAssistant","templates.json");
             var store=new ProfileStore(Probe.ProfilePath());
@@ -46,17 +46,20 @@ namespace SWOffline {
             }
             IView main;
             SheetPlan plan=null;
-            if(arcSlot || notch || r3 || finish){
+            if(arcSlot || notch || r3 || finish || channel){
                 Check(store.UsingSeed && !conflict,id+"InputProfile");
-                var layoutArc=RaisedSite(id)?RaisedSheet(part,profile):finish?FinishSheet(part,profile):LayeredSheet.Choose(width,height,notch || r3?16:15,id=="r3rear",profile.widthMm,profile.heightMm,profile.Zones(),
-                    profile.autoScale,profile.scaleNumerator/profile.scaleDenominator);
-                plan=SheetPlan.FromLayered(layoutArc);
+                if(channel)plan=InstalledChannelPlan(part,id,profile);
+                else{
+                    var layoutArc=RaisedSite(id)?RaisedSheet(part,profile):finish?FinishSheet(part,profile):LayeredSheet.Choose(width,height,notch || r3?16:15,id=="r3rear",profile.widthMm,profile.heightMm,profile.Zones(),
+                        profile.autoScale,profile.scaleNumerator/profile.scaleDenominator);
+                    plan=SheetPlan.FromLayered(layoutArc);
+                }
                 main=Add(1,plan.X*.001,plan.Y*.001,plan.Scale);
                 var inputSide=Add(4,plan.SideX*.001,plan.Y*.001,plan.Scale);
                 PlateViews.ShowSideEdges(inputSide);
                 var inputIso=Add(7,plan.IsoX*.001,plan.IsoY*.001,plan.IsoScale);
                 PlateViews.SetIsoLines(inputIso,profile.isoHiddenLines);
-                if(notch || r3 || finish){
+                if(notch || r3 || finish || channel){
                     doc.ForceRebuild3(false);
                     Probe.SyncNewSheet(doc,sheet,main,inputSide,inputIso,plan);
                 }
@@ -90,13 +93,14 @@ namespace SWOffline {
             doc.ForceRebuild3(false);
             TitleFields.Bind(doc,part,"Plate",profile,true);
             var edges=Visible(main);
-            var datum=notch || finish?null:new[]{PlateBorder(edges,0,0),PlateBorder(edges,1,0)};
-            var far=notch || finish?null:new[]{PlateBorder(edges,0,width),PlateBorder(edges,1,height)};
-            var rims=arcSlot || notch || r3 || finish?null:BoreReader.Openings(Holes(edges),BoreReader.Read(main));
+            var datum=notch || finish || channel?null:new[]{PlateBorder(edges,0,0),PlateBorder(edges,1,0)};
+            var far=notch || finish || channel?null:new[]{PlateBorder(edges,0,width),PlateBorder(edges,1,height)};
+            var rims=arcSlot || notch || r3 || finish || channel?null:BoreReader.Openings(Holes(edges),BoreReader.Read(main));
             double seedX=.170,seedY=.110;
             if(seedWidth){
                 var bounds=new ViewEnvelope(main);
                 bool SelectWidth(){
+                    if(channel)return main.SelectEntity(edges.Single(e=>ChannelRail(e,0,1,20,2,16)),false);
                     if(RaisedSite(id))return RaisedEnds(main,part);
                     if(finish)return FinishEnds(main,part);
                     if(!notch)return main.SelectEntity(far[1],false);
@@ -105,13 +109,13 @@ namespace SWOffline {
                     return main.SelectEntity(border.Datum(0),false) && main.SelectEntity(border.Datum(0,width),true);
                 }
                 Check(SelectWidth() &&
-                    doc.AddHorizontalDimension2((bounds.Left+bounds.Right)*.0005,(RaisedSite(id)?bounds.Bottom-15:finish?bounds.Bottom-10:bounds.Top+23)*.001,0)!=null,
+                    doc.AddHorizontalDimension2((bounds.Left+bounds.Right)*.0005,(channel?bounds.Top+17:RaisedSite(id)?bounds.Bottom-15:finish?bounds.Bottom-10:bounds.Top+23)*.001,0)!=null,
                     id+"InputWidth");
                 doc.ClearSelection2(true);
                 seedX=plan.X*.001;
                 seedY=Math.Max(((double[])main.GetOutline())[1]-.028,(plan.Y-height*.5*plan.Scale-33)*.001);
             }
-            if(r3 || finish){
+            if(r3 || finish || channel){
                 // Seed a real pre-existing overall dimension only. Both the
                 // section and (for the reverse cut) the rear view must be
                 // generated by the installed command.
@@ -148,17 +152,17 @@ namespace SWOffline {
                 LayeredHash(path)==facts[id+"InputSha256"],id+"InputOpen");
             var layout=new PlateViews((IDrawingDoc)input);
             facts[id+"Initial"]=String.Join("/",layout.All.Select(v=>PlateCoordinates.All(v).Count()));
-            Check(facts[id+"Initial"]==(r3 || finish?"1/0/0":notch || bm02 && !conflict?"4/0/0":seedWidth?"3/0/0":"6/0/0") && layout.All.All(v=>ReferenceEquals(v.ReferencedDocument,part)
+            Check(facts[id+"Initial"]==(r3 || finish || channel?"1/0/0":notch || bm02 && !conflict?"4/0/0":seedWidth?"3/0/0":"6/0/0") && layout.All.All(v=>ReferenceEquals(v.ReferencedDocument,part)
                 && v.ReferencedConfiguration=="Plate"),id+"InputExisting");
             if(conflict)Check(savedAnchors.SequenceEqual(Bm02ConflictAnchors(input,part,out _)),"bm02ConflictReopen");
         }
 
         string[] PlateAnchors(IModelDoc2 doc,string id,out string measuredX,bool conflict=false){
-            bool finish=FinishMode("eng"+id+"part"),r3=id=="r3front" || id=="r3rear",notch=id=="notch",arcSlot=id=="arcslot",bm02=id=="bm02",seedWidth=id!="h13";
-            var layout=new PlateViews((IDrawingDoc)doc,allowBack:r3,allowSections:seedWidth && (!bm02 || (facts.TryGetValue("bm02Bound",out var bound) && bound=="tap-depth-2")));
+            bool channel=InstalledChannelSite(id),finish=FinishMode("eng"+id+"part"),r3=id=="r3front" || id=="r3rear",notch=id=="notch",arcSlot=id=="arcslot",bm02=id=="bm02",seedWidth=id!="h13";
+            var layout=new PlateViews((IDrawingDoc)doc,allowBack:r3,allowTop:channel,allowSections:seedWidth && (!bm02 || (facts.TryGetValue("bm02Bound",out var bound) && bound=="tap-depth-2")));
             // R3 has no seeded ordinates. InspectR3 verifies both newly added axes.
-            var x=r3 || finish?new System.Collections.Generic.List<IDisplayDimension>():PlateCoordinates.Axis(layout.Main,0);
-            var expectedX=r3 || finish?Array.Empty<double>():notch?new[]{0d,48,67}:conflict?new[]{0d,35}:bm02?new[]{0d,35,90}:seedWidth?new[]{0d,arcSlot || id=="h07"?75d:105d}:new[]{0d,15,45,75,105,120};
+            var x=r3 || finish || channel?new System.Collections.Generic.List<IDisplayDimension>():PlateCoordinates.Axis(layout.Main,0);
+            var expectedX=r3 || finish || channel?Array.Empty<double>():notch?new[]{0d,48,67}:conflict?new[]{0d,35}:bm02?new[]{0d,35,90}:seedWidth?new[]{0d,arcSlot || id=="h07"?75d:105d}:new[]{0d,15,45,75,105,120};
             var values=x.Select(d=>BoreGeometry.Mm(d.GetDimension2(0).SystemValue)).ToArray();
             Check(values.SequenceEqual(expectedX) && x.All(d=>!d.GetOverride() &&
                 !((IAnnotation)d.GetAnnotation()).IsDangling()),id+"ExistingX");
@@ -168,9 +172,9 @@ namespace SWOffline {
             // checked separately by InspectH07, including after reopening.
             if(seedWidth){
                 var edgeWidth=PlateCoordinates.All(layout.Main).Single(d=>!d.IsHoleCallout() &&
-                    BoreGeometry.Mm(d.GetDimension2(0).SystemValue)==(finish?66:r3?90:notch?150:arcSlot?160:bm02?250:120));
+                    BoreGeometry.Mm(d.GetDimension2(0).SystemValue)==(channel || finish?66:r3?90:notch?150:arcSlot?160:bm02?250:120));
                 Check(!edgeWidth.GetOverride() && !((IAnnotation)edgeWidth.GetAnnotation()).IsDangling(),id+"ExistingWidth");
-                if(r3 || finish)measuredX=finish?"66":"90";
+                if(r3 || finish || channel)measuredX=channel || finish?"66":"90";
                 x.Add(edgeWidth);
             }
             var initial=layout.Positions().Where(pos=>new[]{layout.Main,layout.Side,layout.Iso}

@@ -101,8 +101,8 @@ namespace SWOffline {
                 var current=CheckChannelDrawing(d.Document,d,out _);
                 Require(current!=null && approved.SequenceEqual(current),"C45 复核后图纸已改变。");
             }
-            Verify();
-            ChannelSeal(d.Document,d.ChannelRecord,true);
+            DraftPair.Step("另存前复核通道",Verify);
+            DraftPair.Step("核对并写入设计摘要",()=>ChannelSeal(d.Document,d.ChannelRecord,true));
             SaveFiles(d,()=>{Verify();ChannelSeal(d.Document,d.ChannelRecord,false);});
         }
     }

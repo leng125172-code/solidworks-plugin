@@ -1,4 +1,4 @@
-"""Check installed P01–P04/P07/P08/P11/X10 menu receipts and unmodified SOLIDWORKS PDF sheets.
+"""Check installed P01–P08/P11/X10 menu receipts and unmodified SOLIDWORKS PDF sheets.
 
 The printed labels do not establish association, visual approval or physical print acceptance.
 """
@@ -25,7 +25,8 @@ CASES={
     'angley':('ANGLE_Y',(('6','V'),('26.5651°','A'))),
     'anglez':('ANGLE_Z',(('3','H'),('63.4349°','A'))),
 }
-FINISH_SITES=tuple(CASES)
+CHANNEL_SITES=('deepchannel','crosschannel')
+FINISH_SITES=tuple(CASES)+CHANNEL_SITES
 FINISH_MODES=tuple('eng'+site+entry for site in FINISH_SITES for entry in ('part','drawing'))
 SHEETS={'210x297':210,'420x297':420}
 RATIO=r'[1-9][0-9]*:[1-9][0-9]*'
@@ -40,7 +41,9 @@ def site_of(mode):
 def verify_delivery(data,mode):
     """Case-specific evidence on top of check_engineer.verify_product's process checks."""
     site=site_of(mode)
-    design,features=CASES[site]
+    channel=site in CHANNEL_SITES
+    cross=site=='crosschannel'
+    design,features=('plain-through',()) if channel else CASES[site]
     drawing=mode.endswith('drawing')
     trial=data.get('trial')
     flag=site+'FilesVerified'
@@ -67,6 +70,15 @@ def verify_delivery(data,mode):
     for phase in ('Work','Saved'):
         fields.update({phase+k:v for k,v in dict(Views='4',Scale=scale,Marks=marks,
                                                   Section='A/1',References='verified').items()})
+    if channel:
+        fields['Reopened']='5' if cross else '4'
+        require(trial.get('channelModel')==('P06' if cross else 'P05'),'channel specimen')
+        for phase in ('Work','Saved'):
+            values=dict(Views=fields['Reopened'],Section='A/4' if cross else 'A/2',
+                        Marks='66/40/16/Ø4/8/20'+('/Ø6/33/8' if cross else ''),
+                        SectionPlane='XY' if cross else 'XZ',Entry='X+/Y+' if cross else 'X+',
+                        AreasMm2='540,540,540,540' if cross else '396,396',Cut='axis')
+            fields.update({phase+k:v for k,v in values.items()})
     hashes={'partHash',site+'PdfSha256',site+'DrawingSha256'}
     if drawing:
         fields.update(Input='unchanged',Initial='1/0/0',KeptWidth='66',Repeat='unchanged')
@@ -77,6 +89,8 @@ def verify_delivery(data,mode):
         require(trial.get(site+key)==value,site+key)
     require(trial.get(site+'SheetMm') in SHEETS,'finish sheet')
     allowed={site+k for k in fields}|hashes|{site+'SheetMm','stage','draftPair','entryPoint','commandIds','fixtureId'}
+    if channel:
+        allowed.add('channelModel')
     require(set(trial)==allowed and isinstance(trial['commandIds'],str) and trial['commandIds']==data.get('commandIds'),
             'unexpected finish evidence')
     require(all(isinstance(trial.get(k),str) and re.fullmatch('[a-f0-9]{64}',trial[k])

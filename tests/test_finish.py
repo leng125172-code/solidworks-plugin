@@ -20,10 +20,18 @@ EXAMPLES={
 }
 
 
+CHANNELS={'deepchannel':('P05','4','XZ','396,396','X+','Ø4/8/20'),
+          'crosschannel':('P06','5','XY','540,540,540,540','X+/Y+','Ø4/8/20/Ø6/33/8')}
+
+
 def receipt(mode):
     drawing=mode.endswith('drawing')
     site=mode[3:-7] if drawing else mode[3:-4]
-    design,marks,_=EXAMPLES[site]
+    if site in CHANNELS:
+        model,count,plane,areas,entry,marks=CHANNELS[site]
+        design='plain-through'
+    else:
+        design,marks,_=EXAMPLES[site]
     fields=dict(Geometry='verified',Design=design,Reopened='4',Source='unchanged',ReviewButton='available',
                 Delivery='SLDDRW+PDF',Formats='default',SheetMm='420x297',DatumPrompt='verified',SavePrompt='verified')
     hashes=['partHash',site+'DrawingSha256',site+'PdfSha256']
@@ -35,6 +43,12 @@ def receipt(mode):
                                                   Section='A/1',References='verified').items()})
     trial=dict(stage='passed',entryPoint='SLDDRW' if drawing else 'SLDPRT',draftPair='saved',
                commandIds='51,52,53',fixtureId='c'*32)
+    if site in CHANNELS:
+        trial['channelModel']=model
+        fields['Reopened']=count
+        for phase in ('Work','Saved'):
+            fields.update({phase+k:v for k,v in dict(Views=count,Section='A/'+str(len(areas.split(','))),
+                SectionPlane=plane,AreasMm2=areas,Entry=entry,Cut='axis').items()})
     trial.update({site+k:v for k,v in fields.items()})
     trial.update({key:sha256(key.encode()).hexdigest() for key in hashes})
     return {'mode':mode,'runId':'a'*32,'commandIds':'51,52,53','probeHash':'B'*64,
@@ -73,7 +87,7 @@ def tokens(site,w=420):
 
 class FinishMenu(unittest.TestCase):
     def test_both_entries(self):
-        self.assertEqual(set(FINISH_MODES),{'eng'+site+entry for site in EXAMPLES for entry in ('part','drawing')})
+        self.assertEqual(set(FINISH_MODES),{'eng'+site+entry for site in (*EXAMPLES,*CHANNELS) for entry in ('part','drawing')})
         for mode in FINISH_MODES:
             row=receipt(mode)
             site=mode[3:].removesuffix('part').removesuffix('drawing')
@@ -95,6 +109,19 @@ class FinishMenu(unittest.TestCase):
             for other in set(FINISH_MODES)-{mode}:
                 with self.assertRaises(ValueError):
                     verify_delivery(dict(row,trial=receipt(other)['trial']),mode)
+
+    def test_channel_direction_and_material(self):
+        for site in CHANNELS:
+            for source in ('part','drawing'):
+                mode='eng'+site+source
+                row=receipt(mode)
+                for phase in ('Work','Saved'):
+                    for k,v in dict(Entry='X-',Cut='offset',SectionPlane='YZ',AreasMm2='792',
+                                    Marks='66/40/16/Ø4/8',Section='A/1').items():
+                        with self.subTest(mode=mode,phase=phase,field=k),self.assertRaises(ValueError):
+                            verify_delivery(dict(row,trial={**row['trial'],site+phase+k:v}),mode)
+                with self.assertRaises(ValueError):
+                    verify_delivery(dict(row,trial={**row['trial'],'channelModel':'P08'}),mode)
 
     def test_expected_axes_and_counts(self):
         for site in EXAMPLES:

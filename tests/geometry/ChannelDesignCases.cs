@@ -34,9 +34,13 @@ internal static class ChannelDesignCases {
         }
         var summary=ChannelDesign.Verify(x,"Plate",deep);
         assert(new[]{"X+","Plate","R1","D1","Ø4","66"}.All(s=>summary.Contains(s)),"P05 entry and authority");
-        assert(ChannelDesign.Verify(xy,"Plate",cross).Contains("Y+"),"P06 explicit high face");
-        assert(ChannelDesign.Verify(xy,"Plate",head+"X-,0,0,8,4,66|Y-,33,-20,8,6,40").Contains("Y-"),
+        assert(ChannelDesign.Verify(xy,"Plate",cross,out var high).Contains("Y+") &&
+            high[0].Center.X==66 && high[1].Center.Y==20,"P06 explicit high face");
+        assert(ChannelDesign.Verify(xy,"Plate",head+"X-,0,0,8,4,66|Y-,33,-20,8,6,40",out var low).Contains("Y-") &&
+            low[0].Center.X==0 && low[1].Center.Y==-20,
             "P06 opposite signed faces with same geometry");
+        ChannelDesign.Verify(xy,"Plate",head+"X-,0,0,8,4,66|Y+,33,20,8,6,40",out var mixed);
+        assert(mixed[0].Center.X==0 && mixed[1].Center.Y==20,"independent entrance on each axis");
         assert(ChannelDesign.Verify(Load("reversed"),"Plate",
             head+"X-,-91.25,36.5,-11.75,4,66|Y+,-58.25,56.5,-11.75,6,40").Contains("X-"),"model coordinates");
         assert(ChannelDesign.Verify(Load("equal"),"Plate",cross.Replace(",6,40",",4,40")).Contains("Y+"),

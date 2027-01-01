@@ -58,12 +58,13 @@ namespace SWOffline {
         void DraftTrial(IModelDoc2 original,IView view,string source,string folder,bool withNotes,bool multiple,bool stepped=false,bool slot=false,bool previewOnly=false,string control=null){
             int singleIndex=SingleBoreIndex(control);
             bool singleBore=singleIndex!=0,arcSlot=ArcSlotMode(control),notch=NotchMode(control),r3=R3Mode(control),finish=FinishMode(control);
+            bool channel=InstalledChannelId(control)!=null;
             var bm02Kind=Bm02Mode(control);
             bool bm02=bm02Kind!=Bm02Kind.None;
-            bool existingPlate=control=="engh13drawing" || ((singleBore || arcSlot || notch || r3 || finish || bm02) && control.EndsWith("drawing",StringComparison.Ordinal));
+            bool existingPlate=control=="engh13drawing" || ((singleBore || arcSlot || notch || r3 || finish || channel || bm02) && control.EndsWith("drawing",StringComparison.Ordinal));
             bool exportAll=control=="engh07drawing";
-            string plateId=finish?FinishId(control):r3?R3Id(control):notch?"notch":arcSlot?"arcslot":bm02?"bm02":singleBore?control.Substring(3,3):"h13";
-            bool installedPlate=singleBore || arcSlot || notch || r3 || finish || bm02 || existingPlate || control=="engh13part";
+            string plateId=channel?InstalledChannelId(control):finish?FinishId(control):r3?R3Id(control):notch?"notch":arcSlot?"arcslot":bm02?"bm02":singleBore?control.Substring(3,3):"h13";
+            bool installedPlate=singleBore || arcSlot || notch || r3 || finish || channel || bm02 || existingPlate || control=="engh13part";
             const string title="安装板助手 · 出图、补标与另存";
             var root=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"SWOffline");
             var pid=app.GetProcessID();
@@ -78,6 +79,7 @@ namespace SWOffline {
             string missingLabel=null;
             void Click(string caption)=>ClickKnown(caption,IntPtr.Zero);
             void ClickKnown(string caption,IntPtr confirmed){
+                bool channelStart=channel && caption=="预览尺寸";
                 bool finishStart=finish && caption=="确认并预览";
                 bool arcStart=arcSlot && caption=="预览尺寸";
                 bool layeredStart=(notch || r3 || finish || LayeredMode(control)) && caption=="预览尺寸";
@@ -154,12 +156,13 @@ namespace SWOffline {
                     if(dialog!=IntPtr.Zero && (button=FindButton(dialog,caption))!=IntPtr.Zero)break;
                 }
                 try {
-                    if(finishStart || arcStart || layeredStart){
+                    if(channelStart || finishStart || arcStart || layeredStart){
                         bool recognized=false;
                         if(dialog!=IntPtr.Zero)EnumChildWindows(dialog,(child,state)=>{
                             var text=new System.Text.StringBuilder(512);
                             if(IsWindowVisible(child) && SendMessageTimeout(child,13,new IntPtr(512),text,2,500,out var length)!=IntPtr.Zero &&
-                                (finishStart?FinishDatum(plateId,text.ToString()):
+                                (channelStart?InstalledChannelDatum(plateId,text.ToString()):
+                                finishStart?FinishDatum(plateId,text.ToString()):
                                 arcStart?text.ToString().Contains("共 1 处结构") && text.ToString().Contains("以毛坯 X、Y 最小端为零点") &&
                                     text.ToString().Contains("起角和终角以 X 正向为 0°"):
                                 r3?text.ToString().Contains("共 1 处结构") && text.ToString().Contains("规划 1 个原生剖视") &&
@@ -170,8 +173,23 @@ namespace SWOffline {
                                 text.ToString().Contains("在副本预览，复核后另存")))recognized=true;
                             return true;
                         },IntPtr.Zero);
-                        Check(recognized,arcStart?"arcslotConfirmPlan":"layeredConfirmPlan");
-                        if(arcStart || notch || r3 || finish)facts[plateId+"DatumPrompt"]="verified";
+                        Check(recognized,channelStart?plateId+"ConfirmPlan":arcStart?"arcslotConfirmPlan":"layeredConfirmPlan");
+                        if(channelStart)Check(button!=IntPtr.Zero && FindReview(pid,title)==dialog &&
+                            FindButton(dialog,caption)==button,plateId+"DatumDialog");
+                        if(arcStart || notch || r3 || finish || channel)facts[plateId+"DatumPrompt"]="verified";
+                    }
+                    if(channel && (caption=="删除临时副本" || caption=="确认删除")){
+                        bool remove=caption=="确认删除",matched=false;
+                        if(dialog!=IntPtr.Zero)EnumChildWindows(dialog,(child,state)=>{
+                            var text=new System.Text.StringBuilder(2048);
+                            if(IsWindowVisible(child) && SendMessageTimeout(child,13,new IntPtr(2048),text,2,500,out var got)!=IntPtr.Zero &&
+                               (remove?text.ToString()=="删除本次通道预览副本及其修改？原件保留。":
+                                   text.ToString().StartsWith("通道剖视预览",StringComparison.Ordinal) &&
+                                   FindButton(dialog,"继续调整")!=IntPtr.Zero))matched=true;
+                            return true;
+                        },IntPtr.Zero);
+                        Check(matched && button!=IntPtr.Zero && FindReview(pid,title)==dialog &&
+                            FindButton(dialog,caption)==button,plateId+"DiscardPrompt");
                     }
                     if(finish && caption=="继续调整"){
                         bool preview=false;
@@ -216,9 +234,10 @@ namespace SWOffline {
                         }
                         expectDelivery=null;
                     }
-                    if((singleBore || arcSlot || notch || r3 || finish || bm02) && button!=IntPtr.Zero && (caption=="标尺寸和孔注" || caption==PlatePrompts.Save)){
+                    if((singleBore || arcSlot || notch || r3 || finish || channel || bm02) && button!=IntPtr.Zero && (caption=="标尺寸和孔注" || caption==PlatePrompts.Save)){
                         bool saving=caption==PlatePrompts.Save;
-                        string[] required=finish?new[]{"4 个视图",FinishMarkCount(plateId)+" 项尺寸","保存位置","已核对设计记录、剖切位置及尺寸引用","设计版本 R3"}:
+                        string[] required=channel?InstalledChannelSave(plateId,Path.Combine(folder,"demo-复核")):
+                            finish?new[]{"4 个视图",FinishMarkCount(plateId)+" 项尺寸","保存位置","已核对设计记录、剖切位置及尺寸引用","设计版本 R3"}:
                             r3?new[]{R3Rear(control)?"5 个视图":"4 个视图","12 项尺寸","保存位置"}:
                             notch?new[]{"3 个视图","17 项尺寸","保存位置"}:arcSlot?new[]{"3 个视图","11 项尺寸","保存位置"}:saving?new[]{"原文件","保存位置"}:
                             new[]{"左边为 X 零点","下边为 Y 零点","不能用插件另存","出图、补标与另存"};
@@ -261,7 +280,7 @@ namespace SWOffline {
                 for(int i=0;i<(LayeredMode(control) || installedPlate?1200:400);i++){
                     if(product!=null){
                         if(FindReview(pid,title)!=IntPtr.Zero)break;
-                        if((notch || r3 || finish || failedCompoundSave!=null) && !CompoundWindows(pid,frame,IntPtr.Zero)){
+                        if((notch || r3 || finish || channel || failedCompoundSave!=null) && !CompoundWindows(pid,frame,IntPtr.Zero)){
                             Thread.Sleep(100);
                             continue;
                         }
@@ -283,7 +302,7 @@ namespace SWOffline {
                 if(h!=IntPtr.Zero){
                     if(installedPlate){
                         CapturePlateIssue(h,plateId);
-                        if(notch || r3 || finish){
+                        if(notch || r3 || finish || channel){
                             facts[plateId+"Retained"]="unconfirmed-command";
                             Check(false,plateId+"CommandError");
                         }
@@ -354,7 +373,8 @@ namespace SWOffline {
             if(installedPlate){
                 int sourceCount=existingPlate?2:1;
                 var model13=existingPlate?(IModelDoc2)view.ReferencedDocument:original;
-                string[] InspectPlate(IModelDoc2 document,bool delivered)=>RaisedMode(control)?
+                string[] InspectPlate(IModelDoc2 document,bool delivered)=>channel?
+                    InspectInstalledChannel(document,model13,delivered,plateId):RaisedMode(control)?
                     InspectRaised(document,model13,delivered,control):finish?
                     InspectFinish(document,model13,delivered,control):r3?
                     InspectR3(document,model13,delivered,R3Rear(control)):arcSlot || notch?
@@ -373,11 +393,11 @@ namespace SWOffline {
                 // A missing confirmation may mean a modal still owns the frame.
                 // Suppress COM cleanup until the prompt has been safely dismissed.
                 void StartPlate(){
-                    if(notch || r3 || finish)facts[plateId+"Retained"]="unconfirmed-datum";
-                    Run(finish?"确认并预览":arcSlot || notch || r3?"预览尺寸":"标尺寸和孔注");
+                    if(notch || r3 || finish || channel)facts[plateId+"Retained"]="unconfirmed-datum";
+                    Run(finish?"确认并预览":arcSlot || notch || r3 || channel?"预览尺寸":"标尺寸和孔注");
                     if(finish)Click("继续调整");
                     WaitDone();
-                    if(notch || r3 || finish){
+                    if(notch || r3 || finish || channel){
                         Check(CompoundWindows(pid,frame,IntPtr.Zero),plateId+"AfterDatum");
                         facts.Remove(plateId+"Retained");
                     }
@@ -393,7 +413,7 @@ namespace SWOffline {
                 Check(Owned(),plateId+"WorkingCopy");
                 string[] positions13=null;
                 try{CheckAnchors(work13);positions13=InspectPlate(work13,false);}
-                catch(COMException ex) when((arcSlot || notch || r3 || finish) && ex.HResult==unchecked((int)0x8002000D)){
+                catch(COMException ex) when((arcSlot || notch || r3 || finish || channel) && ex.HResult==unchecked((int)0x8002000D)){
                     // R157: failed external array dispatch. Only the known
                     // working copy may enter the normal review/discard path.
                     facts[plateId+"Check"]=facts["stage"]+"-array-locked";
@@ -404,6 +424,7 @@ namespace SWOffline {
                 }
                 // Ask the installed product to review exactly this working copy.
                 // No direct export, auxiliary drawing, annotation edit or fallback.
+                if(channel)facts[plateId+"Retained"]="unconfirmed-review";
                 Check(Owned() && FindReview(pid,title)==IntPtr.Zero &&
                     PostMessage(frame,0x111,new IntPtr(command),IntPtr.Zero),plateId+"ReviewPost");
                 IntPtr review13=IntPtr.Zero;
@@ -422,6 +443,7 @@ namespace SWOffline {
                     Check(app.GetDocumentCount()==sourceCount && ReferenceEquals(app.IActiveDoc2,original) &&
                         !Directory.EnumerateFileSystemEntries(folder,"SWDraft-*").Any() &&
                         !Directory.EnumerateDirectories(folder).Any() && !File.Exists(output13),plateId+"Discard");
+                    if(channel && CompoundWindows(pid,frame,IntPtr.Zero))facts.Remove(plateId+"Retained");
                     facts[plateId+"Discard"]="clean";
                     Check(false,available?plateId+"WorkingCopyInvalid":plateId+"DeliveryBlocked");
                 }
@@ -435,6 +457,10 @@ namespace SWOffline {
                 }
                 using(pdfLock=control=="engbm02pdferrordrawing"?new PdfLockTrial(root,folder,facts["fixtureId"]):null){
                     ClickKnown(PlatePrompts.Save,review13);WaitDone();
+                    if(channel){
+                        Check(CompoundWindows(pid,frame,IntPtr.Zero),plateId+"AfterSave");
+                        facts.Remove(plateId+"Retained");
+                    }
                 }
                 if(failedCompoundSave!=null){
                     failedCompoundSave=null;
@@ -489,7 +515,12 @@ namespace SWOffline {
                             same=positions13.SequenceEqual(InspectPlate(again13,true));
                         }finally{
                             if(ReferenceEquals(again13,app.IActiveDoc2) && again13.GetPathName()==repeatPath13){
+                                if(channel)facts[plateId+"Retained"]="unconfirmed-repeat-discard";
                                 Run("删除临时副本");Click("确认删除");WaitDone();
+                                if(channel){
+                                    Check(CompoundWindows(pid,frame,IntPtr.Zero),plateId+"AfterRepeatDiscard");
+                                    facts.Remove(plateId+"Retained");
+                                }
                             }
                         }
                         Check(same,plateId+"RepeatChanged");
@@ -498,15 +529,15 @@ namespace SWOffline {
                         facts[plateId+"Repeat"]="unchanged";
                     }
                 }finally{
-                    if(OwnDelivery() && !saved13.GetSaveFlag())app.CloseDoc(saved13.GetTitle());
+                    if(!(channel && facts.ContainsKey(plateId+"Retained")) && OwnDelivery() && !saved13.GetSaveFlag())app.CloseDoc(saved13.GetTitle());
                 }
                 Check(app.GetDocumentCount()==sourceCount && ReferenceEquals(app.IActiveDoc2,original) &&
                     app.GetOpenDocumentByName(drawing13)==null && RealPair() &&
                     SameFiles(),plateId+"PairClose");
-                if(existingPlate)facts[plateId+(r3 || finish?"KeptWidth":"KeptX")]=CheckAnchors(original);
+                if(existingPlate)facts[plateId+(r3 || finish || channel?"KeptWidth":"KeptX")]=CheckAnchors(original);
                 facts["draftPair"]="saved";
                 facts[plateId+"Delivery"]=exportAll?"SLDDRW+PDF+DWG+DXF":"SLDDRW+PDF";
-                facts[plateId+"Reopened"]=(singleBore || arcSlot || notch || r3 || finish || bm02)?facts[plateId+"SavedViews"]:"3";
+                facts[plateId+"Reopened"]=(singleBore || arcSlot || notch || r3 || finish || channel || bm02)?facts[plateId+"SavedViews"]:"3";
                 facts[plateId+"PdfSha256"]=hashes[1];
                 facts[plateId+"DrawingSha256"]=hashes[0];
                 if(exportAll){
@@ -1053,6 +1084,14 @@ namespace SWOffline {
                 if(!IsWindowVisible(child) || SendMessageTimeout(child,13,new IntPtr(buffer.Capacity),
                     buffer,2,500,out var length)==IntPtr.Zero)return true;
                 var msg=buffer.ToString();
+                if((InstalledChannelSite(plateId) || FinishMode("eng"+plateId+"part")) &&
+                   facts.TryGetValue(plateId+"SavePrompt",out var confirmed) && confirmed=="verified"){
+                    var reason=SaveIssueTrial.Classify(msg);
+                    if(reason!=null){
+                        string key=plateId+"SaveIssue";
+                        facts[key]=facts.TryGetValue(key,out var prior) && reason!=prior?"ambiguous":reason;
+                    }
+                }
                 if(plateId=="bm02" && facts.TryGetValue("bm02SavePrompt",out var savePrompt) &&
                    savePrompt=="verified" && facts.TryGetValue("bm02Bound",out var design) && design=="tap-compound-2"){
                     var issue=SaveIssueTrial.Classify(msg);

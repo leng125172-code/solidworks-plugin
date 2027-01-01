@@ -795,6 +795,23 @@ function Assert-NotchDrawingExit($Report) {
 # R180, R181, R191, R193 and R200 needed manual recovery. R182 must have a clean native
 # exit. These pins permit replacing a failed installation, never acceptance.
 function Get-R3RecoveryPins([string]$Run) {
+    if($Run -ceq 'e528a4bb49964ec492d069fc2c9e1cf4'){
+        return @{
+            Round=203
+            Blocker='InvalidOperationException'
+            Fixture='bbe4eccecb224713bdda964ddf5e1453'
+            Archive='b61193465c01d384f5f5e9d0a806388d89cd3fd2c3abc7c667544d5306a2c89e'
+            Receipt='1900de24aa774b509c470e1c62c4257b58f1913a174b0d8a8c8df5ad73492074'
+            Output='10f494bd721be1aeb1ecf85a49275087f9ab9545e775934b63c9eeb7d17b8278'
+            Response='95f11f96be255a3d42aeb9e80b224ffe5d8888c323fc9b9591e98ee38d57a698'
+            Documents='23aa1a3b9d05e2f4f52c0039795dc382111992076723d535bece1a517f50851a'
+            Close='71f82282fedecd9e34d0c418b9f12c2be10aa8a5aeccba89752b29be93b3b3ab'
+            Post='a8e34fa0df23894ef6995eb3c5f3ca8bbebaff8d147384016955f123b1313d5f'
+            Snapshot='c4f141515d5433a107b638332d00fcdc0e3bff62b5ecab2d4f9926c05e6ff7b6'
+            Work='ac8b0898527f456a89b267ebc04b3e761b39921b96205ae8ce0b81d817781f34'
+            Retained='055f4eacd35e309020b1f94d2199588c6dfe20a587b922282519073d6e19d5ee'
+        }
+    }
     if($Run -ceq 'a17d4eb4c2d84c5c8e41404828a867c8'){
         return @{
             Round=200
@@ -957,16 +974,25 @@ function Assert-R3Recovery($Report) {
         "$install\SWPlateAssistant.dll"=$Report.engineerHash
         "$install\templates.json"=$Report.templateHash
     }
-    if($pins.Round -in 180,181,191,193,200){
+    if($pins.Round -in 180,181,191,193,200,203){
         $digests["$evidenceRoot\return.json"]=$pins.Response
         $digests["$evidenceRoot\checkdocs.json"]=$pins.Documents
         $digests["$evidenceRoot\close.json"]=$pins.Close
         $digests["$evidenceRoot\post.json"]=$pins.Post
     }
+    $count=1
+    $documents='total=1 part dirty=False active=True'
+    if($pins.Round -eq 203){
+        $count=2
+        $documents='total=2 part dirty=False active=False work dirty=True active=True'
+        $digests["$evidenceRoot\snapshot.json"]=$pins.Snapshot
+        $digests["$fixture\SWDraft-2f6b83087fe74e50a7a464fa57f62ab7.SLDDRW"]=$pins.Work
+        $digests["$base\r203-snapshot-626db433b3ac4e1086077f6e00a97803\R203-retained.SLDDRW"]=$pins.Retained
+    }
     foreach($path in $digests.Keys){
         if((Digest $path) -ne $digests[$path]){throw 'Changed R3 recovery evidence'}
     }
-    if(@(Get-ChildItem -LiteralPath $fixture -Force).Count -ne 1 -or
+    if(@(Get-ChildItem -LiteralPath $fixture -Force).Count -ne $count -or
        @(Get-ScheduledTask -ErrorAction Stop | Where-Object TaskName -like "swpa-r$($pins.Round)-*").Count){
         throw 'Unexpected R3 files or tasks'
     }
@@ -979,7 +1005,24 @@ function Assert-R3Recovery($Report) {
     $post=Get-Content -Raw -LiteralPath "$evidenceRoot\post.json"|ConvertFrom-Json
     $mode='engr3frontpart'; $stage='r3frontCommandError'; $expectedState='unconfirmed-command'
     $retainedKey='r3frontRetained'; $blockerKey='r3frontBlockers'
-    if($pins.Round -eq 200){
+    if($pins.Round -eq 203){
+        $mode='engraisedbosspart'; $stage='raisedbossCommandError'
+        $retainedKey='raisedbossRetained'; $blockerKey='error'
+        $copy=Get-Content -Raw -LiteralPath "$evidenceRoot\snapshot.json"|ConvertFrom-Json
+        if($Report.process -ne 7620 -or $Report.monitorPids.Count -ne 1 -or $Report.monitorPids[0] -ne 3188 -or
+           $Report.remainingPids.Count -ne 1 -or $Report.remainingPids[0] -ne 7620 -or
+           $Report.errorReport -or $Report.unloaded -or $Report.closed -or $t.entryPoint -cne 'SLDPRT' -or
+           $t.raisedbossDatumPrompt -cne 'verified' -or $t.raisedbossGeometry -cne 'verified' -or
+           $t.raisedbossDesign -cne 'BOSS' -or $t.raisedbossSource -cne 'unverified' -or
+           $t.raisedbossWorkReferences -cne 'verified' -or $t.raisedbossSavePrompt -cne 'verified' -or
+           $copy.run -cne $StepRun -or $copy.docs -cne $documents -or $copy.after -cne $documents -or
+           $copy.copy -cne 'copy=True error=0 warning=0' -or $copy.retained -ne $pins.Retained -or
+           $copy.work -ne $pins.Work -or $copy.part -ne $t.partHash -or $close.afterWork -ne 1 -or
+           $close.partOnly -cne 'total=1 part dirty=False active=True' -or
+           $close.exitCode -isnot [int] -or $close.exitCode -ne 0){
+            throw 'Unexpected P08 save failure or recovery'
+        }
+    }elseif($pins.Round -eq 200){
         $mode='engraisedbosspart'; $stage='raisedbossPreviewMessage'; $expectedState='unconfirmed-datum'
         $retainedKey='raisedbossRetained'; $blockerKey='raisedbossBlockers'
         if($Report.process -ne 7080 -or $Report.monitorPids.Count -ne 1 -or $Report.monitorPids[0] -ne 3572 -or
@@ -1007,9 +1050,9 @@ function Assert-R3Recovery($Report) {
        $Report.phase -cne 'done' -or $Report.inputPolicy -cne 'dedicated-win10' -or
        $t.stage -cne $stage -or $t.$retainedKey -cne $expectedState -or
        $t.fixtureId -cne $pins.Fixture -or $t.$blockerKey -cne $pins.Blocker -or
-       $close.docs -cne 'total=1 part dirty=False active=True' -or $close.closedCount -ne 0 -or
+       $close.docs -cne $documents -or $close.closedCount -ne 0 -or
        $close.run -cne $StepRun -or $close.after -cne 'total=0' -or
-       $close.unload -ne 0 -or !$close.request -or $post.runId -cne $StepRun -or $post.files -ne 1 -or
+       $close.unload -ne 0 -or !$close.request -or $post.runId -cne $StepRun -or $post.files -ne $count -or
        $post.part -ne $t.partHash -or $post.installed -ne $Report.engineerHash -or
        $post.processes -ne 0 -or $post.faults -ne 0 -or $post.routes -ne 0 -or $post.tasks -ne 0){
         throw 'Unsafe R3 recovery'
@@ -1117,7 +1160,7 @@ $retained139=$StepRun -eq 'a0fc0c0b3f9c43bd9b2249f5cb194a61'
 $recoveredR3=$false
 if($PinnedR3Recovery){
     $pins=Get-R3RecoveryPins $StepRun
-    $recoveredR3=($pins.Round -in 180,181,191,193,200) -and $PreviousHash -eq $pins.Archive -and $PinnedR3Recovery -eq $pins.Receipt
+    $recoveredR3=($pins.Round -in 180,181,191,193,200,203) -and $PreviousHash -eq $pins.Archive -and $PinnedR3Recovery -eq $pins.Receipt
 }
 $recovered170=$StepRun -ceq 'ab9ed5c276454b549196fa1a427c3571' -and $PinnedNotchFailure
 if($r.runId -ne $StepRun -or $r.phase -ne 'done' -or (!$retained139 -and !$recovered170 -and !$recoveredR3 -and $r.exitCode -ne 0) -or

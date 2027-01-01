@@ -18,7 +18,10 @@ namespace SWOffline.Layout {
                     CultureInfo.InvariantCulture,out var number) && Point.Finite(number) &&
                 Math.Abs(number-mm)<=1e-6;
         }
-        internal static string Verify(ChannelProfile profile,string config,string record){
+        internal static string Verify(ChannelProfile profile,string config,string record)=>
+            Verify(profile,config,record,out _);
+
+        internal static string Verify(ChannelProfile profile,string config,string record,out ChannelProfile.Mouth[] entries){
             Need(profile!=null && profile.Channels.Length>=1 && profile.Channels.Length<=2 &&
                 profile.Channels[0].Axis==0 && (profile.Channels.Length==1 || profile.Channels[1].Axis==1),
                 "仅支持 X 向贯穿孔或 X、Y 向正交相交通道。");
@@ -30,6 +33,7 @@ namespace SWOffline.Layout {
             Need(Identifier(fields[2]) && Identifier(fields[3]),"请提供通道设计修订和来源编号。");
             Need(fields[4]=="plain-through","请核对通道是否为无螺纹、无配合及无特殊公差的普通贯穿孔。");
             var summaries=new string[profile.Channels.Length];
+            entries=new ChannelProfile.Mouth[profile.Channels.Length];
             for(int i=0;i<profile.Channels.Length;i++){
                 var p=profile.Channels[i];
                 var axis="XY"[p.Axis].ToString();
@@ -39,6 +43,7 @@ namespace SWOffline.Layout {
                 for(int j=0;j<3;j++)
                     Need(Matches(row[j+1],mouth.Center[j]),row[0]+" 入口中心的 "+"XYZ"[j]+" 坐标与实体不符。");
                 Need(Matches(row[4],p.Diameter) && Matches(row[5],p.Length),row[0]+" 孔径或贯穿长度与实体不符。");
+                entries[i]=mouth;
                 summaries[i]=$"{row[0]} 面进刀，入口中心 ({row[1]}, {row[2]}, {row[3]}) mm，Ø{row[4]} 贯穿 {row[5]} mm";
             }
             return $"配置 {config}，设计依据 {fields[3]}，修订 {fields[2]}。普通贯穿孔，无螺纹、配合或特殊公差。\r\n"+

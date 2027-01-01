@@ -5,6 +5,8 @@ namespace SWOffline {
     // No raw document paths, user text or unknown exception messages in receipts.
     internal static class SaveIssueTrial {
         internal static string Classify(string message){
+            var step=Regex.Match(message??"", @"\AG96 (另存前复核剖面|另存前复核通道|核对并写入设计摘要|保存临时工程图|复制工程图|导出PDF|导出DWG|导出DXF|复核导出结果|暂存和发布文件)失败（0x([A-F0-9]{8})）。请检查临时图和输出目录。\z");
+            if(step.Success)return "G96/"+step.Groups[1].Value+"/"+step.Groups[2].Value;
             switch(message){
                 case "副本保存失败或存在警告。":return "save-failed-or-warning";
                 case "保存后副本状态已变化。":return "changed-after-save";

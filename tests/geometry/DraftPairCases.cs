@@ -6,6 +6,19 @@ using SWOffline.Layout;
 
 internal static class DraftPairCases {
     internal static void Run(Action<bool,string> assert){
+        try{
+            DraftPair.Step("暂存和发布文件",()=>DraftPair.Step("导出PDF",()=>throw new IOException("secret path")));
+            assert(false,"lost delivery exception");
+        }catch(InvalidDataException ex){
+            assert(ex.Message.StartsWith("G96 导出PDF失败（0x") && !ex.Message.Contains("secret path") &&
+                ex.InnerException is IOException,"preserve failing step and redact paths");
+            assert(SWOffline.SaveIssueTrial.Classify(ex.Message)=="G96/导出PDF/"+ex.InnerException.HResult.ToString("X8") &&
+                SWOffline.SaveIssueTrial.Classify(ex.Message+" extra")==null &&
+                SWOffline.SaveIssueTrial.Classify(ex.Message.Replace("导出PDF","unknown"))==null,"restricted stage receipt");
+        }
+        var reason=new InvalidDataException("G72");
+        try{DraftPair.Step("复核导出结果",()=>throw reason);assert(false,"lost blocker");}
+        catch(InvalidDataException ex){assert(ReferenceEquals(reason,ex),"retain known blocking reason");}
         string root=Path.Combine(Path.GetTempPath(),"SWPairCases-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         string output=Path.Combine(root,"示例板-复核");

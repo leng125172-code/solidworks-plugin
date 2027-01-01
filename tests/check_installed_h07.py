@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 
 from check_drawing import require
 from check_slots import segments
-from check_finish import FINISH_MODES, FINISH_SITES, check_finish_pdf
+from check_finish import CHANNEL_SITES, FINISH_MODES, FINISH_SITES, check_finish_pdf
 from check_r3 import R3_MODES, R3_SITES, check_r3_pdf
 from check_single_pdf import check_single_pdf
 from h13_callouts import check_rows
@@ -178,7 +178,10 @@ def audit(stage,out,fetch=False):
                                        text=True,errors='replace',timeout=15),trial[site+'SheetMm'])
     pdf=(dest/(STEM+'.pdf')).read_bytes()
     require(sha256(pdf).hexdigest()==trial[site+'PdfSha256'],site+' PDF changed')
-    if mode in FINISH_MODES:
+    if site in CHANNEL_SITES:
+        from check_channel_pdf import check_channel_pdf
+        check_channel_pdf(pdf,trial[site+'SavedScale'],mode,trial[site+'SheetMm'])
+    elif mode in FINISH_MODES:
         check_finish_pdf(pdf,trial[site+'SavedScale'],mode,trial[site+'SheetMm'])
     elif mode in R3_MODES:
         check_r3_pdf(pdf,trial[site+'SavedScale'])

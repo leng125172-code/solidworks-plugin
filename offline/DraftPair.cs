@@ -12,6 +12,15 @@ namespace SWOffline.Layout {
     // Export beside the destination. Only the final directory rename makes
     // the selected files visible under the engineer's output name.
     internal static class DraftPair {
+        // Only fixed product step names and the numeric error reach the dialog.
+        // Do not expose paths or exception text from COM or the file system.
+        internal static void Step(string step,Action action){
+            try{action();}
+            catch(InvalidDataException){throw;}
+            catch(Exception ex){
+                throw new InvalidDataException($"G96 {step}失败（0x{ex.HResult:X8}）。请检查临时图和输出目录。",ex);
+            }
+        }
         static void Vacant(string path){
             if(Directory.Exists(path) || File.Exists(path))
                 throw new IOException("交付目标已存在，未覆盖。");
