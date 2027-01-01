@@ -31,6 +31,7 @@ $original=$json | ConvertFrom-Json
 # Independent archive expectations. A valid hash from the other recovery
 # must not be accepted by the gate for this run.
 $archives=@{
+    'e91c00e117504266bd32a128c4084238'='67d4d9c1e83263dc18accbf6d16cfac38c1e7f74061bea1788727d29a577c132'
     'c247640781ae419e80ea997373b3bd23'='fc268dc2b6ca8d202a7caf1905601163197552d410b764f92f8e379590ce3554'
     '6e1f01f4e48d4f1995d297a7f69620f1'='963bd77a4cf56179f8433ff7e57a186e0047dedf78afdece97c916e7752ab9a8'
     'ba595dff009d4ee1bc9ed409f5677863'='76a19b9bf9ea1d2c8cc8103744a50bf1e07fa77453ecf7af936d1ed8d29a7d3d'
@@ -39,8 +40,10 @@ if($StepRun -cnotin $archives.Keys){throw 'Unknown preflight run'}
 $PreviousHash=$archives[$StepRun]
 Assert-R3Recovery $original
 $pins=Get-R3RecoveryPins $StepRun
-$trialKeys='r3frontBlockers','fixtureId','partHash'
-if($pins.Round -eq 182){
+$trialKeys='fixtureId','partHash'
+if($pins.Round -eq 184){$trialKeys+='r3frontWorkWebDisplay','r3frontWorkIssues','r3frontWorkReviewCount'}
+else{$trialKeys+='r3frontBlockers'}
+if($pins.Round -in 182,184){
     $trialKeys+='r3frontDiscard','r3frontSource','r3frontReviewButton'
     # Exercise exit semantics independently of the immutable receipt hash.
     $controller=Get-Content -Raw -LiteralPath "$evidenceRoot\output.log" -Encoding UTF8|ConvertFrom-Json

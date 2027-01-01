@@ -36,6 +36,8 @@ PACKAGES={
 # immutable IDs and output hashes also catch bare IDs and renamed artifacts
 # on a clean checkout without access to the local reports directory.
 NON_RELEASE_RUNS={
+    'e91c00e117504266bd32a128c4084238',
+    '7e01c00e44614e19aca2ca937155072e',
     'c247640781ae419e80ea997373b3bd23',
     'ba595dff009d4ee1bc9ed409f5677863',
     # Failed deliveries and PDF negative controls. Clean shutdown alone
@@ -69,6 +71,12 @@ NON_RELEASE_RUNS={
     '54451effd1704615bd5920298e0748b9','e12ea0a377b94d24aa842cdbd5d52736',
 }
 NON_RELEASE_HASHES={
+    # R184: native R3 front review rejected.
+    '032daa63fcb98b781b3cf8abe83bf418b510d0b23107fe0aee80137b07cabddf',
+    'c32c40fa8b6e4ef977515282f28a2580e99f23965f8d99427d5202bd1d2f9ace',
+    # R183: native R3 front review rejected.
+    'e5c4fee63c3242c25543187fe74b76f3354f59c9d0cb5599b74ef0d545118d82',
+    '41182249dc4e5ae5934ad4087a7c30c258455c8721bc9847ec76b7258b77f1cb',
     # R182: P03 blocked before delivery. Clean exit is not acceptance.
     '3fede8dea32a894a1b12230851d313f51869ab037a721657aa8b9e056b4738b8',
     '28976aed09abb004ed16c9380c8f5e36911b0ca704df6ecffaf549c1fd7c9634',

@@ -833,10 +833,24 @@ function Get-R3RecoveryPins([string]$Run) {
             Output='28976aed09abb004ed16c9380c8f5e36911b0ca704df6ecffaf549c1fd7c9634'
         }
     }
+    if($Run -ceq 'e91c00e117504266bd32a128c4084238'){
+        return @{
+            Round=184
+            Fixture='78f059d6af6643ddb30d634021ed7948'
+            Archive='67d4d9c1e83263dc18accbf6d16cfac38c1e7f74061bea1788727d29a577c132'
+            Receipt='032daa63fcb98b781b3cf8abe83bf418b510d0b23107fe0aee80137b07cabddf'
+            Output='c32c40fa8b6e4ef977515282f28a2580e99f23965f8d99427d5202bd1d2f9ace'
+        }
+    }
     throw 'Unknown R3 recovery run'
 }
 function Assert-R3BlockedExit($Report,$Controller,$Pins) {
     $t=$Report.trial
+    if($Pins.Round -eq 184){
+        if($t.PSObject.Properties['r3frontBlockers'] -or $t.r3frontWorkWebDisplay -cne 'native' -or
+           !$t.r3frontWorkIssues -or $t.r3frontWorkIssues -ceq 'unavailable' -or
+           $t.r3frontWorkReviewCount -cnotmatch '^12/4/[1-9][0-9]*\z'){throw 'Missing R3 review evidence'}
+    }elseif($Pins.Round -ne 182 -or $t.r3frontBlockers -cne $Pins.Blocker){throw 'Unknown blocked R3 delivery'}
     if($Controller.runId -cne $StepRun -or $Controller.probeCleanup -isnot [bool] -or !$Controller.probeCleanup -or
        $Report.runId -cne $StepRun -or $Report.status -cne 'failed' -or $Report.failedAt -cne 'engr3frontpart' -or
        $Report.eventCheck -cne 'clear' -or $Report.revision -cne '29.5.1' -or $Report.mode -cne 'engr3frontpart' -or
@@ -848,7 +862,7 @@ function Assert-R3BlockedExit($Report,$Controller,$Pins) {
        $t.stage -cne 'r3frontDeliveryBlocked' -or $t.entryPoint -cne 'SLDPRT' -or $t.fixtureId -cne $Pins.Fixture -or
        $t.r3frontGeometry -cne 'verified' -or $t.r3frontSide -cne 'Front' -or $t.r3frontDatumPrompt -cne 'verified' -or
        $t.r3frontCheck -cne 'r3frontWorkReview' -or $t.r3frontReviewButton -cne 'blocked' -or
-       $t.r3frontBlockers -cne $Pins.Blocker -or $t.r3frontDiscard -cne 'clean' -or
+       $t.r3frontDiscard -cne 'clean' -or
        $t.r3frontSource -cne 'unchanged' -or $t.PSObject.Properties['r3frontRetained']){
         throw 'Unconfirmed R3 blocked delivery or exit'
     }
@@ -895,7 +909,7 @@ function Assert-R3Recovery($Report) {
        @(Get-ScheduledTask -ErrorAction Stop | Where-Object TaskName -like "swpa-r$($pins.Round)-*").Count){
         throw 'Unexpected R3 files or tasks'
     }
-    if($pins.Round -eq 182){
+    if($pins.Round -in 182,184){
         $controller=Get-Content -Raw -LiteralPath "$evidenceRoot\output.log" -Encoding UTF8|ConvertFrom-Json
         Assert-R3BlockedExit $Report $controller $pins
         return
