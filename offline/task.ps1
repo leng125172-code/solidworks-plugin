@@ -124,6 +124,10 @@ try {
         } while([datetime]::UtcNow -lt $deadline)
     }
     $r=Wait-TrialReady $name $runId
+    if($Action -eq 'engbm02pdferrordrawing'){
+        if($r.trial.bm02FailureClosed -ceq '3'){throw 'Negative fixture: PDF export failed. Validate the exit receipt separately.'}
+        throw 'Negative fixture: missing confirmed PDF failure cleanup. Inspect retained receipt.'
+    }
     if($engineer -and ($r.engineerHash -ne $productHash -or !$r.loaded -or (!$productExit -and !$r.unloaded) -or
         $r.trial.commandIds -ne $r.commandIds -or $r.trial.stage -ne 'passed' -or
         (!$productExit -and !$H13ProfileHash -and (Test-Path -LiteralPath $productSettings)))){throw 'Installed candidate checks failed'}
