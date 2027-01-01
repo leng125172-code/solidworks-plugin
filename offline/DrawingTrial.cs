@@ -254,7 +254,8 @@ namespace SWOffline {
                 if(singleBore || arcSlot || notch || r3 || finish || bm02){
                     Check(product!=null,plateId+"Installed");
                     facts["entryPoint"]=seededDrawing?"SLDDRW":"SLDPRT";
-                    if(finish)MakeFinish(part,partPath,mode);
+                    if(RaisedMode(mode))MakeRaised(part,partPath,mode);
+                    else if(finish)MakeFinish(part,partPath,mode);
                     else if(r3)MakeR3(part,partPath,R3Rear(mode));
                     else if(notch)MakeNotch(part,partPath);
                     else if(arcSlot)MakeArcSlot(part,partPath);

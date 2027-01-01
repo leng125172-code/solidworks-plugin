@@ -17,7 +17,7 @@ namespace SWOffline {
                 case "enginnerroundpart":case "enginnerrounddrawing":return "innerround";
                 case "engangleypart":case "engangleydrawing":return "angley";
                 case "enganglezpart":case "enganglezdrawing":return "anglez";
-                default:return null;
+                default:return RaisedId(mode);
             }
         }
 

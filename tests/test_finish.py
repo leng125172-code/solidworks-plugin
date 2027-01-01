@@ -7,6 +7,8 @@ from check_finish import FINISH_MODES, check_print, verify_delivery
 
 # Independent expected receipts for both paths through each case.
 EXAMPLES={
+    'raisedstep':('STEP','12/20','HV'),
+    'raisedrib':('RIB','14/4/18','HVV'),
     'eqbevel':('LEGS','3/3','VH'),
     'difbevel':('LEGS','6/3','VH'),
     'outerround':('OUTER','R6','R'),

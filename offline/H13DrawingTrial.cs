@@ -48,7 +48,7 @@ namespace SWOffline {
             SheetPlan plan=null;
             if(arcSlot || notch || r3 || finish){
                 Check(store.UsingSeed && !conflict,id+"InputProfile");
-                var layoutArc=finish?FinishSheet(part,profile):LayeredSheet.Choose(width,height,notch || r3?16:15,id=="r3rear",profile.widthMm,profile.heightMm,profile.Zones(),
+                var layoutArc=RaisedSite(id)?RaisedSheet(part,profile):finish?FinishSheet(part,profile):LayeredSheet.Choose(width,height,notch || r3?16:15,id=="r3rear",profile.widthMm,profile.heightMm,profile.Zones(),
                     profile.autoScale,profile.scaleNumerator/profile.scaleDenominator);
                 plan=SheetPlan.FromLayered(layoutArc);
                 main=Add(1,plan.X*.001,plan.Y*.001,plan.Scale);
@@ -97,6 +97,7 @@ namespace SWOffline {
             if(seedWidth){
                 var bounds=new ViewEnvelope(main);
                 bool SelectWidth(){
+                    if(RaisedSite(id))return RaisedEnds(main,part);
                     if(finish)return FinishEnds(main,part);
                     if(!notch)return main.SelectEntity(far[1],false);
                     var body=(IBody2)((object[])((IPartDoc)part).GetBodies2(0,false)).Single();
@@ -104,7 +105,7 @@ namespace SWOffline {
                     return main.SelectEntity(border.Datum(0),false) && main.SelectEntity(border.Datum(0,width),true);
                 }
                 Check(SelectWidth() &&
-                    doc.AddHorizontalDimension2((bounds.Left+bounds.Right)*.0005,(finish?bounds.Bottom-10:bounds.Top+23)*.001,0)!=null,
+                    doc.AddHorizontalDimension2((bounds.Left+bounds.Right)*.0005,(RaisedSite(id)?bounds.Bottom-15:finish?bounds.Bottom-10:bounds.Top+23)*.001,0)!=null,
                     id+"InputWidth");
                 doc.ClearSelection2(true);
                 seedX=plan.X*.001;

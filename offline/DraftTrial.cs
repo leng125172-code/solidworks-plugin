@@ -333,7 +333,8 @@ namespace SWOffline {
             if(installedPlate){
                 int sourceCount=existingPlate?2:1;
                 var model13=existingPlate?(IModelDoc2)view.ReferencedDocument:original;
-                string[] InspectPlate(IModelDoc2 document,bool delivered)=>finish?
+                string[] InspectPlate(IModelDoc2 document,bool delivered)=>RaisedMode(control)?
+                    InspectRaised(document,model13,delivered,control):finish?
                     InspectFinish(document,model13,delivered,control):r3?
                     InspectR3(document,model13,delivered,R3Rear(control)):arcSlot || notch?
                     InspectSlot(document,model13,delivered,notch):bm02?

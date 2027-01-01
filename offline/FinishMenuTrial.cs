@@ -35,10 +35,12 @@ namespace SWOffline {
             detail=measured;
             return detail!=null;
         }
-        static int FinishMarkCount(string id)=>id=="innerround"?6:id=="outerround"?4:5;
-        static string FinishTitle(string id)=>id=="innerround"?"内圆角":id=="outerround"?"外圆角":
+        static int FinishMarkCount(string id)=>RaisedSite(id)?RaisedMarkCount(id):id=="innerround"?6:id=="outerround"?4:5;
+        static string FinishTitle(string id)=>RaisedSite(id)?RaisedTitle(id):id=="innerround"?"内圆角":id=="outerround"?"外圆角":
             id=="angley" || id=="anglez"?"距离角度倒角":"双距离倒角";
+        static bool RaisedSite(string id)=>RaisedMode("eng"+id+"part");
         static bool FinishDatum(string id,string message){
+            if(RaisedSite(id))return RaisedDatum(id,message);
             string detail=id=="eqbevel"?"Y 向 3，Z 向 3":id=="difbevel"?"Y 向 6，Z 向 3":
                 id=="innerround"?"R5":id=="outerround"?"R6":
                 id=="angley"?"Y 边起量 6，夹角 26.565051°":"Z 边起量 3，夹角 63.434949°";

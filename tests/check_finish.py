@@ -1,4 +1,4 @@
-"""Check installed P01–P04/X10 menu receipts and unmodified SOLIDWORKS PDF sheets.
+"""Check installed P01–P04/P07/P11/X10 menu receipts and unmodified SOLIDWORKS PDF sheets.
 
 The printed labels do not establish association, visual approval or physical print acceptance.
 """
@@ -14,6 +14,8 @@ from check_drawing import require
 # projects vertically, Z horizontally. The equal legs must cover both axes.
 STOCK=(('66','H'),('40','V'),('16','H'))
 CASES={
+    'raisedstep':('STEP',(('12','H'),('20','V'))),
+    'raisedrib':('RIB',(('14','H'),('4','V'),('18','V'))),
     'eqbevel':('LEGS',(('3','V'),('3','H'))),
     'difbevel':('LEGS',(('6','V'),('3','H'))),
     'outerround':('OUTER',(('R6','R'),)),

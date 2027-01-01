@@ -279,3 +279,7 @@ B05 的横截宽为 10 mm，同一槽在 X=75 的斜交截宽约为 11.547 mm。
 第 15 页的 P01、P02、P03、P04 依次对应 `eqbevel`、`difbevel`、`outerround`、`innerround`。第 18 页的 X10 对应 `angley` 和 `anglez`，两者在同一种斜面上分别取 Y、Z 起量，仍须另验同一零件副本换边后改模重开。使用 `eng` 前缀和 `part` 或 `drawing` 后缀查询，例如 `python3 tests/v1_atlas.py --cases engeqbevelpart enganglezdrawing`。在专用 Win10 已安装对应构建后，使用 `bash tests/run_installed.sh "$stage" engeqbevelpart` 单独运行一个入口。每次只运行一个 CAD 会话，保留失败记录。
 
 样件配置 Plate 显式声明 SWP_EdgeFinish。已有工程图入口只预置三个视图和 66 mm 总长尺寸，插件负责生成关联剖面和标注。复验时核对起量边、剖面材料及见证边，分别检查等距倒角的两个 3 mm 投影。脚本和几何验证本身不改变矩阵的原生验收状态。
+
+## 台阶和加强筋的安装版短测
+
+P07 的入口为 `engraisedsteppart`、`engraisedstepdrawing`。核对全长台阶宽 20 mm、高 12 mm。P11 的入口为 `engraisedribpart`、`engraisedribdrawing`。核对筋厚 4 mm、凸起 14 mm 和相对基准距边 18 mm。两件都以 66 × 40 × 16 mm 基板左下角为原点，在 X = 33 mm 处剖切。补标应保留原来的 66 mm 总长，重开后分别核对 5 项和 6 项原生尺寸。入口可执行与原生验收分别记录，改模重开和实际打印仍需独立验证。
