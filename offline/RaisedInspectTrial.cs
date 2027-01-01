@@ -11,15 +11,15 @@ using Pt=SWOffline.Layout.Point;
 
 namespace SWOffline {
     public sealed partial class DrawingTrial {
-        // P07 / P11. Observe the installed menu on the working drawing, saved
+        // P07 / P08 / P11. Observe the installed menu on the working drawing, saved
         // delivery and repeated command. DraftTrial compares the original anchors.
         string[] InspectRaised(IModelDoc2 doc,IModelDoc2 part,bool delivered,string mode){
             var id=RaisedId(mode);
             var phase=id+(delivered?"Saved":"Work");
             bool Near(double a,double b)=>Math.Abs(a-b)<1e-6;
             string N(double n)=>n.ToString("0.######",CultureInfo.InvariantCulture);
-            bool step=id=="raisedstep";
-            Check(RaisedMode(mode) && (step || id=="raisedrib") && doc is IDrawingDoc && part is IPartDoc,
+            bool step=id=="raisedstep",boss=id=="raisedboss";
+            Check(RaisedMode(mode) && (step || boss || id=="raisedrib") && doc is IDrawingDoc && part is IPartDoc,
                 phase+"Mode");
             var drawing=(IDrawingDoc)doc;
             var views=new PlateViews(drawing,allowSections:true);
@@ -69,6 +69,8 @@ namespace SWOffline {
             // Hatches and attached edges must both lie in the mid-plane X=33.
             var points=step?
                 new[]{new Pt(0,0),new Pt(40,0),new Pt(40,28),new Pt(20,28),new Pt(20,16),new Pt(0,16)}:
+                boss?new[]{new Pt(0,0),new Pt(40,0),new Pt(40,16),new Pt(32,16),new Pt(32,28),new Pt(8,28),
+                    new Pt(8,16),new Pt(0,16)}:
                 new[]{new Pt(0,0),new Pt(40,0),new Pt(40,16),new Pt(22,16),new Pt(22,30),new Pt(18,30),
                     new Pt(18,16),new Pt(0,16)};
             bool At(double[] p,double a,double b,double c)=>p!=null && p.Length>=3 && Near((p[0]-origin[0])*1000,a) &&
@@ -90,7 +92,7 @@ namespace SWOffline {
             Check(section.GetFaceHatchCount()==1 && hatches!=null && hatches.Length==1,phase+"HatchCount");
             var face=(IFace2)((IFaceHatch)hatches[0]).Face;
             Check(face!=null && face.GetLoopCount()==1 && ((ISurface)face.GetSurface()).IsPlane() &&
-                Near(face.GetArea()*1e6,step?880:696) &&
+                Near(face.GetArea()*1e6,step?880:boss?928:696) &&
                 ((object[])face.GetEdges()).Cast<IEdge>().Select(Segment).OrderBy(i=>i)
                     .SequenceEqual(Enumerable.Range(0,points.Length)),phase+"Hatch");
 
@@ -98,57 +100,93 @@ namespace SWOffline {
             // silently accept the wrong attachment. Check both complete edges.
             var marks=new List<string>();
             var byRole=new Dictionary<string,IDisplayDimension>();
-            object[] Links(IDisplayDimension d){
+            IEdge[] Links(IDisplayDimension d,bool allowCircle=false){
                 var ann=(IAnnotation)d.GetAnnotation();
                 var refs=ann?.GetAttachedEntities3() as object[];
                 Check(ann!=null && !ann.IsDangling() && ann.Visible==(int)swAnnotationVisibilityState_e.swAnnotationVisible &&
                     !d.IsHoleCallout() && !d.GetOverride() && !d.ShowParenthesis && d.ShowDimensionValue &&
-                    refs!=null && refs.Length==2 && refs.All(r=>r is IEdge),phase+"Association");
-                return refs;
+                    refs!=null && (refs.Length==2 || allowCircle && refs.Length==1) && refs.All(r=>r is IEdge),phase+"Association");
+                return refs.Cast<IEdge>().ToArray();
             }
             var main=PlateCoordinates.All(views.Main);
             var cut=PlateCoordinates.All(section);
-            int count=step?5:6;
-            Check(RaisedMarkCount(id)==count && main.Count==1 && cut.Count==count-1 && PlateCoordinates.All(views.Side).Count==0 &&
+            int count=step?5:boss?7:6,mainCount=boss?4:1;
+            Check(RaisedMarkCount(id)==count && main.Count==mainCount && cut.Count==count-mainCount && PlateCoordinates.All(views.Side).Count==0 &&
                 PlateCoordinates.All(views.Iso).Count==0,phase+"Count");
             int End(IEdge edge){
                 var a=(edge.GetStartVertex() as IVertex)?.GetPoint() as double[];
                 var b=(edge.GetEndVertex() as IVertex)?.GetPoint() as double[];
                 if(((ICurve)edge.GetCurve()).IsLine()){
-                    double span=step?20:18;
+                    double span=step?20:boss?40:18;
                     foreach(int end in new[]{0,66}){
                         if(At(a,end,0,16) && At(b,end,span,16) || At(b,end,0,16) && At(a,end,span,16))return end;
                     }
                 }
                 return -1;
             }
-            var ends=Links(main[0]);
-            Check(ends.Length==2 && ends.OfType<IEdge>().Select(End).OrderBy(i=>i).SequenceEqual(new[]{0,66}),
-                phase+"Ends");
-            byRole.Add("Length",main[0]);
-            foreach(var d in cut){
-                var key=String.Join(",",Links(d).Cast<IEdge>().Select(Segment).OrderBy(i=>i));
+            // A projected lower rim has the same apparent diameter and centre.
+            // Only the unique visible, full rim on the Z=28 roof can own all three marks.
+            bool Roof(IEdge edge){
+                var curve=(ICurve)edge.GetCurve();
+                if(!curve.IsCircle() || edge.GetStartVertex()!=null || edge.GetEndVertex()!=null)return false;
+                var c=curve.CircleParams as double[];
+                return c!=null && c.Length>=7 && At(c,33,20,28) && Near(c[3],0) && Near(c[4],0) &&
+                    Near(Math.Abs(c[5]),1) && Near(c[6]*2000,24);
+            }
+            IEdge top=null;
+            if(boss){
+                var visible=(object[])views.Main.GetVisibleEntities2(views.Main.RootDrawingComponent.Component,
+                    (int)swViewEntityType_e.swViewEntityType_Edge);
+                var circles=visible.Cast<IEdge>().Where(Roof).ToArray();
+                Check(circles.Length==1,phase+"TopCircle");
+                top=circles[0];
+            }
+            string MainRole(IEdge[] refs){
+                if(refs.Length==2 && refs.Select(End).OrderBy(i=>i).SequenceEqual(new[]{0,66}))return "Length";
+                Check(boss && refs.Count(e=>Roof(e) && app.IsSame(e,top)==1)==1,phase+"CircleLink");
+                if(refs.Length==1)return "Diameter";
+                var datum=refs.Single(e=>!Roof(e));
+                if(End(datum)==0)return "X";
+                var a=(datum.GetStartVertex() as IVertex)?.GetPoint() as double[];
+                var b=(datum.GetEndVertex() as IVertex)?.GetPoint() as double[];
+                Check(((ICurve)datum.GetCurve()).IsLine() &&
+                    (At(a,0,0,16) && At(b,66,0,16) || At(b,0,0,16) && At(a,66,0,16)),phase+"YDatum");
+                return "Y";
+            }
+            void Add(string key,IDisplayDimension d){
                 Check(!byRole.ContainsKey(key),phase+"Duplicate");
                 byRole.Add(key,d);
             }
+            foreach(var d in main)Add(MainRole(Links(d,boss)),d);
+            foreach(var d in cut)Add(String.Join(",",Links(d).Select(Segment).OrderBy(i=>i)),d);
             void Take(string key,char axis,double expected){
                 Check(byRole.TryGetValue(key,out var d),phase+"Missing");
                 byRole.Remove(key);
-                int type=(int)(axis=='H'?swDimensionType_e.swHorLinearDimension:swDimensionType_e.swVertLinearDimension);
+                bool diameter=axis=='D';
+                int type=(int)(diameter?swDimensionType_e.swDiameterDimension:axis=='H'?swDimensionType_e.swHorLinearDimension:swDimensionType_e.swVertLinearDimension);
                 var dimension=d.GetDimension2(0);
-                Check(dimension!=null && (d.Type2==type || d.Type2==(int)swDimensionType_e.swLinearDimension) &&
+                bool linear=!diameter && d.Type2==(int)swDimensionType_e.swLinearDimension &&
+                    (!boss || EdgeFinishMarks.Projection(d)==(axis=='H'?'Z':'Y'));
+                Check(dimension!=null && (d.Type2==type || linear) &&
                     Near(dimension.SystemValue*1000,expected),phase+"Value");
                 var display=DisplayReader.Read(d);
                 var parts=display.Text.Select(t=>t.Text).ToArray();
-                Check(display.Issues.Count==0 && NominalText.ExactSectionNumber(parts,expected*.001),phase+"Text");
-                marks.Add(N(expected));
+                Check(display.Issues.Count==0 && (diameter?NominalText.PlainStock(parts,expected*.001,true):
+                    NominalText.ExactSectionNumber(parts,expected*.001)),phase+"Text");
+                marks.Add((diameter?"Ø":"")+N(expected));
             }
             Take("Length",'H',66);
             Take(step?"1,5":"1,7",'V',40);
             Take(step?"0,4":"0,6",'H',16);
-            Take(step?"2,4":"4,6",'H',step?12:14);
-            Take(step?"1,3":"3,5",'V',step?20:4);
-            if(!step)Take("5,7",'V',18);
+            Take(step?"2,4":"4,6",'H',step || boss?12:14);
+            if(boss){
+                Take("X",'H',33);
+                Take("Y",'V',20);
+                Take("Diameter",'D',24);
+            }else{
+                Take(step?"1,3":"3,5",'V',step?20:4);
+                if(!step)Take("5,7",'V',18);
+            }
             Check(byRole.Count==0 && marks.Count==count,phase+"Roles");
             var review=SheetReview.Read(drawing,zones,profile.clearanceMm,layered:true);
             if(review.Findings.Count!=0){

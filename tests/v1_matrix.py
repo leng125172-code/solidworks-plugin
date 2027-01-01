@@ -185,7 +185,7 @@ NON_RELEASE_SOURCE=re.compile(
 FINISH_MODES={'eng'+site+suffix:code
               for site,code in [('eqbevel','P01'),('difbevel','P02'),('outerround','P03'),
                                 ('innerround','P04'),('angley','X10'),('anglez','X10'),
-                                ('raisedstep','P07'),('raisedrib','P11')]
+                                ('raisedstep','P07'),('raisedboss','P08'),('raisedrib','P11')]
               for suffix in ('part','drawing')}
 FINISH_MODE=re.compile(r'(?<![a-z0-9])('+'|'.join(FINISH_MODES)+r')(?![a-z0-9])',re.I)
 SLOT_HISTORY={

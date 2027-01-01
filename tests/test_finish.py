@@ -3,11 +3,13 @@ from hashlib import sha256
 import unittest
 
 from check_finish import FINISH_MODES, check_print, verify_delivery
+from test_h13_callouts import dia
 
 
 # Independent expected receipts for both paths through each case.
 EXAMPLES={
     'raisedstep':('STEP','12/20','HV'),
+    'raisedboss':('BOSS','12/33/20/Ø24','HHVD'),
     'raisedrib':('RIB','14/4/18','HVV'),
     'eqbevel':('LEGS','3/3','VH'),
     'difbevel':('LEGS','6/3','VH'),
@@ -44,14 +46,27 @@ H,V,O=(1,0),(0,-1),(.6,.8)
 PT=72/25.4
 
 
+def ring(origin,axis,offset=-2.3):
+    u,v=axis
+    def pt(x,y):
+        return origin[0]+PT*(u*x-v*y),origin[1]+PT*(v*x+u*y)
+    return [(pt(*a),pt(*b)) for a,b in dia(offset,-1.5)]
+
+
+def origins(items):
+    return [(x,b-3) for _,(x,_,_,b),_ in items]
+
+
 def tokens(site,w=420):
     x=(w-60)*PT
     items=[('66',(220,140,230,155),H),('40',(300,285,315,295),V),('16',(405,190,415,205),H),
            ('A',(220,70,225,82),H),('A',(220,220,225,232),H),('A-A',(395,120,410,132),H)]
     _,marks,directions=EXAMPLES[site]
     for i,(text,axis) in enumerate(zip(marks.split('/'),directions)):
-        items.append((text,(400,270+30*i,435,285+30*i),dict(V=V,H=H,R=O,A=O)[axis]))
+        items.append((text.removeprefix('Ø'),(400,270+30*i,435,285+30*i),dict(V=V,H=H,R=O,A=O,D=H)[axis]))
     lines=[((225-33*PT,155),(225+33*PT,155)),((315,290-20*PT),(315,290+20*PT))]
+    if site=='raisedboss':
+        lines+=ring(origins(items)[-1],H)
     title=[('比例',(x,710,x+15,725),H),('1 : 1',(x+1,740,x+14,752),H)]
     return items,lines,title
 
@@ -85,11 +100,11 @@ class FinishMenu(unittest.TestCase):
         for site in EXAMPLES:
             rows,lines,title=tokens(site)
             def check(items):
-                check_print(items+title,lines,'1:1','eng'+site+'part','420x297',420*PT,297*PT)
+                check_print(items+title,lines,'1:1','eng'+site+'part','420x297',420*PT,297*PT,origins(items+title))
             check(rows)
             for i,(text,box,direction) in enumerate(rows):
                 bad=[[],[rows[i]]*2,[('6' if text!='6' else '3',box,direction)]]
-                if text.isdigit():
+                if text.isdigit() and text!='24':
                     bad.append([(text,box,H if direction==V else V)])
                 for replacement in bad:
                     with self.subTest(site=site,index=i,replacement=replacement),self.assertRaises(ValueError):
@@ -97,6 +112,32 @@ class FinishMenu(unittest.TestCase):
             for other in set(EXAMPLES)-{site}:
                 with self.assertRaises(ValueError):
                     check(tokens(other)[0])
+
+    def test_boss_diameter_and_positions(self):
+        for mode in ('engraisedbosspart','engraisedbossdrawing'):
+            rows,lines,title=tokens('raisedboss')
+            origin=origins(rows)[-1]
+            def check(items,sign):
+                check_print(items+title,lines[:2]+sign,'1:1',mode,'420x297',420*PT,297*PT,origins(items+title))
+            for axis in (H,V,O):
+                items=rows[:-1]+[('24',rows[-1][1],axis)]
+                sign=ring(origin,axis)
+                check(items,sign)
+                for bad in ([],sign[1:],sign[:-1],sign+sign,sign+ring(origin,axis,-5.8),ring(origin,axis,-4)):
+                    with self.subTest(mode=mode,axis=axis,strokes=len(bad)),self.assertRaises(ValueError):
+                        check(items,bad)
+            for text in ('Ø24','R24','24贯穿','Ø','D24'):
+                with self.subTest(mode=mode,text=text),self.assertRaises(ValueError):
+                    check(rows[:-1]+[(text,rows[-1][1],H)],[])
+            swapped=[({'33':'20','20':'33'}.get(t,t),box,axis) for t,box,axis in rows]
+            with self.assertRaises(ValueError):
+                check(swapped,lines[2:])
+            data=receipt(mode)
+            for phase in ('Work','Saved'):
+                for key,value in (('References','missing'),('Marks','66/40/16/12/33/20/24'),
+                                  ('Marks','66/40/16/12/20/33/Ø24'),('Marks','66/40/16/28/33/20/Ø24')):
+                    with self.subTest(mode=mode,phase=phase,value=value),self.assertRaises(ValueError):
+                        verify_delivery(dict(data,trial={**data['trial'],'raisedboss'+phase+key:value}),mode)
 
     def test_feature_specific_errors(self):
         for site,wrong in [('outerround','6'),('innerround','R6'),('angley','26.565°'),

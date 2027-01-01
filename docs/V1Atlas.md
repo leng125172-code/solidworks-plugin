@@ -285,3 +285,5 @@ B05 的横截宽为 10 mm，同一槽在 X=75 的斜交截宽约为 11.547 mm。
 ## 台阶和加强筋的安装版短测
 
 P07 的入口为 `engraisedsteppart`、`engraisedstepdrawing`。核对全长台阶宽 20 mm、高 12 mm。P11 的入口为 `engraisedribpart`、`engraisedribdrawing`。核对筋厚 4 mm、凸起 14 mm 和相对基准距边 18 mm。两件都以 66 × 40 × 16 mm 基板左下角为原点，在 X = 33 mm 处剖切。补标应保留原来的 66 mm 总长，重开后分别核对 5 项和 6 项原生尺寸。入口可执行与原生验收分别记录，改模重开和实际打印仍需独立验证。
+
+P08 凸台使用 `engraisedbosspart`、`engraisedbossdrawing`。按设计记录 BOSS 核对主视的原有总长 66、顶圆直径 24 和圆心距边 33、20，另在 X = 33 的剖视核对板宽 40、板厚 16 和凸高 12。已有图重复补标后仍应是七项。必须逐项核对原生引用，文字和圆的外观不能证明关联。

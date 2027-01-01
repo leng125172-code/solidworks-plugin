@@ -1,4 +1,4 @@
-"""Check installed P01–P04/P07/P11/X10 menu receipts and unmodified SOLIDWORKS PDF sheets.
+"""Check installed P01–P04/P07/P08/P11/X10 menu receipts and unmodified SOLIDWORKS PDF sheets.
 
 The printed labels do not establish association, visual approval or physical print acceptance.
 """
@@ -8,6 +8,7 @@ import re
 
 from check_arcslot import crosses_label, ink_extents
 from check_drawing import require
+from h13_callouts import glyphs
 
 
 # The column order also fixes WorkMarks/SavedMarks. In the section view Y
@@ -15,6 +16,7 @@ from check_drawing import require
 STOCK=(('66','H'),('40','V'),('16','H'))
 CASES={
     'raisedstep':('STEP',(('12','H'),('20','V'))),
+    'raisedboss':('BOSS',(('12','H'),('33','H'),('20','V'),('Ø24','D'))),
     'raisedrib':('RIB',(('14','H'),('4','V'),('18','V'))),
     'eqbevel':('LEGS',(('3','V'),('3','H'))),
     'difbevel':('LEGS',(('6','V'),('3','H'))),
@@ -106,7 +108,25 @@ def check_span(word,box,lines,k):
     require(len(spans)==1 and abs(spans[0]-int(word)*k)<.1,'finish printed span '+word)
 
 
-def check_print(words,lines,ratio,mode,sheet,width,height):
+def check_boss_symbol(lines,origin,axis):
+    """Check the 4 mm vector Ø immediately preceding 24 in its own text frame."""
+    ux,uy=axis
+    def local(p):
+        x,y=(p[0]-origin[0])*PT_MM,(p[1]-origin[1])*PT_MM
+        return x*ux+y*uy,y*ux-x*uy
+    # The slash and the entire closed ring must be on this baseline. Do
+    # not count a nearby outline, a bare number or a text substitute.
+    strokes=[]
+    for a,b in lines:
+        ends=local(a),local(b)
+        if all(-7.5<x<.1 and abs(y+1.5)<2.3 for x,y in ends):
+            strokes.append(ends)
+    signs=glyphs(strokes,'P08')
+    require(len(signs)==1 and signs[0][1]=='D' and abs(signs[0][0]+2.3)<.4,
+            'P08 printed diameter sign before 24')
+
+
+def check_print(words,lines,ratio,mode,sheet,width,height,origins=None):
     """Words are (text, bbox, baseline direction), lengths in unrotated PDF points."""
     site=site_of(mode)
     require(isinstance(ratio,str) and re.fullmatch(RATIO,ratio),'finish native ratio')
@@ -130,11 +150,15 @@ def check_print(words,lines,ratio,mode,sheet,width,height):
     names=Counter(word for _,word,_,_ in body)
     require(names['A']==2 and names['A-A']==1 and names[ratio]<=1,'finish section caption')
     labels=Counter()
-    for _,word,box,(ux,uy) in body:
+    for i,word,box,(ux,uy) in body:
         require(abs(ux*ux+uy*uy-1)<1e-4,'finish baseline')
         if word in ('A','A-A',ratio):
             continue
-        if word.startswith('R'):
+        if site=='raisedboss' and word=='24':
+            require(origins is not None and len(origins)==len(words),'P08 text origins')
+            check_boss_symbol(lines,origins[i],(ux,uy))
+            word,axis='Ø24','D'
+        elif word.startswith('R'):
             axis='R'
         elif word.endswith('°'):
             axis='A'
@@ -167,7 +191,8 @@ def check_finish_pdf(raw,ratio,mode,sheet):
             for op,*points in path['items']:
                 require(op=='l','unverified finish PDF stroke')
                 strokes.append((*points,path['width']))
-        body=check_print(words,[(a,b) for a,b,_ in strokes],ratio,mode,sheet,page.rect.width,page.rect.height)
+        body=check_print(words,[(a,b) for a,b,_ in strokes],ratio,mode,sheet,page.rect.width,page.rect.height,
+                         [s['origin'] for s,_ in spans])
         # Use each run's own orientation. Font metrics include whitespace above 66
         # and below the baseline. Clip strokes including their full pen width
         # against the outermost antialiased pixels on both sides of the text.
