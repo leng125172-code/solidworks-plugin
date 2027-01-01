@@ -83,7 +83,11 @@ if($H13ProfileHash){$extra+=' -H13ProfileHash '+$H13ProfileHash}
 if($DedicatedDesktop){$extra+=" -DedicatedDesktop"}
 $a=New-ScheduledTaskAction -Execute $exe -Argument ('-NoProfile -NonInteractive -STA -ExecutionPolicy RemoteSigned -File "'+$PSScriptRoot+'\desktop.ps1" -Mode '+$Action+' -RunId '+$runId+$extra) -WorkingDirectory $PSScriptRoot
 $p=New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
-$s=New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 15) -MultipleInstances IgnoreNew
+# The supplement repeats the installed command and reopens the saved pair.
+# R178 used almost 15 minutes before draining the application. Leave room for
+# that work and for the normal exit observer. Never extend CAD exit timeouts.
+$minutes=if($Action -eq 'engnotchdrawing'){25}else{15}
+$s=New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes $minutes) -MultipleInstances IgnoreNew
 Register-ScheduledTask -TaskName $name -Action $a -Principal $p -Settings $s -Force|Out-Null
 Save-PreviousTrial
 $submitted=$false
@@ -123,7 +127,7 @@ try {
             Start-Sleep 1
         } while([datetime]::UtcNow -lt $deadline)
     }
-    $r=Wait-TrialReady $name $runId
+    $r=Wait-TrialReady $name $runId -TimeoutSeconds ($minutes*60+30)
     if($Action -eq 'engbm02pdferrordrawing'){
         if($r.trial.bm02FailureClosed -ceq '3'){throw 'Negative fixture: PDF export failed. Validate the exit receipt separately.'}
         throw 'Negative fixture: missing confirmed PDF failure cleanup. Inspect retained receipt.'
