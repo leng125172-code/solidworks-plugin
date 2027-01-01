@@ -6,7 +6,7 @@ from collections import Counter
 from itertools import combinations
 import re
 
-from check_arcslot import crosses_label, ink_bounds
+from check_arcslot import crosses_label, ink_extents
 from check_drawing import require
 
 
@@ -168,13 +168,13 @@ def check_finish_pdf(raw,ratio,mode,sheet):
                 require(op=='l','unverified finish PDF stroke')
                 strokes.append((*points,path['width']))
         body=check_print(words,[(a,b) for a,b,_ in strokes],ratio,mode,sheet,page.rect.width,page.rect.height)
-        # Use each run's own orientation. The font's nominal descent on a
-        # normal dimension often overlaps its underline, so measure the ink.
+        # Use each run's own orientation. Font metrics include whitespace above 66
+        # and below the baseline. Clip strokes including their full pen width
+        # against the outermost antialiased pixels on both sides of the text.
         for i in body:
             span,axis=spans[i]
             quad=pymupdf.recover_quad(axis,span)
-            left,right,below=ink_bounds(page,quad,span['origin'],axis)
+            left,right,below,above=ink_extents(page,quad,span['origin'],axis)
             origin=tuple(x+left*u for x,u in zip(span['origin'],axis))
-            above=span['ascender']*span['size']
             require(not any(crosses_label(a,b,origin,axis,right-left,above,below,pen)
                             for a,b,pen in strokes),'finish line crossing '+span['text'])

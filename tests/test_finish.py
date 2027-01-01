@@ -1,4 +1,4 @@
-"""Contract tests with scalar inputs only. No generated sheet or native acceptance."""
+"""Contract tests with scalar inputs and isolated glyphs. No generated sheet or native acceptance."""
 from hashlib import sha256
 import unittest
 
@@ -137,6 +137,34 @@ class FinishMenu(unittest.TestCase):
                         dict(items=rows[:-1]+[('3',rows[2][1],H)])):
                 with self.subTest(width=w,error=bad),self.assertRaises(ValueError):
                     check(**bad)
+
+    def test_printed_ink_above_and_below_baseline(self):
+        import pymupdf
+        from check_arcslot import ink_extents, crosses_label
+        for rotation in (0,90):
+            with pymupdf.open() as doc:
+                page=doc.new_page()
+                page.insert_text((52,52),'66',fontsize=14,rotate=rotation)
+                stream,=page.get_contents()
+                raw=page.read_contents()
+                doc.update_stream(stream,raw[raw.index(b'BT'):raw.index(b'ET')+2])
+                line=page.get_text('dict')['blocks'][0]['lines'][0]
+                span=line['spans'][0]
+                axis=line['dir']
+                quad=pymupdf.recover_quad(axis,span)
+                left,right,below,above=ink_extents(page,quad,span['origin'],axis)
+                self.assertTrue(8<above<14*span['ascender']-1)
+                self.assertGreater(right-left,10)
+                def at(x,y):
+                    u,v=axis
+                    return (52+u*x-v*y,52+v*x+u*y)
+                def hit(y,pen=.5):
+                    return crosses_label(at(-1,y),at(20,y),at(left,0),axis,right-left,above,below,pen)
+                self.assertFalse(hit(-above-1))
+                self.assertTrue(hit(-above-1,2.2))
+                self.assertTrue(hit(-above+.1))
+                self.assertTrue(hit(below-.1))
+                self.assertFalse(hit(below+1))
 
     def test_installed_gate(self):
         from check_engineer import verify_product

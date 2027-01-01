@@ -93,7 +93,11 @@ def crosses_label(a,b,origin,direction,width,above,below,pen):
 
 
 def ink_bounds(page,quad,origin,direction):
-    """Return first and last ink along the run and depth below its baseline.
+    return ink_extents(page,quad,origin,direction)[:3]
+
+
+def ink_extents(page,quad,origin,direction):
+    """Return first and last ink along the run and distances below and above its baseline.
 
     The font's global descent also encloses the dimension underline. Only
     render the text in a private in-memory page, keeping the original strokes
@@ -116,7 +120,7 @@ def ink_bounds(page,quad,origin,direction):
                                colorspace=pymupdf.csGRAY,alpha=True,annots=False)
         ux,uy=direction
         # Include antialiasing and the entire pixel, even for rotated text.
-        left=right=bottom=None
+        left=right=top=bottom=None
         for i,a in enumerate(mask.samples[1::2]):
             if not a:
                 continue
@@ -125,10 +129,11 @@ def ink_bounds(page,quad,origin,direction):
             along,depth=dx*ux+dy*uy,dy*ux-dx*uy
             left=along if left is None else min(left,along)
             right=along if right is None else max(right,along)
+            top=depth if top is None else min(top,depth)
             bottom=depth if bottom is None else max(bottom,depth)
         require(bottom is not None,'arc slot width ink')
         radius=(abs(ux)+abs(uy))/(2*zoom)
-        return left-radius,right+radius,max(0,bottom+radius)
+        return left-radius,right+radius,max(0,bottom+radius),max(0,radius-top)
 
 
 def ink_depth(page,quad,origin,direction):
