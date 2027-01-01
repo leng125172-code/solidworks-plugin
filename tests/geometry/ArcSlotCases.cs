@@ -149,6 +149,19 @@ internal static class ArcSlotCases {
             !ArcSlotProjection.RadiusText(new[]{"R4","0"},.04) && !ArcSlotProjection.RadiusText(new[]{"R44"},.04) &&
             !ArcSlotProjection.RadiusText(new[]{"40"},.04) && !ArcSlotProjection.RadiusText(new[]{"R40°"},.04),
             "arc-slot radius requires a single model-linked value and a radius prefix");
+        {
+            var a=new[]{.11310511777,.038,.015};
+            var b=new[]{.082640519817,.10333154113,.015};
+            var rail=new[]{.075,.06,.015,0,0,-1,.036};
+            var x=new[]{a[0],a[1],0};var y=new[]{b[0],b[1],0};var pivot=new[]{.075,.06,0};
+            bool Match(params double[][] pts)=>ArcSlotProjection.AnglePoints(pts,a,b,rail);
+            assert(Match(x,y,pivot),"native three point angle in model XY");
+            assert(!Match(x,y) && !Match(y,x,pivot) && !Match(x,y,pivot,x) && !Match(x,null,pivot),
+                "reject incomplete, swapped or extra angular witnesses");
+            assert(!Match(x,new[]{b[0]+1e-6,b[1],0},pivot) && !Match(x,y,new[]{.0751,.06,0}) &&
+                !Match(x,y,new[]{.075,.06,.015}) && !Match(x,y,new[]{.075,double.NaN,0}),
+                "reject substituted end, wrong pivot, wrong plane and unreadable angular points");
+        }
         Circle RimCircle(double[] row){
             var delta=At(row,2)-At(row,8);
             return new Circle(At(row,8),Math.Sqrt(delta.Dot(delta)));

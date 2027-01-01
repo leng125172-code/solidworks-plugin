@@ -52,6 +52,19 @@ namespace SWOffline.Layout {
             // radius and included angle. Prefer the less radial projection.
             PhaseAxis=Math.Abs(u.Y)<1e-6?0:Math.Abs(u.X)<1e-6?1:Math.Abs(u.X)<Math.Abs(u.Y)?0:1;
         }
+        // Front drawing reference points are model XY in metres, projected
+        // onto z=0. An equal angle about a different point is insufficient.
+        internal static bool AnglePoints(double[][] points,double[] start,double[] end,double[] circle){
+            if(points==null || points.Length!=3 || circle==null || circle.Length!=7)return false;
+            var model=new[]{start,end,circle};
+            for(int i=0;i<3;i++){
+                var p=points[i];var q=model[i];
+                if(p==null || p.Length!=3 || !p.All(Point.Finite) ||
+                    q==null || q.Length<3 || !q.All(Point.Finite) ||
+                    Math.Abs(p[0]-q[0])>=1e-8 || Math.Abs(p[1]-q[1])>=1e-8 || Math.Abs(p[2])>=1e-8)return false;
+            }
+            return true;
+        }
         internal static string RadiusKey(string label)=>"ArcSlotRadius|"+label;
         internal static bool RadiusText(string[] parts,double metres){
             if(parts==null || parts.Length==0 || parts.Length>2 || parts.Any(string.IsNullOrWhiteSpace))return false;

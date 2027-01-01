@@ -81,11 +81,31 @@ namespace SWOffline.Layout {
                 }
                 return match;
             }
+            Center();
+            // In 29.5.1 a mark on the ordinate rail redirects the native
+            // reference to an external sketch segment, even when inserted
+            // after the ordinate. Keep the outer rail for the cross only.
+            void Coordinates(bool write){
+                for(int axis=0;axis<2;axis++){
+                    var rims=Rims();
+                    arcs=rims.ArcSlot(app,slot);
+                    var targets=arcs.Inner.AsEnumerable();
+                    if(axis==arcs.Plan.PhaseAxis)targets=targets.Concat(arcs.Start);
+                    double x=axis==0?(frame.Left+frame.Right)/2:frame.Right+11;
+                    double y=axis==0?frame.Bottom-11:(frame.Bottom+frame.Top)/2;
+                    var result=PlateCoordinates.Fill(app,doc,view,axis,rims.Datum(axis),targets,x*.001,y*.001,
+                        axis==0?frame.Right+8:frame.Top+8,gap,checkOnly:!write,explainExisting:true,
+                        extendExisting:write,strictEdges:true);
+                    Need(result=="present" || (write && result=="created"),(axis==0?" X":" Y")+" 圆心或起始端坐标关联不符。");
+                }
+            }
+            Coordinates(create);
+            arcs=Rims().ArcSlot(app,slot);
             var center=Center();
             if(center==null && create){
                 doc.ClearSelection2(true);
                 try{
-                    Need(view.SelectEntity(arcs.Inner[0],false),"内轨道选择失败。");
+                    Need(view.SelectEntity(arcs.Outer[0],false),"外轨道选择失败。");
                     // A normal arc centre, not the midway point of a slot.
                     Need(((IDrawingDoc)doc).InsertCenterMark3((int)swCenterMarkStyle_e.swCenterMark_Single,false,false)!=null,
                         "轨道圆心标记创建失败。");
@@ -93,25 +113,18 @@ namespace SWOffline.Layout {
                 doc.ForceRebuild3(false);
                 arcs=Rims().ArcSlot(app,slot);
                 center=Center(afterInsert:true);
+                Coordinates(false);
             }
             Need(center!=null,"缺少关联轨道圆心标记。");
-            for(int axis=0;axis<2;axis++){
-                var rims=Rims();
-                arcs=rims.ArcSlot(app,slot);
-                var targets=arcs.Inner.AsEnumerable();
-                if(axis==arcs.Plan.PhaseAxis)targets=targets.Concat(arcs.Start);
-                double x=axis==0?(frame.Left+frame.Right)/2:frame.Right+11;
-                double y=axis==0?frame.Bottom-11:(frame.Bottom+frame.Top)/2;
-                var result=PlateCoordinates.Fill(app,doc,view,axis,rims.Datum(axis),targets,x*.001,y*.001,
-                    axis==0?frame.Right+8:frame.Top+8,gap,checkOnly:!create,explainExisting:true,
-                    extendExisting:create,strictEdges:true);
-                Need(result=="present" || (create && result=="created"),(axis==0?" X":" Y")+" 圆心或起始端坐标关联不符。");
-            }
 
             bool Attached(Role role,object[] refs){
                 bool Has(IVertex vertex)=>refs.OfType<IVertex>().Any(v=>Same(v,vertex));
                 if(role==Role.Radius)return refs.Length==2 && refs.Any(e=>On(e,arcs.Inner)) && refs.Any(e=>On(e,arcs.Start));
                 if(role==Role.Width)return refs.Length==2 && Has(arcs.InnerEnd) && Has(arcs.OuterEnd);
+                // GetAttachedEntities3 in 29.5.1 exposes only the pivot rail
+                // and first vertex. Valid also requires both live endpoints
+                // and the pivot in the ordered native ReferencePoints.
+                if(refs.Length==2)return Has(arcs.OuterStart) && refs.Any(e=>On(e,arcs.Inner));
                 var annotation=center.GetAnnotation();
                 return refs.Length==3 && Has(arcs.OuterStart) && Has(arcs.OuterEnd) &&
                     refs.Any(e=>ReferenceEquals(e,center) || ReferenceEquals(e,annotation) ||
@@ -129,8 +142,14 @@ namespace SWOffline.Layout {
                 if(role==Role.Radius)return RadiusValue(d,slot.Radius);
                 if(role==Role.Width)return Linear(d) && Math.Abs(dim.SystemValue*1000-slot.Width)<1e-5 &&
                     NominalText.Through(parts,dim.SystemValue,false);
-                return d.Type2==(int)swDimensionType_e.swAngularDimension &&
-                    Math.Abs(dim.SystemValue*180/Math.PI-slot.Degrees)<1e-5 && StepWitness.AngleText(parts,slot.Degrees);
+                if(d.Type2!=(int)swDimensionType_e.swAngularDimension ||
+                    !(Math.Abs(dim.SystemValue*180/Math.PI-slot.Degrees)<1e-5) ||
+                    !StepWitness.AngleText(parts,slot.Degrees))return false;
+                if(refs.Length==3)return true; // all three attached objects verified above
+                var points=dim.ReferencePoints as object[];
+                return ArcSlotProjection.AnglePoints(points?.Select(p=>(p as IMathPoint)?.ArrayData as double[]).ToArray(),
+                    arcs.OuterStart.GetPoint() as double[],arcs.OuterEnd.GetPoint() as double[],
+                    ((ICurve)arcs.Inner[0].GetCurve()).CircleParams as double[]);
             }
             // Do not silently add dimensions next to a competing annotation
             // on the same slot. Ordinates have already been checked as a set.
@@ -165,10 +184,19 @@ namespace SWOffline.Layout {
                 try{
                     bool selected=role==Role.Radius?view.SelectEntity(arcs.Inner[0],false) && view.SelectEntity(arcs.Start[0],true):
                         role==Role.Width?view.SelectEntity(arcs.InnerEnd,false) && view.SelectEntity(arcs.OuterEnd,true):
-                        center.Select(false,null) && view.SelectEntity(arcs.OuterStart,true) && view.SelectEntity(arcs.OuterEnd,true);
+                        view.SelectEntity(arcs.Inner[0],false) && view.SelectEntity(arcs.OuterStart,true) && view.SelectEntity(arcs.OuterEnd,true);
                     Need(selected && ((ISelectionMgr)doc.SelectionManager).GetSelectedObjectCount2(-1)==(role==Role.Angle?3:2),
                         name+"选择未命中全部关联对象。");
-                    added=(IDisplayDimension)doc.AddDimension2(anchor.X*.001,anchor.Y*.001,0);
+                    if(role==Role.Angle){
+                        var mgr=(ISelectionMgr)doc.SelectionManager;
+                        Need(Same(mgr.GetSelectedObject6(1,-1),arcs.Inner[0]) &&
+                             Same(mgr.GetSelectedObject6(2,-1),arcs.OuterStart) &&
+                             Same(mgr.GetSelectedObject6(3,-1),arcs.OuterEnd),"圆心角选择的轨道或切点不符。");
+                        int error=0;
+                        added=(IDisplayDimension)doc.Extension.AddSpecificDimension(anchor.X*.001,anchor.Y*.001,0,
+                            (int)swDimensionType_e.swAngularDimension,ref error);
+                        Need(error==0,"圆心角创建返回错误。");
+                    }else added=(IDisplayDimension)doc.AddDimension2(anchor.X*.001,anchor.Y*.001,0);
                     Need(added!=null,name+"无法创建原生尺寸。");
                     if(role==Role.Radius)added.SetText((int)swDimensionTextParts_e.swDimensionTextPrefix,"R");
                     if(role==Role.Width)added.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix," 贯穿");
