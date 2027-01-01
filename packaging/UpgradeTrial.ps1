@@ -11,13 +11,15 @@ param(
     [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedArcReceipt,
     [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedPdfFailure,
     [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedNotchFailure,
-    [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedNotchDrawing
+    [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedNotchDrawing,
+    [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedR3Recovery
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 if(($PinnedCompoundReceipt -or $PinnedCompoundFacts) -and !$PinnedBM02Hash){
     throw 'Compound exit requires a BM02 source hash'
 }
+if($PinnedR3Recovery -and ($PinnedNotchDrawing -or $PinnedNotchFailure -or $PinnedPdfFailure -or $PinnedArcReceipt -or $PinnedBM02Hash -or $PinnedH13Hash -or $PinnedH07Hash)){throw 'Mixed R3 recovery handoff'}
 if($PinnedNotchDrawing -and ($PinnedNotchFailure -or $PinnedPdfFailure -or $PinnedArcReceipt -or $PinnedBM02Hash -or $PinnedH13Hash -or $PinnedH07Hash)){throw 'Mixed notch drawing handoff'}
 if($PinnedNotchFailure -and ($PinnedPdfFailure -or $PinnedArcReceipt -or $PinnedBM02Hash -or $PinnedH13Hash -or $PinnedH07Hash)){throw 'Mixed notch failure handoff'}
 if($PinnedPdfFailure -and ($PinnedArcReceipt -or $PinnedBM02Hash -or $PinnedH13Hash -or $PinnedH07Hash)){throw 'Mixed PDF failure handoff'}
@@ -790,6 +792,49 @@ function Assert-NotchDrawingExit($Report) {
         throw 'Changed notch drawing files'
     }
 }
+# R180 was interrupted at a known section error. This path can only approve
+# replacing that exact failed installation. It cannot certify a CAD exit.
+function Assert-R3Recovery($Report) {
+    Assert-Quiet
+    foreach($dir in @($base,"$base\fixtures",$install,$evidenceRoot)){Assert-Plain $dir}
+    $file="$base\result.json"
+    if($StepRun -cne '6e1f01f4e48d4f1995d297a7f69620f1' -or
+       $PreviousHash -ne '963bd77a4cf56179f8433ff7e57a186e0047dedf78afdece97c916e7752ab9a8' -or
+       $PinnedR3Recovery -ne '681dc055eadbccd839567d050e1369d1966d3bc8d7abc150d6af2602c4469e5a' -or
+       (Digest $file) -ne $PinnedR3Recovery -or
+       (ConvertTo-Json $Report -Depth 12 -Compress) -cne
+       (ConvertTo-Json (Get-Content -LiteralPath $file -Raw -Encoding UTF8|ConvertFrom-Json) -Depth 12 -Compress)){
+        throw 'Changed R180 handoff'
+    }
+    $t=$Report.trial
+    $fixture="$base\fixtures\9f59926bbceb41438a8a38659044d3c8"
+    Assert-Plain $fixture
+    $digests=@{
+        "$evidenceRoot\output.log"='0cdff9f425a7acf4634456f686e56d80aa15e143c60fadfd4a1edf300ece6f42'
+        "$evidenceRoot\return.json"='2ee187a5d5637c14b0a25722903cf6040daf43e594415d356d5ba2e50b5a3893'
+        "$evidenceRoot\checkdocs.json"='7d0b9af936d6bcb93391ca3a87f52e7e3f4440aad0b65327fa8c8cc04b2fb949'
+        "$evidenceRoot\close.json"='79a66c8c96aee909e0e34aefe4d40647eaf9323f5ef3e67b26166933f69a9a73'
+        "$evidenceRoot\post.json"='367c5c4ec5945782b6f96a33ab6ad4b1ba392b8c3600ef091e152107df4b29d2'
+        "$fixture\demo.SLDPRT"=$t.partHash
+        "$install\SWPlateAssistant.dll"=$Report.engineerHash
+        "$install\templates.json"=$Report.templateHash
+    }
+    foreach($path in $digests.Keys){
+        if((Digest $path) -ne $digests[$path]){throw 'Changed R180 recovery evidence'}
+    }
+    $close=Get-Content -Raw -LiteralPath "$evidenceRoot\close.json"|ConvertFrom-Json
+    $post=Get-Content -Raw -LiteralPath "$evidenceRoot\post.json"|ConvertFrom-Json
+    if($Report.runId -cne $StepRun -or $Report.status -cne 'failed' -or $Report.failedAt -cne 'drain' -or
+       $Report.eventCheck -cne 'clear' -or $Report.revision -cne '29.5.1' -or $Report.mode -cne 'engr3frontpart' -or
+       $t.r3frontBlockers -cne 'G64' -or $close.run -cne $StepRun -or $close.after -cne 'total=0' -or
+       $close.unload -ne 0 -or !$close.request -or $post.runId -cne $StepRun -or $post.files -ne 1 -or
+       $post.part -ne $t.partHash -or $post.installed -ne $Report.engineerHash -or
+       $post.processes -ne 0 -or $post.faults -ne 0 -or $post.routes -ne 0 -or $post.tasks -ne 0 -or
+       @(Get-ChildItem -LiteralPath $fixture -Force).Count -ne 1 -or
+       @(Get-ScheduledTask -ErrorAction Stop | Where-Object TaskName -like 'swpa-r180-*').Count){
+        throw 'Unsafe R180 recovery'
+    }
+}
 function Assert-ArcExit($Report) {
     $t=$Report.trial
     Assert-Quiet
@@ -883,16 +928,17 @@ function Assert-ArcExit($Report) {
     }
 }
 Assert-Quiet
-if($PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure -or $PinnedNotchDrawing){
+if($PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure -or $PinnedNotchDrawing -or $PinnedR3Recovery){
     Assert-Plain $base
     Assert-Plain "$base\result.json"
 }
 $r=Get-Content "$base\result.json" -Raw -Encoding UTF8 | ConvertFrom-Json
 $retained139=$StepRun -eq 'a0fc0c0b3f9c43bd9b2249f5cb194a61'
+$recovered180=$StepRun -ceq '6e1f01f4e48d4f1995d297a7f69620f1' -and $PinnedR3Recovery
 $recovered170=$StepRun -ceq 'ab9ed5c276454b549196fa1a427c3571' -and $PinnedNotchFailure
-if($r.runId -ne $StepRun -or $r.phase -ne 'done' -or (!$retained139 -and !$recovered170 -and $r.exitCode -ne 0) -or
+if($r.runId -ne $StepRun -or $r.phase -ne 'done' -or (!$retained139 -and !$recovered170 -and !$recovered180 -and $r.exitCode -ne 0) -or
    $r.eventCheck -ne 'clear'){throw 'Previous desktop session not complete'}
-if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure -or $PinnedNotchDrawing){
+if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure -or $PinnedNotchDrawing -or $PinnedR3Recovery){
     # Only the clean exit of the last session matters for upgrade safety.
     # A retired menu run is never evidence of a successful H13 delivery.
     # task.ps1 attaches probeCleanup to stdout after result.json is finalized.
@@ -903,7 +949,9 @@ if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -
         if(Test-Path -LiteralPath $key){throw 'Unexpected probe registration'}
     }
 }
-if($PinnedNotchDrawing){
+if($PinnedR3Recovery){
+    Assert-R3Recovery $r
+}elseif($PinnedNotchDrawing){
     Assert-NotchDrawingExit $r
 }elseif($PinnedNotchFailure){
     Assert-NotchFailureExit $r
@@ -978,7 +1026,7 @@ foreach($version in 'current','previous'){
 if($PinnedH07Hash -and (Digest "$PSScriptRoot\previous\SWPlateAssistant.dll") -ne $r.engineerHash){
     throw 'Previous package does not match the H07 installed build'
 }
-if(($PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure -or $PinnedNotchDrawing) -and ((Digest "$PSScriptRoot\previous\SWPlateAssistant.dll") -ne $r.engineerHash -or
+if(($PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure -or $PinnedNotchDrawing -or $PinnedR3Recovery) -and ((Digest "$PSScriptRoot\previous\SWPlateAssistant.dll") -ne $r.engineerHash -or
                         (Digest "$PSScriptRoot\previous\templates.json") -ne $r.templateHash)){
     throw 'Previous package does not match the installed build'
 }
@@ -987,6 +1035,7 @@ if($PinnedArcReceipt){Assert-ArcExit $r}
 if($PinnedPdfFailure){Assert-PdfFailureExit $r}
 if($PinnedNotchFailure){Assert-NotchFailureExit $r}
 if($PinnedNotchDrawing){Assert-NotchDrawingExit $r}
+if($PinnedR3Recovery){Assert-R3Recovery $r}
 if($retained139){
     Assert-Retained139 $r
     if(Get-ScheduledTask -ErrorAction Stop | Where-Object TaskName -like 'swpa-r139-*'){
