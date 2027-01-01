@@ -56,16 +56,17 @@ namespace SWOffline {
                 part.SketchManager.ActiveSketch==null,id+"Blank");
             string record=InstalledChannelRecord(id);
             part.ConfigurationManager.ActiveConfiguration.Name="Plate";
-            BuildChannel(part,id=="crosschannel");
-            Check(Owned() && part.ConfigurationManager.ActiveConfiguration.Name=="Plate" && part.SketchManager.ActiveSketch==null &&
-                part.Extension.get_CustomPropertyManager("Plate").Add3("SWP_Channel",(int)swCustomInfoType_e.swCustomInfoText,record,0)==0,id+"Property");
-            part.ForceRebuild3(false);
-            part.ClearSelection2(true);
-            int err=0,warn=0;
-            Check(Owned() && part.Extension.SaveAs(path,0,1,null,ref err,ref warn) && err==0 && warn==0 &&
-                part.GetPathName()==path && !part.GetSaveFlag() && ReferenceEquals(app.IActiveDoc2,part),id+"SavedSource");
             facts["fixtureId"]=fixture;
-            facts["partHash"]=LayeredHash(path);
+            BuildChannel(part,id=="crosschannel",()=>{
+                Check(Owned() && part.ConfigurationManager.ActiveConfiguration.Name=="Plate" && part.SketchManager.ActiveSketch==null &&
+                    part.Extension.get_CustomPropertyManager("Plate").Add3("SWP_Channel",(int)swCustomInfoType_e.swCustomInfoText,record,0)==0,id+"Property");
+                part.ForceRebuild3(false);
+                part.ClearSelection2(true);
+                int err=0,warn=0;
+                Check(Owned() && part.Extension.SaveAs(path,0,1,null,ref err,ref warn) && err==0 && warn==0 &&
+                    part.GetPathName()==path && !part.GetSaveFlag() && ReferenceEquals(app.IActiveDoc2,part),id+"SavedSource");
+                facts["partHash"]=LayeredHash(path);
+            });
             VerifyInstalledChannel(part,id);
             facts[id+"Geometry"]="verified";
             facts[id+"Design"]="plain-through";
@@ -85,10 +86,10 @@ namespace SWOffline {
                 raw==record && value==record && part.Extension.get_CustomPropertyManager("").Get6("SWP_Channel",false,
                 out _,out _,out _,out _)==(int)swCustomInfoGetResult_e.swCustomInfoGetResult_NotPresent,id+"DesignProperty");
             var body=FinishStock(part);
-            var p=ChannelReader.Read(body);
+            var p=ChannelReader.Read(part,body);
             bool Near(double a,double b)=>Math.Abs(a-b)<1e-6;
             bool At(ChannelProfile.XYZ v,double x,double y,double z)=>Near(v.X,x) && Near(v.Y,y) && Near(v.Z,z);
-            double volume=((double[])body.GetMassProperties(1))[3]*1e9;
+            double volume=p?.SolidVolume??double.NaN;
             Check(!body.IsTemporaryBody() && p!=null && At(p.Min,0,-20,0) && At(p.Max,66,20,16) &&
                 p.Channels.Length==(cross?2:1) && p.Intersection.HasValue==cross &&
                 Math.Abs(volume-(cross?40350.57970854271:41410.619539452295))<.005,id+"Solid");

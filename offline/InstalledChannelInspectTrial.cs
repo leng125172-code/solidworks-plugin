@@ -126,6 +126,28 @@ namespace SWOffline {
             if(review.Findings.Count!=0){
                 facts[phase+"ReviewCounts"]=String.Join("/",review.Findings.Count,review.TextPairs,review.LinePairs,
                     review.OutsideSheet,review.ZoneHits,review.ForeignText,review.ForeignLines);
+                // Keep only allow-listed reasons and numeric witness boxes from this generated sample.
+                try{
+                    var reasons=new[]{"P03 ","S16 ","显示数据不完整","文字过近","文字压线","孔注或剖面尺寸文字进入自身视图",
+                        "文字进入禁放区","尺寸线或引线进入禁放区","尺寸文字超出纸边","尺寸线或引线超出纸边",
+                        "视图侵入禁放区","文字接近或进入其他视图","线段接近或进入其他视图",
+                        "文字及线段接近或进入其他视图","孔注引线相交","孔注引线与线性尺寸线","关联悬空"};
+                    string Box(Footprint f)=>String.Join(",",N(f.Low(true)),N(f.Low(false)),N(f.High(true)),N(f.High(false)));
+                    string Target(IAnnotation ann){
+                        if(!(ann.GetSpecificAnnotation() is IDisplayDimension d))return "other";
+                        var pos=(double[])ann.GetPosition();
+                        var mark=new Mark(d,DisplayReader.Read(d));
+                        return N(d.GetDimension2(0).SystemValue*1000)+"@"+N(pos[0]*1000)+","+N(pos[1]*1000)+
+                            "/T:"+String.Join(";",mark.Text.Take(3).Select(Box))+
+                            "/L:"+String.Join(";",mark.Lines.Take(10).Select(Box));
+                    }
+                    facts[phase+"ReviewIssues"]=String.Join("|",review.Findings.Take(3).Select((s,i)=>
+                        (reasons.FirstOrDefault(prefix=>s.StartsWith(prefix,StringComparison.Ordinal))??"other").Trim()+
+                        ":"+String.Join("/",review.Targets[i].Take(2).Select(Target))));
+                }catch(Exception ex) when(ex is System.Runtime.InteropServices.COMException ||
+                    ex is ArgumentException || ex is InvalidCastException || ex is IndexOutOfRangeException || ex is NullReferenceException){
+                    facts[phase+"ReviewIssues"]="unavailable";
+                }
             }
             Check(review.ViewCount==views.All.Count && review.Count==labels.Count && review.Findings.Count==0,phase+"Review");
             var paper=N(w*1000)+"x"+N(h*1000);

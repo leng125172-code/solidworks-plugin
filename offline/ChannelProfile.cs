@@ -31,7 +31,7 @@ namespace SWOffline.Layout {
         internal readonly Passage[] Channels;
         internal readonly XYZ? Intersection;
         internal readonly int SectionNormal;
-        internal readonly double SectionOffset,RemovedVolume;
+        internal readonly double SectionOffset,RemovedVolume,SolidVolume;
         internal readonly XYZ Min,Max;
         // The section lies through the axes. Its solid regions are disjoint
         // rectangles in local coordinates (U,V), with origin at the box minimum.
@@ -65,7 +65,7 @@ namespace SWOffline.Layout {
             return total*8*dt;
         }
         internal ChannelProfile(XYZ min,XYZ max,IEnumerable<Mouth> mouths,double solidVolume){
-            Min=min;Max=max;
+            Min=min;Max=max;SolidVolume=solidVolume;
             var axes=new[]{0,1,2};
             double Span(int i)=>max[i]-min[i];
             Require(min.Valid && max.Valid && axes.All(i=>Span(i)>0 && Point.Finite(Span(i))) &&

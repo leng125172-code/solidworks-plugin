@@ -49,7 +49,7 @@ namespace SWOffline {
                 "C45 请先保存并解析原零件配置。");
             var bodies=((IPartDoc)part).GetBodies2(0,false) as object[];
             Require(bodies!=null && bodies.Length==1,"C45 需单实体通道板。");
-            var profile=ChannelReader.Read((IBody2)bodies[0]);
+            var profile=ChannelReader.Read(part,(IBody2)bodies[0]);
             Require(profile!=null,"C45 当前零件缺少通道。");
             var record=ReadChannelRecord(part,config,profile);
             if(draft==null)ChannelSeal(doc,record,false);

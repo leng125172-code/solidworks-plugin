@@ -25,7 +25,7 @@ namespace SWOffline.Layout {
                 "无法读取通道所在的板面。");
             return new[]{x,y,z}[axis]*1000;
         }
-        internal static ChannelProfile Read(IBody2 body){
+        internal static ChannelProfile Read(IModelDoc2 part,IBody2 body){
             var faces=((object[])body.GetFaces()).Cast<IFace2>().ToArray();
             var cylinders=faces.Select(f=>(ISurface)f.GetSurface()).Where(s=>s.IsCylinder())
                 .Select(s=>(double[])s.CylinderParams).ToArray();
@@ -62,7 +62,17 @@ namespace SWOffline.Layout {
                 }
                 Require(lines==4,"板边不连续或存在开口槽。");
             }
-            var mass=(double[])body.GetMassProperties(1);
+            // Intersecting cylinders can exceed the volume error bound at
+            // IBody2 default precision. Ask for an accurate, single-part result
+            // without changing the document's mass property settings.
+            double[] mass;
+            if(mouths.Count==4){
+                var solids=((IPartDoc)part).GetBodies2(0,false) as object[];
+                Require(solids!=null && solids.Length==1 && ReferenceEquals(solids[0],body),
+                    "交叉孔体积校验要求同一配置下的单实体。");
+                mass=part.Extension.GetMassProperties2(2,out int status,true) as double[];
+                Require(status==0,"交叉孔体积计算失败，请检查配置与实体。");
+            }else mass=body.GetMassProperties(1) as double[];
             Require(mass!=null && mass.Length>=4,"实体体积无法读取。");
             var profile=new ChannelProfile(min,max,mouths,mass[3]*1e9);
             bool Matches(double[] c,Passage p)=>Axis(c,3)==p.Axis && Near(c[6]*2000,p.Diameter) &&

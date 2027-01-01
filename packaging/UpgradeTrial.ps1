@@ -795,6 +795,22 @@ function Assert-NotchDrawingExit($Report) {
 # R180, R181, R191, R193 and R200 needed manual recovery. R182 must have a clean native
 # exit. These pins permit replacing a failed installation, never acceptance.
 function Get-R3RecoveryPins([string]$Run) {
+    if($Run -ceq 'dc36966b464445d5a05fbe6410e903e2'){
+        return @{
+            Round=205
+            Blocker='C31'
+            Fixture='8333e4322eb141268e68afc15c628df8'
+            Archive='3e3996f321800f98136e5ebae4aa1962b755d80b28b491f70772a80c411957f5'
+            Receipt='bd7c51a0ad1baec5c20f92c33fca75d0347ae407fd1149a67fbf3783dfde61dd'
+            Output='fbb3e19abe1d03f6f330081b0850a5166c2fe010786ba1bd665997f630ba716c'
+            Part='68ab65b4ac8d2980adacd0c262c170116ae2a1a593b1041560a10085c20f60cc'
+            Measure='9ba65436ad408f582501dcaffc5782711993550c499e680d0cf6115742a3d8dc'
+            Second='207fbf99514b75f650b4ba5aeb286585fc22239ae9b562206ea092b9061a1dfb'
+            Saved='bfb5a978c21379cea92e868c4a77691f1b1e7df356b8af08475ac7a9891050a5'
+            Close='966da6a7cfb9c75bfb90c8c3a2372c1f5b64a55e6b3575cd4f3ea025a904a721'
+            Post='d280496e9bb37f21cd72a4e3d87fa609487d7daff8c43ac2f3036d1f04453338'
+        }
+    }
     if($Run -ceq 'e528a4bb49964ec492d069fc2c9e1cf4'){
         return @{
             Round=203
@@ -968,13 +984,22 @@ function Assert-R3Recovery($Report) {
     $t=$Report.trial
     $fixture="$base\fixtures\$($pins.Fixture)"
     Assert-Plain $fixture
+    # R205 stopped during specimen validation, before the first save.
+    # Its part is bound solely by the independently pinned rescue archive.
+    $partDigest=if($pins.Round -eq 205){$pins.Part}else{$t.partHash}
     $digests=@{
         "$evidenceRoot\output.log"=$pins.Output
-        "$fixture\demo.SLDPRT"=$t.partHash
+        "$fixture\demo.SLDPRT"=$partDigest
         "$install\SWPlateAssistant.dll"=$Report.engineerHash
         "$install\templates.json"=$Report.templateHash
     }
-    if($pins.Round -in 180,181,191,193,200,203){
+    if($pins.Round -eq 205){
+        $digests["$evidenceRoot\measure.json"]=$pins.Measure
+        $digests["$evidenceRoot\second.json"]=$pins.Second
+        $digests["$evidenceRoot\archive.json"]=$pins.Saved
+        $digests["$evidenceRoot\close.json"]=$pins.Close
+        $digests["$evidenceRoot\post.json"]=$pins.Post
+    }elseif($pins.Round -in 180,181,191,193,200,203){
         $digests["$evidenceRoot\return.json"]=$pins.Response
         $digests["$evidenceRoot\checkdocs.json"]=$pins.Documents
         $digests["$evidenceRoot\close.json"]=$pins.Close
@@ -1005,7 +1030,20 @@ function Assert-R3Recovery($Report) {
     $post=Get-Content -Raw -LiteralPath "$evidenceRoot\post.json"|ConvertFrom-Json
     $mode='engr3frontpart'; $stage='r3frontCommandError'; $expectedState='unconfirmed-command'
     $retainedKey='r3frontRetained'; $blockerKey='r3frontBlockers'
-    if($pins.Round -eq 203){
+    if($pins.Round -eq 205){
+        $mode='engcrosschannelpart'; $stage='channelSingleBody'; $expectedState='unconfirmed-document-state'
+        $retainedKey='crosschannelRetained'; $blockerKey='detail'
+        $saved=Get-Content -Raw -LiteralPath "$evidenceRoot\archive.json"|ConvertFrom-Json
+        if($Report.process -ne 5668 -or $Report.monitorPids.Count -ne 1 -or $Report.monitorPids[0] -ne 2220 -or
+           $Report.remainingPids.Count -ne 1 -or $Report.remainingPids[0] -ne 5668 -or
+           $Report.errorReport -or !$Report.loaded -or $Report.unloaded -or $Report.closed -or
+           $t.entryPoint -cne 'SLDPRT' -or $t.error -cne 'InvalidDataException' -or
+           $t.PSObject.Properties['fixtureId'] -or $t.PSObject.Properties['partHash'] -or
+           $saved.run -cne $StepRun -or $saved.docs -cne 'saved clean' -or $saved.hash -ne $partDigest -or
+           $close.exitCode -isnot [int] -or $close.exitCode -ne 0){
+            throw 'Unexpected P06 specimen failure or recovery'
+        }
+    }elseif($pins.Round -eq 203){
         $mode='engraisedbosspart'; $stage='raisedbossCommandError'
         $retainedKey='raisedbossRetained'; $blockerKey='error'
         $copy=Get-Content -Raw -LiteralPath "$evidenceRoot\snapshot.json"|ConvertFrom-Json
@@ -1049,11 +1087,11 @@ function Assert-R3Recovery($Report) {
        $Report.eventCheck -cne 'clear' -or $Report.revision -cne '29.5.1' -or $Report.mode -cne $mode -or
        $Report.phase -cne 'done' -or $Report.inputPolicy -cne 'dedicated-win10' -or
        $t.stage -cne $stage -or $t.$retainedKey -cne $expectedState -or
-       $t.fixtureId -cne $pins.Fixture -or $t.$blockerKey -cne $pins.Blocker -or
+       ($pins.Round -ne 205 -and $t.fixtureId -cne $pins.Fixture) -or $t.$blockerKey -cne $pins.Blocker -or
        $close.docs -cne $documents -or $close.closedCount -ne 0 -or
        $close.run -cne $StepRun -or $close.after -cne 'total=0' -or
        $close.unload -ne 0 -or !$close.request -or $post.runId -cne $StepRun -or $post.files -ne $count -or
-       $post.part -ne $t.partHash -or $post.installed -ne $Report.engineerHash -or
+       $post.part -ne $partDigest -or $post.installed -ne $Report.engineerHash -or
        $post.processes -ne 0 -or $post.faults -ne 0 -or $post.routes -ne 0 -or $post.tasks -ne 0){
         throw 'Unsafe R3 recovery'
     }

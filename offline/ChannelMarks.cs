@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using SolidWorks.Interop.sldworks;
@@ -25,7 +26,7 @@ namespace SWOffline.Layout {
             return new[]{false,true}.Any(end=>Matches(Vertex(a,false),Vertex(b,end)) &&
                 Matches(Vertex(a,true),Vertex(b,!end)));
         }
-        static void Dimension(IModelDoc2 doc,IView view,IEdge[] edges,double mm,double x,double y,bool horizontal,bool create,string suffix=null){
+        static void Dimension(List<Placement> fresh,IModelDoc2 doc,IView view,IEdge[] edges,double mm,double x,double y,bool horizontal,bool create,string suffix=null){
             bool diameter=suffix!=null;
             bool Attached(IDisplayDimension d){
                 var ann=(IAnnotation)d.GetAnnotation();
@@ -54,6 +55,7 @@ namespace SWOffline.Layout {
                 if(diameter && suffix.Length>0)added.SetText((int)swDimensionTextParts_e.swDimensionTextSuffix," "+suffix);
                 doc.ForceRebuild3(false);
                 Require(Matches(added),"新尺寸数值或实体关联不符。");
+                fresh.Add(new Placement{Anchor=(IAnnotation)added.GetAnnotation(),View=view,Diameter=diameter,Horizontal=horizontal});
             }finally{doc.ClearSelection2(true);}
         }
         static IEdge Boundary(IEdge[] edges,int along,int fixedAxis,double fixedValue,ChannelProfile p,double? face=null){
@@ -67,16 +69,17 @@ namespace SWOffline.Layout {
             });
             Require(result!=null,"无法关联基准边。");return result;
         }
-        internal static void Add(IModelDoc2 doc,IView main,IView side,IView top,ChannelProfile p,bool create,string record){
+        internal static List<Placement> Add(IModelDoc2 doc,IView main,IView side,IView top,ChannelProfile p,bool create,string record){
+            var fresh=new List<Placement>();
             ChannelProfile.Mouth[] entries=null;
             if(record!=null)ChannelDesign.Verify(p,main.ReferencedConfiguration,record,out entries);
             var box=new ViewEnvelope(main);
             var edges=Edges(main);
             double? front=entries==null?(double?)null:p.Max.Z;
-            Dimension(doc,main,new[]{Boundary(edges,0,1,p.Max.Y,p,front)},p.Max.X-p.Min.X,(box.Left+box.Right)/2,box.Top+17,true,create);
-            Dimension(doc,main,new[]{Boundary(edges,1,0,p.Min.X,p,front)},p.Max.Y-p.Min.Y,box.Left-13,(box.Bottom+box.Top)/2,false,create);
+            Dimension(fresh,doc,main,new[]{Boundary(edges,0,1,p.Max.Y,p,front)},p.Max.X-p.Min.X,(box.Left+box.Right)/2,box.Top+17,true,create);
+            Dimension(fresh,doc,main,new[]{Boundary(edges,1,0,p.Min.X,p,front)},p.Max.Y-p.Min.Y,box.Left-13,(box.Bottom+box.Top)/2,false,create);
             var end=new ViewEnvelope(side);
-            Dimension(doc,side,new[]{Boundary(Edges(side),2,1,p.Max.Y,p,entries?[0].Center.X)},p.Max.Z-p.Min.Z,(end.Left+end.Right)/2,end.Top+13,true,create);
+            Dimension(fresh,doc,side,new[]{Boundary(Edges(side),2,1,p.Max.Y,p,entries?[0].Center.X)},p.Max.Z-p.Min.Z,(end.Left+end.Right)/2,end.Top+13,true,create);
             foreach(var pass in p.Channels){
                 var view=pass.Axis==0?side:top;
                 var outline=new ViewEnvelope(view);
@@ -93,14 +96,92 @@ namespace SWOffline.Layout {
                 Require(rims.Length>0 && (entries==null || rims.Length==1),
                     "XYZ"[pass.Axis]+" 向通道无法唯一匹配入口圆边，请核对端面视图和设计记录。");
                 var rim=rims[0];
-                Dimension(doc,view,new[]{rim},pass.Diameter,outline.Right+7,outline.Top+24,true,create,record==null?"":"贯穿 "+record.Split('|')[5+pass.Axis].Substring(0,2)+"端");
+                Dimension(fresh,doc,view,new[]{rim},pass.Diameter,outline.Right+7,outline.Top+24,true,create,record==null?"":"贯穿 "+record.Split('|')[5+pass.Axis].Substring(0,2)+"端");
                 int u=pass.Axis==0?2:0,v=pass.Axis==0?1:2;
                 var m=mouths[0].Center;
-                Dimension(doc,view,new[]{Boundary(visible,v,u,p.Min[u],p,entry),rim},m[u]-p.Min[u],
+                Dimension(fresh,doc,view,new[]{Boundary(visible,v,u,p.Min[u],p,entry),rim},m[u]-p.Min[u],
                     (outline.Left+outline.Right)/2,outline.Bottom-11,true,create);
                 // Equal values in independent directions need distinct references.
-                Dimension(doc,view,new[]{Boundary(visible,u,v,p.Min[v],p,entry),rim},m[v]-p.Min[v],
+                Dimension(fresh,doc,view,new[]{Boundary(visible,u,v,p.Min[v],p,entry),rim},m[v]-p.Min[v],
                     outline.Left-10,(outline.Bottom+outline.Top)/2,false,create);
+            }
+            return fresh;
+        }
+
+        internal sealed class Placement {
+            internal IAnnotation Anchor;
+            internal IView View;
+            internal bool Diameter,Horizontal;
+
+            // Sheet millimetres. Swing a diameter leader clear of the thickness
+            // dimension first. Linear text can slide along its own rail only.
+            internal IEnumerable<Point> Options(double[] origin,ViewEnvelope owner){
+                if(Diameter){
+                    yield return new Point(owner.Right+15,owner.Top+8);
+                    yield return new Point(owner.Right+21,owner.Top-10);
+                    yield return new Point(owner.Right+14,owner.Top+23);
+                    yield return new Point(owner.Right+7,owner.Top+6);
+                    yield return new Point(owner.Right+21,(owner.Top+owner.Bottom)/2+10);
+                }else{
+                    var start=new Point(origin[0]*1000,origin[1]*1000);
+                    var axis=Horizontal?new Point(1,0):new Point(0,1);
+                    foreach(double d in new[]{-6d,6,-10,10})yield return start+axis*d;
+                }
+            }
+        }
+
+        // All moves are confined to new dimensions of this draft. A partial
+        // improvement may help another pair but must never persist on failure.
+        internal static void Arrange(IModelDoc2 doc,List<Placement> fresh,SheetZones zones,double gap,
+                                     Dictionary<string,string> expected){
+            if(fresh.Count==0)return;
+            SheetReview Read()=>SheetReview.Read((IDrawingDoc)doc,zones,gap,expected);
+            bool PairOnly(SheetReview r)=>r.Findings.Count==r.TextPairs+r.LinePairs;
+            var initial=Read();
+            if(initial.Findings.Count==0 || !PairOnly(initial))return;
+            var current=initial;
+            int budget=12;
+            var undo=new Stack<Action>();
+            bool resolved=false;
+            try{
+                foreach(var item in fresh.OrderByDescending(m=>m.Diameter)){
+                    var ann=item.Anchor;
+                    if(!current.Targets.Any(pair=>pair.Any(a=>ReferenceEquals(a,ann))))continue;
+                    var origin=(double[])ann.GetPosition();
+                    var owner=new ViewEnvelope(item.View);
+                    bool AtOrigin(){
+                        var p=(double[])ann.GetPosition();
+                        return Near(p[0]*1000,origin[0]*1000) && Near(p[1]*1000,origin[1]*1000);
+                    }
+                    void Restore(){
+                        // Some native dimensions reject a move while retaining
+                        // the original anchor. No write is needed in that case.
+                        if(AtOrigin())return;
+                        Require(ann.SetPosition2(origin[0],origin[1],origin[2]),"无法恢复新增通道尺寸，请放弃副本。");
+                        doc.ForceRebuild3(false);
+                        Require(AtOrigin(),"新增通道尺寸位置恢复不符，请放弃副本。");
+                    }
+                    undo.Push(Restore);
+                    bool improved=false;
+                    foreach(var pos in item.Options(origin,owner)){
+                        if(budget--<=0)return;
+                        if(!ann.SetPosition2(pos.X*.001,pos.Y*.001,origin[2]))continue;
+                        doc.ForceRebuild3(false);
+                        var next=Read();
+                        if(next.Count!=initial.Count || next.ViewCount!=initial.ViewCount || !PairOnly(next) ||
+                            next.Findings.Count>=current.Findings.Count || next.Findings.Except(current.Findings).Any() ||
+                            next.Targets.Any(pair=>pair.Any(a=>ReferenceEquals(a,ann))))continue;
+                        var d=(IDisplayDimension)ann.GetSpecificAnnotation();
+                        if(owner.TextHit(new Mark(d,DisplayReader.Read(d)),gap))continue;
+                        current=next;
+                        improved=true;
+                        if(current.Findings.Count==0){resolved=true;return;}
+                        break;
+                    }
+                    if(!improved)undo.Pop().Invoke();
+                }
+            }finally{
+                if(!resolved)while(undo.Count!=0)undo.Pop().Invoke();
             }
         }
     }

@@ -8,7 +8,7 @@ namespace SWOffline {
     public sealed partial class DrawingTrial {
         // Build the two independent atlas specimens in the new test part only.
         // Sketch coordinates use metres; channel readback is in model mm.
-        void BuildChannel(IModelDoc2 part,bool cross){
+        void BuildChannel(IModelDoc2 part,bool cross,Action saveFixture=null){
             Check(part is IPartDoc && ReferenceEquals(app.IActiveDoc2,part) &&
                 String.IsNullOrEmpty(part.GetPathName()),"channelNewPart");
             object[] Bodies()=>((IPartDoc)part).GetBodies2((int)swBodyType_e.swSolidBody,false) as object[];
@@ -54,8 +54,12 @@ namespace SWOffline {
             Drill(0,new[]{.066,0,.008},.002);
             if(cross)Drill(1,new[]{.033,.020,.008},.003);
             part.ClearSelection2(true);
+            // Installed trials need a clean archival source even if recognition
+            // rejects the specimen. Reacquire the body after the first save.
+            saveFixture?.Invoke();
+            var body=Body();
             Check(true,"channelBodyRead");
-            var p=ChannelReader.Read(Body());
+            var p=ChannelReader.Read(part,body);
             bool Near(double a,double b)=>Math.Abs(a-b)<1e-5;
             bool At(ChannelProfile.XYZ point,double x,double y,double z)=>
                 Near(point.X,x) && Near(point.Y,y) && Near(point.Z,z);

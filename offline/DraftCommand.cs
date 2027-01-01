@@ -252,7 +252,7 @@ namespace SWOffline {
                 return;
             }
             if(views.Top!=null || declared==ChannelKey){
-                var passage=ChannelReader.Read((IBody2)solids[0]);
+                var passage=ChannelReader.Read(model,(IBody2)solids[0]);
                 Require((declared==null || declared==ChannelKey) && passage!=null && views.Back==null,"C45 请核对通道视图与模型。");
                 var options=new ProfileStore(ProfilePath()).Load(TemplateSeed());
                 ExistingChannel(doc,source,views,passage,options.profiles.Single(f=>f.name==options.Default));
@@ -283,7 +283,7 @@ namespace SWOffline {
                     (sd,sv)=>PopulateShaft(sd,sv,shaftZones),shaft:shaft);
                 return;
             }
-            var channel=ChannelReader.Read((IBody2)solids[0]);
+            var channel=ChannelReader.Read(model,(IBody2)solids[0]);
             var layers=channel==null?LayeredReader.Read(application,(IBody2)solids[0],ModelHoleSchedule.HasSchedule(model,view.ReferencedConfiguration)):null;
             if(layers!=null){
                 var options=new ProfileStore(ProfilePath()).Load(TemplateSeed());

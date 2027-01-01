@@ -99,18 +99,20 @@ namespace SWOffline {
                 Require(boxes[i].Inside(w*1000,h*1000,5) && zones.Conflict(new[]{boxes[i]},5)==null &&
                     !boxes.Skip(i+1).Any(other=>boxes[i].Conflicts(other,5)),"C40 剖面或投影跨区，请调整纸幅及视图间距。");
             CheckChannelCut(section);
-            ChannelMarks.Add(doc,views.Main,views.Side,top,profile,true,record);
+            var fresh=ChannelMarks.Add(doc,views.Main,views.Side,top,profile,true,record);
             doc.ForceRebuild3(false);
+            var complete=new PlateViews(drawing,allowSections:true,allowTop:true);
+            draft.ExpectedLabels=new System.Collections.Generic.Dictionary<string,string>(StringComparer.Ordinal);
+            AllSignatures(complete,draft.Work,draft.ExpectedLabels);
+            ChannelMarks.Arrange(doc,fresh,zones,draft.Profile.clearanceMm,draft.ExpectedLabels);
+            ChannelMarks.Add(doc,views.Main,views.Side,top,profile,false,record);
             CheckChannelCut(section);
             Require(draft.Positions.SequenceEqual(views.Positions()) &&
                 !draft.Protected.Except(AllSignatures(views,draft.Work)).Any(),"C41 原有标注或视图已变化。");
-            var check=SheetReview.Read(drawing,zones,draft.Profile.clearanceMm);
-            Require(check.ViewCount==all.Count,"C41 需核对新增视图数量。");
-            var complete=new PlateViews(drawing,allowSections:true,allowTop:true);
+            var check=SheetReview.Read(drawing,zones,draft.Profile.clearanceMm,draft.ExpectedLabels);
+            Require(check.ViewCount==all.Count && check.Count==draft.ExpectedLabels.Count,"C41 需核对新增视图及标注数量。");
             draft.Positions=complete.Positions();
             draft.IsoMode=complete.Iso.GetDisplayMode2();
-            draft.ExpectedLabels=new System.Collections.Generic.Dictionary<string,string>(StringComparer.Ordinal);
-            AllSignatures(complete,draft.Work,draft.ExpectedLabels);
             draft.Count=check.Count;
             draft.Ready=true;
         }
@@ -128,7 +130,7 @@ namespace SWOffline {
             var box=new ViewEnvelope(parent);
             var part=(IPartDoc)parent.ReferencedDocument;
             var bodies=(object[])part.GetBodies2((int)swBodyType_e.swSolidBody,false);
-            var profile=ChannelReader.Read((IBody2)bodies.Single());
+            var profile=ChannelReader.Read((IModelDoc2)part,(IBody2)bodies.Single());
             if(profile==null || profile.Channels[0].Axis!=0 ||
                (profile.Channels.Length==2 && profile.Channels[1].Axis!=1))
                 throw new InvalidDataException("C45 当前母视图的孔轴不符合剖切要求。");

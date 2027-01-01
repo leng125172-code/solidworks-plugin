@@ -37,6 +37,15 @@ static class ChannelCases {
             var result=new ChannelProfile(lo,hi,ends.Reverse(),vol);
             assert(result.Channels.Length==(single?1:2) && result.Intersection.HasValue!=single,k+" count");
             assert(result.Regions.Length==(single?2:4) && result.Regions.All(r=>r.U1>r.U0 && r.V1>r.V0),k+" section");
+            if(k=="cross"){
+                // Same native solid, R205. Only the precise reading satisfies
+                // the original 0.005 mm³ bound against the integral.
+                Reject(ends,40350.602556725586,"default precision R205");
+                var measuredPart=new ChannelProfile(lo,hi,ends,40350.583221074005);
+                assert(measuredPart.SolidVolume==40350.583221074005 &&
+                    Math.Abs(66*40*16-measuredPart.RemovedVolume-40350.5822938821)<1e-6,
+                    "accurate cross-channel volume R205");
+            }
             var measured=slices[k].ToArray();
             assert(measured.Length==result.Regions.Length,k+" solid count");
             for(int i=0;i<measured.Length;i++){

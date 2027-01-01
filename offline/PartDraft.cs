@@ -65,7 +65,7 @@ namespace SWOffline {
             var axialPlan=axial==null?null:AxialLayout.Choose(axial.Geometry,axial.Key,p.widthMm,p.heightMm,p.Zones(),
                 p.autoScale,p.scaleNumerator/p.scaleDenominator,relief:axial.Relief,raised:axial.Raised,pocket:axial.Pocket,finish:axial.Finish);
             var shaft=axial==null?ShaftJob.Read(part,body):null;
-            var channel=axial==null && shaft==null?ChannelReader.Read(body):null;
+            var channel=axial==null && shaft==null?ChannelReader.Read(part,body):null;
             var layers=declared==null && axial==null && shaft==null && channel==null?LayeredReader.Read(application,body,ModelHoleSchedule.HasSchedule(part,config)):null;
             var layerPlan=layers==null?null:PlanLayers(layers,p,null);
             if(layers!=null && layerPlan==null)return;
