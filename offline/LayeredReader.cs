@@ -206,7 +206,9 @@ namespace SWOffline.Layout {
                 double z=levels.Average();
                 layers.Add(bottom);layers.Add(new SlotProfile.Layer(z,z,mid.ToArray(),width));layers.Add(top);
             }else{
-                bool notchWalls=levels.Length==2 && walls.Length>4 &&
+                // Three planar walls close the two rails and the stock lip.
+                // Include the unsplit case (one cylindrical face) too.
+                bool notchWalls=levels.Length==2 && walls.Length>=4 &&
                     walls.Count(f=>((ISurface)f.GetSurface()).IsPlane())==3;
                 var groups=Enumerable.Range(1,levels.Length-1).Select(i=>new List<Edge>()).ToArray();
                 foreach(var wall in walls){
@@ -232,6 +234,8 @@ namespace SWOffline.Layout {
                         var pieces=rim.Select(e=>{
                             var curve=(ICurve)e.GetCurve();
                             Need(curve.IsCircle(),"圆柱槽壁存在非圆边界。");
+                            if(notchWalls)return ArcSlotReader.Segment(e,Pos(e.GetStartVertex()),
+                                Pos(e.GetEndVertex()),(double[])curve.CircleParams,min);
                             var data=e.GetCurveParams3();
                             var mid=(double[])curve.Evaluate2((data.UMinValue+data.UMaxValue)/2,0);
                             return new Edge(XY(Pos(e.GetStartVertex())),XY(Pos(e.GetEndVertex())),

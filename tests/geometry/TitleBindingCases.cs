@@ -19,7 +19,8 @@ namespace SolidWorks.Interop.sldworks {
         public bool Dirty;
         public string GetPathName()=>PathName;
         public bool GetSaveFlag()=>Dirty;
-        public string GetTitle()=>Path.GetFileName(PathName);
+        public string DisplayTitle;
+        public string GetTitle()=>DisplayTitle??Path.GetFileName(PathName);
         public void ForceRebuild3(bool top){}
         public IModelDoc2 get_CustomPropertyManager(string name)=>this;
         public int Get6(string key,bool cache,out string raw,out string value,out bool resolved,out bool linked){
@@ -27,11 +28,16 @@ namespace SolidWorks.Interop.sldworks {
         }
     }
     class Part:IModelDoc2,IPartDoc {}
+    class ISheet {
+        public string GetName()=>"Sheet-1";
+    }
     class IDrawingDoc:IModelDoc2 {
+        public int Count=1;
+        public object GetCurrentSheet()=>new ISheet();
         public IView Sheet=new IView();
         bool editing;
         public bool GetEditSheet()=>!editing;
-        public int GetSheetCount()=>1;
+        public int GetSheetCount()=>Count;
         public void EditTemplate()=>editing=true;
         public void EditSheet()=>editing=false;
         public IView GetFirstView()=>Sheet;

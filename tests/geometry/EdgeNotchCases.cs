@@ -38,6 +38,15 @@ internal static class EdgeNotchCases {
             var edges=Shape(c,mouth,tip);
             var rails=new[]{edges[1],edges[3]};
             var arc=edges[0];
+            foreach(var rim in new[]{arc,Reverse(arc)}){
+                Edge Choose(Point actual)=>SlotFragments.BoundedArc(rim.A,rim.B,c,5,
+                    q=>Math.Sqrt((q-actual).Dot(q-actual)));
+                Edge[] Cap(Point actual)=>EdgeNotch.WallBoundary(edges.Skip(1).Append(
+                    SlotFragments.JoinTrimmed(new[]{Choose(actual)})).ToArray());
+                var read=Cutout(Cap(tip));
+                assert(Plate(read).Matches(Plate(Cutout(edges))),name+" unsplit trimmed mouth");
+                Reject(name+" same radius and area on opposite half",()=>Cutout(Cap(c+(c-tip))));
+            }
             bool vertical=mouth.X==c.X;
             bool Route(Edge[] lines,params Edge[] trimmed)=>EdgeNotch.FromRim(w,h,lines,c,5,
                 ()=>trimmed.Length==0?new[]{Reverse(arc)}:trimmed);

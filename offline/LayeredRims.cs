@@ -66,10 +66,10 @@ namespace SWOffline.Layout {
                     Math.Abs(p[6]*1000-Length(expected.A-expected.Center))<1e-6;
             }).Select(e=>{
                 var c=(ICurve)e.GetCurve();
-                var t=e.GetCurveParams3();
-                var mid=XY((double[])c.Evaluate2((t.UMinValue+t.UMaxValue)/2,0));
-                return new {Entity=e,Trim=new Edge(XY(Pos(e.GetStartVertex())),XY(Pos(e.GetEndVertex())),
-                    XY((double[])c.CircleParams),0,mid)};
+                // Coordinates and depth must use the same bounded arc as the
+                // removed solid. A full circle also contains the opposite tip.
+                return new {Entity=e,Trim=ArcSlotReader.Segment(e,Pos(e.GetStartVertex()),
+                    Pos(e.GetEndVertex()),(double[])c.CircleParams,origin)};
             }).ToArray();
             if(!expected.Same(SlotFragments.Join(pieces.Select(p=>p.Trim).ToArray(),expected.Sweep>Math.PI)))
                 throw new InvalidDataException("G58 槽端可见弧与开口不符。");

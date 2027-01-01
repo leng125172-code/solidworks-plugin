@@ -37,10 +37,9 @@ namespace SWOffline {
         static bool EnumWindows(Func<IntPtr,IntPtr,bool> visit,IntPtr state)=>visit(1,state) &&
             (!warning || visit(2,state)) && visit(3,state) && (scenario=="no-thumb" || visit(5,state)) && visit(6,state) &&
             (scenario!="popup" || visit(4,state));
-        static bool arcWarning;
         static bool IsWindowVisible(IntPtr h)=>true;
         static bool IsWindowEnabled(IntPtr h)=>h==1?!warning:
-            arcWarning && (h==3 || h==5 || h==6)?scenario=="enabled" && h==5:h!=5 || scenario!="disabled-helper";
+            warning && (h==3 || h==5 || h==6)?scenario=="enabled" && h==5:h!=5 || scenario!="disabled-helper";
         static int GetWindowThreadProcessId(IntPtr h,out int owner){owner=1;return 1;}
         static int GetClassName(IntPtr h,StringBuilder b,int capacity)=>b.Append(h==1?"Afx:Frame":h==3?"swBalloonTip":
             h==5?"swThumbnailWnd":h==6?(scenario=="lookalike"?"Internet Explorer_Hidden2":"Internet Explorer_Hidden"):"#32770").Length;
@@ -62,15 +61,13 @@ namespace SWOffline {
                 ArcSlotIssueTrial.Reason("S25 圆弧槽圆心角排版后关联丢失。")=="angle-layout" &&
                 ArcSlotIssueTrial.Reason("S25 圆弧槽轨道圆心标记创建失败。extra")=="unclassified" &&
                 ArcSlotIssueTrial.Reason("other")==null,"arc-slot diagnostic codes exclude arbitrary text");
-            arcWarning=true;
             foreach(var test in new[]{"clean","no-thumb","enabled","popup","lookalike"}){
                 scenario=test;
                 assert(CompoundWindows(1,1,2,true)==(test=="clean" || test=="no-thumb") &&
                     !CompoundWindows(1,1,0,true),"arc-slot rejection windows "+test);
             }
-            arcWarning=false;
             foreach(bool seeded in new[]{false,true})
-            foreach(var test in new[]{"clean","popup","disabled-helper","lookalike","other","pid","busy","inactive","wrong-path","dirty","changed","extra",
+            foreach(var test in new[]{"clean","sheet","sheet-wrong","sheet-multiple","popup","enabled","disabled-helper","lookalike","other","pid","busy","inactive","wrong-path","dirty","changed","extra",
                 "file","empty","reference","refused","late-edit","late-popup","late-hash","missing-issue","ambiguous",
                 "other-code","work-hash","other-object","wrong-fixture","dirty-work","edit-during-check"}){
                 scenario=test;
@@ -84,6 +81,10 @@ namespace SWOffline {
                         var path=Path.Combine(folder,name);
                         File.WriteAllText(path,name);
                         var doc=new IModelDoc2{PathName=path};
+                        if(name.EndsWith(".SLDDRW") && test.StartsWith("sheet")){
+                            doc=new IDrawingDoc{PathName=path,Count=test=="sheet-multiple"?2:1,
+                                DisplayTitle=Path.GetFileNameWithoutExtension(path)+" - Sheet-"+(test=="sheet-wrong"?"2":"1")};
+                        }
                         trial.app.open.Add(doc);
                         return doc;
                     }
@@ -118,13 +119,14 @@ namespace SWOffline {
                             if(test=="work-hash")File.AppendAllText(work.PathName,"change");
                             return test!="reference";
                         });
-                    bool clean=test=="clean";
+                    bool clean=test=="clean" || test=="sheet";
                     int count=clean?paths.Length:test.StartsWith("late-") || test=="refused"?1:0;
-                    assert(trial.app.closed.SequenceEqual(paths.Take(count).Select(Path.GetFileName)) &&
+                    assert(trial.app.closed.SequenceEqual(paths.Take(count).Select(path=>test=="sheet" && path.EndsWith(".SLDDRW")?
+                        Path.GetFileNameWithoutExtension(path)+" - Sheet-1":Path.GetFileName(path))) &&
                         paths.All(File.Exists) && !f.ContainsKey("bm02CleanupError") &&
                         f.ContainsKey("bm02Retained")!=clean && f.ContainsKey("bm02FailureClosed")==clean &&
                         (clean?trial.app.open.Count==0 && f["bm02FailureWorkSha256"]==LayeredHash(work.PathName):true) &&
-                        (warning==new[]{"other","popup","disabled-helper","lookalike","missing-issue","ambiguous","other-code"}.Contains(test)),"compound failed save "+seeded+"/"+test);
+                        (warning==new[]{"other","popup","enabled","lookalike","missing-issue","ambiguous","other-code"}.Contains(test)),"compound failed save "+seeded+"/"+test);
                 }finally{root.Delete(true);}
             }
         }

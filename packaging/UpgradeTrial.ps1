@@ -9,13 +9,15 @@ param(
     [ValidateNotNullOrEmpty()][string]$PinnedCompoundReceipt,
     [ValidateNotNullOrEmpty()][string]$PinnedCompoundFacts,
     [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedArcReceipt,
-    [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedPdfFailure
+    [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedPdfFailure,
+    [ValidatePattern('^[a-fA-F0-9]{64}\z')][string]$PinnedNotchFailure
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 if(($PinnedCompoundReceipt -or $PinnedCompoundFacts) -and !$PinnedBM02Hash){
     throw 'Compound exit requires a BM02 source hash'
 }
+if($PinnedNotchFailure -and ($PinnedPdfFailure -or $PinnedArcReceipt -or $PinnedBM02Hash -or $PinnedH13Hash -or $PinnedH07Hash)){throw 'Mixed notch failure handoff'}
 if($PinnedPdfFailure -and ($PinnedArcReceipt -or $PinnedBM02Hash -or $PinnedH13Hash -or $PinnedH07Hash)){throw 'Mixed PDF failure handoff'}
 if($PinnedArcReceipt -and ($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash)){
     throw 'Arc slot exit requires its own evidence'
@@ -576,6 +578,45 @@ function Assert-BM02Delivery($Report) {
 }
 # A failed installed arc-slot run permits upgrade only after a separately
 # audited, byte-pinned clean exit. It is never a successful drawing receipt.
+# R166: authenticated rejection, never a successful delivery.
+function Assert-NotchFailureExit($Report) {
+    Assert-Quiet
+    foreach($dir in @($base,"$base\fixtures",$install)){Assert-Plain $dir}
+    $file="$base\result.json"
+    if($PreviousHash -ne '28655e3fe763eb133765c94fafd20bd465ea992f3d2d052f0ec6cb7410246b1c' -or
+       $StepRun -cne 'dcd4c764088a4f6da3464cf0e7e24527' -or $PinnedNotchFailure -ne '56704038c444aa6ec32c37371c2633e7da3083adeaf212e3b65329b277de8dbc' -or
+       (Digest $file) -ne $PinnedNotchFailure -or
+       (ConvertTo-Json -InputObject $Report -Compress -Depth 12) -cne
+       (ConvertTo-Json -InputObject (Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json) -Compress -Depth 12)){
+        throw 'Unverified notch failure handoff'
+    }
+    $t=$Report.trial
+    if($Report.runId -cne $StepRun -or $Report.mode -cne 'engnotchpart' -or
+       $Report.phase -cne 'done' -or $Report.status -cne 'failed' -or $Report.revision -cne '29.5.1' -or
+       $Report.eventCheck -cne 'clear' -or $Report.inputPolicy -cne 'dedicated-win10' -or
+       !$Report.unloaded -or !$Report.closed -or !$Report.exitOk -or $Report.errorReport -or
+       $Report.remainingPids.Count -or $Report.monitorPids.Count -or
+       !$Report.exitRequested -or $Report.closeMethod -cne 'WM_CLOSE' -or
+       $Report.observationSeconds -lt 10 -or $Report.moduleBeforeLoad -or
+       $t.stage -cne 'notchS01' -or $t.entryPoint -cne 'SLDPRT' -or $t.notchIssue -cne 'S01' -or
+       $t.notchIssueReturned -cne 'verified' -or $t.notchGeometry -cne 'verified' -or
+       $t.notchSource -cne 'unchanged' -or $t.PSObject.Properties['notchRetained'] -or
+       $t.fixtureId -cnotmatch '^[0-9a-f]{32}\z'){
+        throw 'Unconfirmed notch failure state'
+    }
+    foreach($k in 'remaining','exitCode','beforeUnload','beforeClose','unloadCode','loadCode'){
+        if(($Report.$k -isnot [int] -and $Report.$k -isnot [long]) -or $Report.$k -ne 0){throw "Unsafe notch failure $k"}
+    }
+    $fixture="$base\fixtures\$($t.fixtureId)"
+    Assert-Plain $fixture
+    if(@(Get-ChildItem -LiteralPath $fixture -Force).Count -ne 1 -or
+       (Digest "$fixture\demo.SLDPRT") -ne $t.partHash -or
+       (Digest "$install\SWPlateAssistant.dll") -ne $Report.engineerHash -or
+       (Digest "$install\templates.json") -ne $Report.templateHash){
+        throw 'Notch source or installed files changed'
+    }
+}
+
 # This pin authorizes an upgrade only after an independently archived
 # failed delivery. The current result.json must still be that exact session.
 function Assert-PdfFailureExit($Report) {
@@ -710,7 +751,7 @@ function Assert-ArcExit($Report) {
     }
 }
 Assert-Quiet
-if($PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure){
+if($PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure){
     Assert-Plain $base
     Assert-Plain "$base\result.json"
 }
@@ -718,7 +759,7 @@ $r=Get-Content "$base\result.json" -Raw | ConvertFrom-Json
 $retained139=$StepRun -eq 'a0fc0c0b3f9c43bd9b2249f5cb194a61'
 if($r.runId -ne $StepRun -or $r.phase -ne 'done' -or (!$retained139 -and $r.exitCode -ne 0) -or
    $r.eventCheck -ne 'clear'){throw 'Previous desktop session not complete'}
-if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure){
+if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure){
     # Only the clean exit of the last session matters for upgrade safety.
     # A retired menu run is never evidence of a successful H13 delivery.
     # task.ps1 attaches probeCleanup to stdout after result.json is finalized.
@@ -729,7 +770,9 @@ if($PinnedH13Hash -or $PinnedH07Hash -or $PinnedBM02Hash -or $PinnedArcReceipt -
         if(Test-Path -LiteralPath $key){throw 'Unexpected probe registration'}
     }
 }
-if($PinnedPdfFailure){
+if($PinnedNotchFailure){
+    Assert-NotchFailureExit $r
+}elseif($PinnedPdfFailure){
     Assert-PdfFailureExit $r
 }elseif($PinnedArcReceipt){
     Assert-ArcExit $r
@@ -800,13 +843,14 @@ foreach($version in 'current','previous'){
 if($PinnedH07Hash -and (Digest "$PSScriptRoot\previous\SWPlateAssistant.dll") -ne $r.engineerHash){
     throw 'Previous package does not match the H07 installed build'
 }
-if(($PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure) -and ((Digest "$PSScriptRoot\previous\SWPlateAssistant.dll") -ne $r.engineerHash -or
+if(($PinnedBM02Hash -or $PinnedArcReceipt -or $PinnedPdfFailure -or $PinnedNotchFailure) -and ((Digest "$PSScriptRoot\previous\SWPlateAssistant.dll") -ne $r.engineerHash -or
                         (Digest "$PSScriptRoot\previous\templates.json") -ne $r.templateHash)){
     throw 'Previous package does not match the installed build'
 }
 Invoke-Package previous Verify
 if($PinnedArcReceipt){Assert-ArcExit $r}
 if($PinnedPdfFailure){Assert-PdfFailureExit $r}
+if($PinnedNotchFailure){Assert-NotchFailureExit $r}
 if($retained139){
     Assert-Retained139 $r
     if(Get-ScheduledTask -ErrorAction Stop | Where-Object TaskName -like 'swpa-r139-*'){
