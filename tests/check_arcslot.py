@@ -92,6 +92,38 @@ def crosses_label(a,b,origin,direction,width,above,below,pen):
     return True
 
 
+def ink_depth(page,quad,origin,direction):
+    """Measure visible descenders in the original 29.5.1 text run.
+
+    The font's global descent also encloses the dimension underline. Only
+    render the text in a private in-memory page, keeping the original strokes
+    for vector clipping. Reject other stream layouts rather than guess.
+    """
+    import pymupdf
+    content=page.read_contents()
+    text,sep,_=content.partition(b'ET')
+    require(sep and content.startswith(b'BT') and content.count(b'BT')==content.count(b'ET')==1,
+            'arc slot PDF text stream')
+    with pymupdf.open() as copy:
+        copy.insert_pdf(page.parent,from_page=page.number,to_page=page.number)
+        sample=copy[0]
+        sample.clean_contents()
+        copy.update_stream(sample.get_contents()[0],text+sep)
+        zoom=12
+        clip=quad.rect+(-1,-1,1,1)
+        require(0<clip.width<160 and 0<clip.height<160,'arc slot width text extent')
+        mask=sample.get_pixmap(matrix=pymupdf.Matrix(zoom,zoom),clip=clip,
+                               colorspace=pymupdf.csGRAY,alpha=True,annots=False)
+        ux,uy=direction
+        # Include antialiasing and the entire pixel, even for rotated text.
+        def depth(i):
+            y,x=divmod(i,mask.width)
+            return ((y+mask.y+.5)/zoom-origin[1])*ux-((x+mask.x+.5)/zoom-origin[0])*uy
+        bottom=max((depth(i) for i,a in enumerate(mask.samples[1::2]) if a),default=None)
+        require(bottom is not None,'arc slot width ink')
+        return max(0,bottom+(abs(ux)+abs(uy))/(2*zoom))
+
+
 def check_arc_pdf(raw):
     # Poppler bbox sorts each oblique glyph separately on the 29.5.1 sheet.
     # Preserve native spans. Never join unrelated digits to a nearby suffix.
@@ -109,7 +141,8 @@ def check_arc_pdf(raw):
                     if re.fullmatch(r'8(?:[.,]0+)?贯穿',re.sub(r'\s','',text)):
                         quad=pymupdf.recover_quad(line['dir'],span)
                         labels.append((span['origin'],line['dir'],abs(quad.ur-quad.ul),
-                                       span['ascender']*span['size'],-span['descender']*span['size']))
+                                       span['ascender']*span['size'],
+                                       ink_depth(page,quad,span['origin'],line['dir'])))
         check_words(words)
         require(len(labels)==1,'arc slot width on a single baseline')
         # This fixture exports its visible edges as stroked polylines. Test

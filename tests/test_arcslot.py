@@ -115,3 +115,22 @@ class ArcSlotMenu(unittest.TestCase):
         self.assertFalse(crosses_label((0,-6),(1,-5),*label))
         self.assertFalse(crosses_label((12,-9),(16,-12),*label))
         self.assertTrue(crosses_label((4,1.2),(4,2.5),(0,0),(1,0),10,2,1,.5))
+
+    def test_dimension_underline_below_actual_ink(self):
+        import pymupdf
+        from check_arcslot import ink_depth, crosses_label
+        with pymupdf.open() as doc:
+            page=doc.new_page()
+            page.insert_text((32,52),'8',fontsize=14)
+            stream,=page.get_contents()
+            raw=page.read_contents()
+            doc.update_stream(stream,raw[raw.index(b'BT'):raw.index(b'ET')+2])
+            line=page.get_text('dict')['blocks'][0]['lines'][0]
+            span=line['spans'][0]
+            q=pymupdf.recover_quad(line['dir'],span)
+            depth=ink_depth(page,q,span['origin'],line['dir'])
+            self.assertLess(depth,2)
+            strip=(span['origin'],line['dir'],abs(q.ur-q.ul),span['ascender']*14,depth,.5)
+            self.assertFalse(crosses_label((29,55),(50,55),*strip))
+            self.assertTrue(crosses_label((29,52),(50,52),*strip))
+            self.assertTrue(crosses_label((36,30),(36,62),*strip))
